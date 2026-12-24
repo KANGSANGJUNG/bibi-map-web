@@ -5100,10 +5100,7 @@ document.addEventListener("click", (e) => {
   const url = (btn.getAttribute("data-ext-url") || "").trim();
   if (!url || !/^https?:\/\//i.test(url)) return;
   e.preventDefault();
-  const win = window.open(url, "_blank", "noopener,noreferrer");
-  if (!win) {
-    showExtUrlModal(url, btn.getAttribute("data-ext-label") || "원문 링크");
-  }
+  window.open(url, "_blank", "noopener,noreferrer");
 });
 
 document.getElementById("closeModal").addEventListener("click", closeInfoModal);
