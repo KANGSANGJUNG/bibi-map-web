@@ -3448,14 +3448,19 @@ function renderSidebar() {
     const use = v && v.ok ? v : ((v && v.fallback) || null);
     const sp = (use && use.split && use.split.ok) ? use.split : null;
     const comps = (use && Array.isArray(use.comps)) ? use.comps : [];
-    const compRowsHtml = comps.slice(0, 6).map((c, idx) => {
+    const compRowsHtml = comps.map((c, idx) => {
       const amtTxt = c.comp_total ? `약 ${fmtEokShort(c.comp_total)}` : (c.comp_total_man ? `${Number(c.comp_total_man).toLocaleString()}만원` : "-");
       const distTxt = c.dist_m ? `${Math.round(c.dist_m)}m` : "";
       const ratioTxt = c.ratio !== null && c.ratio !== undefined ? `${Number(c.ratio).toFixed(2)}배` : "";
+      const la = Number(c.lat), lo = Number(c.lng);
+      const hasCoord = Number.isFinite(la) && Number.isFinite(lo) && la !== 0 && lo !== 0;
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;${idx > 0 ? "border-top:1px solid var(--border);" : ""}">
+        <div class="sim-item-row" data-sim-idx="${idx}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 4px;${idx > 0 ? "border-top:1px solid var(--border);" : ""}">
           <div style="min-width:0;">
-            <div style="font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${idx + 1}. ${escapeHtml(c.label || "-")}</div>
+            <div style="display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${hasCoord ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;">${idx + 1}</span>` : `<span style="display:inline-flex;align-items:center;padding:1px 5px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size:9.5px;font-weight:700;flex-shrink:0;">위치 비공개</span>`}
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.label || "-")}</span>
+            </div>
             <div style="font-size:10.5px;color:var(--ink-muted);margin-top:2px;">${escapeHtml(fmtValYm(c.deal_ym))}${distTxt ? ` · ${escapeHtml(distTxt)}` : ""}${c.comp_area ? ` · 대지 ${escapeHtml(fmtArea(c.comp_area))}` : ""}</div>
           </div>
           <div style="text-align:right;flex-shrink:0;">
@@ -3478,13 +3483,28 @@ function renderSidebar() {
       ${comps.length ? `
       <div class="info-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-          <h3 style="margin:0;">핵심 비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건 중 상위 ${Math.min(6, comps.length)}건</span></h3>
+          <h3 style="margin:0;">비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건 · 지도 핀 연동</span></h3>
           <button type="button" class="pill-toggle" data-open-compmap="1" style="min-height:24px;padding:0 9px;font-size:11px;">전체 지도 ↗</button>
         </div>
         ${compRowsHtml}
       </div>` : ""}
       ${(use && use.disclaimer) ? `<div style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;padding:0 2px;">※ ${escapeHtml(use.disclaimer)}</div>` : ""}
     `;
+    const compPinItems = comps.map(c => ({
+      lat: Number(c.lat),
+      lng: Number(c.lng),
+      title: c.label || "-",
+      amountText: c.comp_total ? `약 ${fmtEokShort(c.comp_total)}` : (c.comp_total_man ? `${Number(c.comp_total_man).toLocaleString()}만원` : "-"),
+    }));
+    body.querySelectorAll(".sim-item-row").forEach(row => {
+      row.addEventListener("click", () => {
+        const i = Number(row.dataset.simIdx);
+        selectKakaoSimilarPin(i, true);
+      });
+    });
+    if (typeof renderKakaoSimilarPins === "function") {
+      renderKakaoSimilarPins(p, compPinItems);
+    }
   } else if (appState.dtab === "land") {
     body.innerHTML = `
       <div class="info-card">
@@ -3688,7 +3708,9 @@ function renderSidebar() {
             <div class="sim-item-row" data-sim-idx="${idx}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                 <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                  ${hasCoord ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;">${idx + 1}</span>` : ""}
+                  ${hasCoord
+                    ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;">${idx + 1}</span>`
+                    : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size:10px;font-weight:700;flex-shrink:0;">위치 비공개</span>`}
                   <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.title)}</span>
                 </span>
                 <span style="font-size:11px;color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.distText)}</span>
@@ -3723,7 +3745,7 @@ function renderSidebar() {
       renderKakaoSimilarPins(p, items);
     }
   }
-  if (appState.dtab !== "similar" && typeof clearKakaoSimilarPins === "function") {
+  if (appState.dtab !== "similar" && appState.dtab !== "valuation" && typeof clearKakaoSimilarPins === "function") {
     clearKakaoSimilarPins();
   }
 }
