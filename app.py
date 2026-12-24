@@ -3188,6 +3188,164 @@ def _useful_life_years(strct_text):
     return 45, (s.strip() or "구조 미확인")
 
 
+def _comp_bld_est_at_year(detail, deal_year, unit_won_m2):
+    """비교사례 필지의 거래연도 기준 감가 반영 건물 추정가(원가법) 합계."""
+    blds = _fintate_main_buildings(detail)
+    if not blds:
+        return 0
+    total_bld = 0
+    for b in blds:
+        try:
+            area = float(b.get("totalFloorArea") or 0)
+        except Exception:
+            area = 0.0
+        if area <= 0:
+            continue
+        ymd = _fintate_ymd(b.get("approvalDate"))
+        yr = int(ymd[:4]) if len(ymd) >= 4 else 0
+        if yr <= 1900:
+            continue
+        # 거래연도 이후에 사용승인된 건물은 거래 당시 존재하지 않았으므로 제외
+        if deal_year and yr > deal_year + 1:
+            continue
+        useful_life, _ = _useful_life_years(b.get("structure") or "")
+        age = max(0, (int(deal_year) if deal_year else yr) - yr)
+        remain_ratio = max(0.10, round(1.0 - (age / float(useful_life)) * 0.90, 4))
+        total_bld += int(round(area * unit_won_m2 * remain_ratio))
+    return total_bld
+
+
+def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind, building, now_year):
+    """적산법(독립 토지 추정 + 건물 원가법 합산):
+    비교사례 각각의 (매매가 − 거래 당시 감가 건물가) ÷ 거래연도 공시지가 총액으로 순수 토지 배수를 구하고,
+    대상 토지 추정치(대상 공시지가 총액 × 순수 토지 배수 중앙값) + 대상 건물 추정치(원가법)로 합산한다.
+    고층·고용적률 건물이 주변 저층 배수 중앙값 때문에 과소평가·토지 0.65배로 왜곡되는 문제를 해결한다.
+    """
+    if prop_kind == "토지" or not building or not kept_recs:
+        return None
+    if not target_jiga or not target_area or target_area <= 0:
+        return None
+    tot_area = float(building.get("tot_area") or 0)
+    bld_year = 0
+    try:
+        bld_year = int(str(building.get("approval_year") or "")[:4] or str(building.get("use_apr_day") or "")[:4] or 0)
+    except Exception:
+        bld_year = 0
+    if tot_area <= 0 or bld_year <= 1900:
+        return None
+
+    unit_won_m2 = int((BUILD_COST_REF.get("official") or {}).get("won_per_m2") or 1920997)
+    unit_man_py = int((BUILD_COST_REF.get("official") or {}).get("man_per_pyeong") or 635)
+    strct_raw = building.get("strct") or ""
+    useful_life, strct_label = _useful_life_years(strct_raw)
+    age = max(0, int(now_year) - bld_year)
+    remain_ratio = max(0.10, round(1.0 - (age / float(useful_life)) * 0.90, 4))
+    replacement_new = int(round(tot_area * unit_won_m2))
+    bld_est = int(round(replacement_new * remain_ratio))
+
+    # 비교사례의 핀테이트 건축물대장을 병렬 조회(캐시 우선, 없으면 3초 타임아웃)
+    pnu_list = []
+    seen_p = set()
+    for r in kept_recs:
+        p = (r.get("c") or {}).get("pnu") or ""
+        if len(p) == 19 and p.isdigit() and p not in seen_p:
+            seen_p.add(p)
+            pnu_list.append(p)
+    detail_map = {}
+    if pnu_list:
+        try:
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                for p, det in zip(pnu_list, ex.map(_fintate_parcel_detail, pnu_list)):
+                    if det is not None:
+                        detail_map[p] = det
+        except Exception:
+            pass
+
+    land_pairs = []
+    skipped = 0
+    for r in kept_recs:
+        c = r.get("c") or {}
+        p = c.get("pnu") or ""
+        det = detail_map.get(p)
+        if det is None:
+            skipped += 1
+            continue
+        price = float(c.get("price") or 0)
+        ext = float(c.get("land_extent") or 0)
+        jiga = float(r.get("jiga") or 0)
+        if price <= 0 or ext <= 0 or jiga <= 0:
+            skipped += 1
+            continue
+        ym = str(c.get("deal_ym") or "")
+        deal_year = int(ym[:4]) if len(ym) >= 4 and ym[:4].isdigit() else int(now_year)
+        comp_bld = _comp_bld_est_at_year(det, deal_year, unit_won_m2)
+        implied_land = price - comp_bld
+        if implied_land <= 0:
+            skipped += 1
+            continue
+        lr = implied_land / (jiga * ext)
+        if 0.6 <= lr <= 6.0:
+            land_pairs.append((lr, float(r.get("weight") or 1.0)))
+        else:
+            skipped += 1
+
+    if len(land_pairs) < 3:
+        return None
+
+    land_med = _weighted_pct(land_pairs, 0.5)
+    land_q1 = _weighted_pct(land_pairs, 0.25)
+    land_q3 = _weighted_pct(land_pairs, 0.75)
+    jiga_total = int(round(target_jiga * target_area))
+    land_est = int(round(jiga_total * land_med))
+    land_low = int(round(jiga_total * land_q1))
+    land_high = int(round(jiga_total * land_q3))
+    total_est = land_est + bld_est
+    total_low = land_low + bld_est
+    total_high = land_high + bld_est
+    bld_share = round((bld_est / float(total_est)) * 100.0, 1) if total_est > 0 else 0.0
+    land_share = round(max(0.0, 100.0 - bld_share), 1)
+    unit_note = "한국부동산원 2025 건물신축단가표(근린생활시설 평균 635만원/평)"
+    if prop_kind != "상업·업무":
+        unit_note += f" · {prop_kind} 참고 적용"
+
+    return {
+        "ok": True,
+        "mode": "summation",
+        "total_est": int(total_est),
+        "total_low": int(total_low),
+        "total_high": int(total_high),
+        "jiga_total": jiga_total,
+        "land_est": int(land_est),
+        "land_unit_sqm": int(round(land_est / target_area)),
+        "land_unit_py": int(round(land_est / target_area * PY_SQM)),
+        "land_jiga_ratio": round(land_med, 2),
+        "land_ratio_low": round(land_q1, 2),
+        "land_ratio_high": round(land_q3, 2),
+        "land_comp_count": len(land_pairs),
+        "land_comp_skipped": skipped,
+        "land_share_pct": land_share,
+        "bld_est": int(bld_est),
+        "bld_unit_sqm": int(round(bld_est / tot_area)),
+        "bld_unit_py": int(round(bld_est / tot_area * PY_SQM)),
+        "bld_share_pct": bld_share,
+        "bld_tot_area": round(tot_area, 1),
+        "bld_approval_year": bld_year,
+        "bld_age_years": age,
+        "bld_strct": strct_label,
+        "bld_useful_life": useful_life,
+        "bld_remain_pct": round(remain_ratio * 100.0, 1),
+        "bld_new_cost": replacement_new,
+        "bld_unit_won_m2": unit_won_m2,
+        "bld_unit_man_py": unit_man_py,
+        "bld_exceeds_total": False,
+        "unit_source": unit_note,
+        "note": (
+            f"적산법(토지 독립 추정 + 건물 원가법 합산): 비교사례 {len(land_pairs)}건에서 거래 당시 건물가를 뺀 "
+            f"순수 토지 배수 중앙값({land_med:.2f}배)으로 토지를 따로 구하고, 대상 건물 원가법 추정치를 합산했습니다."
+        ),
+    }
+
+
 def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_year):
     """비교 추정 총액을 토지 추정치 / 건물 추정치(원가법 감가 반영)로 분리 (참고용)."""
     if not est_total or est_total <= 0 or not target_jiga or not target_area or target_area <= 0:
@@ -3634,12 +3792,29 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             f"{prop_kind} 사례 배수 = 매매가(토지·건물 포함 총액) ÷ 거래연도 개별공시지가 총액(공시지가 × 대지면적). "
             + common_txt + " 콘마켓 평당가는 건물면적 기준이라 참고로만 표시합니다."
         )
-    split = _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_tm.tm_year)
+    legacy_est_total = est_total
+    summation = _compute_summation_valuation(sel["kept"], target_jiga, target_area, prop_kind, building, now_tm.tm_year)
+    if summation:
+        summation["legacy_ratio_total"] = int(legacy_est_total)
+        summation["legacy_ratio_median"] = round(med, 2)
+        split = summation
+        est_total = summation["total_est"]
+        est_low = summation["total_low"]
+        est_high = summation["total_high"]
+        est_unit_sqm = int(round(est_total / target_area))
+        est_pyeong = int(round(est_unit_sqm * PY_SQM))
+        badge_txt = f"적산법 (토지 {summation['land_jiga_ratio']:.2f}배 · 건물 원가법 · {window_txt} {summation['land_comp_count']}건)"
+        method_lbl = "적산법 (토지 배수 + 건물 원가법)"
+        note = summation["note"] + " " + common_txt
+    else:
+        split = _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_tm.tm_year)
+        badge_txt = f"공시지가 배수 비교 ({med:.2f}배 · {window_txt} {len(comps)}건)"
+        method_lbl = "공시지가 배수 비교"
     return {
         "ok": True,
         "method": "jiga_ratio",
-        "badge": f"공시지가 배수 비교 ({med:.2f}배 · {window_txt} {len(comps)}건)",
-        "method_label": "공시지가 배수 비교",
+        "badge": badge_txt,
+        "method_label": method_lbl,
         "est_total": est_total,
         "est_low": est_low,
         "est_high": est_high,

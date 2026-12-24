@@ -3215,11 +3215,15 @@ function renderValuationSplit(use) {
   const unitCostRef = isPyeongUnit()
     ? `${Number(sp.bld_unit_man_py || 635).toLocaleString()}만원/평`
     : `${Number(sp.bld_unit_won_m2 || 1920997).toLocaleString()}원/㎡`;
+  const modeLabel = sp.mode === "summation" ? "적산법 (독립 합산)" : "원가법 감가 역산";
+  const landCompLine = sp.mode === "summation"
+    ? `· 토지: 공시지가 합계 약 ${escapeHtml(fmtEokShort(sp.jiga_total))} × 순수 토지 배수 ${Number(sp.land_jiga_ratio || 0).toFixed(2)}배 (비교사례 ${Number(sp.land_comp_count || 0)}건 건물가 제외 중앙값 · 범위 ${Number(sp.land_ratio_low || 0).toFixed(2)}~${Number(sp.land_ratio_high || 0).toFixed(2)}배)<br>`
+    : `· 공시지가 합계(참고): 약 ${escapeHtml(fmtEokShort(sp.jiga_total))}<br>`;
   return `
     <div class="val-split-box">
       <div class="val-split-head">
         <span>토지 / 건물 분리 추정 <span style="font-weight:600;color:var(--ink-muted);">(참고용)</span></span>
-        <span style="font-size:10px;color:var(--ink-muted);font-weight:600;">원가법 감가 역산</span>
+        <span style="font-size:10px;color:var(--ink-muted);font-weight:600;">${escapeHtml(modeLabel)}</span>
       </div>
       <div class="val-split-bar" aria-hidden="true">
         <div class="val-split-bar-land" style="width:${landPct}%;"></div>
@@ -3241,10 +3245,11 @@ function renderValuationSplit(use) {
       <details class="val-split-details">
         <summary>산정 기준 보기</summary>
         <div class="val-split-details-body">
+          ${landCompLine}
           · 건물: 연면적 ${fmtArea(sp.bld_tot_area)} × 신축단가 ${escapeHtml(unitCostRef)} × 잔가율 ${Number(sp.bld_remain_pct || 0).toFixed(1)}%<br>
           &nbsp;&nbsp;(${escapeHtml(sp.bld_strct || "")} · ${sp.bld_approval_year}년 사용승인 · 경과 ${sp.bld_age_years}년 / 내용연수 ${sp.bld_useful_life}년 정액 감가)<br>
           · 신축 재조달가 약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))} → 감가 후 약 ${escapeHtml(fmtEokShort(sp.bld_est))}<br>
-          · 공시지가 합계(참고): 약 ${escapeHtml(fmtEokShort(sp.jiga_total))}<br>
+          ${sp.mode === "summation" && sp.legacy_ratio_total ? `· 참고(기존 단순 배수 비교 총액): 약 ${escapeHtml(fmtEokShort(sp.legacy_ratio_total))} (${Number(sp.legacy_ratio_median || 0).toFixed(2)}배)<br>` : ""}
           · 출처: ${escapeHtml(sp.unit_source || "한국부동산원 건물신축단가표")}
         </div>
       </details>
