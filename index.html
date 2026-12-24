@@ -663,11 +663,22 @@ button:active { transform: scale(0.98); }
 @media (min-width: 900px) {
   .sidebar {
     order: 1;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: hidden;
     min-height: 0;
     height: 100%;
     border-right: 0;
+  }
+  .sidebar-head,
+  .tab-strip,
+  .sidebar-foot {
+    flex: 0 0 auto;
+    background: var(--surface);
+  }
+  .sidebar-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     -webkit-overflow-scrolling: touch;
   }
@@ -1166,28 +1177,44 @@ button:active { transform: scale(0.98); }
   top: 12px;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 5px;
   z-index: 7;
 }
 
 .ctrl-btn {
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 32px;
+  min-height: 32px;
   padding: 0 9px;
   white-space: nowrap;
   border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 700;
-  box-shadow: var(--shadow);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+  transition: background 0.12s, box-shadow 0.12s, transform 0.08s;
 }
+.ctrl-btn:hover {
+  background: #f8fafc;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+}
+.ctrl-btn:active { transform: scale(0.96); }
 
 .ctrl-btn.ctrl-square {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
   padding: 0;
-  font-size: 20px;
-  font-weight: 600;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 500;
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .map-area-badge {
@@ -1744,8 +1771,9 @@ button:active { transform: scale(0.98); }
         <div class="map-attrib">© OpenStreetMap contributors</div>
       </div>
       <div class="map-ext-bar">
-        <a class="btn btn-outline" id="btnNaverOpen" href="https://map.naver.com/p/search/%EB%B6%80%EC%82%B0%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%A1%9C%2013">네이버 지도</a>
-        <a class="btn btn-outline" id="btnConmarketOpen" href="https://www.conmarket.net/map">콘마켓 지도</a>
+        <a class="btn btn-outline" id="btnNaverOpen" target="_blank" rel="noopener" href="https://map.naver.com/p/search/%EB%B6%80%EC%82%B0%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%A1%9C%2013">네이버 지도</a>
+        <a class="btn btn-outline" id="btnNaverLandOpen" target="_blank" rel="noopener" href="https://new.land.naver.com/search?sk=%EB%B6%80%EC%82%B0%EA%B4%91%EC%97%AD%EC%8B%9C%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%8F%99%2098-8">네이버 부동산</a>
+        <a class="btn btn-outline" id="btnConmarketOpen" target="_blank" rel="noopener" href="https://www.conmarket.net/map?z=17&amp;lat=35.196122&amp;lng=129.064299&amp;pnu=2626010900100980008&amp;layers=recommend%2Ctrade%2Clisting">콘마켓 지도</a>
         <button type="button" class="btn btn-outline" id="btnCopyConmarket" title="현재 조회한 필지의 콘마켓 지도 주소를 보여줍니다">콘마켓 링크</button>
       </div>
     </section>
@@ -2805,9 +2833,34 @@ function renderViolationBadge(p) {
   return `<span class="viol-badge ${st.cls}">${escapeHtml(st.text)}</span>`;
 }
 
+function syncExternalMapLinks(p) {
+  if (!p) return;
+  const query = String(p.jibun || p.road || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const naverMapEl = document.getElementById("btnNaverOpen");
+  if (naverMapEl) {
+    naverMapEl.href = p.naverUrl || (query ? `https://map.naver.com/p/search/${encodeURIComponent(query)}` : "https://map.naver.com/");
+  }
+  const naverLandEl = document.getElementById("btnNaverLandOpen");
+  if (naverLandEl) {
+    const lat = Number(p.lat), lng = Number(p.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      naverLandEl.href = `https://new.land.naver.com/houses?ms=${lat.toFixed(6)},${lng.toFixed(6)},18&a=VL:DDDGG:JWJT:SGJT:HOJT&e=RETAIL`;
+    } else if (query) {
+      naverLandEl.href = `https://new.land.naver.com/search?sk=${encodeURIComponent(query)}`;
+    }
+    if (query) naverLandEl.title = `${query} 위치로 네이버 부동산 열기`;
+  }
+  const cmEl = document.getElementById("btnConmarketOpen");
+  if (cmEl) {
+    cmEl.href = buildConmarketUrl(p);
+    if (query) cmEl.title = `${query} 필지로 콘마켓 열기`;
+  }
+}
+
 function renderSidebar() {
   const p = activeParcel();
   if (kakaoState.active) syncKakaoParcel(p, false);
+  syncExternalMapLinks(p);
   ensureStaticTrades(p);
   document.getElementById("pTitle").textContent = p.jibun;
   document.getElementById("pRoad").textContent = p.road;
@@ -4252,7 +4305,7 @@ document.addEventListener("click", e => {
 
 document.getElementById("btnZoomIn").addEventListener("click", () => {
   if (kakaoState.active) {
-    kakaoZoomBy(1);
+    kakaoZoomBy(-1);
     return;
   }
   if (mapView.mode === "google") {
@@ -4266,7 +4319,7 @@ document.getElementById("btnZoomIn").addEventListener("click", () => {
 
 document.getElementById("btnZoomOut").addEventListener("click", () => {
   if (kakaoState.active) {
-    kakaoZoomBy(-1);
+    kakaoZoomBy(1);
     return;
   }
   if (mapView.mode === "google") {
