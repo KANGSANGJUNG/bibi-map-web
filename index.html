@@ -996,15 +996,19 @@ button:active { transform: scale(0.98); }
 }
 
 .tab-strip {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
+.tab-strip::-webkit-scrollbar { display: none; }
 
 .d-tab {
+  flex: 1 0 auto;
   min-height: 40px;
-  font-size: 12px;
+  padding: 0 7px;
+  font-size: 11.5px;
   font-weight: 700;
   white-space: nowrap;
   color: var(--ink-muted);
@@ -2180,7 +2184,8 @@ button:active { transform: scale(0.98); }
       </div>
 
       <div class="tab-strip">
-        <button type="button" class="d-tab active" data-dtab="land">토지</button>
+        <button type="button" class="d-tab active" data-dtab="valuation">추정가</button>
+        <button type="button" class="d-tab" data-dtab="land">토지</button>
         <button type="button" class="d-tab" data-dtab="building">건물</button>
         <button type="button" class="d-tab" data-dtab="deals">실거래/매물</button>
         <button type="button" class="d-tab" data-dtab="similar">유사거래</button>
@@ -2535,7 +2540,7 @@ function fmtBasisText(text) {
 
 let appState = {
   selectedId: "p1",
-  dtab: "land",
+  dtab: "valuation",
   dealSubTab: "trade",
   similarSort: "dist",
   actFilter: "all",
@@ -3443,8 +3448,50 @@ function renderSidebar() {
 
   const body = document.getElementById("sidebarBody");
   const heroHtml = renderValuationHero(p);
-  if (appState.dtab === "land") {
+  if (appState.dtab === "valuation") {
+    const v = p.valuation || null;
+    const use = v && v.ok ? v : ((v && v.fallback) || null);
+    const sp = (use && use.split && use.split.ok) ? use.split : null;
+    const comps = (use && Array.isArray(use.comps)) ? use.comps : [];
+    const compRowsHtml = comps.slice(0, 6).map((c, idx) => {
+      const amtTxt = c.comp_total ? `약 ${fmtEokShort(c.comp_total)}` : (c.comp_total_man ? `${Number(c.comp_total_man).toLocaleString()}만원` : "-");
+      const distTxt = c.dist_m ? `${Math.round(c.dist_m)}m` : "";
+      const ratioTxt = c.ratio !== null && c.ratio !== undefined ? `${Number(c.ratio).toFixed(2)}배` : "";
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;${idx > 0 ? "border-top:1px solid var(--border);" : ""}">
+          <div style="min-width:0;">
+            <div style="font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${idx + 1}. ${escapeHtml(c.label || "-")}</div>
+            <div style="font-size:10.5px;color:var(--ink-muted);margin-top:2px;">${escapeHtml(fmtValYm(c.deal_ym))}${distTxt ? ` · ${escapeHtml(distTxt)}` : ""}${c.comp_area ? ` · 대지 ${escapeHtml(fmtArea(c.comp_area))}` : ""}</div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div style="font-size:12px;font-weight:800;color:var(--ink);">${escapeHtml(amtTxt)}</div>
+            ${ratioTxt ? `<div style="font-size:10.5px;color:var(--accent);font-weight:700;margin-top:1px;">${escapeHtml(ratioTxt)}</div>` : ""}
+          </div>
+        </div>`;
+    }).join("");
     body.innerHTML = heroHtml + `
+      <div class="info-card">
+        <h3>추정가 비교 요약</h3>
+        <div class="kv-grid">
+          <div><div class="kv-label">대표 거래·매물가</div><div class="kv-val" style="color:var(--accent);">${p.priceText}</div></div>
+          <div><div class="kv-label">개별공시지가 ${p.officialYm ? `(${p.officialYm})` : ""}</div><div class="kv-val">${fmtOfficial(p.officialPrice, p.officialWon)}</div></div>
+          <div><div class="kv-label">대지면적</div><div class="kv-val">${fmtArea(p.landSqm)}</div></div>
+          <div><div class="kv-label">건물 연면적</div><div class="kv-val">${p.bldgSqm ? fmtArea(p.bldgSqm) : "-"}</div></div>
+        </div>
+        ${(sp && sp.mode === "summation") ? `<div class="lp-note" style="margin-top:8px;">적산법 적용 · 비교사례 ${Number(sp.land_comp_count || 0)}건에서 거래 당시 건물가를 뺀 순수 토지 배수 중앙값(${Number(sp.land_jiga_ratio || 0).toFixed(2)}배) + 건물 원가법 합산</div>` : ""}
+      </div>
+      ${comps.length ? `
+      <div class="info-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+          <h3 style="margin:0;">핵심 비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건 중 상위 ${Math.min(6, comps.length)}건</span></h3>
+          <button type="button" class="pill-toggle" data-open-compmap="1" style="min-height:24px;padding:0 9px;font-size:11px;">전체 지도 ↗</button>
+        </div>
+        ${compRowsHtml}
+      </div>` : ""}
+      ${(use && use.disclaimer) ? `<div style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;padding:0 2px;">※ ${escapeHtml(use.disclaimer)}</div>` : ""}
+    `;
+  } else if (appState.dtab === "land") {
+    body.innerHTML = `
       <div class="info-card">
         <h3>토지 가격</h3>
         <div class="kv-grid">
@@ -3469,7 +3516,7 @@ function renderSidebar() {
     `;
     bindLandPlanEvents();
   } else if (appState.dtab === "building") {
-    body.innerHTML = heroHtml + `
+    body.innerHTML = `
       <div class="info-card">
         <h3>건축물 대장 요약</h3>
         ${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}
@@ -3544,7 +3591,7 @@ function renderSidebar() {
       </div>`;
     const listingMeta = p.listingMeta || null;
     const listingNote = (listingMeta && listingMeta.note) || "현재 이 필지의 공개 매물 연동 전입니다 (네이버 부동산·콘마켓 링크로 확인하세요)";
-    body.innerHTML = heroHtml + `
+    body.innerHTML = `
       <div style="display:flex;gap:6px;margin-bottom:10px;">
         <button type="button" class="pill-toggle ${isTrade ? "on" : ""}" data-dealsub="trade" style="flex:1;justify-content:center;padding:7px 10px;">실거래 <strong>${exactItems.length}</strong></button>
         <button type="button" class="pill-toggle ${!isTrade ? "on" : ""}" data-dealsub="listing" style="flex:1;justify-content:center;padding:7px 10px;">매물 <strong>${listingItems.length}</strong></button>
@@ -3598,7 +3645,6 @@ function renderSidebar() {
     });
   } else if (appState.dtab === "act") {
     renderActTab(body, p);
-    body.insertAdjacentHTML("afterbegin", heroHtml);
   } else {
     const fmtKindLabel = k => (k === "단독주택" ? "단독/다가구" : k === "상업·업무" ? "상업/업무" : k === "공장·창고" ? "공장/창고" : (k || "유형 미확인"));
     const propKind = p.propKind || "";
@@ -3618,7 +3664,7 @@ function renderSidebar() {
     const avgPy = priced.length ? Math.round(priced.reduce((s, x) => s + x.unitManPy, 0) / priced.length) : 0;
     const avgText = avgPy > 0 ? fmtUnitManPerPyeong(avgPy) : "-";
 
-    body.innerHTML = heroHtml + `
+    body.innerHTML = `
       <div class="info-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;">
         <span class="pill-toggle on" style="min-height:24px;padding:0 9px;font-size:11.5px;${propKind === "상업·업무" ? "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);" : ""}">${propKind ? `유형: ${escapeHtml(kindLabel)} 거래만` : "유형 미확인 · 전체 거래"}</span>
         <span style="font-size:11px;color:var(--ink-muted);text-align:right;">${propKind ? "현재 물건과 같은 유형의 거래만 표시" : "물건 유형을 확인하지 못해 전체 거래를 표시합니다"}</span>
