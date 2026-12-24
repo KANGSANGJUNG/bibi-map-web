@@ -5568,6 +5568,9 @@ def parcel_polygon():
     hit = _cache_read(ckey, PARCEL_POLY_TTL_SEC)
     if isinstance(hit, dict) and hit.get("ok"):
         return jsonify(hit)
+    domain = (os.environ.get("VWORLD_DOMAIN") or (request.host_url or "").rstrip("/") or "https://port-0-bibi-map-web-my178dkee9a4d1e2.sel3.cloudtype.app").strip()
+    if domain.startswith("http://") and ".cloudtype.app" in domain:
+        domain = "https://" + domain[len("http://"):]
     d = {}
     try:
         r = requests.get(
@@ -5577,6 +5580,7 @@ def parcel_polygon():
                 "request": "GetFeature",
                 "data": "LP_PA_CBND_BUBUN",
                 "key": key,
+                "domain": domain,
                 "attrFilter": f"pnu:=:{pnu}",
                 "crs": "EPSG:4326",
                 "format": "json",
@@ -5584,6 +5588,7 @@ def parcel_polygon():
                 "attribute": "true",
                 "size": "10",
             },
+            headers={"Referer": domain + "/", "User-Agent": "Mozilla/5.0"},
             timeout=8,
         )
         if r.status_code == 200:
