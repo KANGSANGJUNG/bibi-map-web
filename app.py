@@ -1982,7 +1982,14 @@ def _fintate_trade_item(row, umd: str = "", jibun: str = ""):
 FINTATE_DOTS_URL = "https://fintate.com/api/map/dots"
 FINTATE_NEARBY_RADIUS_M = 500
 FINTATE_NEARBY_TTL_SEC = FINTATE_TTL_SEC
-FINTATE_NEARBY_TYPE = {"상업·업무": "COMMERCIAL", "토지": "LAND", "단독주택": "DETACHED_HOUSE", "공장·창고": "INDUSTRIAL"}
+FINTATE_NEARBY_TYPE = {
+    "상업·업무": "COMMERCIAL",
+    "토지": "LAND",
+    "단독주택": "DETACHED_HOUSE",
+    "공장·창고": "INDUSTRIAL",
+    "연립·다세대": "ROW_HOUSE",
+    "오피스텔": "OFFICETEL",
+}
 
 
 def _haversine_m(lat1, lng1, lat2, lng2):
@@ -2095,6 +2102,10 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu=""):
         if prop_kind == "상업·업무":
             area = b_area
             ext = land_area if land_area > 0 else b_area
+        elif prop_kind in ("연립·다세대", "오피스텔"):
+            # 호실(구분소유) 거래이므로 전용면적(area) 기준 평당가를 사용한다
+            area = b_area
+            ext = b_area
         else:
             ext = land_area if land_area > 0 else b_area
             area = ext
