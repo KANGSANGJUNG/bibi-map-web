@@ -2975,8 +2975,8 @@ def _simple_pyeong_fallback(prop_kind: str, similar_trades, target_area: float, 
     }
 
 
-def _apt_valuation(exact_trades, similar_trades):
-    """아파트: 동일 단지(없으면 인근 단지) 최근 실거래의 평당 단가 중앙값 × 최근 거래 면적."""
+def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트"):
+    """아파트 / 연립·다세대 / 오피스텔: 동일 단지·필지(없으면 인근) 최근 실거래 평당 단가 중앙값 × 최근 거래 면적."""
     def prep(t):
         amt = _man_from_amount(t.get("deal_amount"))
         area = float(t.get("area") or 0)
@@ -2993,7 +2993,7 @@ def _apt_valuation(exact_trades, similar_trades):
     src = "exact"
     pool = ex
     if len(pool) < 3:
-        sim = [x for x in (prep(t) for t in (similar_trades or []) if (t.get("kind") in (None, "", "아파트"))) if x]
+        sim = [x for x in (prep(t) for t in (similar_trades or []) if (t.get("kind") in (None, "", prop_kind))) if x]
         if sim:
             src = "similar"
             pool = sim + ex
@@ -3044,13 +3044,14 @@ def _apt_valuation(exact_trades, similar_trades):
             "unit_man_py": round(x["unit"], 1),
             "source": t.get("source") or "실거래",
         })
-    scope = "동일 단지" if src == "exact" else "인근 단지"
+    scope = ("동일 단지" if prop_kind == "아파트" else "동일 필지") if src == "exact" else ("인근 단지" if prop_kind == "아파트" else "인근 유사")
     area_note = "" if len(band) >= 3 else " (동일 면적대 3건 미만 → 최근 거래 전체)"
+    method_key = "apt_recent_median" if prop_kind == "아파트" else "unit_recent_median"
     return {
         "ok": True,
-        "method": "apt_recent_median",
-        "badge": f"아파트 최근 실거래 중앙값 · {scope} {len(kept)}건",
-        "method_label": "아파트 최근 실거래 비교",
+        "method": method_key,
+        "badge": f"{prop_kind} 최근 실거래 중앙값 · {scope} {len(kept)}건",
+        "method_label": f"{prop_kind} 최근 실거래 비교",
         "est_total": int(round(med * ref_py * 10000)),
         "est_low": int(round(q1 * ref_py * 10000)),
         "est_high": int(round(q3 * ref_py * 10000)),
@@ -3093,21 +3094,22 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             return None
     target_lat = _opt_coord((found or {}).get("lat"))
     target_lng = _opt_coord((found or {}).get("lng"))
-    if prop_kind not in ("상업·업무", "토지", "아파트", "단독주택", "공장·창고"):
+    if prop_kind not in ("상업·업무", "토지", "아파트", "단독주택", "공장·창고", "연립·다세대", "오피스텔"):
         reason = (
-            f"'{prop_kind}' 용도는 이 추정가 방식(토지·단독/다가구·상업/업무·공장/창고·아파트)의 대상이 아니어서 추정가를 계산하지 않았습니다."
+            f"'{prop_kind}' 용도는 이 추정가 방식(토지·단독/다가구·상업/업무·공장/창고·아파트·연립/다세대·오피스텔)의 대상이 아니어서 추정가를 계산하지 않았습니다."
             if prop_kind else "물건 유형을 확인하지 못해 추정가를 계산하지 않았습니다."
         )
         return {"ok": False, "method": "none", "badge": "추정가 산정 보류", "reason": reason, "disclaimer": disclaimer,
                 "target_lat": target_lat, "target_lng": target_lng}
 
-    if prop_kind == "아파트":
-        apt = _apt_valuation(exact_trades, similar_trades)
+    if prop_kind in ("아파트", "연립·다세대", "오피스텔"):
+        apt = _apt_valuation(exact_trades, similar_trades, prop_kind=prop_kind)
         if apt:
             apt["target_lat"] = target_lat
             apt["target_lng"] = target_lng
             return apt
-        return {"ok": False, "method": "apt_recent_median", "badge": "추정가 산정 보류", "reason": "최근 아파트 실거래(면적·금액) 자료가 부족해 추정가를 계산하지 않았습니다.", "disclaimer": disclaimer,
+        method_key = "apt_recent_median" if prop_kind == "아파트" else "unit_recent_median"
+        return {"ok": False, "method": method_key, "badge": "추정가 산정 보류", "reason": f"최근 {prop_kind} 실거래(면적·금액) 자료가 부족해 추정가를 계산하지 않았습니다.", "disclaimer": disclaimer,
                 "target_lat": target_lat, "target_lng": target_lng}
 
     # ---- 공시지가 배수 비교 (상업·업무 · 토지) ----
