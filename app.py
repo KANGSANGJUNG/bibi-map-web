@@ -207,19 +207,37 @@ def classify_main_purps(main_purps: str) -> str:
 
 def _refine_prop_kind_by_floors(prop_kind: str, building, pnu):
     """건축물대장 주용도가 '공동주택'·'업무시설'처럼 뭉뚱그려져 있을 때
-    층별 주용도(다세대주택/연립주택·오피스텔)로 유형을 세분한다.
+    기타용도(useEtc/etc_purps) 및 층별 주용도(다세대주택/연립주택·오피스텔)로 유형을 세분한다.
 
     예) 사직동 99-36: 주용도 '공동주택' → 층별 주용도 다세대주택 5/6층 → '연립·다세대'
+        신길동 90-28: 주용도 '공동주택' · 기타용도 '다세대주택' → '연립·다세대'
         사직동 112-4: 주용도 '업무시설' → 층별 주용도 오피스텔 8/12층 → '오피스텔'
     반환: (prop_kind, basis) — 세분했을 때만 basis가 채워진다.
     """
     if prop_kind not in ("아파트", "상업·업무", ""):
         return prop_kind, ""
+    # 1) 건축물대장 기타용도(etc_purps)에 다세대·연립·오피스텔이 명시돼 있으면 최우선으로 세분
+    etc_purps = ((building or {}).get("etc_purps") or "").strip()
+    if etc_purps:
+        ek = classify_main_purps(etc_purps)
+        if prop_kind == "아파트" and ek in ("연립·다세대", "오피스텔"):
+            return ek, f"건축물대장 기타용도({etc_purps}) 기준"
+        if prop_kind in ("상업·업무", "") and ek in ("오피스텔", "연립·다세대"):
+            return ek, f"건축물대장 기타용도({etc_purps}) 기준"
+    # 2) 층별 주용도(로컬 사직동 → building.floor_uses → 전국 핀테이트 floors 캐시)
     uses = []
     if isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit():
         uses = [f.get("mainPurps") or "" for f in floors_for_pnu(pnu)]
     if not uses and building:
         uses = [u for u in (building.get("floor_uses") or []) if u]
+    if not uses and isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit():
+        detail = _fintate_parcel_detail(pnu)
+        if detail:
+            uses = [
+                (f.get("use") or f.get("useEtc") or "")
+                for f in (detail.get("floors") or [])
+                if isinstance(f, dict)
+            ]
     uses = [u for u in uses if u]
     if not uses:
         return prop_kind, ""
