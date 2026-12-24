@@ -731,12 +731,13 @@ button:active { transform: scale(0.98); }
   color: var(--accent);
 }
 
-/* 면적 단위 세그먼트 토글 (㎡ / 평) */
+/* 면적 단위 세그먼트 토글 (㎡ / 평) — 슬림·단정 스타일 */
 .unit-seg {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 2px;
+  height: 30px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface-alt);
@@ -744,18 +745,20 @@ button:active { transform: scale(0.98); }
 }
 
 .unit-seg-btn {
-  min-height: 44px;
-  min-width: 56px;
-  padding: 0 14px;
+  min-height: 24px;
+  min-width: 34px;
+  padding: 0 9px;
   border-radius: 999px;
   border: 1px solid transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 11.5px;
+  font-weight: 700;
   color: var(--ink-muted);
   white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
 .unit-seg-btn.on {
@@ -2074,21 +2077,6 @@ button:active { transform: scale(0.98); }
       <div id="searchDropdown" class="search-dropdown" hidden></div>
     </form>
 
-    <div class="layer-group">
-      <button type="button" class="pill-toggle on" data-layer="recommend"><span class="dot" style="background:var(--accent);"></span>추천 <span id="cntRec">4</span></button>
-      <button type="button" class="pill-toggle on" data-layer="trade"><span class="dot" style="background:var(--amber);"></span>실거래</button>
-      <button type="button" class="pill-toggle on" data-layer="listing"><span class="dot" style="background:var(--green);"></span>매물</button>
-    </div>
-
-    <select class="filter-select" id="typeFilter">
-      <option value="전체">유형: 전체</option>
-      <option value="아파트">아파트</option>
-      <option value="재개발">재개발</option>
-      <option value="재건축">재건축</option>
-      <option value="상가">상가</option>
-      <option value="토지">토지</option>
-    </select>
-
     <div class="unit-seg" id="unitSeg" role="group" aria-label="면적 단위 선택">
       <button type="button" class="unit-seg-btn" data-unit="sqm" aria-pressed="false">㎡</button>
       <button type="button" class="unit-seg-btn on" data-unit="pyeong" aria-pressed="true">평</button>
@@ -2126,7 +2114,6 @@ button:active { transform: scale(0.98); }
 
     <!-- 우측/상단 지도 캔버스: 사직동 내장 타일 지도(기본) + 구글 지도(앱) 전환 -->
     <section class="map-stage" style="display:flex;flex-direction:column;">
-      <div class="parcel-strip" id="parcelStrip"></div>
       <div class="map-box" id="mapBox">
         <div class="map-viewport" id="localMap" aria-label="사직동 내장 지도">
           <img class="map-layer" data-z="15" src="tiles/z15.jpg" alt="사직동 일대 지도 (확대 15)" draggable="false">
@@ -2757,18 +2744,20 @@ function buildCustomParcel(query, hint) {
 function renderMap() {
   const items = filteredParcels();
   const strip = document.getElementById("parcelStrip");
-  const allStrip = appState.customParcel ? [appState.customParcel, ...items] : items;
-  strip.innerHTML = allStrip.map(p => `
-    <button type="button" class="parcel-chip ${p.id === appState.selectedId ? "active" : ""}" data-pid="${p.id}">
-      ${p.tag}
-    </button>
-  `).join("");
-  strip.querySelectorAll("[data-pid]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      appState.selectedId = btn.dataset.pid;
-      renderAll();
+  if (strip) {
+    const allStrip = appState.customParcel ? [appState.customParcel, ...items] : items;
+    strip.innerHTML = allStrip.map(p => `
+      <button type="button" class="parcel-chip ${p.id === appState.selectedId ? "active" : ""}" data-pid="${p.id}">
+        ${p.tag}
+      </button>
+    `).join("");
+    strip.querySelectorAll("[data-pid]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        appState.selectedId = btn.dataset.pid;
+        renderAll();
+      });
     });
-  });
+  }
 
   const p = activeParcel();
   document.getElementById("mapBadgeAddr").textContent = p.jibun;
@@ -3362,17 +3351,18 @@ function renderSidebar() {
     const listingItems = p.listingItems || [];
     const isTrade = appState.dealSubTab !== "listing";
     const meta = p.tradesMeta || null;
+    const fmtKindLabel = k => (k === "단독주택" ? "단독/다가구" : k === "상업·업무" ? "상업/업무" : k === "공장·창고" ? "공장/창고" : (k || "유형 미확인"));
     const propKind = p.propKind || "";
-    const kindLabel = propKind || "유형 미확인";
+    const kindLabel = fmtKindLabel(propKind);
     const periodText = (meta && meta.period_text) ? meta.period_text : "";
     const years = (meta && meta.years) ? meta.years : 0;
     const firstYear = (meta && meta.first_year) ? meta.first_year : "";
     const lastYear = (meta && meta.last_year) ? meta.last_year : "";
     const metaSource = (meta && meta.source) ? meta.source : "국토교통부 실거래가";
-    const metaKind = (meta && meta.kind_label) ? meta.kind_label : "아파트·상업·업무";
+    const metaKind = (meta && meta.kind_label) ? fmtKindLabel(meta.kind_label) : "토지·단독/다가구·상업/업무·공장/창고";
     const metaLine = `${metaSource}${metaKind ? ` · ${metaKind}` : ""}${periodText ? ` · ${periodText}` : ""}${years > 1 ? ` · 최근 ${years}년` : ""}`;
     const areaText = sqm => (sqm > 0 ? fmtArea(sqm, "-") : "-");
-    const kindBadge = `<span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size:11px;flex-shrink:0;${propKind === "상업·업무" ? "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);" : ""}">${propKind ? `유형: ${escapeHtml(propKind)}` : "유형 미확인"}</span>`;
+    const kindBadge = `<span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size:11px;flex-shrink:0;${propKind === "상업·업무" ? "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);" : ""}">${propKind ? `유형: ${escapeHtml(kindLabel)}` : "유형 미확인"}</span>`;
     const tradeCard = it => `
       <div style="padding:10px 0;border-bottom:1px solid var(--border);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
@@ -3460,8 +3450,9 @@ function renderSidebar() {
     renderActTab(body, p);
     body.insertAdjacentHTML("afterbegin", heroHtml);
   } else {
+    const fmtKindLabel = k => (k === "단독주택" ? "단독/다가구" : k === "상업·업무" ? "상업/업무" : k === "공장·창고" ? "공장/창고" : (k || "유형 미확인"));
     const propKind = p.propKind || "";
-    const kindLabel = propKind || "유형 미확인";
+    const kindLabel = fmtKindLabel(propKind);
     const simMeta = p.similarMeta || null;
     const simSourceText = (simMeta && simMeta.source) ? `출처: ${simMeta.source}${simMeta.period ? ` · ${simMeta.period}` : ""}` : "";
     const simNoteText = (simMeta && simMeta.note) ? `※ ${simMeta.note}` : "";
@@ -3479,7 +3470,7 @@ function renderSidebar() {
 
     body.innerHTML = heroHtml + `
       <div class="info-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;">
-        <span class="pill-toggle on" style="min-height:24px;padding:0 9px;font-size:11.5px;${propKind === "상업·업무" ? "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);" : ""}">${propKind ? `유형: ${escapeHtml(propKind)} 거래만` : "유형 미확인 · 전체 거래"}</span>
+        <span class="pill-toggle on" style="min-height:24px;padding:0 9px;font-size:11.5px;${propKind === "상업·업무" ? "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);" : ""}">${propKind ? `유형: ${escapeHtml(kindLabel)} 거래만` : "유형 미확인 · 전체 거래"}</span>
         <span style="font-size:11px;color:var(--ink-muted);text-align:right;">${propKind ? "현재 물건과 같은 유형의 거래만 표시" : "물건 유형을 확인하지 못해 전체 거래를 표시합니다"}</span>
       </div>
       <div class="info-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;">
@@ -4380,10 +4371,13 @@ document.querySelectorAll("[data-layer]").forEach(btn => {
   });
 });
 
-document.getElementById("typeFilter").addEventListener("change", e => {
-  appState.typeFilter = e.target.value;
-  renderMap();
-});
+const _typeFilterEl = document.getElementById("typeFilter");
+if (_typeFilterEl) {
+  _typeFilterEl.addEventListener("change", e => {
+    appState.typeFilter = e.target.value;
+    renderMap();
+  });
+}
 
 const SEARCH_HISTORY_KEY = "bibi_search_history_v1";
 const SEARCH_HISTORY_MAX = 10;

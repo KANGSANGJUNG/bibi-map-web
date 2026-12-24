@@ -177,17 +177,18 @@ def _trade_payload():
 
 
 _APT_KW = ("공동주택", "아파트")
+_FAC_KW = ("공장", "창고", "위험물저장", "분뇨", "자원순환", "운수")
 _COMM_KW = (
     "근린생활", "업무", "판매", "숙박", "위락", "운동", "의료", "교육연구",
-    "문화", "종교", "창고", "공장", "상가", "소매", "운수", "자동차",
-    "위험물", "장례", "동물", "분뇨",
+    "문화", "종교", "상가", "소매", "자동차",
+    "장례", "동물",
 )
 _HOUSE_KW = ("단독주택", "다가구", "다중주택")
 _ROW_KW = ("다세대", "연립주택", "연립")
 
 
 def classify_main_purps(main_purps: str) -> str:
-    """건축물대장 주용도로 물건 유형(아파트/연립·다세대/오피스텔/상업·업무/단독주택)을 가른다."""
+    """건축물대장 주용도로 물건 유형(토지/단독주택/상업·업무/공장·창고/아파트/연립·다세대/오피스텔)을 가른다."""
     mp = main_purps or ""
     if "오피스텔" in mp:
         return "오피스텔"
@@ -195,6 +196,8 @@ def classify_main_purps(main_purps: str) -> str:
         return "연립·다세대"
     if any(k in mp for k in _APT_KW):
         return "아파트"
+    if any(k in mp for k in _FAC_KW):
+        return "공장·창고"
     if any(k in mp for k in _COMM_KW):
         return "상업·업무"
     if any(k in mp for k in _HOUSE_KW):
@@ -1539,7 +1542,7 @@ LIVE_TTL_LONG = 24 * 3600
 #   · 콘마켓 필터 값: all / land(토지) / slh(단독·다가구) / srbld(상업·업무) / indu(공장·창고)
 #   · 단독주택은 'all'(전 유형 혼합·거리순 50건)에 묻혀 2014~2017년 거래만 잡히던 문제가 있어
 #     전용 필터 'slh'를 쓴다. 'slh' 응답 행의 icon_type은 'sfh'로 내려온다.
-CM_ICON_BY_KIND = {"상업·업무": "srbld", "토지": "land", "아파트": "apt", "단독주택": "slh", "": "all"}
+CM_ICON_BY_KIND = {"상업·업무": "srbld", "토지": "land", "아파트": "apt", "단독주택": "slh", "공장·창고": "indu", "": "all"}
 CM_KIND_BY_ICON = {
     "comm": "상업·업무",
     "srbld": "상업·업무",
@@ -1547,6 +1550,7 @@ CM_KIND_BY_ICON = {
     "sfh": "단독주택",
     "slh": "단독주택",
     "fac": "공장·창고",
+    "indu": "공장·창고",
 }
 
 
@@ -1806,6 +1810,7 @@ FINTATE_KIND_BY_TYPE = {
     "DETACHED_HOUSE": "단독주택",
     "ROW_HOUSE": "연립·다세대",
     "OFFICETEL": "오피스텔",
+    "INDUSTRIAL": "공장·창고",
 }
 
 
@@ -1959,7 +1964,7 @@ def _fintate_trade_item(row, umd: str = "", jibun: str = ""):
 FINTATE_DOTS_URL = "https://fintate.com/api/map/dots"
 FINTATE_NEARBY_RADIUS_M = 500
 FINTATE_NEARBY_TTL_SEC = FINTATE_TTL_SEC
-FINTATE_NEARBY_TYPE = {"상업·업무": "COMMERCIAL", "토지": "LAND", "단독주택": "DETACHED_HOUSE"}
+FINTATE_NEARBY_TYPE = {"상업·업무": "COMMERCIAL", "토지": "LAND", "단독주택": "DETACHED_HOUSE", "공장·창고": "INDUSTRIAL"}
 
 
 def _haversine_m(lat1, lng1, lat2, lng2):
@@ -2293,7 +2298,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
 
     # 2.5) 핀테이트: 전국 필지 실거래 (국토부 토지·상업·업무·단독·연립·오피스텔 원본을 필지에 매칭)
     fintate_exact = []
-    fintate_kinds = ("상업·업무", "토지", "단독주택", "연립·다세대", "오피스텔")
+    fintate_kinds = ("상업·업무", "토지", "단독주택", "공장·창고", "연립·다세대", "오피스텔")
     if (
         isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()
         and prop_kind in fintate_kinds
@@ -2307,8 +2312,8 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         same = [t for t in f_all if t["kind"] == prop_kind]
         if prop_kind == "토지":
             fintate_exact = same
-        elif prop_kind in ("상업·업무", "단독주택"):
-            # 대지 필지: 상업·업무(또는 단독주택) 거래가 없으면 같은 필지의 토지(대지) 거래로 보완한다
+        elif prop_kind in ("상업·업무", "단독주택", "공장·창고"):
+            # 대지 필지: 상업·업무(또는 단독주택/공장·창고) 거래가 없으면 같은 필지의 토지(대지) 거래로 보완한다
             fintate_exact = same if same else [t for t in f_all if t["kind"] == "토지"]
         else:
             # 연립·다세대 / 오피스텔: 한 필지에 두 유형이 섞여 내려오므로 현재 유형 행만 쓴다(예: 사직동 112-4)
@@ -2333,7 +2338,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if (
         isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()
         and lat is not None and lng is not None
-        and prop_kind in ("상업·업무", "토지", "단독주택")
+        and prop_kind in ("상업·업무", "토지", "단독주택", "공장·창고")
     ):
         icon = CM_ICON_BY_KIND.get(prop_kind, "all")
         rows = _cm_fetch_similar(pnu, lat, lng, icon, 500, 50)
@@ -2441,7 +2446,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     # 4) 정확 거래(이 필지)
     if prop_kind == "아파트":
         exact = _merge_exact_trades(live_exact, local_exact, prop_kind)
-    elif prop_kind in ("상업·업무", "토지", "단독주택", "연립·다세대", "오피스텔"):
+    elif prop_kind in ("상업·업무", "토지", "단독주택", "공장·창고", "연립·다세대", "오피스텔"):
         local_k = [t for t in local_exact if (t.get("kind") or "") == prop_kind]
         if fintate_exact:
             f_kinds = {t.get("kind") for t in fintate_exact}
@@ -2534,6 +2539,8 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         empty_note = "이 필지의 토지 실거래는 공개 조회에서 확인되지 않았습니다. 아래 유사거래를 참고하세요"
     elif prop_kind == "단독주택":
         empty_note = "이 필지의 단독주택 실거래는 공개 조회에서 확인되지 않았습니다. 아래 유사거래를 참고하세요"
+    elif prop_kind == "공장·창고":
+        empty_note = "이 필지의 공장·창고 실거래는 공개 조회에서 확인되지 않았습니다. 아래 유사거래를 참고하세요"
     elif prop_kind == "연립·다세대":
         empty_note = "이 필지의 연립·다세대 실거래는 공개 조회에서 확인되지 않았습니다. 아래 유사거래를 참고하세요"
     elif prop_kind == "오피스텔":
@@ -2554,7 +2561,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
             (f"콘마켓 공개 API 기준 · 국토부 {kind_txt} 실거래 일부 누락 가능" if kind_txt else "콘마켓 공개 API 기준 · 국토부 실거래 일부 누락 가능")
             + " · 오래된 거래가 섞여 있을 수 있음"
         )
-    elif cm_similar and prop_kind in ("토지", "상업·업무", "단독주택"):
+    elif cm_similar and prop_kind in ("토지", "상업·업무", "단독주택", "공장·창고"):
         if ft_had and cm_had:
             lead = "아래 유사거래는 콘마켓·핀테이트 공개 API 기준 · 국토부 "
         elif ft_had:
@@ -2668,6 +2675,8 @@ def _ratio_floor(prop_kind: str, land) -> float:
     """유형·지목별 공시지가 배수 하한선 (도심 건물·대지는 지분·특수거래 차단, 임야·농지는 저가 거래 허용)."""
     if prop_kind in ("상업·업무", "단독주택"):
         return 0.9
+    if prop_kind == "공장·창고":
+        return 0.8
     if prop_kind == "토지":
         jm = str((land or {}).get("jimok") or "").strip()
         if jm in ("대", "잡종지", "공장용지", "창고용지", "주유소용지", "주차장"):
@@ -3084,9 +3093,9 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             return None
     target_lat = _opt_coord((found or {}).get("lat"))
     target_lng = _opt_coord((found or {}).get("lng"))
-    if prop_kind not in ("상업·업무", "토지", "아파트", "단독주택"):
+    if prop_kind not in ("상업·업무", "토지", "아파트", "단독주택", "공장·창고"):
         reason = (
-            f"'{prop_kind}' 용도는 이 추정가 방식(상업·업무·토지·아파트·단독주택)의 대상이 아니어서 추정가를 계산하지 않았습니다."
+            f"'{prop_kind}' 용도는 이 추정가 방식(토지·단독/다가구·상업/업무·공장/창고·아파트)의 대상이 아니어서 추정가를 계산하지 않았습니다."
             if prop_kind else "물건 유형을 확인하지 못해 추정가를 계산하지 않았습니다."
         )
         return {"ok": False, "method": "none", "badge": "추정가 산정 보류", "reason": reason, "disclaimer": disclaimer,
