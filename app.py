@@ -299,7 +299,7 @@ def _fintate_parcel_detail(pnu):
     네트워크 실패·429·404 는 None(캐시 안 함). 건축물대장 필드가 없는 응답도 None."""
     if not (isinstance(pnu, str) and re.fullmatch(r"\d{19}", pnu or "")):
         return None
-    key = f"fintate_parcel2:{pnu}"
+    key = f"fintate_parcel3:{pnu}"
     hit = _cache_read(key, FINTATE_BUILDING_TTL)
     if hit is not None:
         return hit or None
@@ -319,7 +319,14 @@ def _fintate_parcel_detail(pnu):
     # 아파트 단지(52동) 원본이 185KB까지 커서 필요한 필드만 추려 캐시한다.
     slim = {
         "pnu": pnu,
-        "land": {k: (d.get("land") or {}).get(k) for k in ("jibun", "area")} if isinstance(d.get("land"), dict) else {},
+        "land": {
+            k: (d.get("land") or {}).get(k)
+            for k in ("jibun", "jimok", "area", "zone1", "zone2", "useSituation", "roadSide", "officialPrice", "priceYear")
+        } if isinstance(d.get("land"), dict) else {},
+        "landUsePlan": [
+            {k: x.get(k) for k in ("zoneCode", "zoneName", "conflict", "nationalPlanAct")}
+            for x in (d.get("landUsePlan") or []) if isinstance(x, dict)
+        ],
         "buildings": [
             {k: b.get(k) for k in _FINTATE_BLD_KEYS}
             for b in d.get("buildings") if isinstance(b, dict)
@@ -2768,13 +2775,65 @@ def _jiga_rows_cached(pnu: str):
     return rows
 
 
+def _fintate_land_fallback(pnu: str):
+    """토지이음 luLandDet.jsp 장애(코드:-1 등) 시 핀테이트(공적자료 기반 캐시)로 토지 기본·이용계획 보완."""
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+        return {}
+    try:
+        d = _fintate_parcel_detail(pnu) or {}
+    except Exception:
+        return {}
+    land = d.get("land") or {}
+    blds = d.get("buildings") or []
+    addr = ""
+    if blds and isinstance(blds[0], dict):
+        addr = blds[0].get("jibunAddress") or blds[0].get("roadAddress") or ""
+    marks1, marks2 = [], []
+    for item in (d.get("landUsePlan") or []):
+        if not isinstance(item, dict):
+            continue
+        zn = (item.get("zoneName") or "").strip()
+        if not zn:
+            continue
+        cf = (item.get("conflict") or "").strip()
+        lbl = f"{zn} ({cf})" if cf and cf not in zn else zn
+        if item.get("nationalPlanAct"):
+            marks1.append(lbl)
+        else:
+            marks2.append(lbl)
+    zone_raw = (land.get("zone1") or "").strip()
+    if zone_raw == "지정되지않음":
+        zone_raw = ""
+    zone = _canonical_zone(*(marks1 + ([zone_raw] if zone_raw else []))) or zone_raw or None
+    def _to_float(v):
+        try:
+            return float(str(v).replace(",", "").strip()) if v not in (None, "") else 0.0
+        except Exception:
+            return 0.0
+    area_v = _to_float(land.get("area"))
+    price_v = _to_float(land.get("officialPrice"))
+    price_yr = str(land.get("priceYear") or "").strip()
+    return {
+        "loc": addr or None,
+        "jimok": (land.get("jimok") or "").strip() or None,
+        "area": area_v if area_v > 0 else None,
+        "zone": zone,
+        "road_side": (land.get("roadSide") or "").strip() or None,
+        "official_won": int(price_v) if price_v > 0 else None,
+        "official_ym": f"{price_yr}/01" if price_yr else "",
+        "land_use_zones": marks1,
+        "other_laws": marks2,
+        "from_fintate": True,
+    }
+
+
 def _eum_basic_cached(pnu: str):
-    """PNU만으로 토지이음에서 면적·최신 공시지가를 확인한다 (30일 캐시)."""
+    """PNU만으로 토지이음에서 면적·최신 공시지가를 확인한다 (30일 캐시, 실패 시 핀테이트 백업)."""
     if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
         return {}
     key = f"eum_basic:{pnu}"
     hit = _cache_read(key, JIGA_TTL_SEC)
-    if hit is not None:
+    if hit is not None and hit.get("area") and hit.get("official_won"):
         return hit
     out = {}
     try:
@@ -2805,8 +2864,20 @@ def _eum_basic_cached(pnu: str):
             out["official_won"] = rows[-1]["won"]
             out["official_ym"] = rows[-1]["ym"]
     except Exception:
-        return out
-    if out.get("area") or out.get("official_won"):
+        pass
+    # 토지이음 장애/누락 시 핀테이트 공적자료로 보완
+    if not out.get("area") or not out.get("official_won"):
+        fb = _fintate_land_fallback(pnu)
+        if not out.get("area") and fb.get("area"):
+            out["area"] = fb["area"]
+        if not out.get("loc") and fb.get("loc"):
+            out["loc"] = fb["loc"]
+        if not out.get("official_won") and fb.get("official_won"):
+            out["official_won"] = fb["official_won"]
+            out["official_ym"] = fb.get("official_ym") or ""
+        if fb.get("from_fintate"):
+            out["fallback_source"] = "fintate"
+    if out.get("area") and out.get("official_won") and not out.get("fallback_source"):
         _cache_write(key, out)
     return out
 
@@ -4382,16 +4453,40 @@ def fetch_eum_land(resolved_addr: str, query: str):
         trend_man = [round(x["won"] / 10000, 2) for x in jiga_rows[-10:]]
         trend_labels = [x["ym"][:4] for x in jiga_rows[-10:]]
 
+        loc_out = m_loc.group(1).strip() if m_loc else None
+        jimok_out = m_jimok.group(1).strip() if m_jimok else None
+        road_side_out = None
+        fallback_note = None
+        if not area_val or not jimok_out or not zone_out or not cur_won:
+            fb = _fintate_land_fallback(pnu)
+            used_fb = False
+            if not loc_out and fb.get("loc"):
+                loc_out = fb["loc"]; used_fb = True
+            if not jimok_out and fb.get("jimok"):
+                jimok_out = fb["jimok"]; used_fb = True
+            if not area_val and fb.get("area"):
+                area_val = fb["area"]; used_fb = True
+            if not zone_out and fb.get("zone"):
+                zone_out = fb["zone"]; used_fb = True
+            if not cur_won and fb.get("official_won"):
+                cur_won = fb["official_won"]; used_fb = True
+            if fb.get("road_side"):
+                road_side_out = fb["road_side"]
+            if used_fb:
+                fallback_note = "토지이음 일시 장애로 핀테이트 공적자료 기반 백업 표시"
+
         return {
             "pnu": pnu,
-            "loc": m_loc.group(1).strip() if m_loc else None,
-            "jimok": m_jimok.group(1).strip() if m_jimok else None,
+            "loc": loc_out,
+            "jimok": jimok_out,
             "area": area_val,
             "zone": zone_out,
+            "road_side": road_side_out,
             "official_won": cur_won,
             "official_ym": jiga_rows[-1]["ym"] if jiga_rows else None,
             "trend": trend_man if len(trend_man) >= 2 else None,
             "trend_labels": trend_labels if len(trend_labels) >= 2 else None,
+            "fallback_note": fallback_note,
             "eum_url": f"https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?mode=search&selSido={pnu[:2]}&selSgg={pnu[2:5]}&selUmd={pnu[5:8]}&selRi={pnu[8:10]}&landGbn={pnu[10]}&bobn={pnu[11:15]}&bubn={pnu[15:19]}&pnu={pnu}",
         }
     except Exception:
@@ -5424,7 +5519,26 @@ def fetch_eum_plan_meta(pnu):
     marks3 = _parse_eum_marks(page, "present_mark3")
     ords = _parse_eum_ordinances(page)
     loc = m_loc.group(1).strip() if m_loc else ""
+    jimok_val = m_jimok.group(1).strip() if m_jimok else None
+    area_val = float(m_area.group(1).replace(",", "")) if m_area else None
     zone = _canonical_zone(*marks1)
+    pending = False
+    if not marks1 or not zone or not area_val or not loc:
+        fb = _fintate_land_fallback(pnu)
+        if not marks1 and fb.get("land_use_zones"):
+            marks1 = fb["land_use_zones"]
+            pending = True
+        if not marks2 and fb.get("other_laws"):
+            marks2 = fb["other_laws"]
+            pending = True
+        if not loc and fb.get("loc"):
+            loc = fb["loc"]
+        if not jimok_val and fb.get("jimok"):
+            jimok_val = fb["jimok"]
+        if not area_val and fb.get("area"):
+            area_val = fb["area"]
+        if not zone:
+            zone = fb.get("zone") or _canonical_zone(*marks1)
     eum_url = (
         f"https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?mode=search&selSido={pnu[:2]}&selSgg={pnu[2:5]}"
         f"&selUmd={pnu[5:8]}&selRi={pnu[8:10]}&landGbn={pnu[10]}&bobn={pnu[11:15]}&bubn={pnu[15:19]}&pnu={pnu}"
@@ -5438,7 +5552,6 @@ def fetch_eum_plan_meta(pnu):
         if t:
             cand_names.append(f"{t} 도시계획 조례")
     cand_names = list(dict.fromkeys([n for n in cand_names if n]))
-    pending = False
     ord_meta = None
     for nm in cand_names[:4]:
         try:
@@ -5452,8 +5565,8 @@ def fetch_eum_plan_meta(pnu):
     meta = {
         "pnu": pnu,
         "loc": loc or None,
-        "jimok": m_jimok.group(1).strip() if m_jimok else None,
-        "area": float(m_area.group(1).replace(",", "")) if m_area else None,
+        "jimok": jimok_val,
+        "area": area_val,
         "eum_url": eum_url,
         "land_use_zones": marks1,
         "other_laws": marks2,
