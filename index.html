@@ -3294,7 +3294,6 @@ function renderValuationHero(p) {
         <span class="val-hero-amount">약 ${escapeHtml(fmtEokShort(use.est_total))}</span>
         <span class="val-hero-range">범위 ${escapeHtml(fmtEokShort(use.est_low))} ~ ${escapeHtml(fmtEokShort(use.est_high))}</span>
       </div>
-      ${(v.ok && compMapAvailable(use)) ? `<button type="button" class="btn btn-outline comp-map-btn" data-open-compmap="1">📍 비교사례 지도</button>` : ""}
       <div class="val-hero-sub">${escapeHtml(areaTxt)}${use.basis ? ` · ${escapeHtml(fmtBasisText(use.basis))}` : ""}</div>
       ${renderValuationSplit(use)}
       <div class="val-hero-note">${escapeHtml(fmtUnitWordText(use.disclaimer || "감정평가액이 아닌 참고용 추정치입니다."))}</div>
@@ -3484,7 +3483,6 @@ function renderSidebar() {
       <div class="info-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
           <h3 style="margin:0;">비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건 · 지도 핀 연동</span></h3>
-          <button type="button" class="pill-toggle" data-open-compmap="1" style="min-height:24px;padding:0 9px;font-size:11px;">전체 지도 ↗</button>
         </div>
         ${compRowsHtml}
       </div>` : ""}
