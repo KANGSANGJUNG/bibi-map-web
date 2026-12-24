@@ -1171,6 +1171,182 @@ button:active { transform: scale(0.98); }
   box-shadow: var(--shadow);
 }
 
+/* 단계별 조회 진행 카드 */
+.lookup-overlay {
+  position: fixed;
+  left: 50%;
+  top: 76px;
+  transform: translateX(-50%) translateY(-8px);
+  z-index: 1200;
+  width: min(360px, calc(100vw - 24px));
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  border-radius: 16px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(37, 99, 235, 0.08);
+  padding: 14px 16px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.lookup-overlay.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+.lookup-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.lookup-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid #dbeafe;
+  border-top-color: #2563eb;
+  animation: lookupSpin 0.8s linear infinite;
+  flex: 0 0 22px;
+}
+.lookup-overlay.done .lookup-spinner {
+  border-color: #16a34a;
+  background: #dcfce7;
+  animation: none;
+  position: relative;
+}
+.lookup-overlay.done .lookup-spinner::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #15803d;
+  font-size: 13px;
+  font-weight: 800;
+}
+.lookup-overlay.err .lookup-spinner {
+  border-color: #ef4444;
+  background: #fee2e2;
+  animation: none;
+  position: relative;
+}
+.lookup-overlay.err .lookup-spinner::after {
+  content: "!";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 800;
+}
+@keyframes lookupSpin {
+  to { transform: rotate(360deg); }
+}
+.lookup-title-wrap {
+  min-width: 0;
+  flex: 1;
+}
+.lookup-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lookup-sub {
+  font-size: 11px;
+  color: #475569;
+  margin-top: 1px;
+}
+.lookup-elapsed {
+  font-size: 11px;
+  font-weight: 700;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.lookup-overlay.done .lookup-elapsed {
+  color: #15803d;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+.lookup-bar {
+  height: 5px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.lookup-bar-fill {
+  height: 100%;
+  width: 8%;
+  background: linear-gradient(90deg, #2563eb, #38bdf8);
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+.lookup-overlay.done .lookup-bar-fill {
+  background: linear-gradient(90deg, #16a34a, #22c55e);
+}
+.lookup-steps {
+  display: grid;
+  gap: 5px;
+}
+.lookup-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #94a3b8;
+  transition: color 0.2s ease;
+}
+.lookup-step-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex: 0 0 16px;
+}
+.lookup-step.active {
+  color: #1e40af;
+  font-weight: 700;
+}
+.lookup-step.active .lookup-step-dot {
+  background: #dbeafe;
+  border-color: #2563eb;
+  color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+.lookup-step.done {
+  color: #334155;
+}
+.lookup-step.done .lookup-step-dot {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #15803d;
+}
+.lookup-step-detail {
+  margin-left: auto;
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+}
+.lookup-step.active .lookup-step-detail {
+  color: #2563eb;
+}
+
 .map-controls {
   position: absolute;
   right: 12px;
@@ -1681,7 +1857,7 @@ button:active { transform: scale(0.98); }
   <div class="toolbar">
     <form class="search-wrap" id="searchForm" style="gap:6px;">
       <input id="searchInput" placeholder="지번·도로명·단지명 입력 (예: 387-1, 평산동 678-4)" autocomplete="off">
-      <button type="submit" class="pill-toggle on" style="min-height:30px;">조회</button>
+      <button type="submit" class="pill-toggle on" style="min-height:30px;white-space:nowrap;flex-shrink:0;padding:0 12px;">조회</button>
       <div id="searchDropdown" class="search-dropdown" hidden></div>
     </form>
 
@@ -1777,6 +1953,41 @@ button:active { transform: scale(0.98); }
         <button type="button" class="btn btn-outline" id="btnCopyConmarket" title="현재 조회한 필지의 콘마켓 지도 주소를 보여줍니다">콘마켓 링크</button>
       </div>
     </section>
+  </div>
+</div>
+
+<!-- 단계별 조회 진행 안내 -->
+<div class="lookup-overlay" id="lookupOverlay" role="status" aria-live="polite" aria-atomic="true">
+  <div class="lookup-head">
+    <div class="lookup-spinner" aria-hidden="true"></div>
+    <div class="lookup-title-wrap">
+      <div class="lookup-title" id="lookupTargetTitle">필지 정보 조회 중</div>
+      <div class="lookup-sub" id="lookupSubText">서버에 요청을 보내는 중이에요</div>
+    </div>
+    <div class="lookup-elapsed" id="lookupElapsed">0.0초</div>
+  </div>
+  <div class="lookup-bar"><div class="lookup-bar-fill" id="lookupBarFill"></div></div>
+  <div class="lookup-steps" id="lookupSteps">
+    <div class="lookup-step" data-step="0">
+      <span class="lookup-step-dot">1</span>
+      <span>주소·좌표 확인</span>
+      <span class="lookup-step-detail">지오코딩</span>
+    </div>
+    <div class="lookup-step" data-step="1">
+      <span class="lookup-step-dot">2</span>
+      <span>토지이음·건축물대장</span>
+      <span class="lookup-step-detail">공시지가·용도</span>
+    </div>
+    <div class="lookup-step" data-step="2">
+      <span class="lookup-step-dot">3</span>
+      <span>실거래·주변 시세·매물</span>
+      <span class="lookup-step-detail">통합 집계</span>
+    </div>
+    <div class="lookup-step" data-step="3">
+      <span class="lookup-step-dot">4</span>
+      <span>추정가·필지 경계 표시</span>
+      <span class="lookup-step-detail">지도 반영</span>
+    </div>
   </div>
 </div>
 
@@ -4089,11 +4300,112 @@ document.addEventListener("click", e => {
   if (form && !form.contains(e.target)) hideSearchDropdown();
 });
 
+const LookupProgress = (() => {
+  const STEP_MSGS = [
+    { sub: "지번·도로명 위치 좌표를 찾는 중이에요", pct: 22 },
+    { sub: "토지이음 공시지가와 건축물대장을 불러오는 중이에요", pct: 48 },
+    { sub: "실거래·주변 시세·임대 매물을 모으는 중이에요", pct: 74 },
+    { sub: "비교사례 추정가와 필지 경계선을 정리하는 중이에요", pct: 90 }
+  ];
+  let startedAt = 0;
+  let timerId = null;
+  let stepTimerIds = [];
+  let hideTimerId = null;
+  let activeToken = 0;
+
+  function els() {
+    return {
+      root: document.getElementById("lookupOverlay"),
+      title: document.getElementById("lookupTargetTitle"),
+      sub: document.getElementById("lookupSubText"),
+      elapsed: document.getElementById("lookupElapsed"),
+      bar: document.getElementById("lookupBarFill"),
+      steps: Array.from(document.querySelectorAll("#lookupSteps .lookup-step"))
+    };
+  }
+
+  function clearTimers() {
+    if (timerId) { clearInterval(timerId); timerId = null; }
+    stepTimerIds.forEach(id => clearTimeout(id));
+    stepTimerIds = [];
+    if (hideTimerId) { clearTimeout(hideTimerId); hideTimerId = null; }
+  }
+
+  function setStep(idx) {
+    const { sub, bar, steps } = els();
+    if (!steps.length) return;
+    steps.forEach((el, i) => {
+      el.classList.toggle("done", i < idx);
+      el.classList.toggle("active", i === idx);
+      const dot = el.querySelector(".lookup-step-dot");
+      if (dot) dot.textContent = i < idx ? "✓" : String(i + 1);
+    });
+    const meta = STEP_MSGS[Math.min(idx, STEP_MSGS.length - 1)];
+    if (sub && meta) sub.textContent = meta.sub;
+    if (bar && meta) bar.style.width = `${meta.pct}%`;
+  }
+
+  function start(targetLabel) {
+    activeToken += 1;
+    const token = activeToken;
+    clearTimers();
+    const { root, title, elapsed } = els();
+    if (!root) return token;
+    root.classList.remove("done", "err");
+    if (title) title.textContent = `${targetLabel || "필지"} 조회 중`;
+    startedAt = performance.now();
+    if (elapsed) elapsed.textContent = "0.0초";
+    setStep(0);
+    root.classList.add("show");
+    timerId = setInterval(() => {
+      if (token !== activeToken) return;
+      const sec = ((performance.now() - startedAt) / 1000).toFixed(1);
+      if (elapsed) elapsed.textContent = `${sec}초`;
+    }, 120);
+    // 실제 /api/lookup 응답 소요 구간에 맞춰 단계 안내를 진행
+    stepTimerIds.push(setTimeout(() => { if (token === activeToken) setStep(1); }, 650));
+    stepTimerIds.push(setTimeout(() => { if (token === activeToken) setStep(2); }, 1800));
+    stepTimerIds.push(setTimeout(() => { if (token === activeToken) setStep(3); }, 3600));
+    return token;
+  }
+
+  function finish(token, ok = true, summary = "") {
+    if (token !== activeToken) return;
+    clearTimers();
+    const { root, title, sub, elapsed, bar, steps } = els();
+    if (!root) return;
+    const sec = ((performance.now() - startedAt) / 1000).toFixed(1);
+    if (elapsed) elapsed.textContent = `${sec}초`;
+    if (ok) {
+      root.classList.add("done");
+      steps.forEach(el => {
+        el.classList.remove("active");
+        el.classList.add("done");
+        const dot = el.querySelector(".lookup-step-dot");
+        if (dot) dot.textContent = "✓";
+      });
+      if (bar) bar.style.width = "100%";
+      if (title) title.textContent = "조회 완료";
+      if (sub) sub.textContent = summary || `모든 정보를 화면에 반영했어요 (${sec}초)`;
+    } else {
+      root.classList.add("err");
+      if (title) title.textContent = "조회 확인 필요";
+      if (sub) sub.textContent = summary || "일부 정보를 불러오지 못했어요";
+    }
+    hideTimerId = setTimeout(() => {
+      if (token === activeToken) root.classList.remove("show");
+    }, ok ? 950 : 1800);
+  }
+
+  return { start, finish };
+})();
+
 async function runAddressLookup(q, showCandidates = true, hint = null) {
   const btn = document.querySelector("#searchForm button[type='submit']");
   const oldTxt = btn.textContent;
-  btn.textContent = "조회 중...";
+  btn.textContent = "조회 중";
   btn.disabled = true;
+  const loadToken = LookupProgress.start(q);
   try {
     const res = await fetch(`api/lookup?q=${encodeURIComponent(q)}`);
     const data = await res.json();
@@ -4187,18 +4499,21 @@ async function runAddressLookup(q, showCandidates = true, hint = null) {
       appState.customParcel = custom;
       appState.selectedId = custom.id;
       renderAll();
+      LookupProgress.finish(loadToken, true, `${custom.jibun || q} 정보를 반영했어요`);
     } else {
       hideSearchDropdown();
       const custom = buildCustomParcel(q, hint);
       appState.customParcel = custom;
       appState.selectedId = custom.id;
       renderAll();
+      LookupProgress.finish(loadToken, false, "정확한 필지를 찾지 못해 기본 화면을 표시했어요");
     }
   } catch {
     const custom = buildCustomParcel(q, hint);
     appState.customParcel = custom;
     appState.selectedId = custom.id;
     renderAll();
+    LookupProgress.finish(loadToken, false, "네트워크 오류로 조회를 끝내지 못했어요");
   } finally {
     btn.textContent = oldTxt;
     btn.disabled = false;
