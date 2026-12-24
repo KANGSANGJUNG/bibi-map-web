@@ -6265,6 +6265,388 @@ def lookup():
     )
 
 
+# ── 비비 매물관리 (/manager) 백엔드: SQLite + 원클릭 JSON 백업 ──────────────────
+LISTINGS_DB_PATH = os.environ.get("LISTINGS_DB_PATH") or os.path.join(
+    "/tmp" if os.path.isdir("/tmp") else BASE_DIR, "bibi_listings.db"
+)
+
+
+def _get_listings_db():
+    conn = sqlite3.connect(LISTINGS_DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS listings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL DEFAULT '',
+            deal_type TEXT NOT NULL DEFAULT '매매',
+            prop_type TEXT NOT NULL DEFAULT '상가',
+            status TEXT NOT NULL DEFAULT '광고중',
+            address TEXT NOT NULL DEFAULT '',
+            road_address TEXT NOT NULL DEFAULT '',
+            lat REAL,
+            lng REAL,
+            price_man INTEGER DEFAULT 0,
+            rent_man INTEGER DEFAULT 0,
+            mgmt_fee_man REAL DEFAULT 0,
+            area_exclusive_sqm REAL DEFAULT 0,
+            area_supply_sqm REAL DEFAULT 0,
+            area_land_sqm REAL DEFAULT 0,
+            floor TEXT DEFAULT '',
+            total_floor TEXT DEFAULT '',
+            rooms TEXT DEFAULT '',
+            direction TEXT DEFAULT '',
+            parking TEXT DEFAULT '',
+            approval_date TEXT DEFAULT '',
+            features TEXT DEFAULT '',
+            private_memo TEXT DEFAULT '',
+            created_at TEXT DEFAULT '',
+            updated_at TEXT DEFAULT ''
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS office_settings (
+            k TEXT PRIMARY KEY,
+            v TEXT DEFAULT ''
+        )
+        """
+    )
+    defaults = {
+        "office_name": "비비 부동산 공인중개사사무소",
+        "broker_name": "강상중",
+        "reg_no": "",
+        "office_addr": "부산광역시 동래구 사직동",
+        "office_phone": "010-5512-7394",
+    }
+    for k, v in defaults.items():
+        conn.execute(
+            "INSERT OR IGNORE INTO office_settings (k, v) VALUES (?, ?)", (k, v)
+        )
+    conn.commit()
+    return conn
+
+
+def _read_office_settings(conn):
+    rows = conn.execute("SELECT k, v FROM office_settings").fetchall()
+    return {r["k"]: (r["v"] or "") for r in rows}
+
+
+def _clean_float(val, default=0.0):
+    try:
+        s = str(val or "").replace(",", "").strip()
+        return float(s) if s else default
+    except Exception:
+        return default
+
+
+def _clean_int(val, default=0):
+    try:
+        s = str(val or "").replace(",", "").strip()
+        return int(round(float(s))) if s else default
+    except Exception:
+        return default
+
+
+def _clean_coord(val):
+    try:
+        s = str(val or "").strip()
+        if not s:
+            return None
+        v = float(s)
+        return round(v, 6) if -180 <= v <= 180 else None
+    except Exception:
+        return None
+
+
+def _now_iso():
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _row_to_listing(r):
+    return {k: r[k] for k in r.keys()}
+
+
+@app.get("/manager")
+@app.get("/manager.html")
+def serve_manager():
+    return send_from_directory(BASE_DIR, "manager.html")
+
+
+@app.get("/api/manager/geocode")
+def manager_geocode():
+    q = (request.args.get("q") or "").strip()
+    if not q:
+        return jsonify(ok=False, error="주소를 입력해 주세요."), 400
+    g = _maps_geocode_kr(q)
+    if not g:
+        return jsonify(ok=False, error="좌표를 찾지 못했습니다. 지번이나 도로명을 정확히 입력해 주세요.")
+    return jsonify(ok=True, address=g.get("address") or q, lat=g["lat"], lng=g["lng"], source=g.get("source") or "")
+
+
+@app.get("/api/manager/settings")
+def manager_get_settings():
+    conn = _get_listings_db()
+    try:
+        return jsonify(ok=True, settings=_read_office_settings(conn))
+    finally:
+        conn.close()
+
+
+@app.put("/api/manager/settings")
+def manager_put_settings():
+    body = request.get_json(silent=True) or {}
+    allowed = ("office_name", "broker_name", "reg_no", "office_addr", "office_phone")
+    conn = _get_listings_db()
+    try:
+        for k in allowed:
+            if k in body:
+                conn.execute(
+                    "INSERT OR REPLACE INTO office_settings (k, v) VALUES (?, ?)",
+                    (k, str(body.get(k) or "").strip()),
+                )
+        conn.commit()
+        return jsonify(ok=True, settings=_read_office_settings(conn))
+    finally:
+        conn.close()
+
+
+@app.get("/api/manager/listings")
+def manager_list_listings():
+    conn = _get_listings_db()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM listings ORDER BY updated_at DESC, id DESC"
+        ).fetchall()
+        settings = _read_office_settings(conn)
+        return jsonify(
+            ok=True,
+            listings=[_row_to_listing(r) for r in rows],
+            settings=settings,
+            db_mode="sqlite_backup",
+            db_path=os.path.basename(LISTINGS_DB_PATH),
+        )
+    finally:
+        conn.close()
+
+
+@app.post("/api/manager/listings")
+def manager_create_listing():
+    b = request.get_json(silent=True) or {}
+    addr = str(b.get("address") or "").strip()
+    title = str(b.get("title") or "").strip() or addr or "새 매물"
+    lat = _clean_coord(b.get("lat"))
+    lng = _clean_coord(b.get("lng"))
+    if (lat is None or lng is None) and addr:
+        g = _maps_geocode_kr(addr)
+        if g:
+            lat, lng = g["lat"], g["lng"]
+            if not b.get("road_address") and g.get("address"):
+                b["road_address"] = g["address"]
+    now = _now_iso()
+    conn = _get_listings_db()
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO listings (
+                title, deal_type, prop_type, status, address, road_address,
+                lat, lng, price_man, rent_man, mgmt_fee_man,
+                area_exclusive_sqm, area_supply_sqm, area_land_sqm,
+                floor, total_floor, rooms, direction, parking, approval_date,
+                features, private_memo, created_at, updated_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                title,
+                str(b.get("deal_type") or "매매").strip(),
+                str(b.get("prop_type") or "상가").strip(),
+                str(b.get("status") or "광고중").strip(),
+                addr,
+                str(b.get("road_address") or "").strip(),
+                lat,
+                lng,
+                _clean_int(b.get("price_man")),
+                _clean_int(b.get("rent_man")),
+                _clean_float(b.get("mgmt_fee_man")),
+                _clean_float(b.get("area_exclusive_sqm")),
+                _clean_float(b.get("area_supply_sqm")),
+                _clean_float(b.get("area_land_sqm")),
+                str(b.get("floor") or "").strip(),
+                str(b.get("total_floor") or "").strip(),
+                str(b.get("rooms") or "").strip(),
+                str(b.get("direction") or "").strip(),
+                str(b.get("parking") or "").strip(),
+                str(b.get("approval_date") or "").strip(),
+                str(b.get("features") or "").strip(),
+                str(b.get("private_memo") or "").strip(),
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM listings WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return jsonify(ok=True, listing=_row_to_listing(row)), 201
+    finally:
+        conn.close()
+
+
+@app.put("/api/manager/listings/<int:lid>")
+def manager_update_listing(lid: int):
+    b = request.get_json(silent=True) or {}
+    conn = _get_listings_db()
+    try:
+        old = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        if not old:
+            return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
+        addr = str(b.get("address") if "address" in b else old["address"]).strip()
+        lat = _clean_coord(b.get("lat")) if "lat" in b else old["lat"]
+        lng = _clean_coord(b.get("lng")) if "lng" in b else old["lng"]
+        if addr and addr != old["address"] and (not b.get("lat") or not b.get("lng")):
+            g = _maps_geocode_kr(addr)
+            if g:
+                lat, lng = g["lat"], g["lng"]
+        conn.execute(
+            """
+            UPDATE listings SET
+                title=?, deal_type=?, prop_type=?, status=?, address=?, road_address=?,
+                lat=?, lng=?, price_man=?, rent_man=?, mgmt_fee_man=?,
+                area_exclusive_sqm=?, area_supply_sqm=?, area_land_sqm=?,
+                floor=?, total_floor=?, rooms=?, direction=?, parking=?, approval_date=?,
+                features=?, private_memo=?, updated_at=?
+            WHERE id=?
+            """,
+            (
+                str(b.get("title") if "title" in b else old["title"]).strip() or addr or "매물",
+                str(b.get("deal_type") if "deal_type" in b else old["deal_type"]).strip(),
+                str(b.get("prop_type") if "prop_type" in b else old["prop_type"]).strip(),
+                str(b.get("status") if "status" in b else old["status"]).strip(),
+                addr,
+                str(b.get("road_address") if "road_address" in b else old["road_address"]).strip(),
+                lat,
+                lng,
+                _clean_int(b.get("price_man")) if "price_man" in b else old["price_man"],
+                _clean_int(b.get("rent_man")) if "rent_man" in b else old["rent_man"],
+                _clean_float(b.get("mgmt_fee_man")) if "mgmt_fee_man" in b else old["mgmt_fee_man"],
+                _clean_float(b.get("area_exclusive_sqm")) if "area_exclusive_sqm" in b else old["area_exclusive_sqm"],
+                _clean_float(b.get("area_supply_sqm")) if "area_supply_sqm" in b else old["area_supply_sqm"],
+                _clean_float(b.get("area_land_sqm")) if "area_land_sqm" in b else old["area_land_sqm"],
+                str(b.get("floor") if "floor" in b else old["floor"]).strip(),
+                str(b.get("total_floor") if "total_floor" in b else old["total_floor"]).strip(),
+                str(b.get("rooms") if "rooms" in b else old["rooms"]).strip(),
+                str(b.get("direction") if "direction" in b else old["direction"]).strip(),
+                str(b.get("parking") if "parking" in b else old["parking"]).strip(),
+                str(b.get("approval_date") if "approval_date" in b else old["approval_date"]).strip(),
+                str(b.get("features") if "features" in b else old["features"]).strip(),
+                str(b.get("private_memo") if "private_memo" in b else old["private_memo"]).strip(),
+                _now_iso(),
+                lid,
+            ),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        return jsonify(ok=True, listing=_row_to_listing(row))
+    finally:
+        conn.close()
+
+
+@app.delete("/api/manager/listings/<int:lid>")
+def manager_delete_listing(lid: int):
+    conn = _get_listings_db()
+    try:
+        conn.execute("DELETE FROM listings WHERE id = ?", (lid,))
+        conn.commit()
+        return jsonify(ok=True, deleted_id=lid)
+    finally:
+        conn.close()
+
+
+@app.get("/api/manager/export")
+def manager_export():
+    conn = _get_listings_db()
+    try:
+        rows = conn.execute("SELECT * FROM listings ORDER BY id ASC").fetchall()
+        payload = {
+            "app": "bibi-map-manager",
+            "version": 1,
+            "exported_at": _now_iso(),
+            "settings": _read_office_settings(conn),
+            "listings": [_row_to_listing(r) for r in rows],
+        }
+        return jsonify(payload)
+    finally:
+        conn.close()
+
+
+@app.post("/api/manager/import")
+def manager_import():
+    b = request.get_json(silent=True) or {}
+    items = b.get("listings")
+    if not isinstance(items, list):
+        return jsonify(ok=False, error="listings 배열이 포함된 백업 JSON이 필요합니다."), 400
+    replace = bool(b.get("replace"))
+    conn = _get_listings_db()
+    try:
+        if replace:
+            conn.execute("DELETE FROM listings")
+        if isinstance(b.get("settings"), dict):
+            for k in ("office_name", "broker_name", "reg_no", "office_addr", "office_phone"):
+                if k in b["settings"]:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO office_settings (k, v) VALUES (?, ?)",
+                        (k, str(b["settings"].get(k) or "").strip()),
+                    )
+        now = _now_iso()
+        added = 0
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            addr = str(it.get("address") or "").strip()
+            title = str(it.get("title") or "").strip() or addr or "복원 매물"
+            conn.execute(
+                """
+                INSERT INTO listings (
+                    title, deal_type, prop_type, status, address, road_address,
+                    lat, lng, price_man, rent_man, mgmt_fee_man,
+                    area_exclusive_sqm, area_supply_sqm, area_land_sqm,
+                    floor, total_floor, rooms, direction, parking, approval_date,
+                    features, private_memo, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    title,
+                    str(it.get("deal_type") or "매매").strip(),
+                    str(it.get("prop_type") or "상가").strip(),
+                    str(it.get("status") or "광고중").strip(),
+                    addr,
+                    str(it.get("road_address") or "").strip(),
+                    _clean_coord(it.get("lat")),
+                    _clean_coord(it.get("lng")),
+                    _clean_int(it.get("price_man")),
+                    _clean_int(it.get("rent_man")),
+                    _clean_float(it.get("mgmt_fee_man")),
+                    _clean_float(it.get("area_exclusive_sqm")),
+                    _clean_float(it.get("area_supply_sqm")),
+                    _clean_float(it.get("area_land_sqm")),
+                    str(it.get("floor") or "").strip(),
+                    str(it.get("total_floor") or "").strip(),
+                    str(it.get("rooms") or "").strip(),
+                    str(it.get("direction") or "").strip(),
+                    str(it.get("parking") or "").strip(),
+                    str(it.get("approval_date") or "").strip(),
+                    str(it.get("features") or "").strip(),
+                    str(it.get("private_memo") or "").strip(),
+                    str(it.get("created_at") or now),
+                    str(it.get("updated_at") or now),
+                ),
+            )
+            added += 1
+        conn.commit()
+        return jsonify(ok=True, imported=added)
+    finally:
+        conn.close()
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "5000"))
     app.run(host="0.0.0.0", port=port, debug=False)

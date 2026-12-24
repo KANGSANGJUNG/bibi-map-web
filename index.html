@@ -2210,6 +2210,7 @@ button:active { transform: scale(0.98); }
       <button type="button" class="unit-seg-btn" data-unit="sqm" aria-pressed="false">㎡</button>
       <button type="button" class="unit-seg-btn on" data-unit="pyeong" aria-pressed="true">평</button>
     </div>
+    <a href="manager" class="theme-toggle-btn" id="btnManagerLink" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;" title="비비 매물관리 (등록·지도·광고문구)">📋 매물관리</a>
     <button type="button" class="theme-toggle-btn" id="btnThemeToggle" title="PC 화면 테마 전환 (라이트/다크)">🌙 다크</button>
   </div>
 
@@ -7363,8 +7364,10 @@ bindKakaoEvents();
 
 syncUnitToggle();
 renderAll();
-document.getElementById("searchInput").value = "부산광역시 동래구 사직동 98-8";
-runAddressLookup("부산광역시 동래구 사직동 98-8", false);
+const _initAddrParam = (new URLSearchParams(window.location.search).get("addr") || "").trim();
+const _initAddr = _initAddrParam || "부산광역시 동래구 사직동 98-8";
+document.getElementById("searchInput").value = _initAddr;
+runAddressLookup(_initAddr, false);
 initKakaoMap();
 </script>
 </body>
