@@ -5497,6 +5497,131 @@ def land_plan_detail():
     return jsonify(data)
 
 
+# ---------------------------------------------------------------------------
+# 필지 경계 폴리곤 (VWorld 연속지적도 LP_PA_CBND_BUBUN)
+# ---------------------------------------------------------------------------
+PARCEL_POLY_TTL_SEC = 30 * 24 * 3600  # 30일
+
+
+def _geojson_ring_to_latlng(ring):
+    """GeoJSON 링([[lng, lat], ...]) → 화면용 [[lat, lng], ...]."""
+    out = []
+    if not isinstance(ring, list):
+        return out
+    for pt in ring:
+        if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+            continue
+        try:
+            lng = float(pt[0])
+            lat = float(pt[1])
+        except Exception:
+            continue
+        if not (math.isfinite(lat) and math.isfinite(lng)):
+            continue
+        out.append([round(lat, 7), round(lng, 7)])
+    # 닫힌 링이면 끝점(첫 점과 같은 점)을 뺀다 — Kakao Polygon 이 알아서 닫는다.
+    if len(out) >= 4 and out[0] == out[-1]:
+        out = out[:-1]
+    return out
+
+
+def _geojson_polygons_to_latlng(geometry):
+    """GeoJSON Polygon/MultiPolygon → [[외곽선, 구멍선...], ...] (각 선은 [[lat, lng], ...])."""
+    polys = []
+    if not isinstance(geometry, dict):
+        return polys
+    gtype = geometry.get("type")
+    coords = geometry.get("coordinates")
+    if not isinstance(coords, list):
+        return polys
+    if gtype == "Polygon":
+        raw_polys = [coords]
+    elif gtype == "MultiPolygon":
+        raw_polys = [p for p in coords if isinstance(p, list)]
+    else:
+        return polys
+    for raw in raw_polys:
+        rings = []
+        for ring in raw:
+            ll = _geojson_ring_to_latlng(ring)
+            if len(ll) >= 3:
+                rings.append(ll)
+        if rings:
+            polys.append(rings)
+    return polys
+
+
+@app.get("/api/parcel_polygon")
+def parcel_polygon():
+    """PNU(19자리) → VWorld 연속지적도 필지 경계.
+    키는 요청마다 환경변수 VWORLD_API_KEY 에서 읽는다(하드코딩 금지).
+    polygons: [ [외곽선 [[lat,lng],...], 구멍선 ...], ... ] — GeoJSON [lng,lat] 을 [lat,lng] 로 바꿔 내려준다."""
+    pnu = (request.args.get("pnu") or "").strip()
+    if not re.fullmatch(r"\d{19}", pnu):
+        return jsonify(ok=False, reason="bad_pnu", error="PNU(19자리 숫자)가 필요합니다.", polygons=[]), 400
+    key = (os.environ.get("VWORLD_API_KEY") or "").strip()
+    if not key:
+        resp = jsonify(ok=False, reason="no_key", pnu=pnu, polygons=[])
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+    ckey = f"vworld_poly:{pnu}"
+    hit = _cache_read(ckey, PARCEL_POLY_TTL_SEC)
+    if isinstance(hit, dict) and hit.get("ok"):
+        return jsonify(hit)
+    d = {}
+    try:
+        r = requests.get(
+            "https://api.vworld.kr/req/data",
+            params={
+                "service": "data",
+                "request": "GetFeature",
+                "data": "LP_PA_CBND_BUBUN",
+                "key": key,
+                "attrFilter": f"pnu:=:{pnu}",
+                "crs": "EPSG:4326",
+                "format": "json",
+                "geometry": "true",
+                "attribute": "true",
+                "size": "10",
+            },
+            timeout=8,
+        )
+        if r.status_code == 200:
+            d = r.json()
+    except Exception:
+        d = {}
+    resp_obj = d.get("response") if isinstance(d, dict) else None
+    status = (resp_obj or {}).get("status") if isinstance(resp_obj, dict) else ""
+    features = []
+    if status == "OK":
+        try:
+            features = (((resp_obj.get("result") or {}).get("featureCollection") or {}).get("features")) or []
+        except Exception:
+            features = []
+    polygons = []
+    jibun = ""
+    addr = ""
+    if isinstance(features, list):
+        for feat in features:
+            if not isinstance(feat, dict):
+                continue
+            polygons.extend(_geojson_polygons_to_latlng(feat.get("geometry")))
+            props = feat.get("properties") or {}
+            if isinstance(props, dict):
+                if not jibun:
+                    jibun = str(props.get("jibun") or props.get("jibun_nm") or "").strip()
+                if not addr:
+                    addr = str(props.get("addr") or props.get("addr_nm") or "").strip()
+    if not polygons:
+        return jsonify(ok=False, reason="not_found", pnu=pnu, polygons=[])
+    if not jibun and addr:
+        parts = addr.split()
+        jibun = parts[-1] if parts else ""
+    payload = {"ok": True, "pnu": pnu, "polygons": polygons, "jibun": jibun, "addr": addr}
+    _cache_write(ckey, payload)
+    return jsonify(payload)
+
+
 @app.get("/api/tile")
 def tile_proxy():
     try:

@@ -623,12 +623,32 @@ button:active { transform: scale(0.98); }
   position: relative;
 }
 
+/* Desktop: 화면 높이에 고정 — 왼쪽 정보 패널만 따로 스크롤되고 지도는 제자리 */
 @media (min-width: 900px) {
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+  .app-shell {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .cm-header, .toolbar {
+    flex: 0 0 auto;
+  }
+  .toolbar { position: relative; top: auto; }
   .workspace {
-    grid-template-columns: 390px 1fr;
-    height: calc(100vh - 102px);
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    grid-template-columns: var(--sidebar-w, 390px) 6px minmax(0, 1fr);
+    height: auto;
   }
 }
+
+.sidebar-splitter { display: none; }
 
 /* Detail Sidebar (Conmarket complementary panel) */
 .sidebar {
@@ -644,7 +664,50 @@ button:active { transform: scale(0.98); }
   .sidebar {
     order: 1;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
     height: 100%;
+    border-right: 0;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+  .sidebar-splitter {
+    display: block;
+    order: 2;
+    position: relative;
+    width: 6px;
+    min-height: 0;
+    cursor: col-resize;
+    background: transparent;
+    touch-action: none;
+    outline: none;
+  }
+  .sidebar-splitter::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 2px;
+    width: 2px;
+    background: var(--border);
+    transition: background 0.15s ease;
+  }
+  .sidebar-splitter:hover::before,
+  .sidebar-splitter:focus-visible::before,
+  .sidebar-splitter.dragging::before {
+    background: var(--accent);
+  }
+  .sidebar-splitter:hover,
+  .sidebar-splitter.dragging {
+    background: var(--accent-soft);
+  }
+  body.sidebar-resizing {
+    cursor: col-resize;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  body.sidebar-resizing iframe {
+    pointer-events: none;
   }
 }
 
@@ -1030,9 +1093,17 @@ button:active { transform: scale(0.98); }
 
 @media (min-width: 900px) {
   .map-stage {
-    order: 2;
+    order: 3;
     height: 100%;
+    min-height: 0;
   }
+  .parcel-strip { flex: 0 0 auto; }
+  .map-stage .map-box {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .map-stage .map-frame { min-height: 0 !important; }
+  .map-stage .map-ext-bar { flex: 0 0 auto; }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1633,6 +1704,8 @@ button:active { transform: scale(0.98); }
         <button type="button" class="btn btn-primary" id="btnFeasibility" style="width:100%;">📊 사업성 분석</button>
       </div>
     </aside>
+
+    <div class="sidebar-splitter" id="sidebarSplitter" role="separator" aria-orientation="vertical" aria-label="좌측 정보 패널 너비 조절" aria-valuemin="320" aria-valuemax="560" aria-valuenow="390" tabindex="0" title="드래그하여 정보 패널 너비 조절"></div>
 
     <!-- 우측/상단 지도 캔버스: 사직동 내장 타일 지도(기본) + 구글 지도(앱) 전환 -->
     <section class="map-stage" style="display:flex;flex-direction:column;">
@@ -4018,6 +4091,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null) {
         if (ld.trend) custom.trend = ld.trend;
         if (ld.trend_labels) custom.trendLabels = ld.trend_labels;
       }
+      if (!custom.pnu && typeof data.store_pnu === "string" && /^\d{19}$/.test(data.store_pnu)) custom.pnu = data.store_pnu;
 
       if (b) {
         if (b.plat_area > 0) custom.landSqm = Math.round(b.plat_area);
@@ -4467,6 +4541,10 @@ const kakaoState = {
   activePinKey: "",
   markerKey: "",
   lastParcelKey: "",
+  polygons: [],
+  polygonKey: "",
+  polygonLoading: "",
+  polygonSeq: 0,
   loadTimer: 0,
   ignoreMapClickUntil: 0,
   fallbackDone: false,
@@ -4925,6 +5003,9 @@ function setKakaoFallback() {
     try { kakaoState.map = null; } catch (e) {}
   }
   kakaoState.active = false;
+  kakaoState.polygons = [];
+  kakaoState.polygonKey = "";
+  kakaoState.polygonLoading = "";
   setKakaoUiActive(false);
   if (mapView.mode === "local") renderLocalMap();
 }
@@ -4967,6 +5048,9 @@ function setupKakaoMap() {
   kakaoState.activePinKey = "";
   kakaoState.markerKey = "";
   kakaoState.lastParcelKey = "";
+  kakaoState.polygons = [];
+  kakaoState.polygonKey = "";
+  kakaoState.polygonLoading = "";
   kakaoState.active = true;
   kakaoState.activating = false;
   if (kakaoState.loadTimer) {
@@ -5134,6 +5218,155 @@ function syncKakaoParcel(p, forceCenter, resetZoom) {
     kakaoState.lastParcelKey = key;
   }
   renderKakaoActivePin(p);
+  loadAndDrawKakaoPolygon(typeof p.pnu === "string" ? p.pnu.trim() : "");
+}
+
+/* ── 필지 경계 폴리곤 (VWorld 연속지적도, 콘마켓식 파란 강조) ───────────── */
+function clearKakaoPolygons() {
+  const polys = kakaoState.polygons || [];
+  for (let i = 0; i < polys.length; i++) {
+    try { polys[i].setMap(null); } catch (e) {}
+  }
+  kakaoState.polygons = [];
+  kakaoState.polygonKey = "";
+}
+
+function kakaoFitPolygonGentle(polys) {
+  // 필지가 이미 화면 안에 들어오면 지도를 움직이지 않는다. 화면 밖으로 넘칠 때만 부드럽게 panTo(필요하면 살짝 zoom-out).
+  const map = kakaoState.map;
+  if (!map || !Array.isArray(polys) || !polys.length) return;
+  let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+  polys.forEach(rings => {
+    const outer = Array.isArray(rings) ? rings[0] : null;
+    if (!Array.isArray(outer)) return;
+    outer.forEach(c => {
+      if (!Array.isArray(c) || c.length < 2) return;
+      const la = Number(c[0]), lo = Number(c[1]);
+      if (!Number.isFinite(la) || !Number.isFinite(lo)) return;
+      if (la < minLat) minLat = la;
+      if (la > maxLat) maxLat = la;
+      if (lo < minLng) minLng = lo;
+      if (lo > maxLng) maxLng = lo;
+    });
+  });
+  if (!(maxLat > minLat && maxLng > minLng)) return;
+  const center = new kakao.maps.LatLng((minLat + maxLat) / 2, (minLng + maxLng) / 2);
+  let bounds = null;
+  let view = null;
+  try {
+    bounds = new kakao.maps.LatLngBounds(
+      new kakao.maps.LatLng(minLat, minLng),
+      new kakao.maps.LatLng(maxLat, maxLng)
+    );
+    view = map.getBounds();
+    if (view && typeof view.contain === "function" && view.contain(bounds)) return;
+  } catch (e) {
+    bounds = null;
+  }
+  // 현재 배율에서 폴리곤이 화면(72%)보다 크면 필요한 만큼만 축소(최대 3단계)
+  try {
+    const box = document.getElementById("mapBox");
+    const W = (box && box.clientWidth) || 600;
+    const H = (box && box.clientHeight) || 360;
+    const proj = typeof map.getProjection === "function" ? map.getProjection() : null;
+    if (proj && typeof proj.containerPointFromCoords === "function") {
+      const sw = proj.containerPointFromCoords(new kakao.maps.LatLng(minLat, minLng));
+      const ne = proj.containerPointFromCoords(new kakao.maps.LatLng(maxLat, maxLng));
+      const spanX = Math.abs(ne.x - sw.x);
+      const spanY = Math.abs(ne.y - sw.y);
+      let over = Math.max(spanX / (W * 0.72), spanY / (H * 0.72), 1);
+      let steps = 0;
+      while (over > 1 && steps < 3) { over = over / 2; steps++; }
+      const lv = Number(map.getLevel()) || 3;
+      if (steps > 0 && lv < 8) {
+        const nextLv = Math.min(8, lv + steps);
+        try { map.setLevel(nextLv, { anchor: center }); } catch (e) { map.setLevel(nextLv); }
+      }
+    }
+  } catch (e) {}
+  try {
+    view = map.getBounds();
+    if (!bounds || !view || typeof view.contain !== "function" || !view.contain(bounds)) map.panTo(center);
+  } catch (e) {
+    try { map.panTo(center); } catch (e2) {}
+  }
+}
+
+function loadAndDrawKakaoPolygon(pnu) {
+  const map = kakaoState.map;
+  if (!kakaoState.active || !map) {
+    clearKakaoPolygons();
+    return;
+  }
+  const key = typeof pnu === "string" ? pnu.trim() : "";
+  if (!/^\d{19}$/.test(key)) {
+    kakaoState.polygonSeq = (kakaoState.polygonSeq || 0) + 1;
+    kakaoState.polygonLoading = "";
+    clearKakaoPolygons();
+    return;
+  }
+  if (kakaoState.polygonKey === key) return;
+  if (kakaoState.polygonLoading === key) return;
+  clearKakaoPolygons();
+  const seq = (kakaoState.polygonSeq || 0) + 1;
+  kakaoState.polygonSeq = seq;
+  kakaoState.polygonLoading = key;
+  fetch(`api/parcel_polygon?pnu=${encodeURIComponent(key)}`)
+    .then(res => (res && res.ok ? res.json() : null))
+    .catch(() => null)
+    .then(data => {
+      if (seq !== kakaoState.polygonSeq) return;
+      if (kakaoState.polygonLoading === key) kakaoState.polygonLoading = "";
+      if (!kakaoState.active || !kakaoState.map) return;
+      const active = activeParcel();
+      const activePnu = active && typeof active.pnu === "string" ? active.pnu.trim() : "";
+      if (activePnu !== key) return;
+      const src = data && data.ok && Array.isArray(data.polygons) ? data.polygons : [];
+      if (!src.length) {
+        // VWORLD_API_KEY 미설정(no_key)·경계 없음(not_found): 조용히 기존 빨간 핀만 둔다.
+        clearKakaoPolygons();
+        kakaoState.polygonKey = key;
+        return;
+      }
+      clearKakaoPolygons();
+      const drawn = [];
+      src.forEach(rings => {
+        if (!Array.isArray(rings) || !rings.length) return;
+        const path = [];
+        rings.forEach(ring => {
+          if (!Array.isArray(ring) || ring.length < 3) return;
+          const latlngs = [];
+          ring.forEach(c => {
+            if (!Array.isArray(c) || c.length < 2) return;
+            const la = Number(c[0]), lo = Number(c[1]);
+            if (!Number.isFinite(la) || !Number.isFinite(lo)) return;
+            latlngs.push(new kakao.maps.LatLng(la, lo));
+          });
+          if (latlngs.length >= 3) path.push(latlngs);
+        });
+        if (!path.length) return;
+        try {
+          const polygon = new kakao.maps.Polygon({
+            map: kakaoState.map,
+            path: path,
+            strokeWeight: 3,
+            strokeColor: "#2563eb",
+            strokeOpacity: 0.95,
+            strokeStyle: "solid",
+            fillColor: "#3b82f6",
+            fillOpacity: 0.24,
+          });
+          drawn.push(polygon);
+        } catch (e) {}
+      });
+      if (!drawn.length) {
+        kakaoState.polygonKey = key;
+        return;
+      }
+      kakaoState.polygons = drawn;
+      kakaoState.polygonKey = key;
+      kakaoFitPolygonGentle(src);
+    });
 }
 
 function shortKakaoLabel(jibun) {
@@ -5746,7 +5979,120 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && compMap.open) closeCompMapModal();
 });
 
+/* ── 좌측 정보 패널과 지도 사이 경계 드래그(데스크톱) ─────────────────────── */
+const SIDEBAR_W_KEY = "bibi_sidebar_w_v1";
+const SIDEBAR_W_MIN = 320;
+const SIDEBAR_W_MAX = 560;
+const SIDEBAR_W_DEFAULT = 390;
+
+function clampSidebarWidth(w) {
+  const n = Number(w);
+  if (!Number.isFinite(n)) return SIDEBAR_W_DEFAULT;
+  return Math.max(SIDEBAR_W_MIN, Math.min(SIDEBAR_W_MAX, Math.round(n)));
+}
+
+function currentSidebarWidth() {
+  const cs = getComputedStyle(document.documentElement).getPropertyValue("--sidebar-w");
+  const n = parseFloat(cs);
+  if (Number.isFinite(n)) return clampSidebarWidth(n);
+  const sb = document.querySelector(".sidebar");
+  if (sb) {
+    const w = sb.getBoundingClientRect().width;
+    if (w > 0) return clampSidebarWidth(w);
+  }
+  return SIDEBAR_W_DEFAULT;
+}
+
+function relayoutMapsAfterSidebarResize() {
+  if (kakaoState.active && kakaoState.map) {
+    try { kakaoState.map.relayout(); } catch (e) {}
+  } else if (mapView.mode === "local") {
+    renderLocalMap();
+  }
+}
+
+function applySidebarWidth(w, doRelayout) {
+  const px = clampSidebarWidth(w);
+  document.documentElement.style.setProperty("--sidebar-w", px + "px");
+  const sp = document.getElementById("sidebarSplitter");
+  if (sp) sp.setAttribute("aria-valuenow", String(px));
+  if (doRelayout) relayoutMapsAfterSidebarResize();
+  return px;
+}
+
+function initSidebarSplitter() {
+  let saved = SIDEBAR_W_DEFAULT;
+  try {
+    const v = window.localStorage.getItem(SIDEBAR_W_KEY);
+    if (v) saved = Number(v);
+  } catch (e) {}
+  applySidebarWidth(saved, false);
+  const sp = document.getElementById("sidebarSplitter");
+  if (!sp) return;
+  const isDesktop = () => !window.matchMedia || window.matchMedia("(min-width: 900px)").matches;
+  let drag = null;
+  let raf = 0;
+
+  const scheduleRelayout = () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      relayoutMapsAfterSidebarResize();
+    });
+  };
+
+  const onMove = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.width = applySidebarWidth(drag.startW + (e.clientX - drag.startX), false);
+    scheduleRelayout();
+  };
+  const onEnd = e => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const done = drag;
+    drag = null;
+    sp.classList.remove("dragging");
+    document.body.classList.remove("sidebar-resizing");
+    try { sp.releasePointerCapture(done.id); } catch (err) {}
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onEnd);
+    window.removeEventListener("pointercancel", onEnd);
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    const finalW = clampSidebarWidth(done.width);
+    try { window.localStorage.setItem(SIDEBAR_W_KEY, String(finalW)); } catch (err) {}
+    relayoutMapsAfterSidebarResize();
+  };
+
+  sp.addEventListener("pointerdown", e => {
+    if (!isDesktop()) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    const startW = currentSidebarWidth();
+    drag = { id: e.pointerId, startX: e.clientX, startW: startW, width: startW };
+    try { sp.setPointerCapture(e.pointerId); } catch (err) {}
+    sp.classList.add("dragging");
+    document.body.classList.add("sidebar-resizing");
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+  });
+
+  sp.addEventListener("keydown", e => {
+    if (!isDesktop()) return;
+    const cur = currentSidebarWidth();
+    let next = null;
+    if (e.key === "ArrowLeft") next = cur - 16;
+    else if (e.key === "ArrowRight") next = cur + 16;
+    else if (e.key === "Home") next = SIDEBAR_W_MIN;
+    else if (e.key === "End") next = SIDEBAR_W_MAX;
+    if (next === null) return;
+    e.preventDefault();
+    const w = applySidebarWidth(next, true);
+    try { window.localStorage.setItem(SIDEBAR_W_KEY, String(w)); } catch (err) {}
+  });
+}
+
 initLocalMapEvents();
+initSidebarSplitter();
 bindKakaoEvents();
 
 syncUnitToggle();
