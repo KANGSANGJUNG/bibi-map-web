@@ -370,7 +370,7 @@ button:active { transform: scale(0.98); }
 .comp-map-backdrop { z-index: 70; padding: 10px; }
 .comp-map-card {
   width: 100%;
-  max-width: 560px;
+  max-width: 1060px;
   max-height: 92vh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -380,6 +380,128 @@ button:active { transform: scale(0.98); }
   padding: 14px;
   padding-bottom: calc(14px + env(safe-area-inset-bottom));
   box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+.comp-map-layout {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 12px;
+  min-height: 0;
+}
+.comp-map-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.comp-map-right {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.comp-kakao-box {
+  width: 100%;
+  height: 300px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+@media (min-width: 860px) {
+  .comp-map-card {
+    height: min(86vh, 720px);
+    overflow: hidden;
+  }
+  #compMapBody {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .comp-map-layout {
+    flex: 1 1 0;
+    min-height: 0;
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .comp-map-left {
+    width: 350px;
+    flex: 0 0 350px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .comp-map-left .comp-list {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+  .comp-map-right {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .comp-kakao-box {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 360px;
+  }
+}
+/* 카카오맵 유사거래 / 비교사례 커스텀 핀 */
+.km-sim-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.32);
+  cursor: pointer;
+  transform: translateY(-4px);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.km-sim-pin:hover {
+  transform: translateY(-6px) scale(1.08);
+  background: #1d4ed8;
+}
+.km-sim-pin.sel {
+  background: #ea580c;
+  transform: translateY(-7px) scale(1.16);
+  z-index: 20;
+}
+.km-target-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  border: 2.5px solid #fff;
+  box-shadow: 0 3px 10px rgba(220, 38, 38, 0.45);
+}
+.sim-item-row {
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.sim-item-row:hover { background: var(--surface-alt); }
+.sim-item-row.sel {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .comp-map-head {
   display: flex;
@@ -2443,6 +2565,8 @@ function parseTradeItem(t) {
     kind: t.kind || "실거래",
     dateText,
     dateSort: `${ym}${dd}`,
+    lat: (t.lat !== undefined && t.lat !== null && Number.isFinite(Number(t.lat))) ? Number(t.lat) : null,
+    lng: (t.lng !== undefined && t.lng !== null && Number.isFinite(Number(t.lng))) ? Number(t.lng) : null,
   };
 }
 
@@ -3372,15 +3496,19 @@ function renderSidebar() {
         </select>
       </div>
       <div class="info-card" style="padding:8px 12px;">
-        ${items.length ? items.map(it => {
+        ${items.length ? items.map((it, idx) => {
           const uText = it.unitManPy > 0 ? fmtUnitManPerPyeong(it.unitManPy) : "";
           const aText = it.areaSqm > 0
             ? fmtArea(it.areaSqm)
             : (it.dateText === "최근 실거래 평균" ? "단지 시세" : (it.kind || "-"));
+          const hasCoord = Number.isFinite(it.lat) && Number.isFinite(it.lng) && it.lat !== 0 && it.lng !== 0;
           return `
-            <div style="padding:10px 0;border-bottom:1px solid var(--border);">
+            <div class="sim-item-row" data-sim-idx="${idx}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                <span style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.title)}</span>
+                <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                  ${hasCoord ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;">${idx + 1}</span>` : ""}
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.title)}</span>
+                </span>
                 <span style="font-size:11px;color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.distText)}</span>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
@@ -3403,6 +3531,18 @@ function renderSidebar() {
         renderSidebar();
       });
     }
+    body.querySelectorAll(".sim-item-row").forEach(row => {
+      row.addEventListener("click", () => {
+        const i = Number(row.dataset.simIdx);
+        selectKakaoSimilarPin(i, true);
+      });
+    });
+    if (typeof renderKakaoSimilarPins === "function") {
+      renderKakaoSimilarPins(p, items);
+    }
+  }
+  if (appState.dtab !== "similar" && typeof clearKakaoSimilarPins === "function") {
+    clearKakaoSimilarPins();
   }
 }
 
@@ -5700,10 +5840,9 @@ function syncKakaoParcel(p, forceCenter, resetZoom) {
   const key = `${p.id || ""}:${Number(p.lat).toFixed(6)}:${Number(p.lng).toFixed(6)}`;
   const changed = kakaoState.lastParcelKey !== key;
   if (changed || forceCenter) {
-    const curLevel = Number(map.getLevel()) || 3;
-    // 필지 조회 시 기본 확대 3, 이미 더 확대해 둔 상태(2 이하)면 그 배율을 유지한다.
-    const targetLevel = curLevel <= 2 ? curLevel : 3;
-    if (resetZoom || changed) {
+    // 검색 및 필지 선택 시 최대 확대(레벨 1)로 선명하게 보여 준다.
+    const targetLevel = 1;
+    if (resetZoom || changed || forceCenter) {
       try { map.setLevel(targetLevel, { anchor: pos }); } catch (e) { map.setLevel(targetLevel); }
     }
     map.setCenter(pos);
@@ -5711,6 +5850,79 @@ function syncKakaoParcel(p, forceCenter, resetZoom) {
   }
   renderKakaoActivePin(p);
   loadAndDrawKakaoPolygon(typeof p.pnu === "string" ? p.pnu.trim() : "");
+}
+
+/* ── 메인 카카오맵 유사거래 핀 연동 ───────────────────────────── */
+let kakaoSimOverlays = [];
+let kakaoSimItems = [];
+let kakaoSimSelected = -1;
+
+function clearKakaoSimilarPins() {
+  for (let i = 0; i < kakaoSimOverlays.length; i++) {
+    try { kakaoSimOverlays[i].setMap(null); } catch (e) {}
+  }
+  kakaoSimOverlays = [];
+  kakaoSimItems = [];
+  kakaoSimSelected = -1;
+}
+
+function selectKakaoSimilarPin(idx, panTo) {
+  kakaoSimSelected = idx;
+  document.querySelectorAll(".sim-item-row").forEach(row => {
+    const isSel = Number(row.dataset.simIdx) === idx;
+    row.classList.toggle("sel", isSel);
+    if (isSel && !panTo && row.scrollIntoView) {
+      try { row.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
+    }
+  });
+  document.querySelectorAll("#mapBox .km-sim-pin").forEach(pin => {
+    pin.classList.toggle("sel", Number(pin.dataset.simIdx) === idx);
+  });
+  if (panTo && kakaoState.active && kakaoState.map && kakaoSimItems[idx]) {
+    const it = kakaoSimItems[idx];
+    if (Number.isFinite(it.lat) && Number.isFinite(it.lng) && it.lat !== 0 && it.lng !== 0) {
+      try { kakaoState.map.panTo(new kakao.maps.LatLng(it.lat, it.lng)); } catch (e) {}
+    }
+  }
+}
+
+function renderKakaoSimilarPins(p, items) {
+  clearKakaoSimilarPins();
+  const map = kakaoState.map;
+  if (!kakaoState.active || !map || !Array.isArray(items) || !items.length) return;
+  kakaoSimItems = items;
+  const bounds = new kakao.maps.LatLngBounds();
+  let hasAny = false;
+  if (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))) {
+    bounds.extend(new kakao.maps.LatLng(Number(p.lat), Number(p.lng)));
+  }
+  items.forEach((it, idx) => {
+    if (!Number.isFinite(it.lat) || !Number.isFinite(it.lng) || it.lat === 0 || it.lng === 0) return;
+    const pos = new kakao.maps.LatLng(it.lat, it.lng);
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "km-sim-pin";
+    el.dataset.simIdx = String(idx);
+    el.textContent = String(idx + 1);
+    el.title = `${idx + 1}. ${it.title || ""} · ${it.amountText || ""}`;
+    el.addEventListener("click", ev => {
+      ev.stopPropagation();
+      selectKakaoSimilarPin(idx, false);
+    });
+    const ov = new kakao.maps.CustomOverlay({
+      position: pos,
+      content: el,
+      yAnchor: 1,
+      zIndex: 8,
+    });
+    ov.setMap(map);
+    kakaoSimOverlays.push(ov);
+    bounds.extend(pos);
+    hasAny = true;
+  });
+  if (hasAny) {
+    try { map.setBounds(bounds, 60, 60, 60, 60); } catch (e) {}
+  }
 }
 
 /* ── 필지 경계 폴리곤 (VWorld 연속지적도, 콘마켓식 파란 강조) ───────────── */
@@ -6431,11 +6643,159 @@ function openCompMapModal(p) {
   compMap.open = true;
   compMap.idx = 0;
   modal.classList.add("open");
-  renderCompMapBody(p, 0);
+  const useKakao = !!(kakaoState.active && window.kakao && window.kakao.maps && window.kakao.maps.Map);
+  if (useKakao) {
+    renderCompMapKakaoBody(p, 0);
+  } else {
+    renderCompMapBody(p, 0);
+  }
   const closeBtn = document.getElementById("closeCompMap");
   if (closeBtn && closeBtn.focus) {
     try { closeBtn.focus({ preventScroll: true }); } catch (e) {}
   }
+}
+
+let compKakaoMap = null;
+let compKakaoOverlays = [];
+
+function clearCompKakaoOverlays() {
+  for (let i = 0; i < compKakaoOverlays.length; i++) {
+    try { compKakaoOverlays[i].setMap(null); } catch (e) {}
+  }
+  compKakaoOverlays = [];
+}
+
+function selectCompKakaoIdx(idx, panTo) {
+  const comps = compMap.comps || [];
+  if (!comps.length || idx < 0 || idx >= comps.length) return;
+  compMap.idx = idx;
+  const c = comps[idx];
+  const det = document.getElementById("compMapDetail");
+  if (det) {
+    const unit = Number(c.unit_man_py || 0);
+    const meta = [c.deal_ymd || c.deal_ym || "", c.dist_m ? `${c.dist_m}m` : "", c.ratio ? `공시지가 ${Number(c.ratio).toFixed(2)}배` : ""].filter(Boolean).join(" · ");
+    det.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <strong style="font-size:13px;">${idx + 1}. ${escapeHtml(c.label || c.jibun || "비교사례")}</strong>
+        <span style="font-size:11px;color:var(--ink-muted);">${escapeHtml(meta)}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
+        <span style="font-weight:800;font-size:14px;color:var(--ink);">${escapeHtml(c.price_text || fmtKoreanWonMan(Number(c.deal_amount || c.price || 0) / 10000))}</span>
+        ${unit > 0 ? `<span style="font-size:12px;font-weight:700;color:var(--accent);">${escapeHtml(fmtUnitManPerPyeong(unit))}</span>` : ""}
+      </div>
+    `;
+  }
+  document.querySelectorAll("#compMapList [data-comp-idx]").forEach(row => {
+    const isSel = Number(row.dataset.compIdx) === idx;
+    row.classList.toggle("sel", isSel);
+    if (isSel && !panTo && row.scrollIntoView) {
+      try { row.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
+    }
+  });
+  document.querySelectorAll("#compKakaoBox .km-sim-pin").forEach(pin => {
+    pin.classList.toggle("sel", Number(pin.dataset.compIdx) === idx);
+  });
+  if (panTo && compKakaoMap) {
+    const la = Number(c.lat), lo = Number(c.lng);
+    if (Number.isFinite(la) && Number.isFinite(lo) && la !== 0 && lo !== 0) {
+      try { compKakaoMap.panTo(new kakao.maps.LatLng(la, lo)); } catch (e) {}
+    }
+  }
+}
+
+function renderCompMapKakaoBody(p, idx) {
+  const body = document.getElementById("compMapBody");
+  if (!body) return;
+  const v = p && p.valuation;
+  const comps = (v && Array.isArray(v.comps)) ? v.comps : [];
+  compMap.comps = comps;
+  const titleEl = document.getElementById("compMapTitle");
+  if (titleEl) titleEl.textContent = `${p.jibun || "필지"} 비교사례 지도 (${comps.length}건)`;
+
+  if (!comps.length) {
+    body.innerHTML = `<div style="padding:28px 12px;text-align:center;color:var(--ink-muted);font-size:13px;">표시할 비교사례가 없습니다.</div>`;
+    return;
+  }
+
+  body.innerHTML = `
+    <div class="comp-map-layout">
+      <div class="comp-map-left">
+        <div class="comp-detail" id="compMapDetail"></div>
+        <div class="comp-list" id="compMapList">${compListHtml(comps, idx)}</div>
+      </div>
+      <div class="comp-map-right">
+        <div class="comp-kakao-box" id="compKakaoBox"></div>
+        <div class="comp-map-legend">
+          <span class="lg"><span class="dot-t"></span>대상 필지</span>
+          <span class="lg"><span class="dot-c"></span>비교사례 번호</span>
+          <span>카카오맵 · 클릭 시 위치 이동</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  setTimeout(() => {
+    const box = document.getElementById("compKakaoBox");
+    if (!box) return;
+    const tLat = Number((v && v.target_lat) || p.lat);
+    const tLng = Number((v && v.target_lng) || p.lng);
+    const center = new kakao.maps.LatLng(
+      Number.isFinite(tLat) && tLat !== 0 ? tLat : 35.196113,
+      Number.isFinite(tLng) && tLng !== 0 ? tLng : 129.064294
+    );
+    clearCompKakaoOverlays();
+    compKakaoMap = new kakao.maps.Map(box, {
+      center,
+      level: 3,
+      mapTypeId: kakao.maps.MapTypeId.ROADMAP,
+    });
+    const bounds = new kakao.maps.LatLngBounds();
+    const starEl = document.createElement("div");
+    starEl.className = "km-target-star";
+    starEl.textContent = "★";
+    starEl.title = `대상 필지: ${p.jibun || ""}`;
+    const starOv = new kakao.maps.CustomOverlay({
+      position: center,
+      content: starEl,
+      yAnchor: 0.5,
+      zIndex: 15,
+    });
+    starOv.setMap(compKakaoMap);
+    compKakaoOverlays.push(starOv);
+    bounds.extend(center);
+
+    let hasAny = false;
+    comps.forEach((c, i) => {
+      const la = Number(c.lat), lo = Number(c.lng);
+      if (!Number.isFinite(la) || !Number.isFinite(lo) || la === 0 || lo === 0) return;
+      const pos = new kakao.maps.LatLng(la, lo);
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.className = "km-sim-pin" + (i === idx ? " sel" : "");
+      pin.dataset.compIdx = String(i);
+      pin.textContent = String(i + 1);
+      pin.title = `${i + 1}. ${c.label || ""}`;
+      pin.addEventListener("click", ev => {
+        ev.stopPropagation();
+        selectCompKakaoIdx(i, false);
+      });
+      const ov = new kakao.maps.CustomOverlay({
+        position: pos,
+        content: pin,
+        yAnchor: 1,
+        zIndex: 10,
+      });
+      ov.setMap(compKakaoMap);
+      compKakaoOverlays.push(ov);
+      bounds.extend(pos);
+      hasAny = true;
+    });
+    if (hasAny) {
+      try { compKakaoMap.setBounds(bounds, 48, 48, 48, 48); } catch (e) {}
+    }
+    try { compKakaoMap.relayout(); } catch (e) {}
+    selectCompKakaoIdx(idx, false);
+  }, 40);
 }
 
 function closeCompMapModal() {
@@ -6464,7 +6824,11 @@ document.getElementById("closeCompMap").addEventListener("click", closeCompMapMo
 document.getElementById("compMapModal").addEventListener("click", e => {
   if (e.target === e.currentTarget) { closeCompMapModal(); return; }
   const hit = e.target && e.target.closest ? e.target.closest("[data-comp-idx]") : null;
-  if (hit) selectCompMapIdx(Number(hit.dataset.compIdx));
+  if (hit) {
+    const ci = Number(hit.dataset.compIdx);
+    if (document.getElementById("compKakaoBox")) selectCompKakaoIdx(ci, true);
+    else selectCompMapIdx(ci);
+  }
 });
 
 document.addEventListener("keydown", e => {
