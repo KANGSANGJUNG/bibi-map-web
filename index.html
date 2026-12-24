@@ -29,7 +29,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0F141B;
     --surface: #171E28;
     --surface-alt: #1F2937;
@@ -46,6 +46,48 @@
     --border: #2B3647;
     --shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0F141B;
+  --surface: #171E28;
+  --surface-alt: #1F2937;
+  --ink: #F8FAFC;
+  --ink-muted: #94A3B8;
+  --accent: #3B82F6;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --red: #FCA5A5;
+  --green-ink: #34D399;
+  --amber-ink: #FBBF24;
+  --red-soft: rgba(248, 113, 113, 0.16);
+  --green-soft: rgba(52, 211, 153, 0.16);
+  --amber-soft: rgba(251, 191, 36, 0.14);
+  --border: #2B3647;
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+
+/* PC 전용 라이트/다크 전환 버튼 (폰은 시스템 설정 그대로 따름) */
+.theme-toggle-btn {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+.theme-toggle-btn:hover { background: var(--surface-alt); }
+@media (min-width: 900px) {
+  .theme-toggle-btn { display: inline-flex; }
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -1179,12 +1221,12 @@ button:active { transform: scale(0.98); }
   transform: translateX(-50%) translateY(-8px);
   z-index: 1200;
   width: min(360px, calc(100vw - 24px));
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--surface);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(37, 99, 235, 0.22);
+  border: 1px solid var(--border);
   border-radius: 16px;
-  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.24), 0 2px 8px rgba(37, 99, 235, 0.10);
   padding: 14px 16px;
   opacity: 0;
   pointer-events: none;
@@ -1251,14 +1293,14 @@ button:active { transform: scale(0.98); }
 .lookup-title {
   font-size: 13px;
   font-weight: 800;
-  color: #0f172a;
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .lookup-sub {
   font-size: 11px;
-  color: #475569;
+  color: var(--ink-muted);
   margin-top: 1px;
 }
 .lookup-elapsed {
@@ -1364,19 +1406,68 @@ button:active { transform: scale(0.98); }
   padding: 0 9px;
   white-space: nowrap;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.96);
-  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: var(--surface);
+  border: 1px solid var(--border);
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
   transition: background 0.12s, box-shadow 0.12s, transform 0.08s;
 }
 .ctrl-btn:hover {
-  background: #f8fafc;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+  background: var(--surface-alt);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.20);
 }
 .ctrl-btn:active { transform: scale(0.96); }
+
+/* 지도 위 우측 하단 외부 사이트 바로가기 (네이버 부동산 · 콘마켓) */
+.map-float-links {
+  position: absolute;
+  right: 12px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 8;
+}
+.map-float-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+}
+.map-float-link:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28);
+  filter: brightness(1.04);
+}
+.map-float-link:active { transform: scale(0.97); }
+.map-float-link.naver {
+  background: linear-gradient(135deg, #03c75a, #00a94f);
+  color: #ffffff;
+}
+.map-float-link.conmarket {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+}
+.map-float-link .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  flex: 0 0 7px;
+}
 
 .ctrl-btn.ctrl-square {
   width: 30px;
@@ -1880,6 +1971,7 @@ button:active { transform: scale(0.98); }
       <button type="button" class="unit-seg-btn" data-unit="sqm" aria-pressed="false">㎡</button>
       <button type="button" class="unit-seg-btn on" data-unit="pyeong" aria-pressed="true">평</button>
     </div>
+    <button type="button" class="theme-toggle-btn" id="btnThemeToggle" title="PC 화면 테마 전환 (라이트/다크)">🌙 다크</button>
   </div>
 
   <div class="workspace">
@@ -1944,13 +2036,11 @@ button:active { transform: scale(0.98); }
           </div>
           <button type="button" class="ctrl-btn kakao-district-btn" id="btnKakaoDistrict" aria-pressed="false" title="지적편집도 겹쳐 보기">지적편집도</button>
         </div>
+        <div class="map-float-links" aria-label="외부 부동산 지도 바로가기">
+          <a class="map-float-link naver" id="btnNaverLandOpen" target="_blank" rel="noopener" href="https://new.land.naver.com/search?sk=%EB%B6%80%EC%82%B0%EA%B4%91%EC%97%AD%EC%8B%9C%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%8F%99%2098-8"><span class="dot" aria-hidden="true"></span>네이버 부동산</a>
+          <a class="map-float-link conmarket" id="btnConmarketOpen" target="_blank" rel="noopener" href="https://www.conmarket.net/map?z=17&amp;lat=35.196122&amp;lng=129.064299&amp;pnu=2626010900100980008&amp;layers=recommend%2Ctrade%2Clisting"><span class="dot" aria-hidden="true"></span>콘마켓</a>
+        </div>
         <div class="map-attrib">© OpenStreetMap contributors</div>
-      </div>
-      <div class="map-ext-bar">
-        <a class="btn btn-outline" id="btnNaverOpen" target="_blank" rel="noopener" href="https://map.naver.com/p/search/%EB%B6%80%EC%82%B0%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%A1%9C%2013">네이버 지도</a>
-        <a class="btn btn-outline" id="btnNaverLandOpen" target="_blank" rel="noopener" href="https://new.land.naver.com/search?sk=%EB%B6%80%EC%82%B0%EA%B4%91%EC%97%AD%EC%8B%9C%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%8F%99%2098-8">네이버 부동산</a>
-        <a class="btn btn-outline" id="btnConmarketOpen" target="_blank" rel="noopener" href="https://www.conmarket.net/map?z=17&amp;lat=35.196122&amp;lng=129.064299&amp;pnu=2626010900100980008&amp;layers=recommend%2Ctrade%2Clisting">콘마켓 지도</a>
-        <button type="button" class="btn btn-outline" id="btnCopyConmarket" title="현재 조회한 필지의 콘마켓 지도 주소를 보여줍니다">콘마켓 링크</button>
       </div>
     </section>
   </div>
@@ -4708,6 +4798,40 @@ function buildConmarketUrl(p) {
     return `https://www.conmarket.net/map?z=17&lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}&layers=recommend%2Ctrade%2Clisting`;
   }
   return "https://www.conmarket.net/map";
+}
+
+const THEME_KEY = "bibi_theme_v1";
+const desktopMq = window.matchMedia("(min-width: 900px)");
+function updateThemeButton(theme) {
+  const btn = document.getElementById("btnThemeToggle");
+  if (!btn) return;
+  const isDark = theme === "dark";
+  btn.textContent = isDark ? "☀️ 라이트" : "🌙 다크";
+  btn.setAttribute("aria-pressed", String(isDark));
+}
+function applyThemeMode() {
+  if (!desktopMq.matches) {
+    // 폰에서는 시스템(OS) 다크/라이트 설정 그대로 따름
+    document.documentElement.removeAttribute("data-theme");
+    return;
+  }
+  let saved = "";
+  try { saved = localStorage.getItem(THEME_KEY) || ""; } catch {}
+  const next = saved === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  updateThemeButton(next);
+}
+applyThemeMode();
+if (desktopMq.addEventListener) desktopMq.addEventListener("change", applyThemeMode);
+const themeBtn = document.getElementById("btnThemeToggle");
+if (themeBtn) {
+  themeBtn.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+    const next = cur === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem(THEME_KEY, next); } catch {}
+    updateThemeButton(next);
+  });
 }
 
 const copyCmBtn = document.getElementById("btnCopyConmarket");
