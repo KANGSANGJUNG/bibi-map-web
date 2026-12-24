@@ -4615,11 +4615,26 @@ function renderActTab(body, p) {
       `;
       return;
     }
+    const errMsg = String(LAND_ACT.error[pnu] || "");
+    const isOutage = /코드:-1|일시 장애|EUM_TEMP_OUTAGE/.test(errMsg);
+    const rawAddr = String(p.address || p.jibun || "").trim();
+    const sido = rawAddr ? rawAddr.split(/\s+/)[0] : "";
+    const ordName = sido ? `${sido} 도시계획 조례` : "도시계획 조례";
+    const ordUrl = sido
+      ? `https://www.law.go.kr/자치법규/${encodeURIComponent(ordName)}`
+      : "https://www.law.go.kr/LSW/ordinSc.do";
+    const errTitle = isOutage
+      ? "토지이음 일시 장애(코드:-1)로 지연 중"
+      : "행위제한을 불러오지 못했습니다";
+    const ordLabel = sido ? `법제처 ${sido} 도시계획 조례 원문 ↗` : "법제처 자치법규 원문 검색 ↗";
     body.innerHTML = `
       <div class="info-card" style="text-align:center;padding:22px 14px;">
-        <div style="font-size:13px;font-weight:700;margin-bottom:4px;">행위제한을 불러오지 못했습니다</div>
-        <div style="font-size:12px;color:var(--ink-muted);line-height:1.6;">${escapeHtml(LAND_ACT.error[pnu])}</div>
-        <button type="button" class="pill-toggle on" id="actRetryBtn" style="margin-top:12px;min-height:36px;">다시 시도</button>
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${escapeHtml(errTitle)}</div>
+        <div style="font-size:12px;color:var(--ink-muted);line-height:1.6;">${escapeHtml(errMsg)}</div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px;">
+          <button type="button" class="pill-toggle on ext-link-btn" data-ext-url="${escapeHtml(ordUrl)}" data-ext-label="${escapeHtml(ordName)}" style="min-height:36px;">${escapeHtml(ordLabel)}</button>
+          <button type="button" class="pill-toggle" id="actRetryBtn" style="min-height:36px;">다시 시도</button>
+        </div>
       </div>
     `;
     const retry = document.getElementById("actRetryBtn");

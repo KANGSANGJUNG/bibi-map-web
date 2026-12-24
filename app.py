@@ -5040,6 +5040,8 @@ def fetch_land_act(pnu: str):
         m = re.search(r"var\s+" + name + r"\s*=\s*[\"']([^\"']*)[\"']", page)
         vals[name] = m.group(1) if m else ""
     if not vals["sehUcodeListExt"] and not vals["facilityTableUcodeList"]:
+        if "코드:-1" in page or "전송이 원활하지 않습니다" in page:
+            raise RuntimeError("EUM_TEMP_OUTAGE")
         raise RuntimeError("eum 용도지역 코드 없음")
 
     remaining = max(2.0, 8.6 - (time.time() - t0))
@@ -5149,15 +5151,21 @@ def land_act():
                 return jsonify(cached)
         try:
             data = fetch_land_act(pnu)
-        except Exception:
+        except Exception as exc:
             if row:
                 cached = json.loads(row[0])
                 cached["stale"] = True
                 return jsonify(cached)
+            is_outage = "EUM_TEMP_OUTAGE" in str(exc)
             return jsonify(
                 ok=False,
                 pnu=pnu,
-                error="토지이음 행위제한을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+                error_code="EUM_TEMP_OUTAGE" if is_outage else "LAND_ACT_ERROR",
+                error=(
+                    "토지이음 일시 장애(코드:-1)로 행위제한 상세표를 불러올 수 없어요. 아래 법제처 용도지역 조례 원문으로 확인해 주세요."
+                    if is_outage
+                    else "토지이음 행위제한을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+                ),
             )
         if not data.get("items"):
             if row:
