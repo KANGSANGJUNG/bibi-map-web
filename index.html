@@ -1389,6 +1389,146 @@ button:active { transform: scale(0.98); }
   justify-content: center;
 }
 
+/* 카카오맵 (KAKAO_JS_KEY 있을 때 내장 지도 대신 표시) */
+.kakao-map-container {
+  position: absolute;
+  inset: 0;
+  display: none;
+  z-index: 1;
+  background: #E8EEF5;
+}
+
+.kakao-toolbar {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.kakao-toolbar[hidden] { display: none; }
+
+.kakao-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.kakao-seg-btn {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.kakao-seg-btn.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.kakao-district-btn {
+  min-height: 34px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.kakao-district-btn.on {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.kakao-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px 2px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.96);
+  color: #0F172A;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 1px 5px rgba(15, 23, 42, 0.25);
+  cursor: pointer;
+}
+
+.kakao-marker .km-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dot, var(--accent));
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
+}
+
+.kakao-marker.compact {
+  padding: 4px;
+}
+
+.kakao-marker.compact .km-label { display: none; }
+
+.kakao-marker:hover .km-dot,
+.kakao-marker:active .km-dot { transform: scale(1.2); }
+
+.kakao-active-pin {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.kakao-active-pin .kap-ring {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(220, 38, 38, 0.18);
+  animation: mapPinPulse 1.8s ease-out infinite;
+}
+
+.kakao-active-pin .kap-dot {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #DC2626;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.45);
+}
+
+.kakao-active-pin .kap-label {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #0F172A;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
 .ext-link-btn {
   font: inherit;
   cursor: pointer;
@@ -1510,6 +1650,7 @@ button:active { transform: scale(0.98); }
           class="map-frame"
           style="display:none;width:100%;height:100%;min-height:360px;border:0;"
           title="비비 지도탐색 구글 지도"></iframe>
+        <div class="kakao-map-container" id="kakaoMapContainer" aria-label="카카오 지도"></div>
 
         <div class="map-area-badge">📍 <span id="mapBadgeAddr">부산 동래구 사직동 98-8</span> · <span id="zoomText">확대 16</span></div>
         <button type="button" class="ctrl-btn map-jibun-toggle" id="btnJibunToggle" aria-pressed="true" title="주변 지번 라벨 표시/숨김">지번 ON</button>
@@ -1519,6 +1660,13 @@ button:active { transform: scale(0.98); }
           <button type="button" class="ctrl-btn ctrl-square" id="btnZoomOut" aria-label="축소" title="축소">−</button>
           <button type="button" class="ctrl-btn" id="btnResetMap">현재 필지</button>
           <button type="button" class="ctrl-btn" id="btnGoogleToggle">구글지도(앱)</button>
+        </div>
+        <div class="kakao-toolbar" id="kakaoToolbar" hidden>
+          <div class="kakao-seg" role="group" aria-label="지도 종류">
+            <button type="button" class="kakao-seg-btn on" data-kakao-type="ROADMAP" aria-pressed="true">일반</button>
+            <button type="button" class="kakao-seg-btn" data-kakao-type="SKYVIEW" aria-pressed="false">스카이뷰</button>
+          </div>
+          <button type="button" class="ctrl-btn kakao-district-btn" id="btnKakaoDistrict" aria-pressed="false" title="지적편집도 겹쳐 보기">지적편집도</button>
         </div>
         <div class="map-attrib">© OpenStreetMap contributors</div>
       </div>
@@ -2102,7 +2250,10 @@ function renderMap() {
 
   const parcelChanged = mapView.lastParcelId !== p.id;
   mapView.lastParcelId = p.id;
-  if (mapView.mode === "google") {
+  if (kakaoState.active) {
+    syncKakaoParcel(p, parcelChanged);
+    renderKakaoMarkers(p);
+  } else if (mapView.mode === "google") {
     updateGoogleFrame();
   } else if (parcelChanged) {
     focusParcelOnLocalMap(p);
@@ -2583,6 +2734,7 @@ function renderViolationBadge(p) {
 
 function renderSidebar() {
   const p = activeParcel();
+  if (kakaoState.active) syncKakaoParcel(p, false);
   ensureStaticTrades(p);
   document.getElementById("pTitle").textContent = p.jibun;
   document.getElementById("pRoad").textContent = p.road;
@@ -4025,6 +4177,10 @@ document.addEventListener("click", e => {
 });
 
 document.getElementById("btnZoomIn").addEventListener("click", () => {
+  if (kakaoState.active) {
+    kakaoZoomBy(1);
+    return;
+  }
   if (mapView.mode === "google") {
     appState.zoom = Math.min(19, appState.zoom + 1);
     updateZoomLabel();
@@ -4035,6 +4191,10 @@ document.getElementById("btnZoomIn").addEventListener("click", () => {
 });
 
 document.getElementById("btnZoomOut").addEventListener("click", () => {
+  if (kakaoState.active) {
+    kakaoZoomBy(-1);
+    return;
+  }
   if (mapView.mode === "google") {
     appState.zoom = Math.max(13, appState.zoom - 1);
     updateZoomLabel();
@@ -4046,6 +4206,10 @@ document.getElementById("btnZoomOut").addEventListener("click", () => {
 
 document.getElementById("btnResetMap").addEventListener("click", () => {
   const p = activeParcel();
+  if (kakaoState.active) {
+    syncKakaoParcel(p, true, true);
+    return;
+  }
   if (mapView.mode === "google") {
     updateGoogleFrame(true);
     return;
@@ -4062,11 +4226,17 @@ document.getElementById("btnJibunToggle").addEventListener("click", () => {
     btn.setAttribute("aria-pressed", appState.jibunOn ? "true" : "false");
     btn.classList.toggle("off", !appState.jibunOn);
   }
-  if (mapView.mode === "local") renderLocalMap();
+  if (kakaoState.active) {
+    renderKakaoMarkers(activeParcel(), true);
+    renderKakaoActivePin(activeParcel());
+  } else if (mapView.mode === "local") {
+    renderLocalMap();
+  }
   if (compMap.open) renderCompMapBody(activeParcel(), compMap.idx);
 });
 
 document.getElementById("btnGoogleToggle").addEventListener("click", () => {
+  if (kakaoState.active) return;
   mapView.mode = mapView.mode === "google" ? "local" : "google";
   if (mapView.mode === "google") {
     appState.zoom = Math.max(13, Math.min(19, Math.round(mapView.z)));
@@ -4283,6 +4453,25 @@ const mapView = {
   animId: 0,
 };
 
+/* 카카오맵 상태. KAKAO_JS_KEY가 있고 SDK가 로드될 때만 active=true,
+   아니면 기존 사직동 내장 타일 지도(mapView.mode="local")로 그대로 동작한다. */
+const kakaoState = {
+  active: false,
+  activating: false,
+  map: null,
+  geocoder: null,
+  mapType: "ROADMAP",
+  districtOn: false,
+  overlays: [],
+  activePin: null,
+  activePinKey: "",
+  markerKey: "",
+  lastParcelKey: "",
+  loadTimer: 0,
+  ignoreMapClickUntil: 0,
+  fallbackDone: false,
+};
+
 function isInBundle(lat, lng) {
   const la = Number(lat);
   const lo = Number(lng);
@@ -4299,7 +4488,13 @@ function mapLayerZoom(z) {
 
 function updateZoomLabel() {
   const el = document.getElementById("zoomText");
-  if (el) el.textContent = `확대 ${Math.round(appState.zoom)}`;
+  if (!el) return;
+  if (kakaoState.active && kakaoState.map) {
+    const lv = Number(kakaoState.map.getLevel()) || 3;
+    el.textContent = `확대 ${Math.max(13, Math.min(19, 20 - lv))}`;
+    return;
+  }
+  el.textContent = `확대 ${Math.round(appState.zoom)}`;
 }
 
 function renderMapPins(W, H, topLeftX, topLeftY) {
@@ -4408,7 +4603,7 @@ function updateMapNotice() {
   const el = document.getElementById("mapNotice");
   if (!el) return;
   const p = activeParcel();
-  el.hidden = mapView.mode === "google" || isInBundle(p.lat, p.lng);
+  el.hidden = kakaoState.active || mapView.mode === "google" || isInBundle(p.lat, p.lng);
 }
 
 function renderLocalMap() {
@@ -4652,9 +4847,449 @@ function initLocalMapEvents() {
   }, { passive: false });
 
   window.addEventListener("resize", () => {
+    if (kakaoState.active) return;
     if (mapView.mode !== "local") return;
     renderLocalMap();
   });
+}
+
+/* ── 카카오맵 (전국 일반·스카이뷰·지적편집도) ───────────────────────────────
+   /api/config의 kakaoJsKey가 있을 때만 SDK를 불러오고, 없거나 6초 안에
+   로드되지 않으면 사직동 내장 타일 지도로 그대로 남는다. */
+function loadKakaoSdk(key, timeoutMs) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = ok => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const timer = setTimeout(() => {
+      const old = document.getElementById("kakaoSdkScript");
+      if (old) old.remove();
+      finish(false);
+    }, timeoutMs);
+    try {
+      const prev = document.getElementById("kakaoSdkScript");
+      if (prev) prev.remove();
+      const s = document.createElement("script");
+      s.id = "kakaoSdkScript";
+      s.src = "https://dapi.kakao.com/v2/maps/sdk.js?appkey=" + encodeURIComponent(key) + "&libraries=services&autoload=false";
+      s.async = true;
+      s.onload = () => finish(true);
+      s.onerror = () => finish(false);
+      document.head.appendChild(s);
+    } catch (e) {
+      finish(false);
+    }
+  });
+}
+
+function setKakaoUiActive(on) {
+  const box = document.getElementById("mapBox");
+  const local = document.getElementById("localMap");
+  const container = document.getElementById("kakaoMapContainer");
+  const gBtn = document.getElementById("btnGoogleToggle");
+  const frame = document.getElementById("cmGoogleMap");
+  const toolbar = document.getElementById("kakaoToolbar");
+  const attrib = document.querySelector(".map-box .map-attrib");
+  const notice = document.getElementById("mapNotice");
+  if (box) box.classList.toggle("kakao-active", !!on);
+  if (container) container.style.display = on ? "block" : "none";
+  if (local && on) local.style.display = "none";
+  if (on) {
+    if (frame) frame.style.display = "none";
+    if (mapView.mode !== "local") mapView.mode = "local";
+  }
+  if (gBtn) gBtn.style.display = on ? "none" : "";
+  if (toolbar) toolbar.hidden = !on;
+  if (attrib) attrib.style.display = on ? "none" : "";
+  if (on) {
+    if (notice) notice.hidden = true;
+  } else {
+    updateGoogleFrame();
+    updateMapNotice();
+  }
+}
+
+function setKakaoFallback() {
+  kakaoState.activating = false;
+  kakaoState.fallbackDone = true;
+  if (kakaoState.loadTimer) {
+    clearTimeout(kakaoState.loadTimer);
+    kakaoState.loadTimer = 0;
+  }
+  // active가 된 적이 있으면 내장 지도로 되돌린다.
+  if (kakaoState.map) {
+    try { kakaoState.map = null; } catch (e) {}
+  }
+  kakaoState.active = false;
+  setKakaoUiActive(false);
+  if (mapView.mode === "local") renderLocalMap();
+}
+
+function setupKakaoMap() {
+  if (!(window.kakao && kakao.maps && typeof kakao.maps.Map === "function")) return false;
+  const container = document.getElementById("kakaoMapContainer");
+  if (!container) return false;
+
+  // 컨테이너를 먼저 보여 주고 같은 크기(map-box 전체)에서 지도를 만든다.
+  container.style.display = "block";
+  const local = document.getElementById("localMap");
+  if (local) local.style.display = "none";
+
+  const p = activeParcel();
+  const lat = Number(p && p.lat);
+  const lng = Number(p && p.lng);
+  const center = new kakao.maps.LatLng(
+    Number.isFinite(lat) ? lat : MAP_DEFAULT_CENTER.lat,
+    Number.isFinite(lng) ? lng : MAP_DEFAULT_CENTER.lng
+  );
+  const map = new kakao.maps.Map(container, {
+    center: center,
+    level: 3,
+    mapTypeId: kakao.maps.MapTypeId.ROADMAP,
+    mapTypeControl: false,
+    zoomControl: false,
+    scaleControl: false,
+    draggable: true,
+    scrollwheel: true,
+  });
+  kakaoState.map = map;
+  kakaoState.geocoder = (kakao.maps.services && kakao.maps.services.Geocoder)
+    ? new kakao.maps.services.Geocoder()
+    : null;
+  kakaoState.mapType = "ROADMAP";
+  kakaoState.districtOn = false;
+  kakaoState.overlays = [];
+  kakaoState.activePin = null;
+  kakaoState.activePinKey = "";
+  kakaoState.markerKey = "";
+  kakaoState.lastParcelKey = "";
+  kakaoState.active = true;
+  kakaoState.activating = false;
+  if (kakaoState.loadTimer) {
+    clearTimeout(kakaoState.loadTimer);
+    kakaoState.loadTimer = 0;
+  }
+
+  setKakaoUiActive(true);
+  setKakaoMapType("ROADMAP");
+  syncKakaoToolbar();
+
+  // 지도 클릭 → 좌표를 지번 주소로 바꿔 바로 조회(전국 어디든)
+  kakao.maps.event.addListener(map, "click", mouseEvent => {
+    if (!kakaoState.active) return;
+    if (Date.now() < (kakaoState.ignoreMapClickUntil || 0)) return;
+    const ll = mouseEvent && mouseEvent.latLng;
+    if (!ll) return;
+    const clickLat = ll.getLat();
+    const clickLng = ll.getLng();
+    if (!kakaoState.geocoder) return;
+    kakaoState.geocoder.coord2Address(clickLng, clickLat, (result, status) => {
+      if (status !== kakao.maps.services.Status.OK || !result || !result.length) return;
+      const r0 = result[0] || {};
+      const addr = (r0.address && r0.address.address_name)
+        || (r0.road_address && r0.road_address.address_name)
+        || "";
+      if (!addr) return;
+      const inp = document.getElementById("searchInput");
+      if (inp) inp.value = addr;
+      runAddressLookup(addr, false, { lat: clickLat, lng: clickLng });
+    });
+  });
+
+  kakao.maps.event.addListener(map, "zoom_changed", () => {
+    updateZoomLabel();
+  });
+
+  try { map.relayout(); } catch (e) {}
+  syncKakaoParcel(activeParcel(), true, true);
+  renderKakaoMarkers(activeParcel(), true);
+  updateZoomLabel();
+  return true;
+}
+
+function initKakaoMap() {
+  if (kakaoState.active || kakaoState.activating || kakaoState.fallbackDone) return;
+  kakaoState.activating = true;
+  kakaoState.fallbackDone = false;
+  const fallback = () => {
+    setKakaoFallback();
+  };
+  fetch("api/config", { cache: "no-store" })
+    .then(res => (res && res.ok ? res.json() : null))
+    .catch(() => null)
+    .then(cfg => {
+      const key = cfg && typeof cfg.kakaoJsKey === "string" ? cfg.kakaoJsKey.trim() : "";
+      if (!key) {
+        fallback();
+        return;
+      }
+      return loadKakaoSdk(key, 6000).then(ok => {
+        if (!ok || !(window.kakao && kakao.maps && typeof kakao.maps.load === "function")) {
+          fallback();
+          return;
+        }
+        kakaoState.loadTimer = setTimeout(() => {
+          if (!kakaoState.active) fallback();
+        }, 6000);
+        try {
+          kakao.maps.load(() => {
+            if (kakaoState.active || kakaoState.fallbackDone) return;
+            let okSetup = false;
+            try {
+              okSetup = setupKakaoMap();
+            } catch (e) {
+              okSetup = false;
+            }
+            if (!okSetup) fallback();
+          });
+        } catch (e) {
+          fallback();
+        }
+      });
+    })
+    .catch(() => fallback());
+}
+
+function syncKakaoToolbar() {
+  document.querySelectorAll("[data-kakao-type]").forEach(btn => {
+    const on = btn.dataset.kakaoType === kakaoState.mapType;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  const dbtn = document.getElementById("btnKakaoDistrict");
+  if (dbtn) {
+    dbtn.classList.toggle("on", kakaoState.districtOn);
+    dbtn.setAttribute("aria-pressed", kakaoState.districtOn ? "true" : "false");
+  }
+}
+
+function setKakaoMapType(type) {
+  const map = kakaoState.map;
+  if (!map) return;
+  const next = type === "SKYVIEW" ? "SKYVIEW" : "ROADMAP";
+  try {
+    map.setMapTypeId(next === "SKYVIEW" ? kakao.maps.MapTypeId.SKYVIEW : kakao.maps.MapTypeId.ROADMAP);
+  } catch (e) {
+    return;
+  }
+  kakaoState.mapType = next;
+  // 지도 종류를 바꾸면 겹쳐 그린 지적편집도가 해제되므로 켜져 있으면 다시 얹는다.
+  if (kakaoState.districtOn) {
+    try { map.addOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT); } catch (e) {}
+  }
+  syncKakaoToolbar();
+}
+
+function toggleKakaoDistrict(force) {
+  const map = kakaoState.map;
+  if (!map) return;
+  const next = typeof force === "boolean" ? force : !kakaoState.districtOn;
+  try {
+    if (next) map.addOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT);
+    else map.removeOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT);
+  } catch (e) {
+    return;
+  }
+  kakaoState.districtOn = next;
+  syncKakaoToolbar();
+}
+
+function kakaoZoomBy(step) {
+  const map = kakaoState.map;
+  if (!map) return;
+  const cur = Number(map.getLevel()) || 3;
+  const next = Math.max(1, Math.min(14, cur + step));
+  if (next === cur) return;
+  map.setLevel(next);
+  updateZoomLabel();
+}
+
+function kakaoParcelPos(p) {
+  const lat = Number(p && p.lat);
+  const lng = Number(p && p.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat === 0 && lng === 0) return null;
+  return new kakao.maps.LatLng(lat, lng);
+}
+
+function syncKakaoParcel(p, forceCenter, resetZoom) {
+  const map = kakaoState.map;
+  if (!kakaoState.active || !map || !p) return;
+  const pos = kakaoParcelPos(p);
+  if (!pos) return;
+  const key = `${p.id || ""}:${Number(p.lat).toFixed(6)}:${Number(p.lng).toFixed(6)}`;
+  const changed = kakaoState.lastParcelKey !== key;
+  if (changed || forceCenter) {
+    const curLevel = Number(map.getLevel()) || 3;
+    // 필지 조회 시 기본 확대 3, 이미 더 확대해 둔 상태(2 이하)면 그 배율을 유지한다.
+    const targetLevel = curLevel <= 2 ? curLevel : 3;
+    if (resetZoom || changed) {
+      try { map.setLevel(targetLevel, { anchor: pos }); } catch (e) { map.setLevel(targetLevel); }
+    }
+    map.setCenter(pos);
+    kakaoState.lastParcelKey = key;
+  }
+  renderKakaoActivePin(p);
+}
+
+function shortKakaoLabel(jibun) {
+  const parts = String(jibun || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return parts[0] || "";
+  return parts.slice(-2).join(" ");
+}
+
+function renderKakaoActivePin(p) {
+  const map = kakaoState.map;
+  if (!kakaoState.active || !map || !p) return;
+  const pos = kakaoParcelPos(p);
+  if (!pos) return;
+  const label = shortKakaoLabel(p.jibun) || p.jibun || "선택 필지";
+  const key = `${Number(p.lat).toFixed(6)}:${Number(p.lng).toFixed(6)}:${label}`;
+  if (kakaoState.activePin && kakaoState.activePinKey === key) return;
+  if (kakaoState.activePin) {
+    try { kakaoState.activePin.setMap(null); } catch (e) {}
+    kakaoState.activePin = null;
+  }
+  const el = document.createElement("div");
+  el.className = "kakao-active-pin";
+  el.title = p.jibun || label;
+  el.setAttribute("aria-label", p.jibun || label);
+  const ring = document.createElement("span");
+  ring.className = "kap-ring";
+  const dot = document.createElement("span");
+  dot.className = "kap-dot";
+  const lbl = document.createElement("span");
+  lbl.className = "kap-label";
+  lbl.textContent = label;
+  el.appendChild(ring);
+  el.appendChild(dot);
+  el.appendChild(lbl);
+  const overlay = new kakao.maps.CustomOverlay({
+    position: pos,
+    content: el,
+    xAnchor: 0.5,
+    yAnchor: 0.5,
+    zIndex: 5,
+    clickable: false,
+  });
+  overlay.setMap(map);
+  kakaoState.activePin = overlay;
+  kakaoState.activePinKey = key;
+}
+
+function clearKakaoMarkers() {
+  for (let i = 0; i < kakaoState.overlays.length; i++) {
+    try { kakaoState.overlays[i].setMap(null); } catch (e) {}
+  }
+  kakaoState.overlays = [];
+  kakaoState.markerKey = "";
+}
+
+function renderKakaoMarkers(active, force) {
+  const map = kakaoState.map;
+  if (!kakaoState.active || !map) return;
+  const items = filteredParcels();
+  const activeId = active ? active.id : (activeParcel() || {}).id;
+  const key = items.map(it => it.id).join(",") + "|" + (activeId || "") + "|" + (appState.jibunOn ? "1" : "0");
+  if (!force && kakaoState.markerKey === key) return;
+  clearKakaoMarkers();
+  items.forEach(it => {
+    if (it.id === activeId) return;
+    const pos = kakaoParcelPos(it);
+    if (!pos) return;
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "kakao-marker" + (appState.jibunOn ? "" : " compact");
+    el.dataset.kakaoPid = it.id;
+    el.style.setProperty("--dot", layerColor(it.layer));
+    el.title = it.jibun || "";
+    el.setAttribute("aria-label", `${it.jibun || ""} 조회`);
+    const dot = document.createElement("span");
+    dot.className = "km-dot";
+    el.appendChild(dot);
+    if (appState.jibunOn) {
+      const lbl = document.createElement("span");
+      lbl.className = "km-label";
+      lbl.textContent = shortJibun(it.jibun) || it.jibun || "";
+      el.appendChild(lbl);
+    }
+    el.addEventListener("click", e => {
+      e.stopPropagation();
+      kakaoState.ignoreMapClickUntil = Date.now() + 400;
+      selectKakaoParcel(it.id);
+    });
+    const overlay = new kakao.maps.CustomOverlay({
+      position: pos,
+      content: el,
+      xAnchor: 0.5,
+      yAnchor: 0.5,
+      zIndex: 3,
+      clickable: true,
+    });
+    overlay.setMap(map);
+    kakaoState.overlays.push(overlay);
+  });
+  // 선택 필지 핀은 항상 마커 위에
+  if (kakaoState.activePin) {
+    try { kakaoState.activePin.setZIndex(5); } catch (e) {}
+  }
+  kakaoState.markerKey = key;
+}
+
+function selectKakaoParcel(pid) {
+  if (!pid) return;
+  if (pid !== appState.selectedId) {
+    appState.selectedId = pid;
+    renderAll();
+  }
+}
+
+function bindKakaoEvents() {
+  document.querySelectorAll("[data-kakao-type]").forEach(btn => {
+    btn.addEventListener("click", () => setKakaoMapType(btn.dataset.kakaoType));
+  });
+  const dbtn = document.getElementById("btnKakaoDistrict");
+  if (dbtn) dbtn.addEventListener("click", () => toggleKakaoDistrict());
+
+  window.addEventListener("resize", () => {
+    if (kakaoState.active && kakaoState.map) {
+      try { kakaoState.map.relayout(); } catch (e) {}
+    }
+  });
+  window.addEventListener("orientationchange", () => {
+    setTimeout(() => {
+      if (kakaoState.active && kakaoState.map) {
+        try { kakaoState.map.relayout(); } catch (e) {}
+      }
+    }, 120);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && kakaoState.active && kakaoState.map) {
+      try { kakaoState.map.relayout(); } catch (e) {}
+    }
+  });
+  window.addEventListener("focus", () => {
+    if (kakaoState.active && kakaoState.map) {
+      try { kakaoState.map.relayout(); } catch (e) {}
+    }
+  });
+  if (typeof ResizeObserver !== "undefined") {
+    const box = document.getElementById("mapBox");
+    if (box) {
+      try {
+        const ro = new ResizeObserver(() => {
+          if (kakaoState.active && kakaoState.map) {
+            try { kakaoState.map.relayout(); } catch (e) {}
+          }
+        });
+        ro.observe(box);
+      } catch (e) {}
+    }
+  }
 }
 
 /* ── 추정가 비교사례 지도 모달 (외부망 호출 0건: 내장 타일 또는 SVG 상대거리) ── */
@@ -5112,11 +5747,13 @@ document.addEventListener("keydown", e => {
 });
 
 initLocalMapEvents();
+bindKakaoEvents();
 
 syncUnitToggle();
 renderAll();
 document.getElementById("searchInput").value = "부산광역시 동래구 사직동 98-8";
 runAddressLookup("부산광역시 동래구 사직동 98-8", false);
+initKakaoMap();
 </script>
 </body>
 </html>

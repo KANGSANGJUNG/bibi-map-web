@@ -1238,6 +1238,14 @@ def load():
     return jsonify(ok=True, has_public_api_key=True)
 
 
+@app.get("/api/config")
+def api_config():
+    """프론트엔드 런타임 설정. KAKAO_JS_KEY는 요청마다 환경변수에서 읽는다(하드코딩 금지)."""
+    resp = jsonify(kakaoJsKey=(os.environ.get("KAKAO_JS_KEY") or "").strip())
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.get("/api/stores")
 def store_list():
     pnu = re.sub(r"\D", "", request.args.get("pnu") or "")
