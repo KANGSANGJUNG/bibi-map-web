@@ -6452,7 +6452,7 @@ function compDetailHtml(c, i) {
       <div><span class="comp-k">가중치</span><span class="comp-v">${escapeHtml(wTxt)}</span></div>
     </div>
     ${c.jiga_year_note ? `<div class="comp-note">${escapeHtml(c.jiga_year_note)}</div>` : ""}
-    ${c.px === null || c.px === undefined ? `<div class="comp-note">이 사례는 지도 좌표가 없어 지도에는 표시하지 않았습니다.</div>` : ""}`;
+    ${!((isFinite(Number(c.lat)) && isFinite(Number(c.lng))) || (c.px !== null && c.px !== undefined)) ? `<div class="comp-note">이 사례는 지도 좌표가 없어 지도에는 표시하지 않았습니다.</div>` : ""}`;
 }
 
 function compListHtml(comps, idx) {
@@ -6462,7 +6462,7 @@ function compListHtml(comps, idx) {
     sub.push(fmtValYm(c.deal_ym));
     sub.push(fmtEokShort(c.comp_total));
     if (isFinite(Number(c.ratio))) sub.push(Number(c.ratio).toFixed(2) + "배");
-    const nocoord = (c.px === null || c.px === undefined);
+    const nocoord = !((isFinite(Number(c.lat)) && isFinite(Number(c.lng))) || (c.px !== null && c.px !== undefined));
     return `<button type="button" class="comp-item${i === idx ? " sel" : ""}" data-comp-idx="${i}">
       <span class="comp-no">${i + 1}</span>
       <span class="comp-item-main">
@@ -6672,6 +6672,9 @@ function selectCompKakaoIdx(idx, panTo) {
   const c = comps[idx];
   const det = document.getElementById("compMapDetail");
   if (det) {
+    const totalMan = Number(c.comp_total_man);
+    const totalTxt = isFinite(totalMan) && totalMan > 0 ? fmtKoreanWonMan(totalMan) : (Number(c.comp_total) > 0 ? fmtEokShort(c.comp_total) : (c.price_text || fmtKoreanWonMan(Number(c.deal_amount || c.price || 0) / 10000)));
+    const areaTxt = Number(c.comp_area) > 0 ? fmtArea(c.comp_area) : "";
     const unit = Number(c.unit_man_py || 0);
     const meta = [c.deal_ymd || c.deal_ym || "", c.dist_m ? `${c.dist_m}m` : "", c.ratio ? `공시지가 ${Number(c.ratio).toFixed(2)}배` : ""].filter(Boolean).join(" · ");
     det.innerHTML = `
@@ -6680,8 +6683,8 @@ function selectCompKakaoIdx(idx, panTo) {
         <span style="font-size:11px;color:var(--ink-muted);">${escapeHtml(meta)}</span>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
-        <span style="font-weight:800;font-size:14px;color:var(--ink);">${escapeHtml(c.price_text || fmtKoreanWonMan(Number(c.deal_amount || c.price || 0) / 10000))}</span>
-        ${unit > 0 ? `<span style="font-size:12px;font-weight:700;color:var(--accent);">${escapeHtml(fmtUnitManPerPyeong(unit))}</span>` : ""}
+        <span style="font-weight:800;font-size:14px;color:var(--ink);">${escapeHtml(totalTxt)}</span>
+        ${areaTxt ? `<span style="font-size:12px;font-weight:700;color:var(--accent);">${escapeHtml(areaTxt)}</span>` : (unit > 0 ? `<span style="font-size:12px;font-weight:700;color:var(--accent);">${escapeHtml(fmtUnitManPerPyeong(unit))}</span>` : "")}
       </div>
     `;
   }
