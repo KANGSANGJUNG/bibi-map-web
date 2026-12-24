@@ -311,6 +311,91 @@ button:active { transform: scale(0.98); }
 .val-hero-range { font-size: 12.5px; font-weight: 700; color: var(--accent); }
 .val-hero-sub { font-size: 12px; color: var(--ink-muted); margin-top: 4px; line-height: 1.5; word-break: keep-all; }
 .val-hero-note { font-size: 10.5px; color: var(--ink-muted); margin-top: 4px; line-height: 1.45; word-break: keep-all; }
+.val-split-box {
+  margin-top: 9px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.val-split-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.val-split-bar {
+  display: flex;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-alt);
+  margin-bottom: 8px;
+}
+.val-split-bar-land { background: var(--accent); height: 100%; }
+.val-split-bar-bld { background: var(--amber); height: 100%; }
+.val-split-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.val-split-item {
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+.val-split-lbl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.val-split-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.val-split-amt {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-top: 2px;
+  letter-spacing: -0.01em;
+}
+.val-split-sub {
+  font-size: 10px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.val-split-details {
+  margin-top: 6px;
+}
+.val-split-details summary {
+  cursor: pointer;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.val-split-details-body {
+  margin-top: 5px;
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  line-height: 1.55;
+  word-break: keep-all;
+}
 .val-formula {
   font-size: 12px;
   font-weight: 700;
@@ -3108,6 +3193,64 @@ function fmtValYm(ym) {
   return s;
 }
 
+function renderValuationSplit(use) {
+  const sp = use && use.split;
+  if (!sp || !sp.ok) return "";
+  if (sp.mode === "pure_land") {
+    const unitWon = isPyeongUnit() ? sp.land_unit_py : sp.land_unit_sqm;
+    const unitTxt = unitWon > 0 ? `${unitWord()} ${Math.round(unitWon / 10000).toLocaleString()}만원` : "";
+    return `
+      <div class="val-split-box">
+        <div class="val-split-head"><span>토지 / 건물 분리 추정 <span style="font-weight:600;color:var(--ink-muted);">(참고)</span></span><span style="color:var(--accent);font-weight:700;">토지 100%</span></div>
+        <div class="val-split-sub">${escapeHtml(sp.note || "나대지 물건으로 전체가 토지 추정치입니다.")}${unitTxt ? ` · ${escapeHtml(unitTxt)}` : ""}</div>
+      </div>`;
+  }
+  const landPct = Number(sp.land_share_pct) || 0;
+  const bldPct = Number(sp.bld_share_pct) || 0;
+  const landUnitWon = isPyeongUnit() ? Number(sp.land_unit_py || 0) : Number(sp.land_unit_sqm || 0);
+  const bldUnitWon = isPyeongUnit() ? Number(sp.bld_unit_py || 0) : Number(sp.bld_unit_sqm || 0);
+  const landUnitTxt = landUnitWon > 0 ? `${unitWord()} ${Math.round(landUnitWon / 10000).toLocaleString()}만원` : "-";
+  const bldUnitTxt = bldUnitWon > 0 ? `${unitWord()} ${Math.round(bldUnitWon / 10000).toLocaleString()}만원` : "-";
+  const jigaRatioTxt = sp.land_jiga_ratio !== null && sp.land_jiga_ratio !== undefined ? ` · 공시지가 ${Number(sp.land_jiga_ratio).toFixed(2)}배` : "";
+  const unitCostRef = isPyeongUnit()
+    ? `${Number(sp.bld_unit_man_py || 635).toLocaleString()}만원/평`
+    : `${Number(sp.bld_unit_won_m2 || 1920997).toLocaleString()}원/㎡`;
+  return `
+    <div class="val-split-box">
+      <div class="val-split-head">
+        <span>토지 / 건물 분리 추정 <span style="font-weight:600;color:var(--ink-muted);">(참고용)</span></span>
+        <span style="font-size:10px;color:var(--ink-muted);font-weight:600;">원가법 감가 역산</span>
+      </div>
+      <div class="val-split-bar" aria-hidden="true">
+        <div class="val-split-bar-land" style="width:${landPct}%;"></div>
+        <div class="val-split-bar-bld" style="width:${bldPct}%;"></div>
+      </div>
+      <div class="val-split-grid">
+        <div class="val-split-item">
+          <div class="val-split-lbl"><span><span class="val-split-dot" style="background:var(--accent);"></span>토지 추정</span><span>${landPct.toFixed(1)}%</span></div>
+          <div class="val-split-amt">약 ${escapeHtml(fmtEokShort(sp.land_est))}</div>
+          <div class="val-split-sub">${escapeHtml(landUnitTxt)}${escapeHtml(jigaRatioTxt)}</div>
+        </div>
+        <div class="val-split-item">
+          <div class="val-split-lbl"><span><span class="val-split-dot" style="background:var(--amber);"></span>건물 추정</span><span>${bldPct.toFixed(1)}%</span></div>
+          <div class="val-split-amt">약 ${escapeHtml(fmtEokShort(sp.bld_est))}</div>
+          <div class="val-split-sub">${escapeHtml(bldUnitTxt)} · 잔가 ${Number(sp.bld_remain_pct || 0).toFixed(1)}%</div>
+        </div>
+      </div>
+      ${sp.bld_exceeds_total ? `<div class="val-split-sub" style="color:var(--red);font-weight:700;margin-top:5px;">⚠ ${escapeHtml(sp.note)}</div>` : ""}
+      <details class="val-split-details">
+        <summary>산정 기준 보기</summary>
+        <div class="val-split-details-body">
+          · 건물: 연면적 ${fmtArea(sp.bld_tot_area)} × 신축단가 ${escapeHtml(unitCostRef)} × 잔가율 ${Number(sp.bld_remain_pct || 0).toFixed(1)}%<br>
+          &nbsp;&nbsp;(${escapeHtml(sp.bld_strct || "")} · ${sp.bld_approval_year}년 사용승인 · 경과 ${sp.bld_age_years}년 / 내용연수 ${sp.bld_useful_life}년 정액 감가)<br>
+          · 신축 재조달가 약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))} → 감가 후 약 ${escapeHtml(fmtEokShort(sp.bld_est))}<br>
+          · 공시지가 합계(참고): 약 ${escapeHtml(fmtEokShort(sp.jiga_total))}<br>
+          · 출처: ${escapeHtml(sp.unit_source || "한국부동산원 건물신축단가표")}
+        </div>
+      </details>
+    </div>`;
+}
+
 function renderValuationHero(p) {
   const v = p.valuation;
   if (!v) {
@@ -3148,6 +3291,7 @@ function renderValuationHero(p) {
       </div>
       ${(v.ok && compMapAvailable(use)) ? `<button type="button" class="btn btn-outline comp-map-btn" data-open-compmap="1">📍 비교사례 지도</button>` : ""}
       <div class="val-hero-sub">${escapeHtml(areaTxt)}${use.basis ? ` · ${escapeHtml(fmtBasisText(use.basis))}` : ""}</div>
+      ${renderValuationSplit(use)}
       <div class="val-hero-note">${escapeHtml(fmtUnitWordText(use.disclaimer || "감정평가액이 아닌 참고용 추정치입니다."))}</div>
     </div>`;
 }

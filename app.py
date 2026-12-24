@@ -3103,6 +3103,101 @@ def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트"):
     }
 
 
+def _useful_life_years(strct_text):
+    """구조별 통상 내용연수(년) — 원가법 정액 감가 참고치."""
+    s = str(strct_text or "")
+    if any(k in s for k in ("철골철근콘크리트", "SRC", "철근콘크리트", "프리캐스트", "PC구조")):
+        return 50, "RC·SRC조"
+    if any(k in s for k in ("철골", "강구조", "경량철골")):
+        return 40, "철골조"
+    if any(k in s for k in ("벽돌", "조적", "연와", "블록")):
+        return 35, "조적·벽돌조"
+    if any(k in s for k in ("목조", "통나무", "나무")):
+        return 30, "목조"
+    return 45, (s.strip() or "구조 미확인")
+
+
+def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_year):
+    """비교 추정 총액을 토지 추정치 / 건물 추정치(원가법 감가 반영)로 분리 (참고용)."""
+    if not est_total or est_total <= 0 or not target_jiga or not target_area or target_area <= 0:
+        return None
+    jiga_total = int(round(target_jiga * target_area))
+    if prop_kind == "토지":
+        return {
+            "ok": True,
+            "mode": "pure_land",
+            "total_est": int(est_total),
+            "jiga_total": jiga_total,
+            "land_est": int(est_total),
+            "land_unit_sqm": int(round(est_total / target_area)),
+            "land_unit_py": int(round(est_total / target_area * PY_SQM)),
+            "land_jiga_ratio": round(est_total / jiga_total, 2) if jiga_total > 0 else None,
+            "land_share_pct": 100.0,
+            "bld_est": 0,
+            "bld_share_pct": 0.0,
+            "note": "나대지(토지) 물건으로 총 추정가 전체가 토지 추정치입니다.",
+        }
+    if not building:
+        return None
+    tot_area = float(building.get("tot_area") or 0)
+    bld_year = 0
+    try:
+        bld_year = int(str(building.get("approval_year") or "")[:4] or str(building.get("use_apr_day") or "")[:4] or 0)
+    except Exception:
+        bld_year = 0
+    if tot_area <= 0 or bld_year <= 1900:
+        return None
+
+    strct_raw = building.get("strct") or ""
+    useful_life, strct_label = _useful_life_years(strct_raw)
+    age = max(0, int(now_year) - bld_year)
+    # 정액법 감가 (내용연수 경과 시 최소 잔존가치 10% 유지)
+    remain_ratio = max(0.10, round(1.0 - (age / float(useful_life)) * 0.90, 4))
+    unit_won_m2 = int((BUILD_COST_REF.get("official") or {}).get("won_per_m2") or 1920997)
+    unit_man_py = int((BUILD_COST_REF.get("official") or {}).get("man_per_pyeong") or 635)
+    replacement_new = int(round(tot_area * unit_won_m2))
+    bld_est = int(round(replacement_new * remain_ratio))
+    raw_land_est = int(round(est_total - bld_est))
+    exceed = bld_est > est_total
+    land_est = max(0, raw_land_est)
+    bld_share = round(min(100.0, (bld_est / float(est_total)) * 100.0), 1)
+    land_share = round(max(0.0, 100.0 - bld_share), 1)
+    unit_note = "한국부동산원 2025 건물신축단가표(근린생활시설 평균 635만원/평)"
+    if prop_kind != "상업·업무":
+        unit_note += f" · {prop_kind} 참고 적용"
+    return {
+        "ok": True,
+        "mode": "cost_residual",
+        "total_est": int(est_total),
+        "jiga_total": jiga_total,
+        "land_est": land_est,
+        "land_unit_sqm": int(round(land_est / target_area)) if target_area > 0 else 0,
+        "land_unit_py": int(round(land_est / target_area * PY_SQM)) if target_area > 0 else 0,
+        "land_jiga_ratio": round(land_est / jiga_total, 2) if jiga_total > 0 else None,
+        "land_share_pct": land_share,
+        "bld_est": bld_est,
+        "bld_unit_sqm": int(round(bld_est / tot_area)) if tot_area > 0 else 0,
+        "bld_unit_py": int(round(bld_est / tot_area * PY_SQM)) if tot_area > 0 else 0,
+        "bld_share_pct": bld_share,
+        "bld_tot_area": round(tot_area, 1),
+        "bld_approval_year": bld_year,
+        "bld_age_years": age,
+        "bld_strct": strct_label,
+        "bld_useful_life": useful_life,
+        "bld_remain_pct": round(remain_ratio * 100.0, 1),
+        "bld_new_cost": replacement_new,
+        "bld_unit_won_m2": unit_won_m2,
+        "bld_unit_man_py": unit_man_py,
+        "bld_exceeds_total": exceed,
+        "unit_source": unit_note,
+        "note": (
+            "감가 반영 건물가가 비교 추정 총액보다 커서 노후·저평가 또는 거래 표본 확인이 필요합니다."
+            if exceed
+            else "토지 추정치 = 비교 추정 총액 − 건물 추정치(원가법 정액 감가). 건물 신축·리모델링 상태는 미반영된 참고치입니다."
+        ),
+    }
+
+
 def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None):
     """매물 추정가 (참고 추정치). 100% 실제 자료만 사용.
 
@@ -3468,6 +3563,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             f"{prop_kind} 사례 배수 = 매매가(토지·건물 포함 총액) ÷ 거래연도 개별공시지가 총액(공시지가 × 대지면적). "
             + common_txt + " 콘마켓 평당가는 건물면적 기준이라 참고로만 표시합니다."
         )
+    split = _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_tm.tm_year)
     return {
         "ok": True,
         "method": "jiga_ratio",
@@ -3478,6 +3574,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         "est_high": est_high,
         "est_unit_sqm": est_unit_sqm,
         "est_pyeong": est_pyeong,
+        "split": split,
         "ratio_median": round(med, 2),
         "ratio_low": round(q1, 2),
         "ratio_high": round(q3, 2),
