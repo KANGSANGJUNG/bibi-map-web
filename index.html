@@ -2092,7 +2092,6 @@ button:active { transform: scale(0.98); }
           <h2 id="pTitle">부산광역시 동래구 사직동 98-8</h2>
           <div class="sidebar-road" id="pRoad">부산광역시 동래구 사직로 13</div>
         </div>
-        <span class="pill-toggle on" id="pLayerBadge">실거래</span>
       </div>
 
       <div class="tab-strip">
@@ -3279,16 +3278,18 @@ function renderSidebar() {
   document.getElementById("pTitle").textContent = p.jibun;
   document.getElementById("pRoad").textContent = p.road;
   const badge = document.getElementById("pLayerBadge");
-  badge.textContent = p.layer === "recommend" ? "추천 매물" : p.layer === "trade" ? "실거래" : "매물";
-  badge.style.borderColor = layerColor(p.layer);
-  badge.style.color = layerColor(p.layer);
-  if (violationStatus(p).state === "yes") {
-    badge.textContent = "위반건축물";
-    badge.style.borderColor = "var(--red)";
-    badge.style.color = "var(--red)";
-    badge.style.background = "var(--red-soft)";
-  } else {
-    badge.style.background = "";
+  if (badge) {
+    badge.textContent = p.layer === "recommend" ? "추천 매물" : p.layer === "trade" ? "실거래" : "매물";
+    badge.style.borderColor = layerColor(p.layer);
+    badge.style.color = layerColor(p.layer);
+    if (violationStatus(p).state === "yes") {
+      badge.textContent = "위반건축물";
+      badge.style.borderColor = "var(--red)";
+      badge.style.color = "var(--red)";
+      badge.style.background = "var(--red-soft)";
+    } else {
+      badge.style.background = "";
+    }
   }
 
   const body = document.getElementById("sidebarBody");
@@ -5096,9 +5097,13 @@ function showExtUrlModal(url, label) {
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-ext-url]");
   if (!btn) return;
-  const url = btn.getAttribute("data-ext-url");
-  if (!url) return;
-  showExtUrlModal(url, btn.getAttribute("data-ext-label") || "원문 링크");
+  const url = (btn.getAttribute("data-ext-url") || "").trim();
+  if (!url || !/^https?:\/\//i.test(url)) return;
+  e.preventDefault();
+  const win = window.open(url, "_blank", "noopener,noreferrer");
+  if (!win) {
+    showExtUrlModal(url, btn.getAttribute("data-ext-label") || "원문 링크");
+  }
 });
 
 document.getElementById("closeModal").addEventListener("click", closeInfoModal);
