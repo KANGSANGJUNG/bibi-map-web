@@ -4625,8 +4625,8 @@ def fetch_eum_land(resolved_addr: str, query: str):
 
         jiga_rows.sort(key=lambda x: x["ym"])
         cur_won = jiga_rows[-1]["won"] if jiga_rows else None
-        trend_man = [round(x["won"] / 10000, 2) for x in jiga_rows[-10:]]
-        trend_labels = [x["ym"][:4] for x in jiga_rows[-10:]]
+        trend_man = [round(x["won"] / 10000, 2) for x in jiga_rows[-25:]]
+        trend_labels = [x["ym"][:4] for x in jiga_rows[-25:]]
 
         loc_out = m_loc.group(1).strip() if m_loc else None
         jimok_out = m_jimok.group(1).strip() if m_jimok else None
