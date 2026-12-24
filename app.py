@@ -5038,7 +5038,8 @@ def fetch_land_act(pnu: str):
     vals = {}
     for name in ("sUcodeListExt", "facilityTableUcodeList", "sehUcodeListExt"):
         m = re.search(r"var\s+" + name + r"\s*=\s*[\"']([^\"']*)[\"']", page)
-        vals[name] = m.group(1) if m else ""
+        val = (m.group(1) if m else "").strip()
+        vals[name] = "" if val.lower() == "null" else val
     if not vals["sehUcodeListExt"] and not vals["facilityTableUcodeList"]:
         if "코드:-1" in page or "전송이 원활하지 않습니다" in page:
             raise RuntimeError("EUM_TEMP_OUTAGE")

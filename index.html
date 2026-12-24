@@ -4632,7 +4632,7 @@ function renderActTab(body, p) {
         <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${escapeHtml(errTitle)}</div>
         <div style="font-size:12px;color:var(--ink-muted);line-height:1.6;">${escapeHtml(errMsg)}</div>
         <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px;">
-          <button type="button" class="pill-toggle on ext-link-btn" data-ext-url="${escapeHtml(ordUrl)}" data-ext-label="${escapeHtml(ordName)}" style="min-height:36px;">${escapeHtml(ordLabel)}</button>
+          <button type="button" class="pill-toggle on ext-link-btn" data-ext-url="${escapeHtml(ordUrl)}" data-ext-label="${escapeHtml(ordName)}" style="min-height:36px;background:var(--accent,#2563eb);border-color:var(--accent,#2563eb);color:#fff;font-weight:700;">${escapeHtml(ordLabel)}</button>
           <button type="button" class="pill-toggle" id="actRetryBtn" style="min-height:36px;">다시 시도</button>
         </div>
       </div>
