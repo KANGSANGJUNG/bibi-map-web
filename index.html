@@ -2538,6 +2538,7 @@ let appState = {
   dtab: "valuation",
   dealSubTab: "trade",
   similarSort: "dist",
+  compSort: "dist",
   actFilter: "all",
   actQuery: "",
   actPnu: "",
@@ -3446,7 +3447,17 @@ function renderSidebar() {
     const v = p.valuation || null;
     const use = v && v.ok ? v : ((v && v.fallback) || null);
     const sp = (use && use.split && use.split.ok) ? use.split : null;
-    const comps = (use && Array.isArray(use.comps)) ? use.comps : [];
+    const comps = (use && Array.isArray(use.comps)) ? [...use.comps] : [];
+    const cSort = appState.compSort || "dist";
+    if (cSort === "date") {
+      comps.sort((a, b) => String(b.deal_ym || "").localeCompare(String(a.deal_ym || "")));
+    } else if (cSort === "ratio") {
+      comps.sort((a, b) => (Number(b.ratio) || 0) - (Number(a.ratio) || 0));
+    } else if (cSort === "price") {
+      comps.sort((a, b) => (Number(b.comp_total || b.comp_total_man) || 0) - (Number(a.comp_total || a.comp_total_man) || 0));
+    } else {
+      comps.sort((a, b) => (Number(a.dist_m) || 999999) - (Number(b.dist_m) || 999999));
+    }
     const compRowsHtml = comps.map((c, idx) => {
       const amtTxt = c.comp_total ? `약 ${fmtEokShort(c.comp_total)}` : (c.comp_total_man ? `${Number(c.comp_total_man).toLocaleString()}만원` : "-");
       const distTxt = c.dist_m ? `${Math.round(c.dist_m)}m` : "";
@@ -3483,11 +3494,24 @@ function renderSidebar() {
       <div class="info-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
           <h3 style="margin:0;">비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건 · 지도 핀 연동</span></h3>
+          <select id="compSortSelect" aria-label="비교사례 정렬" style="padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size:11.5px;font-weight:700;">
+            <option value="dist" ${cSort === "dist" ? "selected" : ""}>거리순</option>
+            <option value="date" ${cSort === "date" ? "selected" : ""}>최신순</option>
+            <option value="ratio" ${cSort === "ratio" ? "selected" : ""}>배수순</option>
+            <option value="price" ${cSort === "price" ? "selected" : ""}>금액순</option>
+          </select>
         </div>
         ${compRowsHtml}
       </div>` : ""}
       ${(use && use.disclaimer) ? `<div style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;padding:0 2px;">※ ${escapeHtml(use.disclaimer)}</div>` : ""}
     `;
+    const compSel = document.getElementById("compSortSelect");
+    if (compSel) {
+      compSel.addEventListener("change", () => {
+        appState.compSort = compSel.value;
+        renderSidebar();
+      });
+    }
     const compPinItems = comps.map(c => ({
       lat: Number(c.lat),
       lng: Number(c.lng),
