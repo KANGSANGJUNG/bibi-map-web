@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>비비 매물관리 · 관리자 콘솔</title>
+<style>
+  :root {
+    --bg: #0b1120; --panel: #111827; --card: #172033; --border: #263248;
+    --ink: #f1f5f9; --muted: #94a3b8; --accent: #2563eb; --accent-hover: #1d4ed8;
+    --green: #10b981; --amber: #f59e0b; --red: #ef4444; --gray: #64748b;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+    background: var(--bg); color: var(--ink);
+  }
+  .topbar {
+    display: flex; align-items: center; gap: 10px; padding: 12px 18px;
+    background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .brand { font-weight: 900; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .badge-admin { background: #7c3aed; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 6px; font-weight: 800; }
+  .spacer { flex: 1; }
+  .btn {
+    border: 1px solid var(--border); background: var(--card); color: var(--ink);
+    padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 700;
+    cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-green { background: var(--green); border-color: var(--green); color: #052e16; }
+  .btn-amber { background: var(--amber); border-color: var(--amber); color: #111; }
+  .btn-red { color: var(--red); border-color: rgba(239,68,68,.4); }
+  .btn-sm { padding: 4px 9px; font-size: 11.5px; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 18px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  }
+  .kpi-label { font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+  .kpi-val { font-size: 26px; font-weight: 900; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tab {
+    padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--card); color: var(--muted); font-weight: 800; font-size: 12.5px; cursor: pointer;
+  }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+  }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 11px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+  th { color: var(--muted); font-size: 11.5px; font-weight: 800; background: var(--card); white-space: nowrap; }
+  .st { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+  .st-pending { background: rgba(245,158,11,.2); color: #fcd34d; }
+  .st-active { background: rgba(16,185,129,.2); color: #6ee7b7; }
+  .st-suspended { background: rgba(239,68,68,.2); color: #fca5a5; }
+  .role-admin { color: #c4b5fd; font-weight: 800; }
+  .avatar { width: 34px; height: 34px; border-radius: 99px; object-fit: cover; background: var(--card); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
+  .card-thumb { width: 72px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); cursor: pointer; }
+  .empty { text-align: center; padding: 40px 16px; color: var(--muted); font-size: 13px; }
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none;
+    align-items: center; justify-content: center; padding: 16px; z-index: 100;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-bg img { max-width: 92vw; max-height: 86vh; border-radius: 10px; border: 1px solid var(--border); }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #0f172a; color: #fff; border: 1px solid #334155; padding: 9px 16px;
+    border-radius: 999px; font-size: 12.5px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span>비비 매물관리</span>
+    <span class="badge-admin">관리자</span>
+  </div>
+  <div class="spacer"></div>
+  <a class="btn" href="manager">📋 내 매물관리</a>
+  <a class="btn" href="./">🗺️ 비비맵</a>
+  <button type="button" class="btn" id="btnRefresh">🔄 새로고침</button>
+</header>
+
+<div class="wrap" id="content">
+  <div class="empty">관리자 권한 확인 중…</div>
+</div>
+
+<div class="modal-bg" id="imgModal" onclick="this.classList.remove('open')">
+  <img id="imgPreview" alt="명함/이미지 미리보기">
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const ST = { tab: "users", filter: "all", admin: null, stats: {}, users: [], listings: [] };
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, m => (
+    {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]
+  ));
+}
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2200);
+}
+function fmtPriceMan(man) {
+  const n = Number(man || 0);
+  if (!n) return "-";
+  const eok = Math.floor(n / 10000);
+  const rem = n % 10000;
+  if (eok && rem) return `${eok.toLocaleString()}억 ${rem.toLocaleString()}만`;
+  if (eok) return `${eok.toLocaleString()}억`;
+  return `${rem.toLocaleString()}만`;
+}
+function previewImg(src) {
+  document.getElementById("imgPreview").src = src;
+  document.getElementById("imgModal").classList.add("open");
+}
+
+async function loadOverview() {
+  const res = await fetch("api/admin/overview");
+  const data = await res.json();
+  if (!data.ok) {
+    document.getElementById("content").innerHTML = `
+      <div class="panel"><div class="empty">
+        <div style="font-size:15px;font-weight:800;color:#fca5a5;margin-bottom:8px;">${esc(data.error || "접근 권한이 없습니다.")}</div>
+        <a class="btn btn-primary" href="manager">매물관리 로그인으로 이동</a>
+      </div></div>
+    `;
+    return;
+  }
+  ST.admin = data.admin;
+  ST.stats = data.stats;
+  ST.users = data.users || [];
+  if (ST.tab === "listings") {
+    const lr = await fetch("api/admin/listings").then(r => r.json());
+    ST.listings = lr.listings || [];
+  }
+  render();
+}
+
+async function updateUser(uid, body, label) {
+  const res = await fetch(`api/admin/users/${uid}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).then(r => r.json());
+  if (!res.ok) { toast(res.error || "처리 실패"); return; }
+  toast(`${label} 완료!`);
+  loadOverview();
+}
+
+function renderUsersTable() {
+  const list = ST.users.filter(u => ST.filter === "all" || u.status === ST.filter);
+  if (!list.length) return `<div class="empty">해당 상태의 중개사 계정이 없어요.</div>`;
+  const stLabel = { pending: "승인 대기", active: "활성", suspended: "정지" };
+  return `
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>중개사</th>
+            <th>사무소 정보</th>
+            <th>명함</th>
+            <th>가입 경로</th>
+            <th>매물</th>
+            <th>상태</th>
+            <th>관리</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${list.map(u => {
+            const av = u.profile_img
+              ? `<img class="avatar" src="${esc(u.profile_img)}" alt="">`
+              : `<span class="avatar">${esc((u.name || "?").slice(0,1))}</span>`;
+            const card = u.card_img
+              ? `<img class="card-thumb" src="${esc(u.card_img)}" alt="명함" onclick="previewImg('${esc(u.card_img)}')">`
+              : `<span style="color:var(--muted);font-size:11px;">미등록</span>`;
+            const isSelf = ST.admin && ST.admin.id === u.id;
+            return `
+              <tr>
+                <td>
+                  <div style="display:flex;align-items:center;gap:9px;">
+                    ${av}
+                    <div>
+                      <div style="font-weight:800;">${esc(u.name)} ${u.role === "admin" ? `<span class="role-admin">· 관리자</span>` : ""}</div>
+                      <div style="font-size:11.5px;color:var(--muted);">${esc(u.email || "-")}</div>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div style="font-weight:700;">${esc(u.office_name || "사무소명 미입력")}</div>
+                  <div style="font-size:11px;color:var(--muted);">${esc([u.reg_no, u.office_phone].filter(Boolean).join(" · ") || "등록번호/연락처 미입력")}</div>
+                </td>
+                <td>${card}</td>
+                <td><span style="font-size:11.5px;font-weight:700;">${esc(u.provider)}</span><div style="font-size:10.5px;color:var(--muted);">${esc((u.created_at || "").slice(0,10))}</div></td>
+                <td style="font-weight:800;">${u.listing_count || 0}건</td>
+                <td><span class="st st-${esc(u.status)}">${stLabel[u.status] || esc(u.status)}</span></td>
+                <td>
+                  ${isSelf ? `<span style="font-size:11px;color:var(--muted);">본인</span>` : `
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                      ${u.status !== "active" ? `<button type="button" class="btn btn-sm btn-green" onclick='updateUser(${u.id},{status:"active"},"승인")'>승인</button>` : ""}
+                      ${u.status === "active" ? `<button type="button" class="btn btn-sm btn-red" onclick='updateUser(${u.id},{status:"suspended"},"정지")'>정지</button>` : ""}
+                      ${u.role !== "admin"
+                        ? `<button type="button" class="btn btn-sm" onclick='updateUser(${u.id},{role:"admin"},"관리자 지정")'>관리자</button>`
+                        : `<button type="button" class="btn btn-sm" onclick='updateUser(${u.id},{role:"broker"},"권한 해제")'>일반 전환</button>`}
+                    </div>
+                  `}
+                </td>
+              </tr>
+            `;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderListingsTable() {
+  if (!ST.listings.length) return `<div class="empty">등록된 전체 매물이 없어요.</div>`;
+  return `
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>상태</th><th>매물명</th><th>주소</th><th>금액</th><th>담당 중개사</th><th>수정일</th></tr>
+        </thead>
+        <tbody>
+          ${ST.listings.map(it => `
+            <tr>
+              <td><span class="st st-active">${esc(it.status)}</span></td>
+              <td style="font-weight:700;">${esc(it.title)}</td>
+              <td style="color:var(--muted);">${esc(it.address)}</td>
+              <td style="font-weight:800;">${esc(it.deal_type)} ${esc(fmtPriceMan(it.price_man))}${it.rent_man ? " / " + esc(fmtPriceMan(it.rent_man)) : ""}</td>
+              <td>${esc(it.owner_office || it.owner_name || "-")}</td>
+              <td style="color:var(--muted);font-size:11px;">${esc((it.updated_at || "").slice(0,16))}</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function render() {
+  const s = ST.stats || {};
+  document.getElementById("content").innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-label">전체 중개사</div><div class="kpi-val">${s.total_users || 0}</div></div>
+      <div class="kpi"><div class="kpi-label">승인 대기</div><div class="kpi-val" style="color:var(--amber);">${s.pending_users || 0}</div></div>
+      <div class="kpi"><div class="kpi-label">활성 계정</div><div class="kpi-val" style="color:var(--green);">${s.active_users || 0}</div></div>
+      <div class="kpi"><div class="kpi-label">정지 계정</div><div class="kpi-val" style="color:var(--red);">${s.suspended_users || 0}</div></div>
+      <div class="kpi"><div class="kpi-label">전체 등록 매물</div><div class="kpi-val" style="color:#60a5fa;">${s.total_listings || 0}</div></div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab ${ST.tab === "users" ? "active" : ""}" onclick="switchTab('users')">👥 중개사 계정 관리</button>
+      <button type="button" class="tab ${ST.tab === "listings" ? "active" : ""}" onclick="switchTab('listings')">📋 전체 매물 현황</button>
+      ${ST.tab === "users" ? `
+        <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">
+          ${[["all","전체"],["pending","승인 대기"],["active","활성"],["suspended","정지"]].map(([k,l]) =>
+            `<button type="button" class="tab ${ST.filter === k ? "active" : ""}" onclick="ST.filter='${k}';render();">${l}</button>`
+          ).join("")}
+        </div>
+      ` : ""}
+    </div>
+
+    <div class="panel">
+      ${ST.tab === "users" ? renderUsersTable() : renderListingsTable()}
+    </div>
+  `;
+}
+
+async function switchTab(tab) {
+  ST.tab = tab;
+  if (tab === "listings") {
+    const lr = await fetch("api/admin/listings").then(r => r.json());
+    ST.listings = lr.listings || [];
+  }
+  render();
+}
+
+document.getElementById("btnRefresh").addEventListener("click", loadOverview);
+loadOverview();
+</script>
+</body>
+</html>

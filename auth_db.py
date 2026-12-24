@@ -1,0 +1,509 @@
+"""Multi-broker authentication, user profiles, images, and listings DB helpers.
+
+Zero extra pip dependencies: uses stdlib sqlite3/secrets/hashlib + Werkzeug (bundled with Flask)
++ Pillow (already in requirements.txt) + requests (already in requirements.txt).
+"""
+
+import base64
+import io
+import os
+import secrets
+import sqlite3
+import tempfile
+import time
+import urllib.parse
+import requests
+from PIL import Image, ImageOps
+from werkzeug.security import check_password_hash, generate_password_hash
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.environ.get("DATA_DIR") or (
+    "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
+)
+LISTINGS_DB_PATH = os.environ.get("LISTINGS_DB_PATH") or os.path.join(
+    DATA_DIR, "bibi_listings.db"
+)
+SESSION_COOKIE_NAME = "bibi_session"
+SESSION_TTL_SEC = 60 * 60 * 24 * 14  # 14 days
+OAUTH_STATE_TTL_SEC = 60 * 10  # 10 min
+
+ADMIN_EMAILS = {
+    e.strip().lower()
+    for e in (os.environ.get("ADMIN_EMAILS") or "b1017@korea.com").split(",")
+    if e.strip()
+}
+AUTO_APPROVE = (os.environ.get("AUTO_APPROVE") or "0").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
+
+
+def now_iso() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def get_db() -> sqlite3.Connection:
+    conn = sqlite3.connect(LISTINGS_DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            provider TEXT NOT NULL DEFAULT 'email',
+            provider_id TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            name TEXT NOT NULL DEFAULT '',
+            password_hash TEXT NOT NULL DEFAULT '',
+            role TEXT NOT NULL DEFAULT 'broker',
+            status TEXT NOT NULL DEFAULT 'pending',
+            office_name TEXT NOT NULL DEFAULT '',
+            broker_name TEXT NOT NULL DEFAULT '',
+            reg_no TEXT NOT NULL DEFAULT '',
+            office_addr TEXT NOT NULL DEFAULT '',
+            office_phone TEXT NOT NULL DEFAULT '',
+            bio TEXT NOT NULL DEFAULT '',
+            profile_img TEXT NOT NULL DEFAULT '',
+            card_img TEXT NOT NULL DEFAULT '',
+            office_img TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT '',
+            last_login_at TEXT NOT NULL DEFAULT ''
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_users_provider
+        ON users(provider, provider_id)
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sessions (
+            token TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            expires_at REAL NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS oauth_states (
+            state TEXT PRIMARY KEY,
+            provider TEXT NOT NULL,
+            created_at REAL NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS listings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_user_id INTEGER NOT NULL DEFAULT 0,
+            title TEXT NOT NULL DEFAULT '',
+            deal_type TEXT NOT NULL DEFAULT '매매',
+            prop_type TEXT NOT NULL DEFAULT '상가',
+            status TEXT NOT NULL DEFAULT '광고중',
+            address TEXT NOT NULL DEFAULT '',
+            road_address TEXT NOT NULL DEFAULT '',
+            lat REAL,
+            lng REAL,
+            price_man INTEGER DEFAULT 0,
+            rent_man INTEGER DEFAULT 0,
+            mgmt_fee_man REAL DEFAULT 0,
+            area_exclusive_sqm REAL DEFAULT 0,
+            area_supply_sqm REAL DEFAULT 0,
+            area_land_sqm REAL DEFAULT 0,
+            floor TEXT DEFAULT '',
+            total_floor TEXT DEFAULT '',
+            rooms TEXT DEFAULT '',
+            direction TEXT DEFAULT '',
+            parking TEXT DEFAULT '',
+            approval_date TEXT DEFAULT '',
+            features TEXT DEFAULT '',
+            private_memo TEXT DEFAULT '',
+            created_at TEXT DEFAULT '',
+            updated_at TEXT DEFAULT ''
+        )
+        """
+    )
+    # Stage 1 -> Stage 2 migration: ensure owner_user_id exists on older DBs
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(listings)").fetchall()}
+    if "owner_user_id" not in cols:
+        conn.execute(
+            "ALTER TABLE listings ADD COLUMN owner_user_id INTEGER NOT NULL DEFAULT 0"
+        )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS office_settings (
+            k TEXT PRIMARY KEY,
+            v TEXT DEFAULT ''
+        )
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def public_user(row) -> dict:
+    if not row:
+        return None
+    d = {k: row[k] for k in row.keys() if k != "password_hash"}
+    return d
+
+
+def user_office_settings(user_row) -> dict:
+    if not user_row:
+        return {
+            "office_name": "",
+            "broker_name": "",
+            "reg_no": "",
+            "office_addr": "",
+            "office_phone": "",
+        }
+    return {
+        "office_name": user_row["office_name"] or "",
+        "broker_name": user_row["broker_name"] or user_row["name"] or "",
+        "reg_no": user_row["reg_no"] or "",
+        "office_addr": user_row["office_addr"] or "",
+        "office_phone": user_row["office_phone"] or "",
+    }
+
+
+def has_any_admin(conn) -> bool:
+    row = conn.execute(
+        "SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin'"
+    ).fetchone()
+    return bool(row and row["cnt"] > 0)
+
+
+def create_session(conn, user_id: int) -> str:
+    now = time.time()
+    token = secrets.token_urlsafe(32)
+    conn.execute(
+        "INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+        (token, user_id, now, now + SESSION_TTL_SEC),
+    )
+    conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (now_iso(), user_id))
+    conn.commit()
+    return token
+
+
+def revoke_session(conn, token: str):
+    if token:
+        conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+        conn.commit()
+
+
+def revoke_user_sessions(conn, user_id: int):
+    conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+    conn.commit()
+
+
+def get_session_user(conn, token: str):
+    if not token:
+        return None
+    now = time.time()
+    row = conn.execute(
+        """
+        SELECT u.* FROM sessions s
+        JOIN users u ON u.id = s.user_id
+        WHERE s.token = ? AND s.expires_at > ?
+        """,
+        (token, now),
+    ).fetchone()
+    return row
+
+
+def register_email_user(conn, email: str, password: str, name: str, office_name: str = ""):
+    email_norm = (email or "").strip().lower()
+    if not email_norm or "@" not in email_norm:
+        return None, "올바른 이메일 주소를 입력해 주세요."
+    if not password or len(password) < 4:
+        return None, "비밀번호는 4자 이상 입력해 주세요."
+    existing = conn.execute(
+        "SELECT id FROM users WHERE provider = 'email' AND provider_id = ?",
+        (email_norm,),
+    ).fetchone()
+    if existing:
+        return None, "이미 가입된 이메일 주소입니다."
+
+    is_admin = (not has_any_admin(conn)) or (email_norm in ADMIN_EMAILS)
+    role = "admin" if is_admin else "broker"
+    status = "active" if (is_admin or AUTO_APPROVE) else "pending"
+    ts = now_iso()
+    cur = conn.execute(
+        """
+        INSERT INTO users (
+            provider, provider_id, email, name, password_hash, role, status,
+            office_name, broker_name, created_at, last_login_at
+        ) VALUES ('email', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            email_norm,
+            email_norm,
+            (name or "").strip() or email_norm.split("@")[0],
+            generate_password_hash(password),
+            role,
+            status,
+            (office_name or "").strip(),
+            (name or "").strip(),
+            ts,
+            ts,
+        ),
+    )
+    conn.commit()
+    user = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return user, None
+
+
+def verify_email_login(conn, email: str, password: str):
+    email_norm = (email or "").strip().lower()
+    user = conn.execute(
+        "SELECT * FROM users WHERE provider = 'email' AND provider_id = ?",
+        (email_norm,),
+    ).fetchone()
+    if not user or not user["password_hash"]:
+        return None, "이메일 또는 비밀번호가 올바르지 않습니다."
+    if not check_password_hash(user["password_hash"], password or ""):
+        return None, "이메일 또는 비밀번호가 올바르지 않습니다."
+    return user, None
+
+
+def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: str, avatar_url: str = ""):
+    pid = str(provider_id or "").strip()
+    if not pid:
+        raise ValueError("Missing provider_id")
+    email_norm = (email or "").strip().lower()
+    row = conn.execute(
+        "SELECT * FROM users WHERE provider = ? AND provider_id = ?",
+        (provider, pid),
+    ).fetchone()
+    ts = now_iso()
+    if row:
+        conn.execute(
+            "UPDATE users SET last_login_at = ?, email = COALESCE(NULLIF(?, ''), email), name = COALESCE(NULLIF(?, ''), name) WHERE id = ?",
+            (ts, email_norm, (name or "").strip(), row["id"]),
+        )
+        conn.commit()
+        return conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
+
+    is_admin = (not has_any_admin(conn)) or (email_norm and email_norm in ADMIN_EMAILS)
+    role = "admin" if is_admin else "broker"
+    status = "active" if (is_admin or AUTO_APPROVE) else "pending"
+    cur = conn.execute(
+        """
+        INSERT INTO users (
+            provider, provider_id, email, name, role, status, broker_name,
+            profile_img, created_at, last_login_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            provider,
+            pid,
+            email_norm,
+            (name or "").strip() or f"{provider} 사용자",
+            role,
+            status,
+            (name or "").strip(),
+            (avatar_url or "").strip(),
+            ts,
+            ts,
+        ),
+    )
+    conn.commit()
+    return conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+
+def process_image_to_data_url(raw_bytes: bytes, max_side: int = 800) -> str:
+    img = Image.open(io.BytesIO(raw_bytes))
+    img = ImageOps.exif_transpose(img)
+    if img.mode in ("RGBA", "LA", "P"):
+        bg = Image.new("RGB", img.size, (255, 255, 255))
+        if img.mode == "P":
+            img = img.convert("RGBA")
+        bg.paste(img, mask=img.split()[-1] if "A" in img.mode else None)
+        img = bg
+    elif img.mode != "RGB":
+        img = img.convert("RGB")
+    img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=82, optimize=True)
+    b64 = base64.b64encode(out.getvalue()).decode("ascii")
+    return f"data:image/jpeg;base64,{b64}"
+
+
+# ── OAuth 2.0 Providers (Kakao · Google · Naver) ──────────────────────────────
+def oauth_providers_config() -> dict:
+    kakao_id = (
+        os.environ.get("KAKAO_LOGIN_CLIENT_ID")
+        or os.environ.get("KAKAO_REST_API_KEY")
+        or ""
+    ).strip()
+    kakao_enabled = (
+        bool(kakao_id)
+        and (os.environ.get("KAKAO_LOGIN_ENABLED") or "0").strip().lower()
+        in ("1", "true", "yes")
+    )
+    google_id = (os.environ.get("GOOGLE_CLIENT_ID") or "").strip()
+    google_secret = (os.environ.get("GOOGLE_CLIENT_SECRET") or "").strip()
+    naver_id = (os.environ.get("NAVER_CLIENT_ID") or "").strip()
+    naver_secret = (os.environ.get("NAVER_CLIENT_SECRET") or "").strip()
+    return {
+        "kakao": {
+            "enabled": kakao_enabled,
+            "client_id": kakao_id,
+            "client_secret": (os.environ.get("KAKAO_LOGIN_CLIENT_SECRET") or "").strip(),
+        },
+        "google": {
+            "enabled": bool(google_id and google_secret),
+            "client_id": google_id,
+            "client_secret": google_secret,
+        },
+        "naver": {
+            "enabled": bool(naver_id and naver_secret),
+            "client_id": naver_id,
+            "client_secret": naver_secret,
+        },
+    }
+
+
+def make_oauth_state(conn, provider: str) -> str:
+    now = time.time()
+    conn.execute("DELETE FROM oauth_states WHERE created_at < ?", (now - OAUTH_STATE_TTL_SEC,))
+    state = secrets.token_urlsafe(24)
+    conn.execute(
+        "INSERT INTO oauth_states (state, provider, created_at) VALUES (?, ?, ?)",
+        (state, provider, now),
+    )
+    conn.commit()
+    return state
+
+
+def consume_oauth_state(conn, state: str, provider: str) -> bool:
+    if not state:
+        return False
+    now = time.time()
+    row = conn.execute(
+        "SELECT state FROM oauth_states WHERE state = ? AND provider = ? AND created_at > ?",
+        (state, provider, now - OAUTH_STATE_TTL_SEC),
+    ).fetchone()
+    if not row:
+        return False
+    conn.execute("DELETE FROM oauth_states WHERE state = ?", (state,))
+    conn.commit()
+    return True
+
+
+def build_oauth_authorize_url(provider: str, cfg: dict, redirect_uri: str, state: str) -> str:
+    if provider == "kakao":
+        params = {
+            "response_type": "code",
+            "client_id": cfg["client_id"],
+            "redirect_uri": redirect_uri,
+            "state": state,
+        }
+        return "https://kauth.kakao.com/oauth/authorize?" + urllib.parse.urlencode(params)
+    if provider == "google":
+        params = {
+            "response_type": "code",
+            "client_id": cfg["client_id"],
+            "redirect_uri": redirect_uri,
+            "scope": "openid email profile",
+            "state": state,
+            "prompt": "select_account",
+        }
+        return "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(params)
+    if provider == "naver":
+        params = {
+            "response_type": "code",
+            "client_id": cfg["client_id"],
+            "redirect_uri": redirect_uri,
+            "state": state,
+        }
+        return "https://nid.naver.com/oauth2.0/authorize?" + urllib.parse.urlencode(params)
+    raise ValueError(f"Unsupported provider: {provider}")
+
+
+def fetch_oauth_profile(provider: str, cfg: dict, code: str, redirect_uri: str, state: str = "") -> dict:
+    if provider == "kakao":
+        data = {
+            "grant_type": "authorization_code",
+            "client_id": cfg["client_id"],
+            "redirect_uri": redirect_uri,
+            "code": code,
+        }
+        if cfg.get("client_secret"):
+            data["client_secret"] = cfg["client_secret"]
+        tok = requests.post("https://kauth.kakao.com/oauth/token", data=data, timeout=10).json()
+        access = tok.get("access_token")
+        if not access:
+            raise RuntimeError(tok.get("error_description") or "Kakao token exchange failed")
+        me = requests.get(
+            "https://kapi.kakao.com/v2/user/me",
+            headers={"Authorization": f"Bearer {access}"},
+            timeout=10,
+        ).json()
+        acc = me.get("kakao_account") or {}
+        prof = acc.get("profile") or {}
+        return {
+            "provider_id": str(me.get("id") or ""),
+            "email": acc.get("email") or "",
+            "name": prof.get("nickname") or "",
+            "avatar_url": prof.get("thumbnail_image_url") or "",
+        }
+    if provider == "google":
+        tok = requests.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_id": cfg["client_id"],
+                "client_secret": cfg["client_secret"],
+                "redirect_uri": redirect_uri,
+                "code": code,
+            },
+            timeout=10,
+        ).json()
+        access = tok.get("access_token")
+        if not access:
+            raise RuntimeError(tok.get("error_description") or "Google token exchange failed")
+        me = requests.get(
+            "https://www.googleapis.com/oauth2/v3/userinfo",
+            headers={"Authorization": f"Bearer {access}"},
+            timeout=10,
+        ).json()
+        return {
+            "provider_id": str(me.get("sub") or ""),
+            "email": me.get("email") or "",
+            "name": me.get("name") or "",
+            "avatar_url": me.get("picture") or "",
+        }
+    if provider == "naver":
+        tok = requests.get(
+            "https://nid.naver.com/oauth2.0/token",
+            params={
+                "grant_type": "authorization_code",
+                "client_id": cfg["client_id"],
+                "client_secret": cfg["client_secret"],
+                "code": code,
+                "state": state,
+            },
+            timeout=10,
+        ).json()
+        access = tok.get("access_token")
+        if not access:
+            raise RuntimeError(tok.get("error_description") or "Naver token exchange failed")
+        me = requests.get(
+            "https://openapi.naver.com/v1/nid/me",
+            headers={"Authorization": f"Bearer {access}"},
+            timeout=10,
+        ).json()
+        resp = me.get("response") or {}
+        return {
+            "provider_id": str(resp.get("id") or ""),
+            "email": resp.get("email") or "",
+            "name": resp.get("name") or resp.get("nickname") or "",
+            "avatar_url": resp.get("profile_image") or "",
+        }
+    raise ValueError(f"Unsupported provider: {provider}")

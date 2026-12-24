@@ -13,8 +13,9 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 import requests
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, make_response, redirect, request, send_from_directory
 from PIL import Image, ImageDraw
+import auth_db
 from floor_data import load_floors
 from sajik_data import load_public
 from store_data import load_stores
@@ -6265,70 +6266,65 @@ def lookup():
     )
 
 
-# ── 비비 매물관리 (/manager) 백엔드: SQLite + 원클릭 JSON 백업 ──────────────────
-LISTINGS_DB_PATH = os.environ.get("LISTINGS_DB_PATH") or os.path.join(
-    "/tmp" if os.path.isdir("/tmp") else BASE_DIR, "bibi_listings.db"
-)
-
-
+# ── 비비 매물관리 (/manager · /admin) 멀티 중개사 인증·프로필·관리자 백엔드 ──
 def _get_listings_db():
-    conn = sqlite3.connect(LISTINGS_DB_PATH, timeout=10)
-    conn.row_factory = sqlite3.Row
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS listings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL DEFAULT '',
-            deal_type TEXT NOT NULL DEFAULT '매매',
-            prop_type TEXT NOT NULL DEFAULT '상가',
-            status TEXT NOT NULL DEFAULT '광고중',
-            address TEXT NOT NULL DEFAULT '',
-            road_address TEXT NOT NULL DEFAULT '',
-            lat REAL,
-            lng REAL,
-            price_man INTEGER DEFAULT 0,
-            rent_man INTEGER DEFAULT 0,
-            mgmt_fee_man REAL DEFAULT 0,
-            area_exclusive_sqm REAL DEFAULT 0,
-            area_supply_sqm REAL DEFAULT 0,
-            area_land_sqm REAL DEFAULT 0,
-            floor TEXT DEFAULT '',
-            total_floor TEXT DEFAULT '',
-            rooms TEXT DEFAULT '',
-            direction TEXT DEFAULT '',
-            parking TEXT DEFAULT '',
-            approval_date TEXT DEFAULT '',
-            features TEXT DEFAULT '',
-            private_memo TEXT DEFAULT '',
-            created_at TEXT DEFAULT '',
-            updated_at TEXT DEFAULT ''
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS office_settings (
-            k TEXT PRIMARY KEY,
-            v TEXT DEFAULT ''
-        )
-        """
-    )
-    defaults = {
-        "office_name": "비비 부동산 공인중개사사무소",
-        "broker_name": "강상중",
-        "reg_no": "",
-        "office_addr": "부산광역시 동래구 사직동",
-        "office_phone": "010-5512-7394",
-    }
-    for k, v in defaults.items():
-        conn.execute(
-            "INSERT OR IGNORE INTO office_settings (k, v) VALUES (?, ?)", (k, v)
-        )
-    conn.commit()
-    return conn
+    return auth_db.get_db()
 
 
-def _read_office_settings(conn):
+def _current_user(conn):
+    token = request.cookies.get(auth_db.SESSION_COOKIE_NAME) or ""
+    return auth_db.get_session_user(conn, token)
+
+
+def _require_active_user(conn):
+    u = _current_user(conn)
+    if not u:
+        return None, (jsonify(ok=False, error="로그인이 필요합니다.", code="UNAUTH"), 401)
+    if u["status"] != "active":
+        msg = (
+            "관리자 승인 대기 중입니다. 승인 후 이용하실 수 있어요."
+            if u["status"] == "pending"
+            else "정지된 계정입니다. 관리자에게 문의해 주세요."
+        )
+        return None, (jsonify(ok=False, error=msg, code="FORBIDDEN", status=u["status"]), 403)
+    return u, None
+
+
+def _require_admin(conn):
+    u, err = _require_active_user(conn)
+    if err:
+        return None, err
+    if u["role"] != "admin":
+        return None, (jsonify(ok=False, error="관리자 권한이 필요합니다.", code="FORBIDDEN"), 403)
+    return u, None
+
+
+def _set_session_cookie(resp, token: str):
+    is_https = (
+        request.headers.get("X-Forwarded-Proto", "").lower() == "https"
+        or request.is_secure
+    )
+    resp.set_cookie(
+        auth_db.SESSION_COOKIE_NAME,
+        token,
+        max_age=auth_db.SESSION_TTL_SEC,
+        httponly=True,
+        samesite="Lax",
+        secure=is_https,
+        path="/",
+    )
+    return resp
+
+
+def _public_base_url() -> str:
+    proto = (request.headers.get("X-Forwarded-Proto") or request.scheme or "http").split(",")[0].strip()
+    host = (request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+    return f"{proto}://{host}"
+
+
+def _read_office_settings(conn, user_row=None):
+    if user_row is not None:
+        return auth_db.user_office_settings(user_row)
     rows = conn.execute("SELECT k, v FROM office_settings").fetchall()
     return {r["k"]: (r["v"] or "") for r in rows}
 
@@ -6374,6 +6370,313 @@ def serve_manager():
     return send_from_directory(BASE_DIR, "manager.html")
 
 
+@app.get("/admin")
+@app.get("/admin.html")
+def serve_admin():
+    return send_from_directory(BASE_DIR, "admin.html")
+
+
+# ── 인증 API (이메일 + 카카오/구글/네이버 OAuth) ────────────────────────────────
+@app.get("/api/auth/providers")
+def auth_providers():
+    cfg = auth_db.oauth_providers_config()
+    return jsonify(
+        ok=True,
+        providers={
+            k: {"enabled": bool(v["enabled"])} for k, v in cfg.items()
+        },
+        auto_approve=auth_db.AUTO_APPROVE,
+    )
+
+
+@app.get("/api/auth/me")
+def auth_me():
+    conn = _get_listings_db()
+    try:
+        u = _current_user(conn)
+        if not u:
+            return jsonify(ok=True, logged_in=False, user=None, has_admin=auth_db.has_any_admin(conn))
+        return jsonify(
+            ok=True,
+            logged_in=True,
+            user=auth_db.public_user(u),
+            has_admin=auth_db.has_any_admin(conn),
+        )
+    finally:
+        conn.close()
+
+
+@app.post("/api/auth/register")
+def auth_register():
+    b = request.get_json(silent=True) or {}
+    conn = _get_listings_db()
+    try:
+        user, err = auth_db.register_email_user(
+            conn,
+            b.get("email") or "",
+            b.get("password") or "",
+            b.get("name") or "",
+            b.get("office_name") or "",
+        )
+        if err:
+            return jsonify(ok=False, error=err), 400
+        token = auth_db.create_session(conn, user["id"])
+        resp = make_response(jsonify(ok=True, user=auth_db.public_user(user)), 201)
+        return _set_session_cookie(resp, token)
+    finally:
+        conn.close()
+
+
+@app.post("/api/auth/login")
+def auth_login():
+    b = request.get_json(silent=True) or {}
+    conn = _get_listings_db()
+    try:
+        user, err = auth_db.verify_email_login(
+            conn, b.get("email") or "", b.get("password") or ""
+        )
+        if err:
+            return jsonify(ok=False, error=err), 401
+        token = auth_db.create_session(conn, user["id"])
+        resp = make_response(jsonify(ok=True, user=auth_db.public_user(user)))
+        return _set_session_cookie(resp, token)
+    finally:
+        conn.close()
+
+
+@app.post("/api/auth/logout")
+def auth_logout():
+    conn = _get_listings_db()
+    try:
+        token = request.cookies.get(auth_db.SESSION_COOKIE_NAME) or ""
+        auth_db.revoke_session(conn, token)
+        resp = make_response(jsonify(ok=True))
+        resp.delete_cookie(auth_db.SESSION_COOKIE_NAME, path="/")
+        return resp
+    finally:
+        conn.close()
+
+
+@app.get("/api/auth/oauth/<provider>")
+def auth_oauth_start(provider: str):
+    p = (provider or "").strip().lower()
+    cfg = auth_db.oauth_providers_config().get(p)
+    if not cfg or not cfg["enabled"]:
+        msg = urllib.parse.quote(f"{p} 로그인이 아직 설정되지 않았습니다. 관리자가 OAuth 키를 연결하면 활성화됩니다.")
+        return redirect(f"/manager?auth_error={msg}")
+    conn = _get_listings_db()
+    try:
+        state = auth_db.make_oauth_state(conn, p)
+        redirect_uri = f"{_public_base_url()}/api/auth/oauth/{p}/callback"
+        url = auth_db.build_oauth_authorize_url(p, cfg, redirect_uri, state)
+        return redirect(url)
+    finally:
+        conn.close()
+
+
+@app.get("/api/auth/oauth/<provider>/callback")
+def auth_oauth_callback(provider: str):
+    p = (provider or "").strip().lower()
+    code = (request.args.get("code") or "").strip()
+    state = (request.args.get("state") or "").strip()
+    if not code:
+        return redirect("/manager?auth_error=" + urllib.parse.quote("인증 코드가 없습니다."))
+    cfg = auth_db.oauth_providers_config().get(p)
+    if not cfg or not cfg["enabled"]:
+        return redirect("/manager?auth_error=" + urllib.parse.quote("비활성화된 로그인 방식입니다."))
+    conn = _get_listings_db()
+    try:
+        if not auth_db.consume_oauth_state(conn, state, p):
+            return redirect("/manager?auth_error=" + urllib.parse.quote("인증 상태가 만료되었습니다. 다시 시도해 주세요."))
+        redirect_uri = f"{_public_base_url()}/api/auth/oauth/{p}/callback"
+        prof = auth_db.fetch_oauth_profile(p, cfg, code, redirect_uri, state)
+        user = auth_db.upsert_oauth_user(
+            conn,
+            p,
+            prof["provider_id"],
+            prof.get("email") or "",
+            prof.get("name") or "",
+            prof.get("avatar_url") or "",
+        )
+        token = auth_db.create_session(conn, user["id"])
+        resp = make_response(redirect("/manager"))
+        return _set_session_cookie(resp, token)
+    except Exception as exc:
+        return redirect("/manager?auth_error=" + urllib.parse.quote(f"소셜 로그인 실패: {exc}"))
+    finally:
+        conn.close()
+
+
+@app.put("/api/manager/profile")
+def manager_update_profile():
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        b = request.get_json(silent=True) or {}
+        fields = ("name", "office_name", "broker_name", "reg_no", "office_addr", "office_phone", "bio")
+        updates = {k: str(b.get(k) if k in b else (u[k] or "")).strip() for k in fields}
+        conn.execute(
+            """
+            UPDATE users SET
+                name=?, office_name=?, broker_name=?, reg_no=?,
+                office_addr=?, office_phone=?, bio=?
+            WHERE id=?
+            """,
+            (
+                updates["name"] or u["name"],
+                updates["office_name"],
+                updates["broker_name"],
+                updates["reg_no"],
+                updates["office_addr"],
+                updates["office_phone"],
+                updates["bio"],
+                u["id"],
+            ),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
+        return jsonify(ok=True, user=auth_db.public_user(row), settings=auth_db.user_office_settings(row))
+    finally:
+        conn.close()
+
+
+@app.post("/api/manager/profile/image")
+def manager_upload_profile_image():
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        kind = (request.form.get("kind") or "").strip().lower()
+        col_map = {"profile": "profile_img", "card": "card_img", "office": "office_img"}
+        col = col_map.get(kind)
+        if not col:
+            return jsonify(ok=False, error="이미지 종류(profile/card/office)가 필요합니다."), 400
+        f = request.files.get("file")
+        if not f:
+            return jsonify(ok=False, error="업로드할 이미지 파일이 없습니다."), 400
+        raw = f.read()
+        if len(raw) > 5 * 1024 * 1024:
+            return jsonify(ok=False, error="이미지는 5MB 이하만 업로드할 수 있습니다."), 400
+        max_side = 512 if kind == "profile" else 1000
+        try:
+            data_url = auth_db.process_image_to_data_url(raw, max_side=max_side)
+        except Exception:
+            return jsonify(ok=False, error="지원하지 않는 이미지 파일입니다."), 400
+        conn.execute(f"UPDATE users SET {col} = ? WHERE id = ?", (data_url, u["id"]))
+        conn.commit()
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
+        return jsonify(ok=True, kind=kind, url=data_url, user=auth_db.public_user(row))
+    finally:
+        conn.close()
+
+
+@app.delete("/api/manager/profile/image/<kind>")
+def manager_delete_profile_image(kind: str):
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        col_map = {"profile": "profile_img", "card": "card_img", "office": "office_img"}
+        col = col_map.get((kind or "").strip().lower())
+        if not col:
+            return jsonify(ok=False, error="잘못된 이미지 종류입니다."), 400
+        conn.execute(f"UPDATE users SET {col} = '' WHERE id = ?", (u["id"],))
+        conn.commit()
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
+        return jsonify(ok=True, user=auth_db.public_user(row))
+    finally:
+        conn.close()
+
+
+# ── 관리자 API (/admin) ───────────────────────────────────────────────────────
+@app.get("/api/admin/overview")
+def admin_overview():
+    conn = _get_listings_db()
+    try:
+        admin, err = _require_admin(conn)
+        if err:
+            return err
+        users = conn.execute(
+            """
+            SELECT u.*,
+                   (SELECT COUNT(*) FROM listings l WHERE l.owner_user_id = u.id) AS listing_count
+            FROM users u
+            ORDER BY CASE u.status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, u.id DESC
+            """
+        ).fetchall()
+        user_list = []
+        for r in users:
+            d = auth_db.public_user(r)
+            d["listing_count"] = r["listing_count"]
+            user_list.append(d)
+        stats = {
+            "total_users": len(user_list),
+            "pending_users": sum(1 for x in user_list if x["status"] == "pending"),
+            "active_users": sum(1 for x in user_list if x["status"] == "active"),
+            "suspended_users": sum(1 for x in user_list if x["status"] == "suspended"),
+            "total_listings": conn.execute("SELECT COUNT(*) FROM listings").fetchone()[0],
+        }
+        return jsonify(ok=True, admin=auth_db.public_user(admin), stats=stats, users=user_list)
+    finally:
+        conn.close()
+
+
+@app.patch("/api/admin/users/<int:uid>")
+def admin_update_user(uid: int):
+    conn = _get_listings_db()
+    try:
+        admin, err = _require_admin(conn)
+        if err:
+            return err
+        target = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        if not target:
+            return jsonify(ok=False, error="사용자를 찾을 수 없습니다."), 404
+        b = request.get_json(silent=True) or {}
+        new_status = str(b.get("status") or target["status"]).strip().lower()
+        new_role = str(b.get("role") or target["role"]).strip().lower()
+        if new_status not in ("pending", "active", "suspended"):
+            return jsonify(ok=False, error="유효하지 않은 상태값입니다."), 400
+        if new_role not in ("broker", "admin"):
+            return jsonify(ok=False, error="유효하지 않은 권한값입니다."), 400
+        if uid == admin["id"] and (new_status != "active" or new_role != "admin"):
+            return jsonify(ok=False, error="본인 관리자 계정은 정지하거나 권한을 해제할 수 없습니다."), 400
+        conn.execute(
+            "UPDATE users SET status = ?, role = ? WHERE id = ?",
+            (new_status, new_role, uid),
+        )
+        conn.commit()
+        if new_status == "suspended":
+            auth_db.revoke_user_sessions(conn, uid)
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        return jsonify(ok=True, user=auth_db.public_user(updated))
+    finally:
+        conn.close()
+
+
+@app.get("/api/admin/listings")
+def admin_list_all_listings():
+    conn = _get_listings_db()
+    try:
+        _, err = _require_admin(conn)
+        if err:
+            return err
+        rows = conn.execute(
+            """
+            SELECT l.*, u.name AS owner_name, u.office_name AS owner_office, u.email AS owner_email
+            FROM listings l
+            LEFT JOIN users u ON u.id = l.owner_user_id
+            ORDER BY l.updated_at DESC, l.id DESC
+            """
+        ).fetchall()
+        return jsonify(ok=True, listings=[_row_to_listing(r) for r in rows])
+    finally:
+        conn.close()
+
+
 @app.get("/api/manager/geocode")
 def manager_geocode():
     q = (request.args.get("q") or "").strip()
@@ -6389,7 +6692,10 @@ def manager_geocode():
 def manager_get_settings():
     conn = _get_listings_db()
     try:
-        return jsonify(ok=True, settings=_read_office_settings(conn))
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        return jsonify(ok=True, settings=_read_office_settings(conn, u))
     finally:
         conn.close()
 
@@ -6400,14 +6706,17 @@ def manager_put_settings():
     allowed = ("office_name", "broker_name", "reg_no", "office_addr", "office_phone")
     conn = _get_listings_db()
     try:
-        for k in allowed:
-            if k in body:
-                conn.execute(
-                    "INSERT OR REPLACE INTO office_settings (k, v) VALUES (?, ?)",
-                    (k, str(body.get(k) or "").strip()),
-                )
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        vals = {k: str(body.get(k) if k in body else (u[k] or "")).strip() for k in allowed}
+        conn.execute(
+            "UPDATE users SET office_name=?, broker_name=?, reg_no=?, office_addr=?, office_phone=? WHERE id=?",
+            (vals["office_name"], vals["broker_name"], vals["reg_no"], vals["office_addr"], vals["office_phone"], u["id"]),
+        )
         conn.commit()
-        return jsonify(ok=True, settings=_read_office_settings(conn))
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
+        return jsonify(ok=True, settings=_read_office_settings(conn, row))
     finally:
         conn.close()
 
@@ -6416,16 +6725,26 @@ def manager_put_settings():
 def manager_list_listings():
     conn = _get_listings_db()
     try:
-        rows = conn.execute(
-            "SELECT * FROM listings ORDER BY updated_at DESC, id DESC"
-        ).fetchall()
-        settings = _read_office_settings(conn)
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        scope = (request.args.get("scope") or "").strip().lower()
+        if u["role"] == "admin" and scope == "all":
+            rows = conn.execute(
+                "SELECT * FROM listings ORDER BY updated_at DESC, id DESC"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM listings WHERE owner_user_id = ? ORDER BY updated_at DESC, id DESC",
+                (u["id"],),
+            ).fetchall()
         return jsonify(
             ok=True,
             listings=[_row_to_listing(r) for r in rows],
-            settings=settings,
+            settings=_read_office_settings(conn, u),
+            user=auth_db.public_user(u),
             db_mode="sqlite_backup",
-            db_path=os.path.basename(LISTINGS_DB_PATH),
+            db_path=os.path.basename(auth_db.LISTINGS_DB_PATH),
         )
     finally:
         conn.close()
@@ -6447,17 +6766,21 @@ def manager_create_listing():
     now = _now_iso()
     conn = _get_listings_db()
     try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
         cur = conn.execute(
             """
             INSERT INTO listings (
-                title, deal_type, prop_type, status, address, road_address,
+                owner_user_id, title, deal_type, prop_type, status, address, road_address,
                 lat, lng, price_man, rent_man, mgmt_fee_man,
                 area_exclusive_sqm, area_supply_sqm, area_land_sqm,
                 floor, total_floor, rooms, direction, parking, approval_date,
                 features, private_memo, created_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
+                u["id"],
                 title,
                 str(b.get("deal_type") or "매매").strip(),
                 str(b.get("prop_type") or "상가").strip(),
@@ -6496,9 +6819,14 @@ def manager_update_listing(lid: int):
     b = request.get_json(silent=True) or {}
     conn = _get_listings_db()
     try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
         old = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
         if not old:
             return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
+        if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
+            return jsonify(ok=False, error="본인 매물만 수정할 수 있습니다."), 403
         addr = str(b.get("address") if "address" in b else old["address"]).strip()
         lat = _clean_coord(b.get("lat")) if "lat" in b else old["lat"]
         lng = _clean_coord(b.get("lng")) if "lng" in b else old["lng"]
@@ -6554,6 +6882,14 @@ def manager_update_listing(lid: int):
 def manager_delete_listing(lid: int):
     conn = _get_listings_db()
     try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        old = conn.execute("SELECT owner_user_id FROM listings WHERE id = ?", (lid,)).fetchone()
+        if not old:
+            return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
+        if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
+            return jsonify(ok=False, error="본인 매물만 삭제할 수 있습니다."), 403
         conn.execute("DELETE FROM listings WHERE id = ?", (lid,))
         conn.commit()
         return jsonify(ok=True, deleted_id=lid)
@@ -6565,12 +6901,18 @@ def manager_delete_listing(lid: int):
 def manager_export():
     conn = _get_listings_db()
     try:
-        rows = conn.execute("SELECT * FROM listings ORDER BY id ASC").fetchall()
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        rows = conn.execute(
+            "SELECT * FROM listings WHERE owner_user_id = ? ORDER BY id ASC",
+            (u["id"],),
+        ).fetchall()
         payload = {
             "app": "bibi-map-manager",
-            "version": 1,
+            "version": 2,
             "exported_at": _now_iso(),
-            "settings": _read_office_settings(conn),
+            "settings": _read_office_settings(conn, u),
             "listings": [_row_to_listing(r) for r in rows],
         }
         return jsonify(payload)
@@ -6587,15 +6929,19 @@ def manager_import():
     replace = bool(b.get("replace"))
     conn = _get_listings_db()
     try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
         if replace:
-            conn.execute("DELETE FROM listings")
+            conn.execute("DELETE FROM listings WHERE owner_user_id = ?", (u["id"],))
         if isinstance(b.get("settings"), dict):
-            for k in ("office_name", "broker_name", "reg_no", "office_addr", "office_phone"):
-                if k in b["settings"]:
-                    conn.execute(
-                        "INSERT OR REPLACE INTO office_settings (k, v) VALUES (?, ?)",
-                        (k, str(b["settings"].get(k) or "").strip()),
-                    )
+            s = b["settings"]
+            allowed = ("office_name", "broker_name", "reg_no", "office_addr", "office_phone")
+            vals = {k: str(s.get(k) if k in s else (u[k] or "")).strip() for k in allowed}
+            conn.execute(
+                "UPDATE users SET office_name=?, broker_name=?, reg_no=?, office_addr=?, office_phone=? WHERE id=?",
+                (vals["office_name"], vals["broker_name"], vals["reg_no"], vals["office_addr"], vals["office_phone"], u["id"]),
+            )
         now = _now_iso()
         added = 0
         for it in items:
@@ -6606,14 +6952,15 @@ def manager_import():
             conn.execute(
                 """
                 INSERT INTO listings (
-                    title, deal_type, prop_type, status, address, road_address,
+                    owner_user_id, title, deal_type, prop_type, status, address, road_address,
                     lat, lng, price_man, rent_man, mgmt_fee_man,
                     area_exclusive_sqm, area_supply_sqm, area_land_sqm,
                     floor, total_floor, rooms, direction, parking, approval_date,
                     features, private_memo, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
+                    u["id"],
                     title,
                     str(it.get("deal_type") or "매매").strip(),
                     str(it.get("prop_type") or "상가").strip(),
