@@ -1261,6 +1261,27 @@ def tile_file(filename):
     return send_from_directory(os.path.join(BASE_DIR, "tiles"), filename)
 
 
+# ── 다국어(i18n) 정적 파일: 공용 스크립트 + 언어별 번역 사전 ──────────────────────
+@app.get("/i18n.js")
+def i18n_script():
+    resp = make_response(send_from_directory(BASE_DIR, "i18n.js", mimetype="application/javascript"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/locales/<path:name>")
+def locale_file(name):
+    # locales 폴더의 ko.json·en.json·zh.json·ja.json 같은 안전한 파일명만 허용
+    if not re.fullmatch(r"[a-z]{2,5}\.json", name or ""):
+        return Response("not found", status=404, mimetype="text/plain")
+    locales_dir = os.path.join(BASE_DIR, "locales")
+    if not os.path.isfile(os.path.join(locales_dir, name)):
+        return Response("not found", status=404, mimetype="text/plain")
+    resp = make_response(send_from_directory(locales_dir, name, mimetype="application/json"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.get("/healthz")
 def healthz():
     return jsonify(ok=True)
