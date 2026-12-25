@@ -293,11 +293,12 @@ def verify_email_login(conn, email: str, password: str):
     return user, None
 
 
-def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: str, avatar_url: str = ""):
+def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: str, avatar_url: str = "", phone: str = ""):
     pid = str(provider_id or "").strip()
     if not pid:
         raise ValueError("Missing provider_id")
     email_norm = (email or "").strip().lower()
+    phone_norm = (phone or "").strip()
     row = conn.execute(
         "SELECT * FROM users WHERE provider = ? AND provider_id = ?",
         (provider, pid),
@@ -305,8 +306,17 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
     ts = now_iso()
     if row:
         conn.execute(
-            "UPDATE users SET last_login_at = ?, email = COALESCE(NULLIF(?, ''), email), name = COALESCE(NULLIF(?, ''), name) WHERE id = ?",
-            (ts, email_norm, (name or "").strip(), row["id"]),
+            """
+            UPDATE users
+            SET last_login_at = ?,
+                email = COALESCE(NULLIF(email, ''), ?),
+                name = COALESCE(NULLIF(?, ''), name),
+                broker_name = COALESCE(NULLIF(broker_name, ''), ?),
+                profile_img = COALESCE(NULLIF(profile_img, ''), ?),
+                phone = COALESCE(NULLIF(phone, ''), ?)
+            WHERE id = ?
+            """,
+            (ts, email_norm, (name or "").strip(), (name or "").strip(), (avatar_url or "").strip(), phone_norm, row["id"]),
         )
         conn.commit()
         return conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
@@ -323,10 +333,12 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
                 UPDATE users
                 SET last_login_at = ?,
                     name = COALESCE(NULLIF(name, ''), ?),
-                    profile_img = COALESCE(NULLIF(profile_img, ''), ?)
+                    broker_name = COALESCE(NULLIF(broker_name, ''), ?),
+                    profile_img = COALESCE(NULLIF(profile_img, ''), ?),
+                    phone = COALESCE(NULLIF(phone, ''), ?)
                 WHERE id = ?
                 """,
-                (ts, (name or "").strip(), avatar_url or "", by_email["id"]),
+                (ts, (name or "").strip(), (name or "").strip(), (avatar_url or "").strip(), phone_norm, by_email["id"]),
             )
             conn.commit()
             return conn.execute("SELECT * FROM users WHERE id = ?", (by_email["id"],)).fetchone()
@@ -337,9 +349,9 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
     cur = conn.execute(
         """
         INSERT INTO users (
-            provider, provider_id, email, name, role, status, broker_name,
-            profile_img, created_at, last_login_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            provider, provider_id, email, name, role, status,
+            broker_name, phone, profile_img, created_at, last_login_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             provider,
@@ -349,6 +361,7 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
             role,
             status,
             (name or "").strip(),
+            phone_norm,
             (avatar_url or "").strip(),
             ts,
             ts,
@@ -492,8 +505,9 @@ def fetch_oauth_profile(provider: str, cfg: dict, code: str, redirect_uri: str, 
         return {
             "provider_id": str(me.get("id") or ""),
             "email": acc.get("email") or "",
-            "name": prof.get("nickname") or "",
-            "avatar_url": prof.get("thumbnail_image_url") or "",
+            "name": acc.get("name") or prof.get("nickname") or "",
+            "avatar_url": prof.get("profile_image_url") or prof.get("thumbnail_image_url") or "",
+            "phone": acc.get("phone_number") or "",
         }
     if provider == "google":
         tok = requests.post(
@@ -520,6 +534,7 @@ def fetch_oauth_profile(provider: str, cfg: dict, code: str, redirect_uri: str, 
             "email": me.get("email") or "",
             "name": me.get("name") or "",
             "avatar_url": me.get("picture") or "",
+            "phone": "",
         }
     if provider == "naver":
         tok = requests.get(
@@ -547,5 +562,6 @@ def fetch_oauth_profile(provider: str, cfg: dict, code: str, redirect_uri: str, 
             "email": resp.get("email") or "",
             "name": resp.get("name") or resp.get("nickname") or "",
             "avatar_url": resp.get("profile_image") or "",
+            "phone": resp.get("mobile") or resp.get("mobile_e164") or "",
         }
     raise ValueError(f"Unsupported provider: {provider}")

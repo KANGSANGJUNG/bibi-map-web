@@ -5035,11 +5035,85 @@ const LookupProgress = (() => {
   return { start, finish };
 })();
 
+function drawRawKakaoPolygons(src, fit = true) {
+  if (!kakaoState || !kakaoState.active || !kakaoState.map || !Array.isArray(src) || !src.length) return false;
+  clearKakaoPolygons();
+  const drawn = [];
+  src.forEach(rings => {
+    if (!Array.isArray(rings) || !rings.length) return;
+    const path = [];
+    rings.forEach(ring => {
+      if (!Array.isArray(ring) || ring.length < 3) return;
+      const latlngs = [];
+      ring.forEach(c => {
+        if (!Array.isArray(c) || c.length < 2) return;
+        const la = Number(c[0]), lo = Number(c[1]);
+        if (!Number.isFinite(la) || !Number.isFinite(lo)) return;
+        latlngs.push(new kakao.maps.LatLng(la, lo));
+      });
+      if (latlngs.length >= 3) path.push(latlngs);
+    });
+    if (!path.length) return;
+    try {
+      const polygon = new kakao.maps.Polygon({
+        map: kakaoState.map,
+        path: path,
+        strokeWeight: 3,
+        strokeColor: "#2563eb",
+        strokeOpacity: 0.95,
+        strokeStyle: "solid",
+        fillColor: "#3b82f6",
+        fillOpacity: 0.24,
+      });
+      drawn.push(polygon);
+    } catch (e) {}
+  });
+  if (!drawn.length) return false;
+  kakaoState.polygons = drawn;
+  if (fit && typeof kakaoFitPolygonGentle === "function") {
+    try { kakaoFitPolygonGentle(src); } catch (e) {}
+  }
+  return true;
+}
+
+let _pendingQuickParcel = null;
+async function previewQuickParcel(q) {
+  try {
+    const res = await fetch(`api/quick_parcel?q=${encodeURIComponent(q)}`);
+    const d = await res.json();
+    if (!d || !d.ok) return null;
+    _pendingQuickParcel = d;
+    const apply = () => {
+      if (!kakaoState || !kakaoState.active || !kakaoState.map) return false;
+      const ll = new kakao.maps.LatLng(d.lat, d.lng);
+      kakaoState.map.setCenter(ll);
+      kakaoState.map.setLevel(1);
+      if (Array.isArray(d.polygons) && d.polygons.length) {
+        drawRawKakaoPolygons(d.polygons, true);
+        if (d.pnu) kakaoState.polygonKey = d.pnu;
+      }
+      return true;
+    };
+    if (!apply()) {
+      let tries = 0;
+      const timer = setInterval(() => {
+        tries += 1;
+        if (apply() || tries >= 25) clearInterval(timer);
+      }, 250);
+    }
+    return d;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function runAddressLookup(q, showCandidates = true, hint = null) {
   const btn = document.querySelector("#searchForm button[type='submit']");
   const oldTxt = btn.textContent;
   btn.textContent = "조회 중";
   btn.disabled = true;
+  // 영역을 먼저 그리고 지도를 이동한 뒤 나머지 상세 정보를 조회한다.
+  await previewQuickParcel(q);
   const loadToken = LookupProgress.start(q);
   try {
     const res = await fetch(`api/lookup?q=${encodeURIComponent(q)}`);
@@ -7367,8 +7441,14 @@ renderAll();
 const _initAddrParam = (new URLSearchParams(window.location.search).get("addr") || "").trim();
 const _initAddr = _initAddrParam || "부산광역시 동래구 사직동 98-8";
 document.getElementById("searchInput").value = _initAddr;
-runAddressLookup(_initAddr, false);
 initKakaoMap();
+if (_initAddrParam) {
+  // 매물관리 등 외부에서 특정 주소로 들어온 경우 바로 전체 조회
+  runAddressLookup(_initAddr, false);
+} else {
+  // 최초 오픈 시에는 전체 조회 없이 기본 주소 필지 영역만 먼저 표시
+  previewQuickParcel(_initAddr);
+}
 </script>
 </body>
 </html>

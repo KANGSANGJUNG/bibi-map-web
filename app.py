@@ -1243,6 +1243,14 @@ def run_maps_lookup(query: str):
 
 
 @app.get("/")
+def root_page():
+    addr = (request.args.get("addr") or "").strip()
+    if addr:
+        return redirect("/map?addr=" + urllib.parse.quote(addr))
+    return send_from_directory(BASE_DIR, "manager.html")
+
+
+@app.get("/map")
 @app.get("/index.html")
 def index_page():
     return send_from_directory(BASE_DIR, "index.html")
@@ -6530,12 +6538,23 @@ def auth_oauth_callback(provider: str):
         prof = auth_db.fetch_oauth_profile(p, cfg, code, redirect_uri, state)
         if supabase_store.is_enabled():
             user = supabase_store.upsert_oauth_user(
-                p, prof["provider_id"], prof.get("email") or "", prof.get("name") or "", prof.get("avatar_url") or ""
+                p,
+                prof["provider_id"],
+                prof.get("email") or "",
+                prof.get("name") or "",
+                prof.get("avatar_url") or "",
+                prof.get("phone") or "",
             )
             token = supabase_store.create_session(user["id"])
         else:
             user = auth_db.upsert_oauth_user(
-                conn, p, prof["provider_id"], prof.get("email") or "", prof.get("name") or "", prof.get("avatar_url") or ""
+                conn,
+                p,
+                prof["provider_id"],
+                prof.get("email") or "",
+                prof.get("name") or "",
+                prof.get("avatar_url") or "",
+                prof.get("phone") or "",
             )
             token = auth_db.create_session(conn, user["id"])
         resp = make_response(redirect("/manager"))
@@ -6728,6 +6747,65 @@ def admin_list_all_listings():
         return jsonify(ok=True, listings=[_row_to_listing(r) for r in rows])
     finally:
         _close_db(conn)
+
+
+@app.get("/api/quick_parcel")
+def quick_parcel():
+    """Fast geocode + VWorld parcel boundary lookup (no heavy /api/lookup)."""
+    q = (request.args.get("q") or "").strip()
+    if not q:
+        return jsonify(ok=False, error="주소를 입력해 주세요."), 400
+    g = _maps_geocode_kr(q)
+    if not g:
+        return jsonify(ok=False, error="좌표를 찾지 못했습니다. 지번이나 도로명을 정확히 입력해 주세요.")
+    lat, lng = float(g["lat"]), float(g["lng"])
+    addr = (g.get("address") or q).strip()
+    pnu = ""
+    jibun = ""
+    polygons = []
+    key = (os.environ.get("VWORLD_API_KEY") or "").strip()
+    if key:
+        domain = (
+            os.environ.get("VWORLD_DOMAIN")
+            or (request.host_url or "").rstrip("/")
+            or "https://port-0-bibi-map-web-my178dkee9a4d1e2.sel3.cloudtype.app"
+        ).strip()
+        if domain.startswith("http://") and ".cloudtype.app" in domain:
+            domain = "https://" + domain[len("http://"):]
+        try:
+            r = requests.get(
+                "https://api.vworld.kr/req/data",
+                params={
+                    "service": "data",
+                    "request": "GetFeature",
+                    "data": "LP_PA_CBND_BUBUN",
+                    "key": key,
+                    "domain": domain,
+                    "geomFilter": f"POINT({lng} {lat})",
+                    "crs": "EPSG:4326",
+                    "format": "json",
+                    "geometry": "true",
+                    "attribute": "true",
+                    "size": "5",
+                },
+                headers={"Referer": domain + "/", "User-Agent": "Mozilla/5.0"},
+                timeout=8,
+            )
+            if r.status_code == 200:
+                d = r.json()
+                resp_obj = d.get("response") if isinstance(d, dict) else None
+                if (resp_obj or {}).get("status") == "OK":
+                    feats = (((resp_obj.get("result") or {}).get("featureCollection") or {}).get("features")) or []
+                    if feats:
+                        feat = feats[0]
+                        props = feat.get("properties") or {}
+                        pnu = str(props.get("pnu") or "")
+                        jibun = str(props.get("jibun") or "")
+                        addr = str(props.get("addr") or addr)
+                        polygons = _geojson_polygons_to_latlng(feat.get("geometry"))
+        except Exception:
+            pass
+    return jsonify(ok=True, address=addr, lat=lat, lng=lng, pnu=pnu, jibun=jibun, polygons=polygons, source=g.get("source") or "")
 
 
 @app.get("/api/manager/geocode")

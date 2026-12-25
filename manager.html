@@ -216,6 +216,64 @@
     padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--border);
   }
   .user-pill img { width: 18px; height: 18px; border-radius: 99px; object-fit: cover; }
+  .map-ctrl-top {
+    position: absolute; top: 10px; left: 10px; right: 10px; z-index: 12;
+    display: flex; gap: 6px; flex-wrap: wrap; align-items: center; pointer-events: none;
+  }
+  .map-ctrl-top > * { pointer-events: auto; }
+  .map-search-form {
+    display: flex; gap: 4px; background: rgba(15,23,42,.92); border: 1px solid rgba(148,163,184,.35);
+    border-radius: 10px; padding: 4px; backdrop-filter: blur(6px); min-width: 240px; flex: 1; max-width: 360px;
+  }
+  .map-search-form input {
+    flex: 1; background: transparent; border: 0; color: #f8fafc; font-size: 12.5px; padding: 4px 8px; outline: none; min-width: 0;
+  }
+  .map-search-form input::placeholder { color: #94a3b8; }
+  .map-seg {
+    display: inline-flex; background: rgba(15,23,42,.9); border: 1px solid rgba(148,163,184,.35);
+    border-radius: 9px; overflow: hidden; backdrop-filter: blur(6px);
+  }
+  .map-seg button {
+    border: 0; background: transparent; color: #e2e8f0; font-size: 11.5px; font-weight: 700;
+    padding: 6px 9px; cursor: pointer;
+  }
+  .map-seg button.active { background: #2563eb; color: #fff; }
+  .map-ext-btns { display: inline-flex; gap: 5px; }
+  .map-ext-btns a {
+    background: rgba(15,23,42,.9); border: 1px solid rgba(148,163,184,.35); color: #e2e8f0;
+    font-size: 11px; font-weight: 700; padding: 6px 9px; border-radius: 8px; text-decoration: none;
+    backdrop-filter: blur(6px);
+  }
+  .map-ext-btns a:hover { border-color: #60a5fa; color: #fff; }
+  .map-zoom-col {
+    position: absolute; right: 12px; bottom: 18px; z-index: 12; display: flex; flex-direction: column; gap: 5px;
+  }
+  .map-zoom-btn {
+    width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(148,163,184,.4);
+    background: rgba(15,23,42,.92); color: #fff; font-size: 17px; font-weight: 800; line-height: 1;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+  .lbl-row label { margin: 0; }
+  .mini-btns { display: inline-flex; gap: 4px; }
+  .mini-btn {
+    font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer;
+  }
+  .mini-btn:hover { border-color: #3b82f6; color: #60a5fa; }
+  input[readonly], input.ro-field { opacity: .82; background: rgba(100,116,139,.14) !important; cursor: not-allowed; }
+  .existing-parcel-box {
+    background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.4);
+    border-radius: 10px; padding: 9px 11px; font-size: 12px; color: var(--text);
+  }
+  .existing-parcel-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 0; border-top: 1px solid rgba(148,163,184,.18);
+  }
+  .existing-parcel-item:first-child { border-top: 0; }
+  .pw-msg { font-size: 11.5px; margin-top: 4px; font-weight: 700; display: none; }
+  .pw-msg.err { display: block; color: #f87171; }
+  .pw-msg.ok { display: block; color: #34d399; }
   @media (max-width: 860px) {
     .img-grid { grid-template-columns: 1fr; }
     .workspace { grid-template-columns: 1fr; }
@@ -237,17 +295,12 @@
     <div class="top-spacer"></div>
     <span class="user-pill" id="userBadge" style="display:none;"></span>
     <a class="btn" id="btnAdmin" href="admin" style="display:none;background:#7c3aed;border-color:#7c3aed;color:#fff;">🛡️ 관리자</a>
-    <a class="btn" href="./" title="비비맵 매물분석으로 이동">🗺️ 비비맵 ↗</a>
-    <button type="button" class="btn" id="btnSettings">⚙️ 내 정보·명함·백업</button>
+    <a class="btn" href="map" title="비비맵 매물분석으로 이동">🗺️ 비비맵 ↗</a>
+    <button type="button" class="btn" id="btnSettings">⚙️ 내 정보·명함</button>
     <button type="button" class="btn" id="btnTheme">☀️ 라이트</button>
     <button type="button" class="btn" id="btnLogout" style="display:none;">로그아웃</button>
     <button type="button" class="btn btn-primary" id="btnAdd">+ 매물 등록</button>
   </header>
-
-  <div class="warn-bar">
-    <span>💾 무료 서버 재시작 시 데이터가 초기화될 수 있어요. 중요 매물 변경 후 <strong>사무소·백업 → JSON 백업</strong>을 눌러 두세요!</span>
-    <button type="button" class="btn btn-sm" id="btnQuickExport">지금 백업</button>
-  </div>
 
   <div class="mobile-tabs">
     <button type="button" class="active" data-mtab-btn="list">📋 매물 목록</button>
@@ -276,11 +329,30 @@
     </aside>
 
     <section class="map-pane">
-      <div class="map-overlay">
+      <div class="map-ctrl-top">
+        <form class="map-search-form" id="mapAddrForm">
+          <input id="mapAddrInput" placeholder="주소 검색 (예: 사직동 98-8)">
+          <button type="submit" class="btn btn-sm btn-primary" id="btnMapSearch">조회</button>
+        </form>
+        <div class="map-seg" role="group" aria-label="지도 유형">
+          <button type="button" class="active" data-maptype="road">일반</button>
+          <button type="button" data-maptype="sky">위성</button>
+          <button type="button" data-maptype="cadastral">지적도</button>
+        </div>
+        <div class="map-ext-btns">
+          <a id="extNaverLand" href="https://new.land.naver.com/" target="_blank" rel="noopener">네이버 부동산 ↗</a>
+          <a id="extConmarket" href="https://www.conmarket.net/map" target="_blank" rel="noopener">콘마켓 ↗</a>
+        </div>
+      </div>
+      <div class="map-overlay" style="top:54px;">
         <span><i class="legend-dot" style="background:#2563eb;"></i>광고중</span>
         <span><i class="legend-dot" style="background:#f59e0b;"></i>계약진행</span>
         <span><i class="legend-dot" style="background:#64748b;"></i>거래완료</span>
         <span><i class="legend-dot" style="background:#8b5cf6;"></i>보류</span>
+      </div>
+      <div class="map-zoom-col">
+        <button type="button" class="map-zoom-btn" id="btnZoomIn" aria-label="확대">+</button>
+        <button type="button" class="map-zoom-btn" id="btnZoomOut" aria-label="축소">−</button>
       </div>
       <div id="kakaoMap"></div>
       <div class="map-fallback" id="mapFallback" style="display:none;">카카오 지도를 불러오는 중이거나 키가 설정되지 않았습니다.<br>좌측 목록에서 매물을 확인하고 <b>비비맵 분석 ↗</b>을 누르실 수 있어요.</div>
@@ -299,7 +371,31 @@
       <form id="listingForm" class="form-grid">
         <input type="hidden" id="fId">
         <div class="field full">
-          <label>매물 제목</label>
+          <label>소재지 (지번 또는 도로명)</label>
+          <div class="addr-row">
+            <input id="fAddress" placeholder="예: 부산광역시 동래구 사직동 98-8" required>
+            <button type="button" class="btn btn-primary" id="btnGeocode">조회</button>
+          </div>
+          <div class="field-hint" id="geoHint">소재지를 입력하고 <b>조회</b>를 누르면 공적 자료·층별 정보·제목/특징 초안을 자동으로 채웁니다.</div>
+        </div>
+        <div class="field full" id="existingOnParcelWrap" style="display:none;">
+          <div class="existing-parcel-box" id="existingOnParcelBox"></div>
+        </div>
+        <div class="field full" id="floorSelectWrap" style="display:none;">
+          <label>층 / 호실 선택 (동일 지번 복수 물건용)</label>
+          <select id="fFloorSelect">
+            <option value="">전체 건물 / 토지</option>
+          </select>
+          <div class="field-hint" id="floorSelectHint">건축물대장 층별 정보를 불러왔습니다. 임대할 층을 선택하면 면적·용도가 자동 반영돼요.</div>
+        </div>
+        <div class="field full">
+          <div class="lbl-row">
+            <label>매물 제목</label>
+            <span class="mini-btns">
+              <button type="button" class="mini-btn" data-gen="title">문구생성</button>
+              <button type="button" class="mini-btn" data-clear="fTitle">초기화</button>
+            </span>
+          </div>
           <input id="fTitle" placeholder="예: 사직동 대로변 1층 상가 급매" required>
         </div>
         <div class="field">
@@ -333,24 +429,16 @@
           </select>
         </div>
         <div class="field">
-          <label>사용승인일</label>
-          <input id="fApproval" placeholder="예: 2015-05-12">
-        </div>
-        <div class="field full">
-          <label>소재지 (지번 또는 도로명)</label>
-          <div class="addr-row">
-            <input id="fAddress" placeholder="예: 부산광역시 동래구 사직동 98-8" required>
-            <button type="button" class="btn" id="btnGeocode">📍 좌표 찾기</button>
-          </div>
-          <div class="field-hint" id="geoHint">주소를 입력하고 좌표 찾기를 누르면 카카오 지도에 핀이 자동으로 찍힙니다.</div>
+          <label>사용승인일 (공적자료)</label>
+          <input id="fApproval" placeholder="조회 시 자동 입력">
         </div>
         <div class="field">
           <label>위도 (자동)</label>
-          <input id="fLat" type="number" step="0.000001" placeholder="35.196122">
+          <input id="fLat" type="number" step="0.000001" placeholder="자동 입력" readonly class="ro-field">
         </div>
         <div class="field">
           <label>경도 (자동)</label>
-          <input id="fLng" type="number" step="0.000001" placeholder="129.064299">
+          <input id="fLng" type="number" step="0.000001" placeholder="자동 입력" readonly class="ro-field">
         </div>
         <div class="field">
           <label id="priceLabel">매매가 / 보증금 (만원)</label>
@@ -399,11 +487,23 @@
           <input id="fRooms" placeholder="예: 방3 / 욕실2">
         </div>
         <div class="field full">
-          <label>매물 특징 · 공개 홍보 메모 (광고 문구에 반영)</label>
+          <div class="lbl-row">
+            <label>매물 특징 · 공개 홍보 메모 (광고 문구에 반영)</label>
+            <span class="mini-btns">
+              <button type="button" class="mini-btn" data-gen="features">문구생성</button>
+              <button type="button" class="mini-btn" data-clear="fFeatures">초기화</button>
+            </span>
+          </div>
           <textarea id="fFeatures" placeholder="예: 역세권 도보 3분, 코너 자리, 권리금 협의, 즉시 입주 가능"></textarea>
         </div>
         <div class="field full">
-          <label>🔒 비공개 메모 (소유주 연락처·비밀번호 등 — 광고 문구에 절대 미포함)</label>
+          <div class="lbl-row">
+            <label>🔒 비공개 메모 (소유주 연락처·비밀번호 등 — 광고 문구에 절대 미포함)</label>
+            <span class="mini-btns">
+              <button type="button" class="mini-btn" data-gen="private">문구생성</button>
+              <button type="button" class="mini-btn" data-clear="fPrivate">초기화</button>
+            </span>
+          </div>
           <textarea id="fPrivate" placeholder="예: 집주인 010-XXXX-XXXX, 최소 협의가 메모"></textarea>
         </div>
       </form>
@@ -442,11 +542,11 @@
   </div>
 </div>
 
-<!-- 사무소 설정 & 백업 모달 -->
+<!-- 내 정보 · 명함 모달 -->
 <div class="modal-bg" id="settingsModal">
   <div class="modal">
     <div class="modal-head">
-      <h3>⚙️ 사무소 정보 · 백업/복원</h3>
+      <h3>⚙️ 내 정보 · 명함 관리</h3>
       <button type="button" class="btn btn-sm" data-close="settingsModal">닫기</button>
     </div>
     <div class="modal-body">
@@ -508,18 +608,6 @@
         </div>
       </div>
 
-      <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;">
-      <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">데이터 백업 / 복원 (JSON)</div>
-      <div class="field-hint" style="margin-bottom:10px;">
-        현재는 가입·비용 없이 바로 쓸 수 있는 SQLite 저장소입니다. Cloudtype 무료 서버 재시작·재배포 전에 JSON 파일로 백업해 두시면 언제든 그대로 복원할 수 있어요.
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn" id="btnExport">⬇️ JSON 백업 다운로드</button>
-        <label class="btn" style="cursor:pointer;">
-          ⬆️ JSON 백업 복원(추가)
-          <input type="file" id="importFile" accept=".json,application/json" style="display:none;">
-        </label>
-      </div>
     </div>
     <div class="modal-foot">
       <button type="button" class="btn" data-close="settingsModal">닫기</button>
@@ -579,6 +667,7 @@
             <input id="aPassConfirm" type="password" minlength="4" placeholder="비밀번호를 한 번 더 입력" style="width:100%;padding-right:38px;">
             <button type="button" data-pw-toggle="aPassConfirm" aria-label="비밀번호 확인 보기" style="position:absolute;right:6px;background:none;border:0;cursor:pointer;font-size:15px;padding:4px;opacity:.7;color:var(--muted);">👁️</button>
           </div>
+          <div class="pw-msg" id="pwMatchMsg"></div>
         </div>
         <button type="submit" class="btn btn-primary" style="justify-content:center;padding:10px;margin-top:4px;" id="btnAuthSubmit">로그인</button>
       </form>
@@ -658,7 +747,7 @@ function sqmToPy(sqm) {
 }
 
 function bibiUrl(addr) {
-  return `./?addr=${encodeURIComponent(addr || "")}`;
+  return addr ? `map?addr=${encodeURIComponent(addr)}` : "map";
 }
 
 function filteredListings() {
@@ -759,41 +848,202 @@ function showMarkerInfo(it, pos) {
 }
 window.__openAd = id => openAdModal(id);
 
+const DEFAULT_CENTER = { lat: 35.19763, lng: 129.06459, addr: "부산광역시 동래구 사직동 98-8" };
+let _searchPolygons = [];
+let _lastParcelData = null;
+let _lastLookupFloorRows = [];
+
+function normAddr(s) {
+  return String(s || "").replace(/\s+/g, "").replace(/번지$/g, "").replace(/특별시|광역시|특별자치시|특별자치도/g, "").toLowerCase();
+}
+
+function sameParcelListings(addr) {
+  const n = normAddr(addr);
+  return (STATE.listings || []).filter(it => {
+    const itn = normAddr(it.address);
+    if (!itn) return false;
+    return !!(n && (itn === n || itn.endsWith(n) || n.endsWith(itn)));
+  });
+}
+
+function floorSortRank(raw) {
+  const s = String(raw || "").trim().replace(/\s+/g, "");
+  if (!s) return 0;
+  if (/옥탑|PH|R/i.test(s)) return 10000;
+  const b = s.match(/(?:지하|지|B)(\d+)/i);
+  if (b) return -parseInt(b[1], 10);
+  const f = s.match(/(\d+)/);
+  if (f) return parseInt(f[1], 10);
+  return 0;
+}
+
+function updateExtMapLinks(addr, lat, lng, pnu) {
+  const nav = document.getElementById("extNaverLand");
+  const con = document.getElementById("extConmarket");
+  if (nav) {
+    nav.href = (lat != null && lng != null)
+      ? `https://new.land.naver.com/offices?ms=${lat},${lng},18`
+      : "https://new.land.naver.com/";
+  }
+  if (con) {
+    con.href = /^\d{19}$/.test(String(pnu || ""))
+      ? `https://www.conmarket.net/map?pnu=${encodeURIComponent(pnu)}`
+      : "https://www.conmarket.net/map";
+  }
+}
+
+function clearSearchPolygons() {
+  _searchPolygons.forEach(p => { try { p.setMap(null); } catch (e) {} });
+  _searchPolygons = [];
+}
+
+function buildParcelPopupHtml(qp) {
+  const matched = sameParcelListings(qp.address);
+  const listHtml = matched.length
+    ? `<div style="margin:5px 0 7px;padding:5px 7px;background:#f1f5f9;border-radius:7px;max-height:110px;overflow:auto;">
+        <div style="font-size:10.5px;font-weight:800;color:#b45309;margin-bottom:3px;">등록된 매물 ${matched.length}건</div>
+        ${matched.map(m => `<div style="font-size:11px;color:#0f172a;display:flex;justify-content:space-between;gap:6px;padding:2px 0;">
+          <span>${esc([m.floor || "전체", m.deal_type, m.status].join(" · "))}</span>
+          <a href="#" onclick="event.preventDefault();window.__editFromMap(${m.id});" style="color:#2563eb;font-weight:700;text-decoration:none;">수정</a>
+        </div>`).join("")}
+      </div>`
+    : `<div style="font-size:11px;color:#64748b;margin:4px 0 7px;">아직 등록되지 않은 필지예요.</div>`;
+  const btnLabel = matched.length ? "+ 층/호실 추가 등록" : "+ 이 물건 등록";
+  return `
+    <div style="padding:10px 12px;min-width:225px;color:#0f172a;font-family:-apple-system,sans-serif;background:#fff;border-radius:10px;box-shadow:0 6px 22px rgba(0,0,0,.22);border:1px solid #cbd5e1;">
+      <div style="font-size:12.5px;font-weight:800;margin-bottom:2px;">${esc(qp.address || "선택 필지")}</div>
+      ${qp.pnu ? `<div style="font-size:10px;color:#94a3b8;">PNU ${esc(qp.pnu)}</div>` : ""}
+      ${listHtml}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" onclick="window.__registerFromMap('${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:800;color:#fff;background:#2563eb;border:0;padding:5px 9px;border-radius:7px;cursor:pointer;">${btnLabel}</button>
+        <a href="${esc(bibiUrl(qp.address))}" target="_blank" rel="noopener" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;padding:5px 9px;border-radius:7px;text-decoration:none;">비비맵 ↗</a>
+      </div>
+    </div>
+  `;
+}
+
+window.__editFromMap = id => {
+  if (STATE.infoWindow) STATE.infoWindow.close();
+  openEditModal(id);
+};
+window.__registerFromMap = addr => {
+  if (STATE.infoWindow) STATE.infoWindow.close();
+  openAddModal(addr);
+};
+
+async function searchMapAddress(q) {
+  q = (q || "").trim();
+  if (!q) { toast("주소를 입력해 주세요."); return; }
+  const btn = document.getElementById("btnMapSearch");
+  const old = btn ? btn.textContent : "";
+  if (btn) { btn.textContent = "…"; btn.disabled = true; }
+  try {
+    const d = await fetch(`api/quick_parcel?q=${encodeURIComponent(q)}`).then(r => r.json());
+    if (!d || !d.ok) { toast((d && d.error) || "주소를 찾지 못했습니다."); return; }
+    updateExtMapLinks(d.address, d.lat, d.lng, d.pnu);
+    if (STATE.map && window.kakao) {
+      const pos = new kakao.maps.LatLng(d.lat, d.lng);
+      STATE.map.setCenter(pos);
+      STATE.map.setLevel(1);
+      clearSearchPolygons();
+      const polys = Array.isArray(d.polygons) ? d.polygons : [];
+      polys.forEach(rings => {
+        if (!Array.isArray(rings)) return;
+        const path = rings.map(ring => ring.map(c => new kakao.maps.LatLng(Number(c[0]), Number(c[1]))));
+        if (!path.length) return;
+        const poly = new kakao.maps.Polygon({
+          map: STATE.map,
+          path,
+          strokeWeight: 3,
+          strokeColor: "#2563eb",
+          strokeOpacity: 0.95,
+          fillColor: "#3b82f6",
+          fillOpacity: 0.24,
+        });
+        kakao.maps.event.addListener(poly, "mouseover", () => {
+          poly.setOptions({ fillOpacity: 0.36 });
+          if (STATE.infoWindow) {
+            STATE.infoWindow.setContent(buildParcelPopupHtml(d));
+            STATE.infoWindow.setPosition(pos);
+            STATE.infoWindow.open(STATE.map);
+          }
+        });
+        kakao.maps.event.addListener(poly, "mouseout", () => {
+          poly.setOptions({ fillOpacity: 0.24 });
+        });
+        kakao.maps.event.addListener(poly, "click", () => {
+          if (STATE.infoWindow) {
+            STATE.infoWindow.setContent(buildParcelPopupHtml(d));
+            STATE.infoWindow.setPosition(pos);
+            STATE.infoWindow.open(STATE.map);
+          }
+        });
+        _searchPolygons.push(poly);
+      });
+      if (STATE.infoWindow) {
+        STATE.infoWindow.setContent(buildParcelPopupHtml(d));
+        STATE.infoWindow.setPosition(pos);
+        STATE.infoWindow.open(STATE.map);
+      }
+    }
+  } finally {
+    if (btn) { btn.textContent = old || "조회"; btn.disabled = false; }
+  }
+}
+
 function renderMapMarkers(list) {
   if (!STATE.map || !window.kakao || !kakao.maps) return;
   clearMarkers();
   const bounds = new kakao.maps.LatLngBounds();
+  const groups = new Map();
   let count = 0;
   list.forEach(it => {
     if (it.lat == null || it.lng == null) return;
-    const pos = new kakao.maps.LatLng(it.lat, it.lng);
-    bounds.extend(pos);
     count++;
-    const color = STATUS_COLORS[it.status] || "#2563eb";
+    const key = `${Number(it.lat).toFixed(5)},${Number(it.lng).toFixed(5)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(it);
+  });
+  groups.forEach(items => {
+    const first = items[0];
+    const pos = new kakao.maps.LatLng(first.lat, first.lng);
+    bounds.extend(pos);
+    const color = STATUS_COLORS[first.status] || "#2563eb";
     const el = document.createElement("div");
     el.style.cssText = `
-      background:${color}; color:${it.status === "계약진행" ? "#111" : "#fff"};
+      background:${color}; color:${first.status === "계약진행" ? "#111" : "#fff"};
       border:2px solid #fff; border-radius:999px; padding:4px 9px;
       font-size:11px; font-weight:800; white-space:nowrap; cursor:pointer;
       box-shadow:0 3px 10px rgba(0,0,0,.35);
     `;
-    el.textContent = `${fmtPriceMan(it.price_man) || it.deal_type}`;
+    el.textContent = items.length > 1
+      ? `${first.prop_type} · ${items.length}건`
+      : `${fmtPriceMan(first.price_man) || first.deal_type}`;
     el.addEventListener("click", () => {
-      STATE.activeId = it.id;
-      showMarkerInfo(it, pos);
+      STATE.activeId = first.id;
+      if (items.length > 1 && STATE.infoWindow) {
+        STATE.infoWindow.setContent(buildParcelPopupHtml({ address: first.address, pnu: "" }));
+        STATE.infoWindow.setPosition(pos);
+        STATE.infoWindow.open(STATE.map);
+      } else {
+        showMarkerInfo(first, pos);
+      }
       renderList();
     });
     const ov = new kakao.maps.CustomOverlay({ position: pos, content: el, yAnchor: 1.2 });
     ov.setMap(STATE.map);
     STATE.markers.push(ov);
   });
-  if (count > 0 && !STATE.activeId) {
-    if (count === 1) {
-      const only = list.find(x => x.lat != null && x.lng != null);
-      STATE.map.setCenter(new kakao.maps.LatLng(only.lat, only.lng));
-      STATE.map.setLevel(4);
+  if (!STATE.activeId) {
+    if (count > 0) {
+      const firstValid = list.find(x => x.lat != null && x.lng != null);
+      STATE.map.setCenter(new kakao.maps.LatLng(firstValid.lat, firstValid.lng));
+      STATE.map.setLevel(count === 1 ? 3 : 4);
+      updateExtMapLinks(firstValid.address, firstValid.lat, firstValid.lng, "");
     } else {
-      STATE.map.setBounds(bounds, 50, 50, 50, 50);
+      STATE.map.setCenter(new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng));
+      STATE.map.setLevel(2);
+      updateExtMapLinks(DEFAULT_CENTER.addr, DEFAULT_CENTER.lat, DEFAULT_CENTER.lng, "");
     }
   }
 }
@@ -809,13 +1059,17 @@ async function initKakaoMap() {
     s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(cfg.kakaoJsKey)}&autoload=false`;
     s.onload = () => {
       kakao.maps.load(() => {
+        const list = filteredListings();
+        const firstValid = list.find(x => x.lat != null && x.lng != null);
+        const initLat = firstValid ? firstValid.lat : DEFAULT_CENTER.lat;
+        const initLng = firstValid ? firstValid.lng : DEFAULT_CENTER.lng;
         STATE.map = new kakao.maps.Map(document.getElementById("kakaoMap"), {
-          center: new kakao.maps.LatLng(35.196122, 129.064299),
-          level: 6,
+          center: new kakao.maps.LatLng(initLat, initLng),
+          level: firstValid ? 3 : 2,
         });
         STATE.infoWindow = new kakao.maps.InfoWindow({ removable: true });
         STATE.kakaoReady = true;
-        renderMapMarkers(filteredListings());
+        renderMapMarkers(list);
       });
     };
     s.onerror = () => {
@@ -1011,15 +1265,138 @@ function updateAreaHints() {
   });
 }
 
-function openAddModal() {
+function setOfficialReadonly(isLocked) {
+  ["fApproval", "fAreaLand", "fAreaSup", "fTotalFloor"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (isLocked) {
+      el.setAttribute("readonly", "readonly");
+      el.classList.add("ro-field");
+    } else {
+      el.removeAttribute("readonly");
+      el.classList.remove("ro-field");
+    }
+  });
+}
+
+function renderExistingOnParcel(addr) {
+  const wrap = document.getElementById("existingOnParcelWrap");
+  const box = document.getElementById("existingOnParcelBox");
+  const editId = String(document.getElementById("fId").value || "");
+  const matched = sameParcelListings(addr).filter(x => String(x.id) !== editId);
+  if (!wrap || !box) return;
+  if (!matched.length) {
+    wrap.style.display = "none";
+    box.innerHTML = "";
+    return;
+  }
+  wrap.style.display = "block";
+  box.innerHTML = `
+    <div style="font-weight:800;color:#fbbf24;margin-bottom:4px;">⚠️ 같은 지번에 이미 등록된 매물 ${matched.length}건</div>
+    ${matched.map(m => `
+      <div class="existing-parcel-item">
+        <span>${esc([m.floor || "전체", m.deal_type, m.status, priceText(m)].join(" · "))}</span>
+        <button type="button" class="mini-btn" onclick="openEditModal(${m.id})">기존 수정</button>
+      </div>
+    `).join("")}
+  `;
+}
+
+function guessPropType(p) {
+  const usage = `${p.mainPurpose || ""} ${p.bldName || ""} ${p.jimok || ""}`;
+  if (/아파트/.test(usage)) return "아파트";
+  if (/오피스텔/.test(usage)) return "오피스텔";
+  if (/다세대|연립/.test(usage)) return "연립/다세대";
+  if (/단독|다가구/.test(usage)) return "단독/다가구";
+  if (/공장|창고/.test(usage)) return "공장/창고";
+  if (/근린생활|상가|판매|업무/.test(usage)) return "상가";
+  if (!p.bldName && !(Number(p.totAreaSqm || 0) > 0)) return "토지";
+  return "상가";
+}
+
+function generateDraftText(kind) {
+  const addr = document.getElementById("fAddress").value.trim();
+  const propType = document.getElementById("fPropType").value || "상가";
+  const dealType = document.getElementById("fDealType").value || "매매";
+  const floor = document.getElementById("fFloor").value.trim();
+  const totalFloor = document.getElementById("fTotalFloor").value.trim();
+  const areaLand = Number(document.getElementById("fAreaLand").value || 0);
+  const areaSup = Number(document.getElementById("fAreaSup").value || 0);
+  const areaEx = Number(document.getElementById("fAreaEx").value || 0);
+  const parts = addr.split(/\s+/).filter(Boolean);
+  const dong = parts.find(x => /(동|읍|면|리)$/.test(x)) || parts[parts.length - 2] || "";
+  const p = _lastParcelData || {};
+  if (kind === "title") {
+    const bits = [dong, floor && floor !== "전체" ? floor : "", propType, dealType].filter(Boolean);
+    return bits.join(" ") || `${propType} ${dealType}`;
+  }
+  if (kind === "features") {
+    const lines = [];
+    if (p.zone) lines.push(`용도지역: ${p.zone}`);
+    if (p.jimok) lines.push(`지목: ${p.jimok}`);
+    if (areaLand > 0) lines.push(`대지면적 ${areaLand}㎡(약 ${sqmToPy(areaLand)}평)`);
+    if (areaEx > 0) lines.push(`전용면적 ${areaEx}㎡(약 ${sqmToPy(areaEx)}평)`);
+    else if (areaSup > 0) lines.push(`연면적 ${areaSup}㎡(약 ${sqmToPy(areaSup)}평)`);
+    if (floor || totalFloor) lines.push(`층수: ${[floor, totalFloor ? `/ 총 ${totalFloor}` : ""].filter(Boolean).join(" ")}`);
+    if (p.approvalDate) lines.push(`사용승인일: ${p.approvalDate}`);
+    return lines.join(", ") || `${addr} ${propType} ${dealType} 매물입니다.`;
+  }
+  if (kind === "private") {
+    const notes = [];
+    if (p.pnu) notes.push(`PNU: ${p.pnu}`);
+    if (p.jigaTotalText) notes.push(`개별공시지가 합계: ${p.jigaTotalText}`);
+    if (p.valText) notes.push(`비비맵 추정가: ${p.valText}`);
+    notes.push("소유주 연락처: ");
+    notes.push("최소 협의가/특이사항: ");
+    return notes.join("\n");
+  }
+  return "";
+}
+
+function populateFloorSelect(floors, addr) {
+  const wrap = document.getElementById("floorSelectWrap");
+  const sel = document.getElementById("fFloorSelect");
+  if (!wrap || !sel) return;
+  const arr = Array.isArray(floors) ? floors : [];
+  if (!arr.length) {
+    _lastLookupFloorRows = [];
+    wrap.style.display = "none";
+    return;
+  }
+  const matched = sameParcelListings(addr);
+  const regSet = new Set(matched.map(m => String(m.floor || "").trim()).filter(Boolean));
+  const sorted = arr.slice().sort((a, b) => floorSortRank(b.flrNoNm || b.floor || b.flr) - floorSortRank(a.flrNoNm || a.floor || a.flr));
+  _lastLookupFloorRows = sorted;
+  const opts = [`<option value="">전체 건물 / 토지</option>`];
+  sorted.forEach((f, idx) => {
+    const label = String(f.flrNoNm || f.floor || f.flr || `${idx + 1}층`).trim();
+    const area = Number(f.area || f.areaSqm || 0);
+    const purp = String(f.mainPurpsCdNm || f.purpose || "").trim();
+    const mark = regSet.has(label) ? " [등록됨]" : "";
+    opts.push(`<option value="${idx}">${esc(label)}${area ? ` · ${area}㎡` : ""}${purp ? ` (${esc(purp)})` : ""}${mark}</option>`);
+  });
+  sel.innerHTML = opts.join("");
+  wrap.style.display = "block";
+}
+
+function openAddModal(prefillAddr = "") {
   document.getElementById("formTitle").textContent = "새 매물 등록";
   document.getElementById("listingForm").reset();
   document.getElementById("fId").value = "";
   document.getElementById("fStatus").value = "광고중";
   document.getElementById("btnDelete").style.display = "none";
-  document.getElementById("geoHint").textContent = "주소를 입력하고 좌표 찾기를 누르면 카카오 지도에 핀이 자동으로 찍힙니다.";
+  document.getElementById("existingOnParcelWrap").style.display = "none";
+  document.getElementById("floorSelectWrap").style.display = "none";
+  _lastParcelData = null;
+  _lastLookupFloorRows = [];
+  setOfficialReadonly(false);
+  document.getElementById("geoHint").textContent = "소재지를 입력하고 조회를 누르면 공적 자료·층별 정보·제목/특징 초안을 자동으로 채웁니다.";
   updateAreaHints();
   openModal("formModal");
+  if (typeof prefillAddr === "string" && prefillAddr.trim()) {
+    document.getElementById("fAddress").value = prefillAddr.trim();
+    geocodeFormAddress();
+  }
 }
 
 function openEditModal(id) {
@@ -1049,6 +1426,9 @@ function openEditModal(id) {
   document.getElementById("fFeatures").value = it.features || "";
   document.getElementById("fPrivate").value = it.private_memo || "";
   document.getElementById("btnDelete").style.display = "inline-flex";
+  setOfficialReadonly(false);
+  renderExistingOnParcel(it.address);
+  document.getElementById("floorSelectWrap").style.display = "none";
   updateAreaHints();
   openModal("formModal");
 }
@@ -1057,15 +1437,68 @@ async function geocodeFormAddress() {
   const addr = document.getElementById("fAddress").value.trim();
   if (!addr) { toast("주소를 먼저 입력해 주세요."); return; }
   const hint = document.getElementById("geoHint");
-  hint.textContent = "좌표를 찾는 중…";
-  const res = await fetch(`api/manager/geocode?q=${encodeURIComponent(addr)}`).then(r => r.json());
-  if (!res.ok) {
-    hint.textContent = res.error || "좌표를 찾지 못했습니다.";
-    return;
+  const btn = document.getElementById("btnGeocode");
+  const oldTxt = btn ? btn.textContent : "조회";
+  if (btn) { btn.textContent = "조회 중…"; btn.disabled = true; }
+  hint.textContent = "좌표와 공적 자료(토지·건물·층별 정보)를 불러오는 중…";
+  try {
+    const qp = await fetch(`api/quick_parcel?q=${encodeURIComponent(addr)}`).then(r => r.json());
+    if (!qp.ok) {
+      hint.textContent = qp.error || "좌표를 찾지 못했습니다.";
+      return;
+    }
+    document.getElementById("fAddress").value = qp.address || addr;
+    document.getElementById("fLat").value = qp.lat;
+    document.getElementById("fLng").value = qp.lng;
+    renderExistingOnParcel(qp.address || addr);
+
+    let p = { pnu: qp.pnu || "" };
+    try {
+      const lu = await fetch(`api/lookup?q=${encodeURIComponent(qp.address || addr)}`).then(r => r.json());
+      if (lu && lu.ok && lu.place) {
+        const pl = lu.place;
+        const b = lu.building || {};
+        const l = lu.land || {};
+        const v = lu.valuation || {};
+        p = {
+          pnu: pl.pnu || qp.pnu || "",
+          zone: l.zone || pl.zone || "",
+          jimok: l.jimok || pl.jimok || "",
+          landSqm: Number(l.area_sqm || pl.land_sqm || 0),
+          totAreaSqm: Number(b.tot_area_sqm || pl.tot_area_sqm || 0),
+          bldName: b.bld_name || pl.bld_name || "",
+          mainPurpose: b.main_purpose || pl.main_purpose || "",
+          approvalDate: b.use_apr_day || pl.approval_date || "",
+          floorsAbove: b.grnd_flr_cnt || pl.grnd_flr_cnt || "",
+          jigaTotalText: l.jiga_total_text || "",
+          valText: v.summary_text || (v.est_man ? `${fmtPriceMan(v.est_man)}` : ""),
+        };
+        if (p.landSqm > 0) document.getElementById("fAreaLand").value = p.landSqm;
+        if (p.totAreaSqm > 0) document.getElementById("fAreaSup").value = p.totAreaSqm;
+        if (p.approvalDate) document.getElementById("fApproval").value = p.approvalDate;
+        if (p.floorsAbove) document.getElementById("fTotalFloor").value = `지상 ${p.floorsAbove}층`;
+        document.getElementById("fPropType").value = guessPropType(p);
+        setOfficialReadonly(true);
+        const floorList = (lu.floors || (b && b.floors) || []);
+        populateFloorSelect(floorList, qp.address || addr);
+      }
+    } catch (e) {}
+
+    _lastParcelData = p;
+    if (!document.getElementById("fTitle").value.trim()) {
+      document.getElementById("fTitle").value = generateDraftText("title");
+    }
+    if (!document.getElementById("fFeatures").value.trim()) {
+      document.getElementById("fFeatures").value = generateDraftText("features");
+    }
+    if (!document.getElementById("fPrivate").value.trim()) {
+      document.getElementById("fPrivate").value = generateDraftText("private");
+    }
+    updateAreaHints();
+    hint.textContent = `✅ 공적 자료 조회 완료 (${qp.address || addr}${p.pnu ? ` · PNU ${p.pnu}` : ""})`;
+  } finally {
+    if (btn) { btn.textContent = oldTxt; btn.disabled = false; }
   }
-  document.getElementById("fLat").value = res.lat;
-  document.getElementById("fLng").value = res.lng;
-  hint.textContent = `✅ 좌표 확인: ${res.lat}, ${res.lng} (${res.address})`;
 }
 
 async function saveListing() {
@@ -1304,18 +1737,92 @@ async function importJson(file) {
   }
 }
 
-document.getElementById("btnAdd").addEventListener("click", openAddModal);
+document.getElementById("btnAdd").addEventListener("click", () => openAddModal(""));
 document.getElementById("btnSave").addEventListener("click", saveListing);
 document.getElementById("btnDelete").addEventListener("click", deleteListing);
 document.getElementById("btnGeocode").addEventListener("click", geocodeFormAddress);
 document.getElementById("btnSettings").addEventListener("click", openSettingsModal);
 document.getElementById("btnSaveSettings").addEventListener("click", saveSettings);
-document.getElementById("btnExport").addEventListener("click", exportJson);
-document.getElementById("btnQuickExport").addEventListener("click", exportJson);
-document.getElementById("importFile").addEventListener("change", e => {
-  if (e.target.files && e.target.files[0]) importJson(e.target.files[0]);
-  e.target.value = "";
+document.getElementById("mapAddrForm").addEventListener("submit", e => {
+  e.preventDefault();
+  searchMapAddress(document.getElementById("mapAddrInput").value);
 });
+document.querySelectorAll("[data-maptype]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (!STATE.map || !window.kakao) return;
+    const t = btn.dataset.maptype;
+    if (t === "road") {
+      STATE.map.setMapTypeId(kakao.maps.MapTypeId.ROADMAP);
+      STATE.map.removeOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT);
+    } else if (t === "sky") {
+      STATE.map.setMapTypeId(kakao.maps.MapTypeId.HYBRID);
+      STATE.map.removeOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT);
+    } else if (t === "cadastral") {
+      STATE.map.addOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT);
+    }
+    document.querySelectorAll("[data-maptype]").forEach(x => x.classList.toggle("active", x === btn));
+  });
+});
+document.getElementById("btnZoomIn").addEventListener("click", () => {
+  if (STATE.map) STATE.map.setLevel(Math.max(1, STATE.map.getLevel() - 1));
+});
+document.getElementById("btnZoomOut").addEventListener("click", () => {
+  if (STATE.map) STATE.map.setLevel(Math.min(14, STATE.map.getLevel() + 1));
+});
+document.querySelectorAll("[data-clear]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const el = document.getElementById(btn.dataset.clear);
+    if (el) { el.value = ""; el.focus(); }
+  });
+});
+document.querySelectorAll("[data-gen]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const k = btn.dataset.gen;
+    const targetId = k === "title" ? "fTitle" : k === "features" ? "fFeatures" : "fPrivate";
+    document.getElementById(targetId).value = generateDraftText(k);
+    toast("초안을 채웠어요!");
+  });
+});
+document.getElementById("fFloorSelect").addEventListener("change", e => {
+  const val = e.target.value;
+  if (val === "") {
+    document.getElementById("fFloor").value = "";
+    return;
+  }
+  const f = _lastLookupFloorRows[Number(val)];
+  if (!f) return;
+  const label = String(f.flrNoNm || f.floor || f.flr || "").trim();
+  const area = Number(f.area || f.areaSqm || 0);
+  document.getElementById("fFloor").value = label;
+  if (area > 0) document.getElementById("fAreaEx").value = area;
+  updateAreaHints();
+  const deal = document.getElementById("fDealType").value;
+  const dup = sameParcelListings(document.getElementById("fAddress").value)
+    .find(m => String(m.floor || "").trim() === label && m.deal_type === deal && String(m.id) !== String(document.getElementById("fId").value || ""));
+  const hint = document.getElementById("floorSelectHint");
+  if (dup) {
+    hint.innerHTML = `<span style="color:#f87171;font-weight:700;">⚠️ 이미 '${esc(label)} · ${esc(deal)}' 매물이 등록돼 있어요. 기존 매물을 수정하거나 그대로 새로 추가할 수 있습니다.</span>`;
+  } else {
+    hint.textContent = `✅ '${label}' 선택됨${area ? ` · 면적 ${area}㎡ 자동 반영` : ""}`;
+  }
+});
+function syncPwMatchMsg() {
+  const msg = document.getElementById("pwMatchMsg");
+  if (!msg) return;
+  if (STATE.authMode !== "register") { msg.className = "pw-msg"; msg.textContent = ""; return; }
+  const p1 = document.getElementById("aPass").value;
+  const p2 = document.getElementById("aPassConfirm").value;
+  if (!p2) { msg.className = "pw-msg"; msg.textContent = ""; return; }
+  if (p1 === p2) {
+    msg.className = "pw-msg ok";
+    msg.textContent = "✅ 비밀번호가 일치합니다.";
+  } else {
+    msg.className = "pw-msg err";
+    msg.textContent = "⚠️ 비밀번호가 일치하지 않습니다.";
+  }
+}
+document.getElementById("aPass").addEventListener("input", syncPwMatchMsg);
+document.getElementById("aPassConfirm").addEventListener("input", syncPwMatchMsg);
 ["fAreaEx","fAreaSup","fAreaLand"].forEach(id => document.getElementById(id).addEventListener("input", updateAreaHints));
 document.getElementById("qInput").addEventListener("input", e => { STATE.query = e.target.value; renderList(); });
 document.querySelectorAll("#statusChips .chip").forEach(b => {

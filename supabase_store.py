@@ -255,19 +255,26 @@ def verify_email_login(email: str, password: str):
     return user, None
 
 
-def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, avatar_url: str = ""):
+def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, avatar_url: str = "", phone: str = ""):
     pid = str(provider_id or "").strip()
     if not pid:
         raise ValueError("Missing provider_id")
     email_norm = (email or "").strip().lower()
+    phone_norm = (phone or "").strip()
     row = find_user_by_provider(provider, pid)
     ts = now_iso()
     if row:
         patch = {"last_login_at": ts}
-        if email_norm:
+        if email_norm and not row.get("email"):
             patch["email"] = email_norm
         if (name or "").strip():
             patch["name"] = name.strip()
+        if (name or "").strip() and not row.get("broker_name"):
+            patch["broker_name"] = name.strip()
+        if (avatar_url or "").strip() and not row.get("profile_img"):
+            patch["profile_img"] = avatar_url.strip()
+        if phone_norm and not row.get("phone"):
+            patch["phone"] = phone_norm
         rows = _req(
             "PATCH",
             "users",
@@ -284,8 +291,12 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
             patch = {"last_login_at": ts}
             if not by_email.get("name") and (name or "").strip():
                 patch["name"] = name.strip()
-            if not by_email.get("profile_img") and avatar_url:
-                patch["profile_img"] = avatar_url
+            if not by_email.get("broker_name") and (name or "").strip():
+                patch["broker_name"] = name.strip()
+            if not by_email.get("profile_img") and (avatar_url or "").strip():
+                patch["profile_img"] = avatar_url.strip()
+            if not by_email.get("phone") and phone_norm:
+                patch["phone"] = phone_norm
             return update_user_fields(by_email["id"], patch)
 
     is_admin = (not has_any_admin()) or (bool(email_norm) and email_norm in ADMIN_EMAILS)
@@ -302,6 +313,7 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
             "role": role,
             "status": status,
             "broker_name": (name or "").strip(),
+            "phone": phone_norm,
             "profile_img": (avatar_url or "").strip(),
             "created_at": ts,
             "last_login_at": ts,
