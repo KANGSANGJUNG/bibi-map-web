@@ -6390,7 +6390,7 @@ def serve_admin():
 @app.get("/api/auth/providers")
 def auth_providers():
     cfg = auth_db.oauth_providers_config()
-    return jsonify(
+    out = dict(
         ok=True,
         db_mode="supabase" if supabase_store.is_enabled() else "sqlite",
         providers={
@@ -6398,6 +6398,9 @@ def auth_providers():
         },
         auto_approve=auth_db.AUTO_APPROVE,
     )
+    if (request.args.get("diag") or "").strip() == "1":
+        out["supabase_diag"] = supabase_store.diagnose()
+    return jsonify(**out)
 
 
 @app.get("/api/auth/me")

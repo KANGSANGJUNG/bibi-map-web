@@ -81,6 +81,47 @@ def public_user(row) -> dict:
     return {k: v for k, v in row.items() if k != "password_hash"}
 
 
+def diagnose() -> dict:
+    """Safe, zero-secret connectivity check for Supabase."""
+    url, key = _cfg()
+    if not url or not key:
+        return {"enabled": False}
+    key_kind = (
+        "sb_secret"
+        if key.startswith("sb_secret_")
+        else "sb_publishable"
+        if key.startswith("sb_publishable_")
+        else "jwt"
+        if key.startswith("eyJ")
+        else "other"
+    )
+    url_ok = url.startswith("https://") and ".supabase.co" in url
+    info = {
+        "enabled": True,
+        "url_ok": url_ok,
+        "url_has_path": url.replace("https://", "").replace("http://", "").count("/") > 0,
+        "key_kind": key_kind,
+    }
+    try:
+        resp = requests.request(
+            "GET",
+            f"{url}/rest/v1/users",
+            headers=_headers(),
+            params={"select": "id", "limit": "1"},
+            timeout=10,
+        )
+        info["http_status"] = resp.status_code
+        info["ok"] = bool(resp.ok)
+        if not resp.ok:
+            # Redact key if somehow echoed
+            msg = (resp.text or "").replace(key, "[REDACTED]")[:220]
+            info["error"] = msg
+    except Exception as e:
+        info["ok"] = False
+        info["error"] = f"{type(e).__name__}: {str(e).replace(key, '[REDACTED]')[:180]}"
+    return info
+
+
 def has_any_admin() -> bool:
     rows = _req("GET", "users", params={"role": "eq.admin", "select": "id", "limit": "1"})
     return bool(rows)
