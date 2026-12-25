@@ -384,13 +384,27 @@ def get_listing(lid: int):
 
 
 def create_listing(data: dict):
-    rows = _req("POST", "listings", json_body=data, prefer="return=representation")
-    return rows[0] if rows else None
+    try:
+        rows = _req("POST", "listings", json_body=data, prefer="return=representation")
+        return rows[0] if rows else None
+    except Exception as e:
+        if "extra_json" in str(e) and "extra_json" in data:
+            slim = {k: v for k, v in data.items() if k != "extra_json"}
+            rows = _req("POST", "listings", json_body=slim, prefer="return=representation")
+            return rows[0] if rows else None
+        raise
 
 
 def update_listing(lid: int, patch: dict):
-    rows = _req("PATCH", "listings", params={"id": f"eq.{int(lid)}"}, json_body=patch, prefer="return=representation")
-    return rows[0] if rows else None
+    try:
+        rows = _req("PATCH", "listings", params={"id": f"eq.{int(lid)}"}, json_body=patch, prefer="return=representation")
+        return rows[0] if rows else None
+    except Exception as e:
+        if "extra_json" in str(e) and "extra_json" in patch:
+            slim = {k: v for k, v in patch.items() if k != "extra_json"}
+            rows = _req("PATCH", "listings", params={"id": f"eq.{int(lid)}"}, json_body=slim, prefer="return=representation")
+            return rows[0] if rows else None
+        raise
 
 
 def delete_listing(lid: int):

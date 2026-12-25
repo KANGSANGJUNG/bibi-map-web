@@ -232,6 +232,17 @@
     flex: 1; background: transparent; border: 0; color: #f8fafc; font-size: 12.5px; padding: 4px 8px; outline: none; min-width: 0;
   }
   .map-search-form input::placeholder { color: #94a3b8; }
+  [data-theme="light"] .map-search-form {
+    background: rgba(255,255,255,.95); border-color: #cbd5e1; box-shadow: 0 2px 10px rgba(15,23,42,.12);
+  }
+  [data-theme="light"] .map-search-form input { color: #0f172a; }
+  [data-theme="light"] .map-search-form input::placeholder { color: #64748b; }
+  [data-theme="light"] .map-zoom-btn {
+    background: rgba(255,255,255,.95); border-color: #cbd5e1; color: #0f172a; box-shadow: 0 2px 8px rgba(15,23,42,.12);
+  }
+  [data-theme="light"] .map-legend {
+    background: rgba(255,255,255,.93); border-color: #cbd5e1; color: #0f172a; box-shadow: 0 2px 8px rgba(15,23,42,.10);
+  }
   .map-ctrl-bottom {
     position: absolute; left: 10px; right: 10px; bottom: 14px; z-index: 13;
     display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
@@ -348,6 +359,26 @@
   .pw-msg { font-size: 11.5px; margin-top: 4px; font-weight: 700; display: none; }
   .pw-msg.err { display: block; color: #f87171; }
   .pw-msg.ok { display: block; color: #34d399; }
+  .legal-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .legal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .legal-sec {
+    grid-column: 1 / -1; background: rgba(148,163,184,.07); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .legal-sec h4 { grid-column: 1 / -1; margin: 0 0 2px; font-size: 12px; font-weight: 800; color: var(--accent); border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+  .legal-sec .full { grid-column: 1 / -1; }
+  .legal-check-row { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; }
+  .legal-check-row label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: 600; cursor: pointer; }
+  .legal-check-row input { width: auto; }
+  @media print {
+    body * { visibility: hidden !important; }
+    #legalPrintArea, #legalPrintArea * { visibility: visible !important; }
+    #legalPrintArea {
+      position: fixed !important; left: 0; top: 0; width: 100%; background: #fff !important; color: #000 !important;
+      padding: 16px; font-size: 11px; line-height: 1.45; z-index: 99999;
+    }
+    .no-print { display: none !important; }
+  }
   @media (max-width: 860px) {
     .img-grid { grid-template-columns: 1fr; }
     .workspace { grid-template-columns: 1fr; }
@@ -545,14 +576,8 @@
             <label>총 층수</label>
             <input id="fTotalFloor" placeholder="조회 시 자동 입력">
           </div>
-          <div class="field">
-            <label>위도 (자동)</label>
-            <input id="fLat" type="number" step="0.000001" placeholder="자동 입력" readonly class="ro-field">
-          </div>
-          <div class="field">
-            <label>경도 (자동)</label>
-            <input id="fLng" type="number" step="0.000001" placeholder="자동 입력" readonly class="ro-field">
-          </div>
+          <input type="hidden" id="fLat">
+          <input type="hidden" id="fLng">
         </div>
 
         <div class="form-section-card unit-card" id="unitDetailSection">
@@ -565,7 +590,7 @@
             <select id="fFloorSelect">
               <option value="">전체 건물 / 토지</option>
             </select>
-            <div class="field-hint" id="floorSelectHint">선택한 층·호실에 맞춰 아래 전용면적·거래 조건을 입력해 주세요.</div>
+            <div class="field-hint" id="floorSelectHint">선택한 층·호실에 맞춰 전용면적·거래 조건을 입력해 주세요.</div>
           </div>
           <div class="field" id="floorInputWrap" style="display:none;">
             <label>해당 층 / 호실</label>
@@ -589,16 +614,44 @@
             <input id="fMgmt" type="number" min="0" step="0.1" placeholder="예: 10">
           </div>
           <div class="field">
+            <label>입주가능일 (광고 필수)</label>
+            <input id="fMoveIn" placeholder="예: 즉시입주 / 2027-01 중순">
+          </div>
+          <div class="field">
+            <label>건축물 위반/미등기 표기 (광고 필수)</label>
+            <select id="fViolation">
+              <option value="적법">적법</option>
+              <option value="위반건축물">위반건축물</option>
+              <option value="미등기건물">미등기건물</option>
+            </select>
+          </div>
+          <div class="field">
             <label>주차 대수</label>
             <input id="fParking" placeholder="예: 가능 2대 / 불가">
           </div>
           <div class="field">
-            <label>방향</label>
-            <input id="fDirection" placeholder="예: 남동향 (출입문 기준)">
+            <label>방향 (및 기준)</label>
+            <input id="fDirection" placeholder="예: 남동향 (주실 기준 / 출입구 기준)">
           </div>
           <div class="field">
             <label>방 / 욕실 수</label>
             <input id="fRooms" placeholder="예: 방3 / 욕실2">
+          </div>
+          <div class="field full" id="mgmtDetailWrap" style="display:none;">
+            <label>관리비 세부 비목 (주택·준주택 정액 월 10만원 이상 광고 필수 · 만원)</label>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+              <input id="mGen" type="number" step="0.1" placeholder="일반/공용">
+              <input id="mElec" type="number" step="0.1" placeholder="전기료">
+              <input id="mWater" type="number" step="0.1" placeholder="수도료">
+              <input id="mGas" type="number" step="0.1" placeholder="가스료">
+              <input id="mHeat" type="number" step="0.1" placeholder="난방비">
+              <input id="mNet" type="number" step="0.1" placeholder="인터넷">
+              <input id="mTv" type="number" step="0.1" placeholder="TV">
+              <input id="mEtc" type="number" step="0.1" placeholder="기타">
+            </div>
+            <label style="margin-top:4px;display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--muted);">
+              <input id="mUnknown" type="checkbox" style="width:auto;"> 의뢰인 미제시로 세부 비목 확인 불가
+            </label>
           </div>
         </div>
         <div class="field full">
@@ -625,8 +678,37 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-danger" id="btnDelete" style="margin-right:auto;display:none;">삭제</button>
+      <button type="button" class="btn" id="btnOpenLegalFromEdit" style="display:none;">📄 확인설명서·계약서</button>
       <button type="button" class="btn" data-close="formModal">취소</button>
       <button type="button" class="btn btn-primary" id="btnSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 법정 서식 (확인·설명서 4종 · 거래계약서) 모달 -->
+<div class="modal-bg" id="legalModal">
+  <div class="modal" style="max-width:780px;">
+    <div class="modal-head">
+      <h3 id="legalTitle">📄 확인·설명서 (4종) · 거래계약서</h3>
+      <button type="button" class="btn btn-sm" data-close="legalModal">닫기</button>
+    </div>
+    <div class="modal-body">
+      <div class="legal-tabs no-print">
+        <button type="button" class="chip active" data-ltab="disc_1">[Ⅰ] 주거용</button>
+        <button type="button" class="chip" data-ltab="disc_2">[Ⅱ] 비주거·상가</button>
+        <button type="button" class="chip" data-ltab="disc_3">[Ⅲ] 토지</button>
+        <button type="button" class="chip" data-ltab="disc_4">[Ⅳ] 공장·입목·재단</button>
+        <button type="button" class="chip" data-ltab="contract">거래계약서</button>
+      </div>
+      <div id="legalSubTabs" class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px;"></div>
+      <div id="legalFormBody" class="legal-grid"></div>
+      <div id="legalPrintArea" style="display:none;"></div>
+    </div>
+    <div class="modal-foot no-print">
+      <a class="btn" id="btnLawFormLink" target="_blank" rel="noopener" style="margin-right:auto;">⚖️ 최신 법정서식 원문 ↗</a>
+      <button type="button" class="btn" id="btnPrintLegal">🖨️ 인쇄 / PDF</button>
+      <button type="button" class="btn" data-close="legalModal">닫기</button>
+      <button type="button" class="btn btn-primary" id="btnSaveLegal">저장</button>
     </div>
   </div>
 </div>
@@ -816,6 +898,7 @@ const STATE = {
   markers: [],
   infoWindow: null,
   parcelOverlay: null,
+  _activePopups: [],
 };
 
 const SEARCH_HISTORY_KEY = "bibi_search_history_v1";
@@ -1010,6 +1093,7 @@ function renderList() {
         <div class="card-actions">
           <a class="btn btn-sm" href="${esc(bibiUrl(it.address))}" target="_blank" rel="noopener" onclick="event.stopPropagation();">🗺️ 비비맵 ↗</a>
           <button type="button" class="btn btn-sm" data-ad="${it.id}" onclick="event.stopPropagation();">📝 광고문구</button>
+          <button type="button" class="btn btn-sm" data-legal="${it.id}" onclick="event.stopPropagation();">📄 서식</button>
           <button type="button" class="btn btn-sm" data-edit="${it.id}" onclick="event.stopPropagation();">수정</button>
         </div>
       </div>
@@ -1025,17 +1109,21 @@ function renderList() {
   el.querySelectorAll("[data-ad]").forEach(b => {
     b.addEventListener("click", () => openAdModal(Number(b.dataset.ad)));
   });
+  el.querySelectorAll("[data-legal]").forEach(b => {
+    b.addEventListener("click", () => openLegalModal(Number(b.dataset.legal)));
+  });
   renderMapMarkers(list);
 }
 
 function focusListing(id) {
   STATE.activeId = id;
+  closeParcelOverlay();
   renderList();
   const it = STATE.listings.find(x => x.id === id);
   if (it && it.lat != null && it.lng != null && STATE.map && window.kakao) {
     const pos = new kakao.maps.LatLng(it.lat, it.lng);
     STATE.map.setCenter(pos);
-    STATE.map.setLevel(3);
+    STATE.map.setLevel(1);
     showMarkerInfo(it, pos);
   }
 }
@@ -1046,22 +1134,37 @@ function clearMarkers() {
 }
 
 function showMarkerInfo(it, pos) {
-  if (!STATE.infoWindow || !STATE.map) return;
-  const html = `
-    <div style="padding:10px 12px;min-width:210px;color:#0f172a;font-family:-apple-system,sans-serif;">
-      <div style="font-size:11px;font-weight:800;color:${STATUS_COLORS[it.status] || "#2563eb"};margin-bottom:2px;">${esc(it.status)} · ${esc(it.prop_type)}</div>
+  if (!STATE.map || !window.kakao) return;
+  closeParcelOverlay();
+  if (STATE.infoWindow) STATE.infoWindow.close();
+  const wrap = document.createElement("div");
+  wrap.innerHTML = `
+    <div style="padding:10px 12px;min-width:220px;color:#0f172a;font-family:-apple-system,sans-serif;background:#fff;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.26);border:1px solid #cbd5e1;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:2px;">
+        <div style="font-size:11px;font-weight:800;color:${STATUS_COLORS[it.status] || "#2563eb"};">${esc(it.status)} · ${esc(it.prop_type)}</div>
+        <button type="button" data-close-ov="1" class="parcel-ov-close" aria-label="닫기">×</button>
+      </div>
       <div style="font-size:13px;font-weight:800;margin-bottom:2px;">${esc(it.title)}</div>
       <div style="font-size:13px;font-weight:900;color:#1d4ed8;margin-bottom:4px;">${esc(priceText(it))}</div>
       <div style="font-size:11px;color:#475569;margin-bottom:7px;">${esc(it.address)}</div>
-      <div style="display:flex;gap:6px;">
-        <a href="${esc(bibiUrl(it.address))}" target="_blank" rel="noopener" style="font-size:11px;font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">비비맵 분석 ↗</a>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+        <a href="${esc(bibiUrl(it.address))}" target="_blank" rel="noopener" style="font-size:11px;font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">비비맵 ↗</a>
         <button type="button" onclick="window.__openAd(${it.id})" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">광고문구</button>
+        <button type="button" onclick="window.__editFromMap(${it.id})" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">수정</button>
       </div>
     </div>
   `;
-  STATE.infoWindow.setContent(html);
-  STATE.infoWindow.setPosition(pos);
-  STATE.infoWindow.open(STATE.map);
+  const cb = wrap.querySelector("[data-close-ov]");
+  if (cb) cb.addEventListener("click", closeParcelOverlay);
+  STATE.parcelOverlay = new kakao.maps.CustomOverlay({
+    position: pos,
+    content: wrap,
+    xAnchor: 0.5,
+    yAnchor: 1.55,
+    zIndex: 40,
+  });
+  STATE._activePopups.push(STATE.parcelOverlay);
+  STATE.parcelOverlay.setMap(STATE.map);
 }
 window.__openAd = id => openAdModal(id);
 
@@ -1115,9 +1218,18 @@ function clearSearchPolygons() {
 }
 
 function closeParcelOverlay() {
+  if (Array.isArray(STATE._activePopups)) {
+    STATE._activePopups.forEach(ov => {
+      try { ov.setMap(null); } catch (e) {}
+    });
+    STATE._activePopups = [];
+  }
   if (STATE.parcelOverlay) {
     try { STATE.parcelOverlay.setMap(null); } catch (e) {}
     STATE.parcelOverlay = null;
+  }
+  if (STATE.infoWindow) {
+    try { STATE.infoWindow.close(); } catch (e) {}
   }
 }
 
@@ -1136,6 +1248,7 @@ function openParcelOverlay(qp, pos) {
     yAnchor: 1.48,
     zIndex: 30,
   });
+  STATE._activePopups.push(STATE.parcelOverlay);
   STATE.parcelOverlay.setMap(STATE.map);
 }
 
@@ -1212,7 +1325,6 @@ async function searchMapAddress(q) {
         });
         kakao.maps.event.addListener(poly, "mouseover", () => {
           poly.setOptions({ fillOpacity: 0.36 });
-          openParcelOverlay(d, pos);
         });
         kakao.maps.event.addListener(poly, "mouseout", () => {
           poly.setOptions({ fillOpacity: 0.24 });
@@ -1255,8 +1367,8 @@ function renderMapMarkers(list) {
       box-shadow:0 3px 10px rgba(0,0,0,.35);
     `;
     el.textContent = items.length > 1
-      ? `${first.prop_type} · ${items.length}건`
-      : `${fmtPriceMan(first.price_man) || first.deal_type}`;
+      ? `${first.prop_type} · ${items.length}건 (${first.status})`
+      : `${first.status} · ${fmtPriceMan(first.price_man) || first.deal_type}`;
     el.addEventListener("click", () => {
       STATE.activeId = first.id;
       if (items.length > 1) {
@@ -1275,11 +1387,11 @@ function renderMapMarkers(list) {
     if (count > 0) {
       const firstValid = list.find(x => x.lat != null && x.lng != null);
       STATE.map.setCenter(new kakao.maps.LatLng(firstValid.lat, firstValid.lng));
-      STATE.map.setLevel(count === 1 ? 3 : 4);
+      STATE.map.setLevel(1);
       updateExtMapLinks(firstValid.address, firstValid.lat, firstValid.lng, "");
     } else {
       STATE.map.setCenter(new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng));
-      STATE.map.setLevel(2);
+      STATE.map.setLevel(1);
       updateExtMapLinks(DEFAULT_CENTER.addr, DEFAULT_CENTER.lat, DEFAULT_CENTER.lng, "");
     }
   }
@@ -1302,7 +1414,37 @@ async function initKakaoMap() {
         const initLng = firstValid ? firstValid.lng : DEFAULT_CENTER.lng;
         STATE.map = new kakao.maps.Map(document.getElementById("kakaoMap"), {
           center: new kakao.maps.LatLng(initLat, initLng),
-          level: firstValid ? 3 : 2,
+          level: 1,
+        });
+        kakao.maps.event.addListener(STATE.map, "click", async mouseEvent => {
+          const ll = mouseEvent.latLng;
+          try {
+            const d = await fetch(`api/quick_parcel?lat=${ll.getLat()}&lng=${ll.getLng()}`).then(r => r.json());
+            if (!d || !d.ok || !d.address) return;
+            updateExtMapLinks(d.address, d.lat, d.lng, d.pnu);
+            const pos = new kakao.maps.LatLng(d.lat, d.lng);
+            clearSearchPolygons();
+            (Array.isArray(d.polygons) ? d.polygons : []).forEach(rings => {
+              if (!Array.isArray(rings)) return;
+              const path = rings.map(ring => ring.map(c => new kakao.maps.LatLng(Number(c[0]), Number(c[1]))));
+              if (!path.length) return;
+              const poly = new kakao.maps.Polygon({
+                map: STATE.map, path, strokeWeight: 3, strokeColor: "#2563eb", strokeOpacity: 0.95, fillColor: "#3b82f6", fillOpacity: 0.24,
+              });
+              kakao.maps.event.addListener(poly, "mouseover", () => { poly.setOptions({ fillOpacity: 0.36 }); });
+              kakao.maps.event.addListener(poly, "mouseout", () => { poly.setOptions({ fillOpacity: 0.24 }); });
+              kakao.maps.event.addListener(poly, "click", () => openParcelOverlay(d, pos));
+              _searchPolygons.push(poly);
+            });
+            const matched = sameParcelListings(d.address);
+            if (matched.length) {
+              STATE.activeId = matched[0].id;
+              renderList();
+              const card = document.querySelector(`.card[data-id="${matched[0].id}"]`);
+              if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+            openParcelOverlay(d, pos);
+          } catch (e) {}
         });
         STATE.infoWindow = new kakao.maps.InfoWindow({ removable: true });
         STATE.kakaoReady = true;
@@ -1517,19 +1659,36 @@ function updateAreaHints() {
 
 function syncDealUnitVisibility() {
   const deal = document.getElementById("fDealType").value;
+  const prop = document.getElementById("fPropType").value;
   const isSale = deal === "매매";
+  const hasFloorRows = _lastLookupFloorRows.length > 0;
   const floorSelWrap = document.getElementById("floorSelectWrap");
   const floorInpWrap = document.getElementById("floorInputWrap");
   const rentWrap = document.getElementById("rentFieldWrap");
+  const mgmtWrap = document.getElementById("mgmtDetailWrap");
   const secTitle = document.getElementById("unitSectionTitle");
   const secSub = document.getElementById("unitSectionSub");
   const priceLbl = document.getElementById("priceLabel");
-  if (floorInpWrap) floorInpWrap.style.display = isSale ? "none" : "flex";
-  if (floorSelWrap) floorSelWrap.style.display = (!isSale && _lastLookupFloorRows.length > 0) ? "flex" : "none";
+  if (floorSelWrap) floorSelWrap.style.display = (!isSale && hasFloorRows) ? "flex" : "none";
+  if (floorInpWrap) floorInpWrap.style.display = (!isSale && !hasFloorRows) ? "flex" : "none";
   if (rentWrap) rentWrap.style.display = (deal === "월세" || deal === "단기임대") ? "flex" : "none";
+  const isHousing = ["아파트", "오피스텔", "연립/다세대", "단독/다가구"].includes(prop);
+  const mgmtVal = Number(document.getElementById("fMgmt").value || 0);
+  if (mgmtWrap) mgmtWrap.style.display = (isHousing && mgmtVal >= 10) ? "flex" : "none";
   if (secTitle) secTitle.textContent = isSale ? "💰 매매 조건 · 상세 정보" : "🚪 층·호실별 임대 조건 · 상세 정보";
   if (secSub) secSub.textContent = isSale ? "매매 전체 기준" : `${deal} · 선택한 층/호실 기준`;
   if (priceLbl) priceLbl.textContent = isSale ? "매매가 (만원)" : "보증금 (만원)";
+}
+
+function parseExtra(it) {
+  if (!it) return {};
+  if (it.extra_json && typeof it.extra_json === "object") return it.extra_json;
+  try {
+    const o = JSON.parse(it.extra_json || "{}");
+    return (o && typeof o === "object") ? o : {};
+  } catch (e) {
+    return {};
+  }
 }
 
 function setOfficialReadonly(isLocked) {
@@ -1651,7 +1810,12 @@ function openAddModal(prefillAddr = "") {
   document.getElementById("listingForm").reset();
   document.getElementById("fId").value = "";
   document.getElementById("fStatus").value = "광고중";
+  document.getElementById("fMoveIn").value = "";
+  document.getElementById("fViolation").value = "적법";
+  ["mGen","mElec","mWater","mGas","mHeat","mNet","mTv","mEtc"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+  const mu = document.getElementById("mUnknown"); if (mu) mu.checked = false;
   document.getElementById("btnDelete").style.display = "none";
+  document.getElementById("btnOpenLegalFromEdit").style.display = "none";
   document.getElementById("existingOnParcelWrap").style.display = "none";
   _lastParcelData = null;
   _lastLookupFloorRows = [];
@@ -1664,13 +1828,14 @@ function openAddModal(prefillAddr = "") {
   openModal("formModal");
   if (typeof prefillAddr === "string" && prefillAddr.trim()) {
     document.getElementById("fAddress").value = prefillAddr.trim();
-    geocodeFormAddress();
+    geocodeFormAddress(false);
   }
 }
 
 function openEditModal(id) {
   const it = STATE.listings.find(x => x.id === id);
   if (!it) return;
+  const ex = parseExtra(it);
   document.getElementById("formTitle").textContent = "매물 수정";
   document.getElementById("fId").value = it.id;
   document.getElementById("fTitle").value = it.title || "";
@@ -1694,33 +1859,51 @@ function openEditModal(id) {
   document.getElementById("fRooms").value = it.rooms || "";
   document.getElementById("fFeatures").value = it.features || "";
   document.getElementById("fPrivate").value = it.private_memo || "";
+  document.getElementById("fMoveIn").value = ex.move_in || "";
+  document.getElementById("fViolation").value = ex.violation || "적법";
+  const md = ex.mgmt_detail || {};
+  [["mGen","gen"],["mElec","elec"],["mWater","water"],["mGas","gas"],["mHeat","heat"],["mNet","net"],["mTv","tv"],["mEtc","etc"]].forEach(([elId, k]) => {
+    const el = document.getElementById(elId);
+    if (el) el.value = md[k] || "";
+  });
+  const mu = document.getElementById("mUnknown");
+  if (mu) mu.checked = Boolean(md.unknown);
   document.getElementById("btnDelete").style.display = "inline-flex";
+  const lb = document.getElementById("btnOpenLegalFromEdit");
+  if (lb) { lb.style.display = "inline-flex"; lb.onclick = () => { closeModal("formModal"); openLegalModal(it.id); }; }
   setOfficialReadonly(false);
   renderExistingOnParcel(it.address);
   _lastLookupFloorRows = [];
   syncDealUnitVisibility();
   updateAreaHints();
   openModal("formModal");
+  if (it.address) {
+    geocodeFormAddress(true);
+  }
 }
 
-async function geocodeFormAddress() {
+async function geocodeFormAddress(preserveExisting = false) {
   const addr = document.getElementById("fAddress").value.trim();
   if (!addr) { toast("주소를 먼저 입력해 주세요."); return; }
   const hint = document.getElementById("geoHint");
   const btn = document.getElementById("btnGeocode");
   const oldTxt = btn ? btn.textContent : "조회";
-  if (btn) { btn.textContent = "조회 중…"; btn.disabled = true; }
+  if (btn && !preserveExisting) { btn.textContent = "조회 중…"; btn.disabled = true; }
   hint.style.display = "none";
   hint.textContent = "";
   try {
     const qp = await fetch(`api/quick_parcel?q=${encodeURIComponent(addr)}`).then(r => r.json());
     if (!qp.ok) {
-      hint.style.display = "block";
-      hint.textContent = qp.error || "좌표를 찾지 못했습니다.";
+      if (!preserveExisting) {
+        hint.style.display = "block";
+        hint.textContent = qp.error || "좌표를 찾지 못했습니다.";
+      }
       return;
     }
-    pushSearchHistory(qp.address || addr, qp.address || addr);
-    document.getElementById("fAddress").value = qp.address || addr;
+    if (!preserveExisting) {
+      pushSearchHistory(qp.address || addr, qp.address || addr);
+      document.getElementById("fAddress").value = qp.address || addr;
+    }
     document.getElementById("fLat").value = qp.lat;
     document.getElementById("fLng").value = qp.lng;
     renderExistingOnParcel(qp.address || addr);
@@ -1734,48 +1917,80 @@ async function geocodeFormAddress() {
         const l = lu.land || {};
         const v = lu.valuation || {};
         p = {
-          pnu: pl.pnu || qp.pnu || "",
-          zone: l.zone || pl.zone || "",
-          jimok: l.jimok || pl.jimok || "",
-          landSqm: Number(l.area_sqm || pl.land_sqm || 0),
-          totAreaSqm: Number(b.tot_area_sqm || pl.tot_area_sqm || 0),
-          bldName: b.bld_name || pl.bld_name || "",
-          mainPurpose: b.main_purpose || pl.main_purpose || "",
-          approvalDate: b.use_apr_day || pl.approval_date || "",
-          floorsAbove: b.grnd_flr_cnt || pl.grnd_flr_cnt || "",
-          jigaTotalText: l.jiga_total_text || "",
-          valText: v.summary_text || (v.est_man ? `${fmtPriceMan(v.est_man)}` : ""),
+          pnu: l.pnu || qp.pnu || "",
+          zone: l.zone || "",
+          jimok: l.jimok || "",
+          landSqm: Number(l.area || l.area_sqm || b.plat_area || 0),
+          totAreaSqm: Number(b.tot_area || b.tot_area_sqm || 0),
+          bldName: b.bld_nm || b.bld_name || "",
+          mainPurpose: b.main_purps || b.main_purpose || "",
+          approvalDate: b.use_apr_day || "",
+          floorsAbove: b.grnd_flr || b.grnd_flr_cnt || "",
+          jigaTotalText: l.official_won ? `${Number(l.official_won).toLocaleString()}원/㎡ (${l.official_ym || ""})` : "",
+          valText: v.est_total ? `${fmtPriceMan(Math.round(Number(v.est_total) / 10000))} (${v.method_label || "추정"})` : (v.badge || ""),
         };
-        if (p.landSqm > 0) document.getElementById("fAreaLand").value = p.landSqm;
-        if (p.totAreaSqm > 0) document.getElementById("fAreaSup").value = p.totAreaSqm;
-        if (p.approvalDate) document.getElementById("fApproval").value = p.approvalDate;
-        if (p.floorsAbove) document.getElementById("fTotalFloor").value = `지상 ${p.floorsAbove}층`;
-        document.getElementById("fPropType").value = guessPropType(p);
+        if (p.landSqm > 0 && (!preserveExisting || !Number(document.getElementById("fAreaLand").value))) {
+          document.getElementById("fAreaLand").value = p.landSqm;
+        }
+        if (p.totAreaSqm > 0 && (!preserveExisting || !Number(document.getElementById("fAreaSup").value))) {
+          document.getElementById("fAreaSup").value = p.totAreaSqm;
+        }
+        if (p.approvalDate && (!preserveExisting || !document.getElementById("fApproval").value.trim())) {
+          document.getElementById("fApproval").value = p.approvalDate;
+        }
+        if (p.floorsAbove && (!preserveExisting || !document.getElementById("fTotalFloor").value.trim())) {
+          document.getElementById("fTotalFloor").value = `지상 ${p.floorsAbove}층`;
+        }
+        if (!preserveExisting) {
+          document.getElementById("fPropType").value = guessPropType(p);
+        }
         setOfficialReadonly(true);
         const floorList = (lu.floors || (b && b.floors) || []);
         populateFloorSelect(floorList, qp.address || addr);
+        const curFloor = document.getElementById("fFloor").value.trim();
+        if (curFloor && _lastLookupFloorRows.length) {
+          const idx = _lastLookupFloorRows.findIndex(f => String(f.flrNoNm || f.floor || f.flr || "").trim() === curFloor);
+          if (idx >= 0) document.getElementById("fFloorSelect").value = String(idx);
+        }
       }
     } catch (e) {}
 
     _lastParcelData = p;
-    if (!document.getElementById("fTitle").value.trim()) {
-      document.getElementById("fTitle").value = generateDraftText("title");
-    }
-    if (!document.getElementById("fFeatures").value.trim()) {
-      document.getElementById("fFeatures").value = generateDraftText("features");
-    }
-    if (!document.getElementById("fPrivate").value.trim()) {
-      document.getElementById("fPrivate").value = generateDraftText("private");
+    if (!preserveExisting) {
+      if (!document.getElementById("fTitle").value.trim()) {
+        document.getElementById("fTitle").value = generateDraftText("title");
+      }
+      if (!document.getElementById("fFeatures").value.trim()) {
+        document.getElementById("fFeatures").value = generateDraftText("features");
+      }
+      if (!document.getElementById("fPrivate").value.trim()) {
+        document.getElementById("fPrivate").value = generateDraftText("private");
+      }
     }
     syncDealUnitVisibility();
     updateAreaHints();
   } finally {
-    if (btn) { btn.textContent = oldTxt; btn.disabled = false; }
+    if (btn && !preserveExisting) { btn.textContent = oldTxt; btn.disabled = false; }
   }
 }
 
 async function saveListing() {
   const id = document.getElementById("fId").value;
+  const prev = id ? STATE.listings.find(x => String(x.id) === String(id)) : null;
+  const extra = parseExtra(prev);
+  extra.move_in = document.getElementById("fMoveIn").value.trim();
+  extra.violation = document.getElementById("fViolation").value || "적법";
+  extra.mgmt_detail = {
+    gen: document.getElementById("mGen").value.trim(),
+    elec: document.getElementById("mElec").value.trim(),
+    water: document.getElementById("mWater").value.trim(),
+    gas: document.getElementById("mGas").value.trim(),
+    heat: document.getElementById("mHeat").value.trim(),
+    net: document.getElementById("mNet").value.trim(),
+    tv: document.getElementById("mTv").value.trim(),
+    etc: document.getElementById("mEtc").value.trim(),
+    unknown: Boolean(document.getElementById("mUnknown").checked),
+  };
   const payload = {
     title: document.getElementById("fTitle").value.trim(),
     status: document.getElementById("fStatus").value,
@@ -1798,6 +2013,7 @@ async function saveListing() {
     rooms: document.getElementById("fRooms").value.trim(),
     features: document.getElementById("fFeatures").value.trim(),
     private_memo: document.getElementById("fPrivate").value.trim(),
+    extra_json: extra,
   };
   if (!payload.title || !payload.address) {
     toast("매물 제목과 소재지는 꼭 입력해 주세요.");
@@ -1836,6 +2052,14 @@ function buildAdContent(it, tab) {
   const supStr = Number(it.area_supply_sqm || 0) > 0 ? `${it.area_supply_sqm}㎡ (약 ${sqmToPy(it.area_supply_sqm)}평)` : "";
   const landStr = Number(it.area_land_sqm || 0) > 0 ? `${it.area_land_sqm}㎡ (약 ${sqmToPy(it.area_land_sqm)}평)` : "";
   const flStr = [it.floor, it.total_floor ? `총 ${it.total_floor}` : ""].filter(Boolean).join(" / ") || "확인 중";
+  const ex = parseExtra(it);
+  const violStr = ex.violation && ex.violation !== "적법" ? ` [${ex.violation}]` : "";
+  const moveStr = ex.move_in ? `입주가능일: ${ex.move_in}` : "입주가능일: 협의";
+  const md = ex.mgmt_detail || {};
+  const mgmtBreak = (!md.unknown && Number(it.mgmt_fee_man || 0) >= 10)
+    ? [["일반", md.gen],["전기", md.elec],["수도", md.water],["가스", md.gas],["난방", md.heat],["인터넷", md.net],["TV", md.tv],["기타", md.etc]]
+        .filter(([,v]) => v).map(([k,v]) => `${k} ${v}만`).join(", ")
+    : (md.unknown ? "세부 비목 의뢰인 미제시(확인 불가)" : "");
   const officeBlock = [
     `[중개사무소 정보]`,
     `• 사무소명: ${s.office_name || "미입력"}`,
@@ -1843,6 +2067,7 @@ function buildAdContent(it, tab) {
     `• 등록번호: ${s.reg_no || "미입력 (설정에서 입력해 주세요)"}`,
     `• 소재지: ${s.office_addr || "미입력"}`,
     `• 연락처: ${s.office_phone || "미입력"}`,
+    `• ${moveStr}${violStr}${mgmtBreak ? ` / 관리비 내역: ${mgmtBreak}` : ""}`,
   ].join("\n");
 
   const dongTag = (it.address || "").split(/\s+/).filter(Boolean).slice(1, 3).map(x => "#" + x.replace(/[^가-힣a-zA-Z0-9]/g, "")).join(" ");
@@ -2105,6 +2330,262 @@ document.getElementById("qInput").addEventListener("input", e => {
   renderList();
 });
 document.getElementById("fDealType").addEventListener("change", syncDealUnitVisibility);
+document.getElementById("fPropType").addEventListener("change", syncDealUnitVisibility);
+document.getElementById("fMgmt").addEventListener("input", syncDealUnitVisibility);
+
+// === 법정 서식 (확인·설명서 4종 + 거래계약서) ===
+let _legalItem = null;
+let _legalTab = "disc_1";
+let _legalSubIdx = 0;
+let _legalDraft = {};
+
+const LEGAL_SCHEMA = {
+  disc_1: [
+    { sec: "① 대상물건의 표시 ([Ⅰ] 주거용 건축물 · 별지 제20호서식)", fields: [
+      ["subtype", "주택 유형", "select", ["단독주택","공동주택","주거용 오피스텔"]],
+      ["jimok_pub", "공부상 지목"], ["jimok_act", "실제 이용상태"],
+      ["land_share", "대지지분 (㎡)"], ["structure", "구조"],
+      ["seismic", "내진설계/내진능력"], ["violation", "위반건축물 여부·내용"],
+      ["use_pub", "건축물대장상 용도"], ["use_act", "실제 용도"],
+    ]},
+    { sec: "② 권리관계 · 신탁 · 공동담보 · 갱신요구권", fields: [
+      ["owner_rights", "소유권에 관한 사항 (토지/건축물)"], ["other_rights", "소유권 외의 권리사항 (근저당·전세권 등)"],
+      ["trust", "신탁등기 여부/수탁자"], ["joint_mort", "공동담보 채권최고액"],
+      ["renewal", "계약갱신요구권 행사 여부", "select", ["해당 없음","확인(첨부)","미확인"]],
+    ]},
+    { sec: "③ 토지이용계획 · 공법상 제한 · 거래규제", fields: [
+      ["zone", "용도지역/지구/구역"], ["bcr_far", "건폐율 / 용적률 상한 (%)"],
+      ["plan_fac", "도시·군계획시설 / 지구단위계획"], ["permit_area", "토지거래허가구역·투기지역 등"],
+    ]},
+    { sec: "④ 임대차 확인사항 (주택 임대차 전용)", fields: [
+      ["fixed_date_info", "확정일자 부여현황", "select", ["해당 없음","임대인 자료 제출","열람 동의","미확인"]],
+      ["tax_info", "국세·지방세 체납정보", "select", ["해당 없음","임대인 자료 제출","열람 동의","미확인"]],
+      ["movein_cert", "전입세대확인서", "select", ["해당 없음","확인(첨부)","미확인(열람 안내)"]],
+      ["top_repay", "소액임차인 범위 / 최우선변제금"],
+      ["priv_rental", "민간임대 등록 여부·의무기간"],
+    ]},
+    { sec: "⑤ 입지조건 · ⑥ 관리 · ⑦ 비선호시설 · ⑧ 공시가격 · ⑨ 조세", fields: [
+      ["road", "도로와의 관계 (폭×포장·접근성)"], ["transit", "대중교통 (버스/지하철·분)"],
+      ["school", "교육시설 (초/중/고·분)"], ["parking_type", "주차장 구분 (전용/공동/없음)"],
+      ["security_mgmt", "경비실·관리주체 (위탁/자체)"], ["mgmt_method", "관리비 부과방식·공동관리비"],
+      ["dislike_1km", "비선호시설 (1km 이내 유무·위치)"], ["jiga_pub", "개별공시지가 / 주택공시가격"],
+      ["taxes", "취득세·농어촌특별세·지방교육세 (%)"],
+    ]},
+    { sec: "⑩ 비공시 권리 · ⑪ 시설물 · ⑫ 벽면/도배 · ⑬ 환경 · ⑭ 현장안내 · ⑮ 중개보수", fields: [
+      ["undisclosed", "실제 권리관계·공시되지 않은 권리 (유치권·기존임대차 등)", "area"],
+      ["fac_water_elec", "수도·전기·배수 상태"], ["fac_gas_heat", "가스·난방방식/연료/사용연한"],
+      ["fac_fire_elev", "소방(단독경보형 감지기)·승강기·IT시설"],
+      ["wall_floor", "벽면(균열/누수)·바닥면·도배 상태"], ["env", "일조량·소음·진동"],
+      ["guide_person", "현장안내자 (개업/소속/중개보조원·신분고지)"],
+      ["broker_fee", "중개보수·실비 금액 및 산출내역"],
+    ]},
+  ],
+  disc_2: [
+    { sec: "① 대상물건의 표시 ([Ⅱ] 비주거용·상가 · 별지 제20호의2서식)", fields: [
+      ["subtype", "용도 구분", "select", ["상업용","업무용","공업용"]],
+      ["jimok_pub", "공부상 지목"], ["jimok_act", "실제 이용상태"],
+      ["land_share", "대지지분 (㎡)"], ["structure", "구조"],
+      ["seismic", "내진설계/내진능력"], ["violation", "위반건축물 여부·내용"],
+      ["use_pub", "건축물대장상 용도"], ["use_act", "실제 용도"],
+    ]},
+    { sec: "② 권리관계 · ③ 공법상 제한 · ④ 입지 · ⑤ 관리 · ⑥ 공시가격 · ⑦ 조세", fields: [
+      ["owner_rights", "소유권에 관한 사항"], ["other_rights", "소유권 외의 권리사항"],
+      ["priv_rental", "민간임대 등록 여부"], ["renewal", "계약갱신요구권 행사 여부"],
+      ["zone", "용도지역/지구/구역"], ["bcr_far", "건폐율 / 용적률 상한 (%)"],
+      ["road", "도로와의 관계 (폭×포장·접근성)"], ["transit", "대중교통 (버스/지하철·분)"],
+      ["parking_type", "주차장 구분"], ["security_mgmt", "경비실·관리주체·관리비"],
+      ["jiga_pub", "개별공시지가 / 건물기준시가"], ["taxes", "취득세·농어촌특별세·지방교육세 (%)"],
+    ]},
+    { sec: "⑧ 비공시 권리 · ⑨ 시설물 · ⑩ 벽면/바닥 · ⑪ 환경 · ⑫ 현장안내 · ⑬ 중개보수", fields: [
+      ["undisclosed", "실제 권리관계·권리금/기존임대차 등", "area"],
+      ["fac_water_elec", "수도·전기·배수 상태"], ["fac_gas_heat", "가스·난방방식/연료"],
+      ["fac_fire_elev", "소방(소화전·비상벨)·승강기 상태"],
+      ["wall_floor", "벽면(균열/누수)·바닥면 상태"], ["env", "일조·소음·진동"],
+      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역"],
+    ]},
+  ],
+  disc_3: [
+    { sec: "① 대상 토지의 표시 ([Ⅲ] 토지 · 별지 제20호의3서식)", fields: [
+      ["jimok_pub", "공부상 지목"], ["jimok_act", "실제 이용상태"],
+      ["area_note", "지적·면적 비고"], ["zone", "용도지역/지구/구역"],
+      ["bcr_far", "건폐율 / 용적률 상한 (%)"], ["plan_fac", "도시·군계획시설 / 지구단위계획"],
+      ["permit_area", "토지거래허가구역·농지취득자격증명 등"],
+    ]},
+    { sec: "② 권리관계 · 입지 · 비선호 · 공시지가 · 조세 · 중개보수", fields: [
+      ["owner_rights", "소유권에 관한 사항"], ["other_rights", "소유권 외의 권리사항"],
+      ["road", "도로와의 관계 (폭×포장·접근성)"], ["transit", "대중교통 접근성"],
+      ["dislike_1km", "비선호시설 (1km 이내)"], ["jiga_pub", "개별공시지가 (㎡당)"],
+      ["taxes", "취득세·농어촌특별세·지방교육세 (%)"],
+      ["undisclosed", "법정지상권·유치권·분묘기지권 등 비공시 권리", "area"],
+      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역"],
+    ]},
+  ],
+  disc_4: [
+    { sec: "① 대상물건 표시 ([Ⅳ] 입목·광업재단·공장재단 · 별지 제20호의4서식)", fields: [
+      ["subtype", "유형", "select", ["공장재단","광업재단","입목"]],
+      ["reg_detail", "등기부 내역 (공장·광업재단 목록 또는 입목 수종·수량·수령)", "area"],
+      ["zone", "용도지역/공법상 이용제한"], ["road", "도로·입지조건"],
+    ]},
+    { sec: "② 권리관계 · 금액 · 조세 · 비공시 권리 · 중개보수", fields: [
+      ["owner_rights", "소유권에 관한 사항"], ["other_rights", "소유권 외의 권리사항"],
+      ["undisclosed", "실제 권리관계·공시되지 않은 권리", "area"],
+      ["taxes", "취득 시 부담 조세 및 세율"],
+      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역"],
+    ]},
+  ],
+  contract: [
+    { sec: "거래 당사자 인적사항 (시행령 제22조)", fields: [
+      ["seller_name", "매도인(임대인) 성명/상호"], ["seller_birth", "생년월일/사업자번호"],
+      ["seller_addr", "매도인 주소"], ["seller_phone", "매도인 연락처"],
+      ["buyer_name", "매수인(임차인) 성명/상호"], ["buyer_birth", "생년월일/사업자번호"],
+      ["buyer_addr", "매수인 주소"], ["buyer_phone", "매수인 연락처"],
+    ]},
+    { sec: "계약 내용 · 대금 지급 · 인도 · 교부일자", fields: [
+      ["contract_date", "계약일"], ["delivery_date", "물건의 인도일시"],
+      ["deposit", "계약금 (금액 · 지급일/수령인)"], ["mid_pay", "중도금 (금액 · 지급일)"],
+      ["balance", "잔금 (금액 · 지급일)"], ["rent_pay_day", "차임(월세) 및 지급일"],
+      ["right_transfer", "권리이전의 내용"], ["conditions", "계약의 조건·기한"],
+      ["disc_issue_date", "확인·설명서 교부일자"],
+      ["special_terms", "특약사항", "area"],
+    ]},
+  ],
+};
+
+function defaultLegalTab(propType) {
+  if (["아파트","오피스텔","연립/다세대","단독/다가구"].includes(propType)) return "disc_1";
+  if (propType === "토지") return "disc_3";
+  if (propType === "공장/창고") return "disc_4";
+  return "disc_2";
+}
+
+function openLegalModal(id) {
+  const it = STATE.listings.find(x => x.id === id);
+  if (!it) return;
+  _legalItem = it;
+  const ex = parseExtra(it);
+  _legalDraft = JSON.parse(JSON.stringify(ex.legal || {}));
+  _legalTab = defaultLegalTab(it.prop_type);
+  _legalSubIdx = 0;
+  document.getElementById("legalTitle").textContent = `📄 서식 작성 · ${it.title}`;
+  renderLegalModal();
+  openModal("legalModal");
+}
+
+const LAW_FORM_URLS = {
+  disc_1: "https://www.law.go.kr/LSW/lsBylInfoPLinkR.do?bylBrNo=00&bylCls=BF&bylEfYdYn=Y&bylNo=0020&lsNm=%EA%B3%B5%EC%9D%B8%EC%A4%91%EA%B0%9C%EC%82%AC%EB%B2%95+%EC%8B%9C%ED%96%89%EA%B7%9C%EC%B9%99",
+  disc_2: "https://www.law.go.kr/LSW/lsBylInfoPLinkR.do?bylBrNo=02&bylCls=BF&bylEfYdYn=Y&bylNo=0020&lsNm=%EA%B3%B5%EC%9D%B8%EC%A4%91%EA%B0%9C%EC%82%AC%EB%B2%95+%EC%8B%9C%ED%96%89%EA%B7%9C%EC%B9%99",
+  disc_3: "https://www.law.go.kr/LSW/lsBylInfoPLinkR.do?bylBrNo=03&bylCls=BF&bylEfYdYn=Y&bylNo=0020&lsNm=%EA%B3%B5%EC%9D%B8%EC%A4%91%EA%B0%9C%EC%82%AC%EB%B2%95+%EC%8B%9C%ED%96%89%EA%B7%9C%EC%B9%99",
+  disc_4: "https://www.law.go.kr/LSW/lsBylInfoPLinkR.do?bylBrNo=04&bylCls=BF&bylEfYdYn=Y&bylNo=0020&lsNm=%EA%B3%B5%EC%9D%B8%EC%A4%91%EA%B0%9C%EC%82%AC%EB%B2%95+%EC%8B%9C%ED%96%89%EA%B7%9C%EC%B9%99",
+  contract: "https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lspttninfSeq=106767",
+};
+
+function renderLegalModal() {
+  document.querySelectorAll("[data-ltab]").forEach(b => b.classList.toggle("active", b.dataset.ltab === _legalTab));
+  const lawLink = document.getElementById("btnLawFormLink");
+  if (lawLink) {
+    lawLink.href = LAW_FORM_URLS[_legalTab] || LAW_FORM_URLS.disc_1;
+    lawLink.textContent = _legalTab === "contract" ? "⚖️ 시행령 제22조 원문 ↗" : "⚖️ 최신 법정서식 원문 ↗";
+  }
+  const secs = LEGAL_SCHEMA[_legalTab] || [];
+  if (_legalSubIdx >= secs.length) _legalSubIdx = 0;
+  const subBar = document.getElementById("legalSubTabs");
+  if (subBar) {
+    subBar.style.display = secs.length > 1 ? "flex" : "none";
+    subBar.innerHTML = secs.map((s, i) => {
+      const shortLbl = s.sec.replace(/\s*\(.*?\)\s*/g, "").slice(0, 24);
+      const active = i === _legalSubIdx;
+      return `<button type="button" data-lsub="${i}" style="font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid ${active ? "var(--accent,#2563eb)" : "var(--border)"};background:${active ? "var(--accent,#2563eb)" : "var(--bg-soft)"};color:${active ? "#fff" : "var(--text)"};font-weight:${active ? "700" : "500"};cursor:pointer;">${esc(shortLbl)}</button>`;
+    }).join("");
+    subBar.querySelectorAll("[data-lsub]").forEach(btn => {
+      btn.addEventListener("click", () => { _legalSubIdx = Number(btn.dataset.lsub); renderLegalModal(); });
+    });
+  }
+  const activeSec = secs[_legalSubIdx];
+  const data = _legalDraft[_legalTab] || {};
+  const body = document.getElementById("legalFormBody");
+  body.innerHTML = activeSec ? [activeSec].map(s => `
+    <div class="legal-sec" style="margin-bottom:0;">
+      <h4>${esc(s.sec)}</h4>
+      ${s.fields.map(([k, lbl, kind, opts]) => {
+        const val = data[k] || "";
+        if (kind === "area") {
+          return `<div class="field full"><label>${esc(lbl)}</label><textarea data-lk="${esc(k)}" style="min-height:66px;">${esc(val)}</textarea></div>`;
+        }
+        if (kind === "select") {
+          return `<div class="field"><label>${esc(lbl)}</label><select data-lk="${esc(k)}">${opts.map(o => `<option ${val === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></div>`;
+        }
+        return `<div class="field"><label>${esc(lbl)}</label><input data-lk="${esc(k)}" value="${esc(val)}"></div>`;
+      }).join("")}
+    </div>
+  `).join("") : "";
+  body.querySelectorAll("[data-lk]").forEach(el => {
+    const sync = () => {
+      if (!_legalDraft[_legalTab]) _legalDraft[_legalTab] = {};
+      _legalDraft[_legalTab][el.dataset.lk] = el.value;
+    };
+    el.addEventListener("input", sync);
+    el.addEventListener("change", sync);
+  });
+}
+
+async function saveLegalModal() {
+  if (!_legalItem) return;
+  const ex = parseExtra(_legalItem);
+  ex.legal = _legalDraft;
+  const res = await fetch(`api/manager/listings/${_legalItem.id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ extra_json: ex }),
+  }).then(r => r.json());
+  if (!res.ok) { toast(res.error || "저장 실패"); return; }
+  await loadData();
+  _legalItem = STATE.listings.find(x => x.id === _legalItem.id) || _legalItem;
+  toast("서식 내용을 저장했어요!");
+}
+
+function printLegalModal() {
+  if (!_legalItem) return;
+  const s = STATE.settings || {};
+  const secs = LEGAL_SCHEMA[_legalTab] || [];
+  const data = _legalDraft[_legalTab] || {};
+  const titleMap = {
+    disc_1: "중개대상물 확인·설명서 [Ⅰ] 주거용 건축물",
+    disc_2: "중개대상물 확인·설명서 [Ⅱ] 비주거용 건축물",
+    disc_3: "중개대상물 확인·설명서 [Ⅲ] 토지",
+    disc_4: "중개대상물 확인·설명서 [Ⅳ] 입목·광업재단·공장재단",
+    contract: "부동산 거래계약서 (공인중개사법 시행령 제22조)",
+  };
+  const area = document.getElementById("legalPrintArea");
+  area.innerHTML = `
+    <h2 style="margin:0 0 6px;font-size:16px;text-align:center;">${esc(titleMap[_legalTab] || "법정 서식")}</h2>
+    <div style="font-size:11px;margin-bottom:10px;border-bottom:1px solid #000;padding-bottom:6px;">
+      <b>소재지:</b> ${esc(_legalItem.address)} | <b>물건종류:</b> ${esc(_legalItem.prop_type)} | <b>거래:</b> ${esc(priceText(_legalItem))} | <b>전용/대지:</b> ${_legalItem.area_exclusive_sqm || "-"}㎡ / ${_legalItem.area_land_sqm || "-"}㎡<br>
+      <b>개업공인중개사:</b> ${esc(s.office_name || "")} (${esc(s.broker_name || "")}, 등록번호 ${esc(s.reg_no || "")}, ${esc(s.office_phone || "")})
+    </div>
+    ${secs.map(sec => `
+      <div style="margin-bottom:9px;">
+        <div style="font-weight:800;font-size:11.5px;background:#f1f5f9;padding:3px 6px;border:1px solid #999;">${esc(sec.sec)}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+          ${sec.fields.map(([k, lbl]) => `<tr><th style="width:30%;text-align:left;border:1px solid #999;padding:3px 6px;background:#fafafa;">${esc(lbl)}</th><td style="border:1px solid #999;padding:3px 6px;">${esc(data[k] || "")}</td></tr>`).join("")}
+        </table>
+      </div>
+    `).join("")}
+    <div style="margin-top:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;font-size:11px;text-align:center;">
+      <div style="border:1px solid #999;padding:10px 6px;">매도인(임대인)<br><br>________________ (서명·날인)</div>
+      <div style="border:1px solid #999;padding:10px 6px;">매수인(임차인)<br><br>________________ (서명·날인)</div>
+      <div style="border:1px solid #999;padding:10px 6px;">개업공인중개사<br><br>${esc(s.broker_name || "____________")} (서명·날인)</div>
+    </div>
+  `;
+  area.style.display = "block";
+  window.print();
+  area.style.display = "none";
+}
+
+document.querySelectorAll("[data-ltab]").forEach(b => {
+  b.addEventListener("click", () => { _legalTab = b.dataset.ltab; _legalSubIdx = 0; renderLegalModal(); });
+});
+document.getElementById("btnSaveLegal").addEventListener("click", saveLegalModal);
+document.getElementById("btnPrintLegal").addEventListener("click", printLegalModal);
 document.querySelectorAll("#unitSeg [data-unit]").forEach(btn => {
   btn.addEventListener("click", () => {
     STATE.areaUnit = btn.dataset.unit;

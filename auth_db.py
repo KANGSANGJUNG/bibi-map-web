@@ -134,6 +134,10 @@ def get_db() -> sqlite3.Connection:
         conn.execute(
             "ALTER TABLE listings ADD COLUMN owner_user_id INTEGER NOT NULL DEFAULT 0"
         )
+    if "extra_json" not in cols:
+        conn.execute(
+            "ALTER TABLE listings ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}'"
+        )
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS office_settings (

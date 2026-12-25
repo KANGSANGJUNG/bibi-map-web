@@ -6781,15 +6781,27 @@ def admin_list_all_listings():
 
 @app.get("/api/quick_parcel")
 def quick_parcel():
-    """Fast geocode + VWorld parcel boundary lookup (no heavy /api/lookup)."""
+    """Fast geocode (or reverse lat/lng) + VWorld parcel boundary lookup (no heavy /api/lookup)."""
     q = (request.args.get("q") or "").strip()
-    if not q:
-        return jsonify(ok=False, error="주소를 입력해 주세요."), 400
-    g = _maps_geocode_kr(q)
-    if not g:
-        return jsonify(ok=False, error="좌표를 찾지 못했습니다. 지번이나 도로명을 정확히 입력해 주세요.")
-    lat, lng = float(g["lat"]), float(g["lng"])
-    addr = (g.get("address") or q).strip()
+    lat_arg = request.args.get("lat")
+    lng_arg = request.args.get("lng")
+    g = None
+    if lat_arg and lng_arg:
+        try:
+            lat, lng = float(lat_arg), float(lng_arg)
+            addr = q
+            src = "click"
+        except Exception:
+            return jsonify(ok=False, error="좌표 형식이 올바르지 않습니다."), 400
+    else:
+        if not q:
+            return jsonify(ok=False, error="주소를 입력해 주세요."), 400
+        g = _maps_geocode_kr(q)
+        if not g:
+            return jsonify(ok=False, error="좌표를 찾지 못했습니다. 지번이나 도로명을 정확히 입력해 주세요.")
+        lat, lng = float(g["lat"]), float(g["lng"])
+        addr = (g.get("address") or q).strip()
+        src = g.get("source") or ""
     pnu = ""
     jibun = ""
     polygons = []
@@ -6835,7 +6847,7 @@ def quick_parcel():
                         polygons = _geojson_polygons_to_latlng(feat.get("geometry"))
         except Exception:
             pass
-    return jsonify(ok=True, address=addr, lat=lat, lng=lng, pnu=pnu, jibun=jibun, polygons=polygons, source=g.get("source") or "")
+    return jsonify(ok=True, address=addr, lat=lat, lng=lng, pnu=pnu, jibun=jibun, polygons=polygons, source=src)
 
 
 @app.get("/api/manager/geocode")
@@ -6965,6 +6977,7 @@ def manager_create_listing():
             "approval_date": str(b.get("approval_date") or "").strip(),
             "features": str(b.get("features") or "").strip(),
             "private_memo": str(b.get("private_memo") or "").strip(),
+            "extra_json": json.dumps(b.get("extra_json"), ensure_ascii=False) if isinstance(b.get("extra_json"), dict) else (str(b.get("extra_json") or "{}")),
             "created_at": now,
             "updated_at": now,
         }
@@ -7026,6 +7039,11 @@ def manager_update_listing(lid: int):
             "approval_date": str(b.get("approval_date") if "approval_date" in b else old["approval_date"]).strip(),
             "features": str(b.get("features") if "features" in b else old["features"]).strip(),
             "private_memo": str(b.get("private_memo") if "private_memo" in b else old["private_memo"]).strip(),
+            "extra_json": (
+                json.dumps(b.get("extra_json"), ensure_ascii=False)
+                if isinstance(b.get("extra_json"), dict)
+                else str(b.get("extra_json") if "extra_json" in b else (old["extra_json"] if "extra_json" in old.keys() else "{}" if hasattr(old, "keys") else old.get("extra_json") or "{}"))
+            ),
             "updated_at": _now_iso(),
         }
         if supabase_store.is_enabled():
