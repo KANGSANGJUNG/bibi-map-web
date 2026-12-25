@@ -75,6 +75,75 @@ def _req(method: str, table: str, params=None, json_body=None, prefer: str = "")
     return []
 
 
+PHOTO_BUCKET = "listing-photos"
+_bucket_ready = False
+
+
+def _storage_headers(content_type: str = ""):
+    _, key = _cfg()
+    h = {"apikey": key}
+    if key and not key.startswith("sb_"):
+        h["Authorization"] = f"Bearer {key}"
+    if content_type:
+        h["Content-Type"] = content_type
+    return h
+
+
+def ensure_listing_photo_bucket():
+    global _bucket_ready
+    if _bucket_ready:
+        return True
+    url, _ = _cfg()
+    r = requests.post(
+        f"{url}/storage/v1/bucket",
+        headers=_storage_headers("application/json"),
+        json={"id": PHOTO_BUCKET, "name": PHOTO_BUCKET, "public": True},
+        timeout=15,
+    )
+    if r.status_code in (200, 201, 409) or "already exists" in (r.text or "").lower():
+        _bucket_ready = True
+        return True
+    chk = requests.get(
+        f"{url}/storage/v1/bucket/{PHOTO_BUCKET}",
+        headers=_storage_headers(),
+        timeout=10,
+    )
+    if chk.status_code == 200:
+        _bucket_ready = True
+        return True
+    raise RuntimeError(f"Supabase Storage 버킷 생성 실패: {r.status_code} {r.text[:200]}")
+
+
+def upload_listing_photo(listing_id: int, raw_bytes: bytes, content_type: str = "image/jpeg"):
+    url, _ = _cfg()
+    ensure_listing_photo_bucket()
+    obj_path = f"listings/{int(listing_id)}/{int(time.time())}-{secrets.token_hex(6)}.jpg"
+    r = requests.post(
+        f"{url}/storage/v1/object/{PHOTO_BUCKET}/{obj_path}",
+        headers={**_storage_headers(content_type), "x-upsert": "true"},
+        data=raw_bytes,
+        timeout=30,
+    )
+    if r.status_code not in (200, 201):
+        raise RuntimeError(f"사진 업로드 실패: {r.status_code} {r.text[:200]}")
+    public_url = f"{url}/storage/v1/object/public/{PHOTO_BUCKET}/{obj_path}"
+    return {"url": public_url, "path": obj_path}
+
+
+def delete_listing_photo(obj_path: str):
+    if not obj_path:
+        return
+    url, _ = _cfg()
+    try:
+        requests.delete(
+            f"{url}/storage/v1/object/{PHOTO_BUCKET}/{obj_path.lstrip('/')}",
+            headers=_storage_headers(),
+            timeout=15,
+        )
+    except Exception:
+        pass
+
+
 def public_user(row) -> dict:
     if not row:
         return None

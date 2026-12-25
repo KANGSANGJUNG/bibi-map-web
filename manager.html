@@ -908,6 +908,20 @@
           </div>
           <textarea id="fPrivate" placeholder="예: 집주인 010-XXXX-XXXX, 최소 협의가 메모"></textarea>
         </div>
+        <div class="field full" id="listingPhotoSection" style="display:none;margin-top:4px;">
+          <label>📷 물건 사진 <span id="listingPhotoCount" style="color:var(--muted);font-weight:500;">(0/12)</span></label>
+          <div id="listingPhotoGrid" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;"></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:6px;">
+            <label class="btn btn-sm" id="btnAddListingPhoto" style="cursor:pointer;">
+              + 사진 추가
+              <input type="file" id="listingPhotoInput" accept="image/*" multiple style="display:none;">
+            </label>
+            <span id="listingPhotoHint" style="font-size:11px;color:var(--muted);">Supabase Storage에 저장돼요 (장당 8MB 이하, 최대 12장)</span>
+          </div>
+        </div>
+        <div class="field full" id="listingLockBanner" style="display:none;background:rgba(100,116,139,.12);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:12px;font-weight:700;color:var(--heading);">
+          🔒 거래완료된 매물입니다. 5년 보존 의무에 따라 수정·삭제할 수 없습니다. (확인·설명서 / 거래계약서는 당시 보관본으로 열람 가능)
+        </div>
       </form>
     </div>
     <div class="modal-foot">
@@ -1444,7 +1458,7 @@ function renderList() {
         <div class="card-meta">${esc(meta)}</div>
         <div class="card-actions">
           <a class="btn btn-sm" href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')">🗺️ 매물분석 ↗</a>
-          <button type="button" class="btn btn-sm" data-edit="${it.id}" onclick="event.stopPropagation();">수정</button>
+          <button type="button" class="btn btn-sm" data-edit="${it.id}" onclick="event.stopPropagation();">상세</button>
         </div>
       </div>
     `;
@@ -1561,7 +1575,7 @@ function showMarkerInfo(it, pos) {
       <div style="font-size:11px;color:#475569;margin-bottom:7px;">${esc(it.address)}</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;">
         <a href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">매물분석 ↗</a>
-        <button type="button" onclick="window.__editFromMap(${it.id})" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">수정</button>
+        <button type="button" onclick="window.__editFromMap(${it.id})" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">상세</button>
       </div>
     </div>
   `;
@@ -1693,7 +1707,7 @@ function buildParcelPopupHtml(qp) {
         <div style="font-size:10.5px;font-weight:800;color:#b45309;margin-bottom:3px;">등록된 매물 ${matched.length}건</div>
         ${matched.map(m => `<div style="font-size:11px;color:#0f172a;display:flex;justify-content:space-between;gap:6px;padding:2px 0;">
           <span>${esc([m.floor || "전체", m.deal_type, m.status].join(" · "))}</span>
-          <a href="#" onclick="event.preventDefault();window.__editFromMap(${m.id});" style="color:#2563eb;font-weight:700;text-decoration:none;">수정</a>
+          <a href="#" onclick="event.preventDefault();window.__editFromMap(${m.id});" style="color:#2563eb;font-weight:700;text-decoration:none;">상세</a>
         </div>`).join("")}
       </div>`
     : `<div style="font-size:11px;color:#64748b;margin:4px 0 7px;">아직 등록되지 않은 필지예요.</div>`;
@@ -2269,7 +2283,7 @@ function renderExistingOnParcel(addr) {
     ${matched.map(m => `
       <div class="existing-parcel-item">
         <span>${esc([m.floor || "전체", m.deal_type, m.status, priceText(m)].join(" · "))}</span>
-        <button type="button" class="mini-btn" onclick="openEditModal(${m.id})">기존 수정</button>
+        <button type="button" class="mini-btn" onclick="openEditModal(${m.id})">기존 상세</button>
       </div>
     `).join("")}
   `;
@@ -2369,6 +2383,8 @@ function openAddModal(prefillAddr = "") {
   _lastParcelData = null;
   _lastLookupFloorRows = [];
   setOfficialReadonly(false);
+  setListingFormLocked(false);
+  renderListingPhotos(null, false);
   const gh = document.getElementById("geoHint");
   gh.style.display = "none";
   gh.textContent = "";
@@ -2381,11 +2397,94 @@ function openAddModal(prefillAddr = "") {
   }
 }
 
+function setListingFormLocked(locked) {
+  const form = document.getElementById("listingForm");
+  if (form) {
+    form.querySelectorAll("input, select, textarea, button").forEach(el => {
+      if (el.id === "fId") return;
+      el.disabled = Boolean(locked);
+    });
+  }
+  const banner = document.getElementById("listingLockBanner");
+  if (banner) banner.style.display = locked ? "block" : "none";
+  const saveBtn = document.getElementById("btnSave");
+  if (saveBtn) saveBtn.style.display = locked ? "none" : "inline-flex";
+  const delBtn = document.getElementById("btnDelete");
+  if (delBtn && locked) delBtn.style.display = "none";
+  const addPhotoBtn = document.getElementById("btnAddListingPhoto");
+  if (addPhotoBtn) addPhotoBtn.style.display = locked ? "none" : "inline-flex";
+}
+
+function renderListingPhotos(it, locked) {
+  const sec = document.getElementById("listingPhotoSection");
+  const grid = document.getElementById("listingPhotoGrid");
+  const cnt = document.getElementById("listingPhotoCount");
+  if (!sec || !grid) return;
+  if (!it || !it.id) { sec.style.display = "none"; return; }
+  sec.style.display = "block";
+  const ex = parseExtra(it);
+  const photos = Array.isArray(ex.photos) ? ex.photos : [];
+  if (cnt) cnt.textContent = `(${photos.length}/12)`;
+  if (!photos.length) {
+    grid.innerHTML = `<span style="font-size:11.5px;color:var(--muted);">등록된 사진이 없습니다.</span>`;
+    return;
+  }
+  grid.innerHTML = photos.map((p, idx) => `
+    <div style="position:relative;width:82px;height:82px;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--surface-2);">
+      <img src="${esc(p.url || "")}" alt="매물 사진 ${idx + 1}" style="width:100%;height:100%;object-fit:cover;cursor:pointer;" onclick="window.open('${esc(p.url || "")}','_blank','noopener')">
+      ${locked ? "" : `<button type="button" data-del-photo="${idx}" title="삭제" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border:0;border-radius:999px;background:rgba(15,23,42,.75);color:#fff;font-size:12px;line-height:1;cursor:pointer;">×</button>`}
+    </div>
+  `).join("");
+  if (!locked) {
+    grid.querySelectorAll("[data-del-photo]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const i = Number(btn.dataset.delPhoto);
+        const ph = photos[i];
+        if (!ph || !confirm("이 사진을 삭제할까요?")) return;
+        const r = await fetch(`api/manager/listings/${it.id}/photos`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: ph.url || "", path: ph.path || "" }),
+        }).then(x => x.json());
+        if (!r.ok) { toast(r.error || "삭제 실패"); return; }
+        await loadData();
+        const refreshed = STATE.listings.find(x => x.id === it.id);
+        if (refreshed) renderListingPhotos(refreshed, false);
+        toast("사진을 삭제했어요.");
+      });
+    });
+  }
+}
+
+document.addEventListener("change", async e => {
+  if (!e.target || e.target.id !== "listingPhotoInput") return;
+  const files = Array.from(e.target.files || []);
+  e.target.value = "";
+  const lid = Number(document.getElementById("fId").value || 0);
+  if (!lid || !files.length) return;
+  const hint = document.getElementById("listingPhotoHint");
+  if (hint) hint.textContent = `업로드 중... (${files.length}장)`;
+  let okCount = 0;
+  for (const f of files) {
+    const fd = new FormData();
+    fd.append("file", f);
+    const r = await fetch(`api/manager/listings/${lid}/photos`, { method: "POST", body: fd }).then(x => x.json()).catch(() => ({ ok: false }));
+    if (r && r.ok) okCount++;
+    else toast((r && r.error) || "사진 업로드 실패");
+  }
+  await loadData();
+  const refreshed = STATE.listings.find(x => x.id === lid);
+  if (refreshed) renderListingPhotos(refreshed, refreshed.status === "거래완료");
+  if (hint) hint.textContent = "Supabase Storage에 저장돼요 (장당 8MB 이하, 최대 12장)";
+  if (okCount > 0) toast(`사진 ${okCount}장을 올렸어요!`);
+});
+
 function openEditModal(id) {
   const it = STATE.listings.find(x => x.id === id);
   if (!it) return;
+  const locked = it.status === "거래완료";
   const ex = parseExtra(it);
-  document.getElementById("formTitle").textContent = "매물 수정";
+  document.getElementById("formTitle").textContent = locked ? "🔒 매물 상세 (거래완료 · 수정불가)" : "매물 상세";
   document.getElementById("fId").value = it.id;
   document.getElementById("fTitle").value = it.title || "";
   document.getElementById("fStatus").value = it.status || "접수";
@@ -2419,7 +2518,7 @@ function openEditModal(id) {
   });
   const mu = document.getElementById("mUnknown");
   if (mu) mu.checked = Boolean(md.unknown);
-  document.getElementById("btnDelete").style.display = "inline-flex";
+  document.getElementById("btnDelete").style.display = locked ? "none" : "inline-flex";
   const adBtn = document.getElementById("btnOpenAdFromEdit");
   if (adBtn) { adBtn.style.display = "inline-flex"; adBtn.onclick = () => { closeModal("formModal"); openAdModal(it.id); }; }
   const discBtn = document.getElementById("btnOpenDiscFromEdit");
@@ -2427,12 +2526,14 @@ function openEditModal(id) {
   const ctBtn = document.getElementById("btnOpenContractFromEdit");
   if (ctBtn) { ctBtn.style.display = "inline-flex"; ctBtn.onclick = () => { closeModal("formModal"); openLegalModal(it.id, "contract"); }; }
   setOfficialReadonly(false);
+  setListingFormLocked(locked);
+  renderListingPhotos(it, locked);
   renderExistingOnParcel(it.address);
   _lastLookupFloorRows = [];
   syncDealUnitVisibility();
   updateAreaHints();
   openModal("formModal");
-  if (it.address) {
+  if (it.address && !locked) {
     geocodeFormAddress(true);
   }
 }

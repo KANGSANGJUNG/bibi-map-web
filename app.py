@@ -7280,6 +7280,8 @@ def manager_update_listing(lid: int):
             return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
         if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
             return jsonify(ok=False, error="본인 매물만 수정할 수 있습니다."), 403
+        if str(old["status"] or "").strip() == "거래완료":
+            return jsonify(ok=False, error="거래완료된 매물은 수정할 수 없습니다."), 403
         addr = str(b.get("address") if "address" in b else old["address"]).strip()
         lat = _clean_coord(b.get("lat")) if "lat" in b else old["lat"]
         lng = _clean_coord(b.get("lng")) if "lng" in b else old["lng"]
@@ -7336,17 +7338,119 @@ def manager_delete_listing(lid: int):
         u, err = _require_active_user(conn)
         if err:
             return err
-        old = supabase_store.get_listing(lid) if supabase_store.is_enabled() else conn.execute("SELECT owner_user_id FROM listings WHERE id = ?", (lid,)).fetchone()
+        old = supabase_store.get_listing(lid) if supabase_store.is_enabled() else conn.execute("SELECT owner_user_id, status FROM listings WHERE id = ?", (lid,)).fetchone()
         if not old:
             return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
         if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
             return jsonify(ok=False, error="본인 매물만 삭제할 수 있습니다."), 403
+        if str(old["status"] or "").strip() == "거래완료":
+            return jsonify(ok=False, error="거래완료된 매물은 삭제할 수 없습니다."), 403
         if supabase_store.is_enabled():
             supabase_store.delete_listing(lid)
         else:
             conn.execute("DELETE FROM listings WHERE id = ?", (lid,))
             conn.commit()
         return jsonify(ok=True, deleted_id=lid)
+    finally:
+        _close_db(conn)
+
+
+@app.post("/api/manager/listings/<int:lid>/photos")
+def manager_upload_listing_photo(lid: int):
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        old = supabase_store.get_listing(lid) if supabase_store.is_enabled() else conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        if not old:
+            return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
+        if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
+            return jsonify(ok=False, error="본인 매물에만 사진을 올릴 수 있습니다."), 403
+        if str(old["status"] or "").strip() == "거래완료":
+            return jsonify(ok=False, error="거래완료된 매물은 사진을 변경할 수 없습니다."), 403
+        f = request.files.get("file")
+        if not f:
+            return jsonify(ok=False, error="업로드할 사진 파일이 없습니다."), 400
+        raw = f.read()
+        if len(raw) > 8 * 1024 * 1024:
+            return jsonify(ok=False, error="사진은 8MB 이하만 업로드할 수 있습니다."), 400
+        try:
+            data_url = auth_db.process_image_to_data_url(raw, max_side=1280)
+        except Exception:
+            return jsonify(ok=False, error="지원하지 않는 이미지 파일입니다."), 400
+        raw_ex = old["extra_json"] if hasattr(old, "keys") and "extra_json" in old.keys() else (old.get("extra_json") if isinstance(old, dict) else "{}")
+        try:
+            ex = json.loads(raw_ex) if isinstance(raw_ex, str) and raw_ex.strip() else (raw_ex if isinstance(raw_ex, dict) else {})
+        except Exception:
+            ex = {}
+        photos = ex.get("photos") if isinstance(ex.get("photos"), list) else []
+        if len(photos) >= 12:
+            return jsonify(ok=False, error="사진은 매물당 최대 12장까지 등록할 수 있습니다."), 400
+        if supabase_store.is_enabled():
+            import base64 as _b64
+            jpg_bytes = _b64.b64decode(data_url.split(",", 1)[1])
+            up = supabase_store.upload_listing_photo(lid, jpg_bytes, "image/jpeg")
+            entry = {"url": up["url"], "path": up["path"], "uploaded_at": _now_iso()}
+        else:
+            entry = {"url": data_url, "path": "", "uploaded_at": _now_iso()}
+        photos.append(entry)
+        ex["photos"] = photos
+        ex_str = json.dumps(ex, ensure_ascii=False)
+        if supabase_store.is_enabled():
+            updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _now_iso()})
+            return jsonify(ok=True, photo=entry, photos=photos, listing=updated)
+        conn.execute("UPDATE listings SET extra_json=?, updated_at=? WHERE id=?", (ex_str, _now_iso(), lid))
+        conn.commit()
+        row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        return jsonify(ok=True, photo=entry, photos=photos, listing=_row_to_listing(row))
+    except Exception as exc:
+        return jsonify(ok=False, error=f"사진 업로드 중 오류: {exc}"), 500
+    finally:
+        _close_db(conn)
+
+
+@app.delete("/api/manager/listings/<int:lid>/photos")
+def manager_delete_listing_photo(lid: int):
+    b = request.get_json(silent=True) or {}
+    target_url = str(b.get("url") or "").strip()
+    target_path = str(b.get("path") or "").strip()
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        old = supabase_store.get_listing(lid) if supabase_store.is_enabled() else conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        if not old:
+            return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
+        if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
+            return jsonify(ok=False, error="본인 매물만 수정할 수 있습니다."), 403
+        if str(old["status"] or "").strip() == "거래완료":
+            return jsonify(ok=False, error="거래완료된 매물은 사진을 삭제할 수 없습니다."), 403
+        raw_ex = old["extra_json"] if hasattr(old, "keys") and "extra_json" in old.keys() else (old.get("extra_json") if isinstance(old, dict) else "{}")
+        try:
+            ex = json.loads(raw_ex) if isinstance(raw_ex, str) and raw_ex.strip() else (raw_ex if isinstance(raw_ex, dict) else {})
+        except Exception:
+            ex = {}
+        photos = ex.get("photos") if isinstance(ex.get("photos"), list) else []
+        kept = []
+        removed_path = target_path
+        for p in photos:
+            if (target_url and p.get("url") == target_url) or (target_path and p.get("path") == target_path):
+                removed_path = removed_path or p.get("path") or ""
+                continue
+            kept.append(p)
+        if supabase_store.is_enabled() and removed_path:
+            supabase_store.delete_listing_photo(removed_path)
+        ex["photos"] = kept
+        ex_str = json.dumps(ex, ensure_ascii=False)
+        if supabase_store.is_enabled():
+            updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _now_iso()})
+            return jsonify(ok=True, photos=kept, listing=updated)
+        conn.execute("UPDATE listings SET extra_json=?, updated_at=? WHERE id=?", (ex_str, _now_iso(), lid))
+        conn.commit()
+        row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        return jsonify(ok=True, photos=kept, listing=_row_to_listing(row))
     finally:
         _close_db(conn)
 
