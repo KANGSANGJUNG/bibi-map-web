@@ -164,42 +164,33 @@
   .auth-title { color: var(--heading); }
   .form-section-title, .sec-heading { color: var(--heading) !important; }
   .modal-tabs {
-    display: flex; gap: 5px; align-items: flex-end;
-    padding: 10px 14px 0; border-bottom: 1.5px solid var(--border);
-    background: #060a13; flex-shrink: 0; overflow-x: auto;
-    box-shadow: inset 0 -6px 10px -8px rgba(0,0,0,.55);
-  }
-  html[data-theme="light"] .modal-tabs {
-    background: #dbe4ef;
-    box-shadow: inset 0 -4px 8px -6px rgba(15,23,42,.18);
+    display: flex; gap: 4px; align-items: center;
+    padding: 6px; margin: 10px 16px 2px;
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 12px; flex-shrink: 0;
   }
   .modal-tab {
-    flex: 1; min-width: max-content; padding: 10px 12px 9px;
-    border: 1.5px solid rgba(148,163,184,.25); border-bottom: 0;
-    border-radius: 11px 11px 0 0;
-    background: rgba(30,41,59,.62); color: #cbd5e1;
-    font-size: 12.5px; font-weight: 700; cursor: pointer;
-    text-align: center; white-space: nowrap; margin-bottom: -1.5px;
-    position: relative; z-index: 1;
-    transition: background .15s, color .15s, border-color .15s;
+    flex: 1; padding: 8px 12px;
+    border: 0; border-radius: 9px;
+    background: transparent; color: var(--muted);
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    text-align: center; white-space: nowrap;
+    transition: background .15s, color .15s, box-shadow .15s;
   }
-  html[data-theme="light"] .modal-tab {
-    background: rgba(248,250,252,.65); color: #475569; border-color: #cbd5e1;
-  }
-  .modal-tab:hover { color: var(--ink); background: rgba(51,65,85,.78); }
-  html[data-theme="light"] .modal-tab:hover { background: #f1f5f9; color: #0f172a; }
+  .modal-tab:hover { color: var(--ink); background: rgba(148,163,184,.12); }
   .modal-tab.active {
-    background: var(--panel); color: var(--heading);
-    border-color: var(--border); border-top: 3px solid var(--heading);
-    border-bottom: 2px solid var(--panel); font-weight: 800;
-    padding-bottom: 11px; z-index: 3;
-    box-shadow: 0 -2px 10px rgba(0,0,0,.22);
+    background: var(--accent); color: #ffffff;
+    font-weight: 800;
+    box-shadow: 0 2px 8px rgba(37,99,235,.32);
   }
-  html[data-theme="light"] .modal-tab.active {
-    background: #ffffff; color: #1d4ed8;
-    border-top-color: #2563eb; border-bottom-color: #ffffff;
-    box-shadow: 0 -2px 8px rgba(15,23,42,.08);
+  .modal-x-btn {
+    width: 30px; height: 30px; border-radius: 8px;
+    border: 1px solid var(--border); background: transparent;
+    color: var(--muted); font-size: 19px; line-height: 1;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    transition: background .15s, color .15s;
   }
+  .modal-x-btn:hover { background: var(--card-hover); color: var(--ink); }
   .prov-badge { display:inline-flex; align-items:center; gap:7px; }
   .prov-ico {
     width:22px; height:22px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center;
@@ -847,11 +838,10 @@
   <div class="modal">
     <div class="modal-head">
       <h3>⚙️ 설정</h3>
+      <button type="button" class="modal-x-btn" data-close="settingsModal" aria-label="닫기">×</button>
     </div>
     <div class="modal-tabs" id="settingsTabs" role="tablist">
-      <button type="button" class="modal-tab active" role="tab" data-stab="basic">🎨 화면·기본</button>
-      <button type="button" class="modal-tab" role="tab" data-stab="members">👥 사무소·구성원</button>
-      <button type="button" class="modal-tab" role="tab" data-stab="images">🖼️ 이미지·명함</button>
+      <button type="button" class="modal-tab active" role="tab" data-stab="basic">🏢 사무소 · 화면</button>
       <button type="button" class="modal-tab" role="tab" data-stab="account">👤 내 계정</button>
     </div>
     <div class="modal-body">
@@ -903,33 +893,17 @@
             <input id="sBio" placeholder="예: 부산 동래구 상가·재개발 전문 중개사">
           </div>
         </div>
-      </div>
 
-      <!-- 탭 2: 사무소 · 구성원 (개공 · 소공 · 보조원) -->
-      <div id="sTabMembers" style="display:none;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-          <div style="font-size:12.5px;font-weight:800;">브이월드 등록 정보 (개공 · 소공 · 보조원)</div>
+        <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <div class="sec-heading" style="font-size:13px;font-weight:800;">브이월드 등록 정보 (개공 · 소공 · 보조원)</div>
           <button type="button" class="btn btn-sm" id="btnRefreshOfficeMeta">실시간 재조회</button>
         </div>
-        <div id="officeMembersSummary" class="legal-grid" style="margin-bottom:12px;"></div>
-        <div id="officeAgentsBox" style="margin-bottom:14px;"></div>
-        <hr style="border:0;border-top:1px solid var(--border);margin:12px 0;">
-        <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">소속공인중개사 · 중개보조원 추가 메모 (선택)</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-          <select id="staffRoleInput" style="padding:7px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:12px;">
-            <option value="소속공인중개사">소속공인중개사</option>
-            <option value="중개보조원">중개보조원</option>
-          </select>
-          <input id="staffNameInput" placeholder="성명" style="width:110px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:12px;">
-          <input id="staffPhoneInput" placeholder="연락처 (선택)" style="flex:1;min-width:120px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:12px;">
-          <button type="button" class="btn btn-sm btn-primary" id="btnAddStaff">추가</button>
-        </div>
-        <div id="staffListBox"></div>
-      </div>
+        <div id="officeMembersSummary" class="legal-grid" style="margin-bottom:10px;"></div>
+        <div id="officeAgentsBox" style="margin-bottom:10px;"></div>
 
-      <!-- 탭 3: 이미지 · 명함 -->
-      <div id="sTabImages" style="display:none;">
-        <div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">프로필 · 명함 · 사무소 이미지 관리</div>
+        <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
+        <div class="sec-heading" style="font-size:13px;font-weight:800;margin-bottom:4px;">프로필 · 명함 · 사무소 이미지</div>
         <div class="field-hint">5MB 이하 이미지(JPG/PNG)를 올리면 자동으로 가볍게 최적화해 저장합니다.</div>
         <div class="img-grid">
           <div class="img-slot">
@@ -959,7 +933,7 @@
         </div>
       </div>
 
-      <!-- 탭 4: 내 계정 -->
+      <!-- 탭 2: 내 계정 -->
       <div id="sTabAccount" style="display:none;">
         <div class="sec-heading" style="font-size:13px;font-weight:800;margin-bottom:8px;">내 계정 정보</div>
         <div id="accountInfoBox" class="acct-grid"></div>
@@ -992,7 +966,6 @@
 
     </div>
     <div class="modal-foot">
-      <button type="button" class="btn" data-close="settingsModal">✕ 닫기</button>
       <button type="button" class="btn btn-primary" id="btnSaveSettings">💾 사무소 정보 저장</button>
     </div>
   </div>
@@ -1413,7 +1386,6 @@ function showMarkerInfo(it, pos) {
       <div style="font-size:11px;color:#475569;margin-bottom:7px;">${esc(it.address)}</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;">
         <a href="${esc(bibiUrl(it.address))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">매물분석 ↗</a>
-        <button type="button" onclick="window.__openAd(${it.id})" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">광고문구</button>
         <button type="button" onclick="window.__editFromMap(${it.id})" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">수정</button>
       </div>
     </div>
@@ -1682,13 +1654,12 @@ function renderMapMarkers(list) {
   if (!STATE.activeId && !STATE._didInitialMapCenter) {
     STATE._didInitialMapCenter = true;
     if (count > 0) {
+      fitAllMarkers(list);
       const firstValid = list.find(x => x.lat != null && x.lng != null);
-      STATE.map.setCenter(new kakao.maps.LatLng(firstValid.lat, firstValid.lng));
-      STATE.map.setLevel(1);
-      updateExtMapLinks(firstValid.address, firstValid.lat, firstValid.lng, "");
+      if (firstValid) updateExtMapLinks(firstValid.address, firstValid.lat, firstValid.lng, "");
     } else {
       STATE.map.setCenter(new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng));
-      STATE.map.setLevel(1);
+      STATE.map.setLevel(3);
       updateExtMapLinks(DEFAULT_CENTER.addr, DEFAULT_CENTER.lat, DEFAULT_CENTER.lng, "");
     }
   }
@@ -1716,20 +1687,14 @@ async function renderOfficePin() {
     }
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     const el = document.createElement("div");
-    el.style.cssText = "display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;background:#0f172a;border:2px solid #fcd34d;color:#fcd34d;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.38);cursor:pointer;";
-    el.innerHTML = `🏢 <span>${esc(officeName)}</span>`;
-    el.title = `${officeName}\n${officeAddr}`;
-    el.addEventListener("click", ev => {
-      _suppressMapClickUntil = Date.now() + 700;
-      ev.stopPropagation();
-      STATE.map.panTo(new kakao.maps.LatLng(lat, lng));
-      toast(`🏢 ${officeName} (${officeAddr})`);
-    });
+    el.style.cssText = "width:28px;height:28px;border-radius:999px;background:#0f172a;border:2px solid #fcd34d;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.38);pointer-events:none;user-select:none;";
+    el.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fcd34d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h1"/><path d="M9 13h1"/><path d="M9 17h1"/></svg>`;
     _officeOverlay = new kakao.maps.CustomOverlay({
       position: new kakao.maps.LatLng(lat, lng),
       content: el,
-      yAnchor: 1.25,
-      zIndex: 18,
+      xAnchor: 0.5,
+      yAnchor: 0.5,
+      zIndex: 12,
     });
     _officeOverlay.setMap(STATE.map);
   } catch (e) {}
@@ -2555,18 +2520,19 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 function switchSettingsTab(tab) {
+  const safe = tab === "account" ? "account" : "basic";
   document.querySelectorAll("#settingsTabs [data-stab]").forEach(b => {
-    const on = b.dataset.stab === tab;
+    const on = b.dataset.stab === safe;
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
   });
-  const m = { basic: "sTabBasic", members: "sTabMembers", images: "sTabImages", account: "sTabAccount" };
+  const m = { basic: "sTabBasic", account: "sTabAccount" };
   Object.keys(m).forEach(k => {
     const el = document.getElementById(m[k]);
-    if (el) el.style.display = k === tab ? "" : "none";
+    if (el) el.style.display = k === safe ? "" : "none";
   });
-  if (tab === "members") renderOfficeMembersTab();
-  if (tab === "account") renderAccountTab();
+  if (safe === "basic") renderOfficeMembersTab();
+  if (safe === "account") renderAccountTab();
 }
 function renderAccountTab() {
   const u = STATE.user || {};
@@ -3328,7 +3294,7 @@ function applyPickedOffice(it, verifyLive = true) {
   const dd = document.getElementById("officeSuggestDd");
   if (dd) dd.hidden = true;
   const box = document.getElementById("officeSearchResult");
-  if (box) box.textContent = `${it.office_name} 정보를 불러왔어요! '사무소 · 구성원' 탭에서 개공·소공·보조원 정보를 확인할 수 있어요.`;
+  if (box) box.textContent = `${it.office_name} 정보를 불러왔어요! 아래 브이월드 등록 정보에서 개공·소공·보조원 명단을 확인할 수 있어요.`;
   if (verifyLive && it.reg_no) {
     fetch(`api/broker_search?live=1&q=${encodeURIComponent(it.reg_no)}`)
       .then(r => r.json())
@@ -3366,24 +3332,7 @@ if (_btnRefreshMeta) {
   });
 }
 
-const _btnAddStaff = document.getElementById("btnAddStaff");
-if (_btnAddStaff) {
-  _btnAddStaff.addEventListener("click", () => {
-    const role = document.getElementById("staffRoleInput")?.value || "소속공인중개사";
-    const name = (document.getElementById("staffNameInput")?.value || "").trim();
-    const phone = (document.getElementById("staffPhoneInput")?.value || "").trim();
-    if (!name) { toast("성명을 입력해 주세요."); return; }
-    const cur = loadOfficeMeta();
-    const list = Array.isArray(cur.manual_staff) ? cur.manual_staff : [];
-    list.push({ role, name, phone });
-    cur.manual_staff = list;
-    saveOfficeMeta(cur);
-    document.getElementById("staffNameInput").value = "";
-    document.getElementById("staffPhoneInput").value = "";
-    renderOfficeMembersTab();
-    toast("구성원 메모를 추가했어요.");
-  });
-}
+
 
 const _officeQInp = document.getElementById("sOfficeQuery");
 let _suggestTimer = null;

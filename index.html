@@ -198,6 +198,12 @@ button:active { transform: scale(0.98); }
   padding: 0 10px;
   min-height: 38px;
 }
+@media (min-width: 901px) {
+  .toolbar > .search-wrap {
+    flex: 0 1 384px;
+    max-width: 384px;
+  }
+}
 
 .search-dropdown {
   position: absolute;
@@ -3432,17 +3438,6 @@ function renderValuationSplit(use) {
         </div>
       </div>
       ${sp.bld_exceeds_total ? `<div class="val-split-sub" style="color:var(--red);font-weight:700;margin-top:5px;">⚠ ${escapeHtml(sp.note)}</div>` : ""}
-      <details class="val-split-details">
-        <summary>산정 기준 보기</summary>
-        <div class="val-split-details-body">
-          ${landCompLine}
-          · 건물: 연면적 ${fmtArea(sp.bld_tot_area)} × 신축단가 ${escapeHtml(unitCostRef)} × 잔가율 ${Number(sp.bld_remain_pct || 0).toFixed(1)}%<br>
-          &nbsp;&nbsp;(${escapeHtml(sp.bld_strct || "")} · ${sp.bld_approval_year}년 사용승인 · 경과 ${sp.bld_age_years}년 / 내용연수 ${sp.bld_useful_life}년 정액 감가)<br>
-          · 신축 재조달가 약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))} → 감가 후 약 ${escapeHtml(fmtEokShort(sp.bld_est))}<br>
-          ${sp.mode === "summation" && sp.legacy_ratio_total ? `· 참고(기존 단순 배수 비교 총액): 약 ${escapeHtml(fmtEokShort(sp.legacy_ratio_total))} (${Number(sp.legacy_ratio_median || 0).toFixed(2)}배)<br>` : ""}
-          · 출처: ${escapeHtml(sp.unit_source || "한국부동산원 건물신축단가표")}
-        </div>
-      </details>
     </div>`;
 }
 
@@ -3479,9 +3474,10 @@ function renderValuationHero(p) {
       <div class="val-hero-top">
         <span class="val-hero-title" style="display:inline-flex;align-items:center;gap:6px;">
           <span>추정가</span>
-          <button type="button" id="btnValInfoModal" title="추정가 산정 기준 · 비교 요약 보기" style="width:20px;height:20px;border-radius:999px;border:1.5px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:900;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;">!</button>
+          <button type="button" id="btnValInfoModal" aria-label="추정가 산정 기준 보기" style="width:22px;height:22px;border-radius:999px;border:0;background:transparent;color:var(--accent);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;opacity:.92;transition:transform .12s,opacity .12s;" onmouseover="this.style.transform='scale(1.12)';this.style.opacity='1';" onmouseout="this.style.transform='';this.style.opacity='.92';">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12.5"/><circle cx="12" cy="16" r="0.8" fill="currentColor" stroke="none"/></svg>
+          </button>
         </span>
-        <span class="val-badge">${escapeHtml(badge)}</span>
       </div>
       <div class="val-hero-main">
         <span class="val-hero-amount">약 ${escapeHtml(fmtEokShort(use.est_total))}</span>
@@ -3674,7 +3670,7 @@ function renderSidebar() {
       ${comps.length ? `
       <details class="info-card" id="compListDetails" style="padding:10px 12px;">
         <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;font-weight:800;font-size:13px;">
-          <span>비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건 · 지도 핀 호버/클릭</span></span>
+          <span>비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건</span></span>
           <span style="font-size:11px;color:var(--accent);font-weight:700;">펼쳐보기 ▾</span>
         </summary>
         <div style="display:flex;justify-content:flex-end;margin:8px 0 6px;">
@@ -3691,27 +3687,68 @@ function renderSidebar() {
     const valInfoBtn = document.getElementById("btnValInfoModal");
     if (valInfoBtn) {
       valInfoBtn.addEventListener("click", () => {
-        const tblRow = (k, v) => `<tr><th style="text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);color:var(--ink-muted);font-size:12px;width:36%;white-space:nowrap;">${k}</th><td style="text-align:right;padding:7px 9px;border-bottom:1px solid var(--border);font-weight:700;font-size:12.5px;">${v}</td></tr>`;
-        const rows = [
-          tblRow("대표 거래·매물가", escapeHtml(p.priceText || "-")),
-          tblRow(`개별공시지가 ${p.officialYm ? `(${p.officialYm})` : ""}`, escapeHtml(fmtOfficial(p.officialPrice, p.officialWon))),
-          tblRow("대지면적", escapeHtml(fmtArea(p.landSqm))),
-          tblRow("건물 연면적", escapeHtml(p.bldgSqm ? fmtArea(p.bldgSqm) : "-")),
+        const valObj = p.valuation || {};
+        const useObj = valObj.ok ? valObj : (valObj.fallback || null);
+        const badgeTxt = useObj ? fmtUnitWordText(valObj.ok ? (valObj.badge || "추정가") : (useObj.badge || "단순 평당가 참고")) : "참고 추정";
+        const isDark = document.documentElement.getAttribute("data-theme") !== "light";
+        const cBlueBg = isDark ? "rgba(59,130,246,.16)" : "#eff6ff";
+        const cBlueBd = isDark ? "rgba(96,165,250,.45)" : "#93c5fd";
+        const cBlueTx = isDark ? "#93c5fd" : "#1d4ed8";
+        const cAmbBg = isDark ? "rgba(245,158,11,.15)" : "#fffbeb";
+        const cAmbBd = isDark ? "rgba(251,191,36,.45)" : "#fcd34d";
+        const cAmbTx = isDark ? "#fcd34d" : "#b45309";
+        const cRowAlt = isDark ? "rgba(148,163,184,.08)" : "#f8fafc";
+        const cLine = isDark ? "rgba(148,163,184,.2)" : "#e2e8f0";
+        const rowHtml = (k, v, idx, valColor) => `<tr style="background:${idx % 2 === 1 ? cRowAlt : "transparent"};"><th style="text-align:left;padding:8px 10px;border-bottom:1px solid ${cLine};color:var(--ink-muted);font-size:12px;font-weight:600;width:44%;">${k}</th><td style="text-align:right;padding:8px 10px;border-bottom:1px solid ${cLine};font-weight:800;font-size:12.5px;color:${valColor || "var(--ink)"};">${v}</td></tr>`;
+        const secCard = (title, bg, bd, tx, rowsArr, desc) => `
+          <div style="border:1px solid ${bd};border-radius:11px;overflow:hidden;margin-bottom:10px;">
+            <div style="background:${bg};color:${tx};padding:7px 11px;font-size:12.5px;font-weight:800;border-bottom:1px solid ${bd};">${title}</div>
+            <table style="width:100%;border-collapse:collapse;"><tbody>${rowsArr.join("")}</tbody></table>
+            ${desc ? `<div style="padding:7px 11px;font-size:11.5px;color:var(--ink-muted);line-height:1.5;background:${bg};border-top:1px solid ${bd};">${desc}</div>` : ""}
+          </div>`;
+
+        const topSummary = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:11px;background:linear-gradient(135deg,${cBlueBg},${cAmbBg});border:1px solid ${cBlueBd};margin-bottom:12px;">
+            <div>
+              <div style="font-size:11px;color:var(--ink-muted);font-weight:700;">어떻게 계산했나요?</div>
+              <div style="font-size:14px;font-weight:900;color:${cBlueTx};margin-top:2px;">${escapeHtml(badgeTxt)}</div>
+            </div>
+            ${useObj ? `<div style="text-align:right;"><div style="font-size:11px;color:var(--ink-muted);font-weight:700;">추정 금액</div><div style="font-size:15px;font-weight:900;color:${cAmbTx};">약 ${escapeHtml(fmtEokShort(useObj.est_total))}</div></div>` : ""}
+          </div>`;
+
+        const baseRows = [
+          rowHtml("최근 거래·매물가", escapeHtml(p.priceText || "-"), 0),
+          rowHtml(`나라에서 정한 땅값 (공시지가${p.officialYm ? ` · ${p.officialYm}` : ""})`, escapeHtml(fmtOfficial(p.officialPrice, p.officialWon)), 1),
+          rowHtml("땅 넓이", escapeHtml(fmtArea(p.landSqm)), 2),
+          rowHtml("건물 전체 넓이", escapeHtml(p.bldgSqm ? fmtArea(p.bldgSqm) : "-"), 3),
         ];
-        if (sp) {
-          if (sp.mode === "summation") {
-            rows.push(tblRow("적산법 토지 배수", `중앙값 ${Number(sp.land_jiga_ratio || 0).toFixed(2)}배 (${Number(sp.land_comp_count || 0)}건)`));
-          }
-          rows.push(tblRow("건물 신축 재조달가", `약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}`));
-          rows.push(tblRow("잔가율 / 감가 후", `${Number(sp.bld_remain_pct || 0).toFixed(1)}% · 약 ${escapeHtml(fmtEokShort(sp.bld_est))}`));
-          rows.push(tblRow("건물 정보", `${escapeHtml(sp.bld_strct || "-")} · ${sp.bld_approval_year || "-"}년 (${sp.bld_age_years || 0}/${sp.bld_useful_life || 0}년)`));
-          if (sp.legacy_ratio_total) {
-            rows.push(tblRow("참고(단순 배수 총액)", `약 ${escapeHtml(fmtEokShort(sp.legacy_ratio_total))} (${Number(sp.legacy_ratio_median || 0).toFixed(2)}배)`));
-          }
+        let bodyHtml = topSummary + secCard("📌 기본 자료 (출발점)", cBlueBg, cBlueBd, cBlueTx, baseRows, "주변 실제 거래와 나라에서 발표하는 기준 땅값(공시지가), 건축물대장 넓이를 바탕으로 계산했어요.");
+
+        if (sp && sp.mode === "summation") {
+          const landRows = [
+            rowHtml("비교한 주변 땅 거래", `${Number(sp.land_comp_count || 0)}건`, 0),
+            rowHtml("공시지가 대비 실제 거래 배수", `보통 ${Number(sp.land_jiga_ratio || 0).toFixed(2)}배`, 1, cBlueTx),
+            rowHtml("계산한 땅값 추정", `약 ${escapeHtml(fmtEokShort(sp.land_est))}`, 2, cBlueTx),
+          ];
+          bodyHtml += secCard("🔵 땅값은 이렇게 계산했어요", cBlueBg, cBlueBd, cBlueTx, landRows, "주변에서 비슷한 땅이 공시지가의 <b>몇 배</b>로 팔렸는지 중간값을 찾아, 이 땅 공시지가에 곱했어요.");
         }
-        const basisLine = use && use.basis ? `<div style="font-size:11.5px;color:var(--ink-muted);margin-top:10px;line-height:1.55;">· ${escapeHtml(fmtBasisText(use.basis))}</div>` : "";
-        const discLine = use && use.disclaimer ? `<div style="font-size:11px;color:var(--ink-muted);margin-top:6px;line-height:1.5;">※ ${escapeHtml(fmtUnitWordText(use.disclaimer))}</div>` : "";
-        openModal(`추정가 산정 기준 · ${p.jibun}`, `<table style="width:100%;border-collapse:collapse;border:1px solid var(--border);border-radius:10px;overflow:hidden;"><tbody>${rows.join("")}</tbody></table>${basisLine}${discLine}`);
+
+        if (sp && sp.bld_new_cost > 0) {
+          const bldRows = [
+            rowHtml("건물 구조 · 지은 연도", `${escapeHtml(sp.bld_strct || "-")} · ${sp.bld_approval_year || "-"}년`, 0),
+            rowHtml("사용한 기간 / 보통 수명", `${sp.bld_age_years || 0}년 / ${sp.bld_useful_life || 0}년`, 1),
+            rowHtml("지금 새로 지으면 드는 비용", `약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}`, 2),
+            rowHtml("오래된 만큼 빼고 남은 비율", `${Number(sp.bld_remain_pct || 0).toFixed(1)}% 남음`, 3, cAmbTx),
+            rowHtml("계산한 지금 건물값", `약 ${escapeHtml(fmtEokShort(sp.bld_est))}`, 4, cAmbTx),
+          ];
+          bodyHtml += secCard("🟠 건물값은 이렇게 계산했어요", cAmbBg, cAmbBd, cAmbTx, bldRows, "<b>새로 지을 때 드는 돈</b>에서, 지어진 지 오래된 만큼 값을 깎아(감가상각) 지금 남은 가치를 구했어요.");
+        }
+
+        if (sp && sp.legacy_ratio_total) {
+          bodyHtml += `<div style="padding:8px 11px;border-radius:9px;background:${cRowAlt};border:1px solid ${cLine};font-size:12px;color:var(--ink-muted);line-height:1.55;margin-bottom:8px;">💡 예전 방식(단순 배수만 곱한 금액) 참고치: <strong style="color:var(--ink);">약 ${escapeHtml(fmtEokShort(sp.legacy_ratio_total))}</strong> (${Number(sp.legacy_ratio_median || 0).toFixed(2)}배)</div>`;
+        }
+        bodyHtml += `<div style="font-size:11.5px;color:var(--ink-muted);line-height:1.5;padding:0 2px;">※ 공인 감정평가액이 아닌 참고용 추정가예요. 실제 거래 가격은 건물 상태·위치·협상 조건에 따라 달라질 수 있어요.</div>`;
+        openModal("추정가 산정 기준", bodyHtml);
       });
     }
     const compSel = document.getElementById("compSortSelect");
@@ -5569,7 +5606,28 @@ function openFeasibilityModal(p) {
   const pnu = p.pnu || "";
   let detailHtml = "";
   if (!pnu) {
-    detailHtml = `<div class="info-card" style="margin-top:10px;"><div class="lp-note">신축 가능 규모·예상 건축비·주차대수는 상단 검색창에서 지번을 조회한 필지에 표시됩니다.</div></div>`;
+    const q = String(p.jibun || p.road || "").trim();
+    if (q && !p._feasPnuTried) {
+      p._feasPnuTried = true;
+      detailHtml = `<div class="info-card" style="margin-top:10px;text-align:center;padding:18px 12px;color:var(--ink-muted);font-size:12.5px;">필지번호를 자동으로 찾고 사업성 정보를 불러오는 중…</div>`;
+      fetch(`api/quick_parcel?q=${encodeURIComponent(q)}`).then(r => r.json()).then(qp => {
+        if (qp && qp.ok && qp.pnu) {
+          p.pnu = qp.pnu;
+          if (!p.lat && qp.lat) p.lat = Number(qp.lat);
+          if (!p.lng && qp.lng) p.lng = Number(qp.lng);
+          const modalEl = document.getElementById("modalOverlay");
+          if (modalEl && !modalEl.hidden) openFeasibilityModal(p);
+        } else {
+          const modalEl = document.getElementById("modalOverlay");
+          if (modalEl && !modalEl.hidden) openFeasibilityModal(p);
+        }
+      }).catch(() => {
+        const modalEl = document.getElementById("modalOverlay");
+        if (modalEl && !modalEl.hidden) openFeasibilityModal(p);
+      });
+    } else {
+      detailHtml = `<div class="info-card" style="margin-top:10px;"><div class="lp-warn">필지번호(PNU)를 자동으로 확인하지 못했습니다</div><div class="lp-note">주소를 다시 조회하면 신축 가능 규모·예상 건축비·주차대수를 계산해 드립니다.</div></div>`;
+    }
   } else if (LAND_PLAN.cache[pnu]) {
     detailHtml = renderBuildFeasibilityHtml(p, LAND_PLAN.cache[pnu]);
   } else if (LAND_PLAN.error[pnu]) {
@@ -5584,11 +5642,7 @@ function openFeasibilityModal(p) {
     ? `${lim.bcr.pct}% / ${lim.far.pct}% (조례 상한)`
     : `${p.feasibility.bcr} / ${p.feasibility.far}`;
   appState.feasibilityModalPnu = pnu || null;
-    openModal(`사업성 분석 · ${p.jibun}`, `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
-      <span style="font-size:12px;font-weight:700;color:var(--ink-muted);">면적 단위</span>
-      ${unitSegHtml()}
-    </div>
+  openModal(`사업성 분석 · ${p.jibun}`, `
     <table style="width:100%;border-collapse:collapse;border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:10px;">
       <tbody>
         <tr><th style="text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);color:var(--ink-muted);font-size:12px;width:36%;">용도지역</th><td style="text-align:right;padding:7px 9px;border-bottom:1px solid var(--border);font-weight:700;font-size:12.5px;">${escapeHtml(p.zone || "")}${p.roadCond ? ` (${escapeHtml(p.roadCond)})` : ""}</td></tr>
@@ -5597,7 +5651,6 @@ function openFeasibilityModal(p) {
       </tbody>
     </table>
     ${detailHtml}
-    <p style="color:var(--ink-muted);margin-top:10px;font-size:12px;">* 상세 권리분석 및 수익률 시뮬레이션은 비비 부동산 강상중 공인중개사(010-5512-7394)에게 문의해 주세요.</p>
   `);
 }
 
@@ -6490,7 +6543,7 @@ function renderKakaoSimilarPins(p, items) {
     el.className = "km-sim-pin";
     el.dataset.simIdx = String(idx);
     el.textContent = String(idx + 1);
-    el.title = `${idx + 1}. ${it.title || ""} · ${it.amountText || ""}`;
+    el.removeAttribute("title");
     const suppressMapClick = ev => {
       kakaoState.ignoreMapClickUntil = Date.now() + 700;
       if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
