@@ -16,6 +16,7 @@ import requests
 from flask import Flask, Response, jsonify, make_response, redirect, request, send_from_directory
 from PIL import Image, ImageDraw
 import auth_db
+import supabase_store
 from floor_data import load_floors
 from sajik_data import load_public
 from store_data import load_stores
@@ -6268,11 +6269,20 @@ def lookup():
 
 # ── 비비 매물관리 (/manager · /admin) 멀티 중개사 인증·프로필·관리자 백엔드 ──
 def _get_listings_db():
+    if supabase_store.is_enabled():
+        return None
     return auth_db.get_db()
+
+
+def _close_db(conn):
+    if conn is not None:
+        conn.close()
 
 
 def _current_user(conn):
     token = request.cookies.get(auth_db.SESSION_COOKIE_NAME) or ""
+    if supabase_store.is_enabled():
+        return supabase_store.get_session_user(token)
     return auth_db.get_session_user(conn, token)
 
 
@@ -6382,6 +6392,7 @@ def auth_providers():
     cfg = auth_db.oauth_providers_config()
     return jsonify(
         ok=True,
+        db_mode="supabase" if supabase_store.is_enabled() else "sqlite",
         providers={
             k: {"enabled": bool(v["enabled"])} for k, v in cfg.items()
         },
@@ -6394,16 +6405,17 @@ def auth_me():
     conn = _get_listings_db()
     try:
         u = _current_user(conn)
+        has_admin = supabase_store.has_any_admin() if supabase_store.is_enabled() else auth_db.has_any_admin(conn)
         if not u:
-            return jsonify(ok=True, logged_in=False, user=None, has_admin=auth_db.has_any_admin(conn))
+            return jsonify(ok=True, logged_in=False, user=None, has_admin=has_admin)
         return jsonify(
             ok=True,
             logged_in=True,
             user=auth_db.public_user(u),
-            has_admin=auth_db.has_any_admin(conn),
+            has_admin=has_admin,
         )
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.post("/api/auth/register")
@@ -6411,20 +6423,31 @@ def auth_register():
     b = request.get_json(silent=True) or {}
     conn = _get_listings_db()
     try:
-        user, err = auth_db.register_email_user(
-            conn,
-            b.get("email") or "",
-            b.get("password") or "",
-            b.get("name") or "",
-            b.get("office_name") or "",
-        )
-        if err:
-            return jsonify(ok=False, error=err), 400
-        token = auth_db.create_session(conn, user["id"])
+        if supabase_store.is_enabled():
+            user, err = supabase_store.register_email_user(
+                b.get("email") or "",
+                b.get("password") or "",
+                b.get("name") or "",
+                b.get("office_name") or "",
+            )
+            if err:
+                return jsonify(ok=False, error=err), 400
+            token = supabase_store.create_session(user["id"])
+        else:
+            user, err = auth_db.register_email_user(
+                conn,
+                b.get("email") or "",
+                b.get("password") or "",
+                b.get("name") or "",
+                b.get("office_name") or "",
+            )
+            if err:
+                return jsonify(ok=False, error=err), 400
+            token = auth_db.create_session(conn, user["id"])
         resp = make_response(jsonify(ok=True, user=auth_db.public_user(user)), 201)
         return _set_session_cookie(resp, token)
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.post("/api/auth/login")
@@ -6432,16 +6455,24 @@ def auth_login():
     b = request.get_json(silent=True) or {}
     conn = _get_listings_db()
     try:
-        user, err = auth_db.verify_email_login(
-            conn, b.get("email") or "", b.get("password") or ""
-        )
-        if err:
-            return jsonify(ok=False, error=err), 401
-        token = auth_db.create_session(conn, user["id"])
+        if supabase_store.is_enabled():
+            user, err = supabase_store.verify_email_login(
+                b.get("email") or "", b.get("password") or ""
+            )
+            if err:
+                return jsonify(ok=False, error=err), 401
+            token = supabase_store.create_session(user["id"])
+        else:
+            user, err = auth_db.verify_email_login(
+                conn, b.get("email") or "", b.get("password") or ""
+            )
+            if err:
+                return jsonify(ok=False, error=err), 401
+            token = auth_db.create_session(conn, user["id"])
         resp = make_response(jsonify(ok=True, user=auth_db.public_user(user)))
         return _set_session_cookie(resp, token)
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.post("/api/auth/logout")
@@ -6449,12 +6480,15 @@ def auth_logout():
     conn = _get_listings_db()
     try:
         token = request.cookies.get(auth_db.SESSION_COOKIE_NAME) or ""
-        auth_db.revoke_session(conn, token)
+        if supabase_store.is_enabled():
+            supabase_store.revoke_session(token)
+        else:
+            auth_db.revoke_session(conn, token)
         resp = make_response(jsonify(ok=True))
         resp.delete_cookie(auth_db.SESSION_COOKIE_NAME, path="/")
         return resp
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.get("/api/auth/oauth/<provider>")
@@ -6466,12 +6500,12 @@ def auth_oauth_start(provider: str):
         return redirect(f"/manager?auth_error={msg}")
     conn = _get_listings_db()
     try:
-        state = auth_db.make_oauth_state(conn, p)
+        state = supabase_store.make_oauth_state(p) if supabase_store.is_enabled() else auth_db.make_oauth_state(conn, p)
         redirect_uri = f"{_public_base_url()}/api/auth/oauth/{p}/callback"
         url = auth_db.build_oauth_authorize_url(p, cfg, redirect_uri, state)
         return redirect(url)
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.get("/api/auth/oauth/<provider>/callback")
@@ -6486,25 +6520,27 @@ def auth_oauth_callback(provider: str):
         return redirect("/manager?auth_error=" + urllib.parse.quote("비활성화된 로그인 방식입니다."))
     conn = _get_listings_db()
     try:
-        if not auth_db.consume_oauth_state(conn, state, p):
+        ok_state = supabase_store.consume_oauth_state(state, p) if supabase_store.is_enabled() else auth_db.consume_oauth_state(conn, state, p)
+        if not ok_state:
             return redirect("/manager?auth_error=" + urllib.parse.quote("인증 상태가 만료되었습니다. 다시 시도해 주세요."))
         redirect_uri = f"{_public_base_url()}/api/auth/oauth/{p}/callback"
         prof = auth_db.fetch_oauth_profile(p, cfg, code, redirect_uri, state)
-        user = auth_db.upsert_oauth_user(
-            conn,
-            p,
-            prof["provider_id"],
-            prof.get("email") or "",
-            prof.get("name") or "",
-            prof.get("avatar_url") or "",
-        )
-        token = auth_db.create_session(conn, user["id"])
+        if supabase_store.is_enabled():
+            user = supabase_store.upsert_oauth_user(
+                p, prof["provider_id"], prof.get("email") or "", prof.get("name") or "", prof.get("avatar_url") or ""
+            )
+            token = supabase_store.create_session(user["id"])
+        else:
+            user = auth_db.upsert_oauth_user(
+                conn, p, prof["provider_id"], prof.get("email") or "", prof.get("name") or "", prof.get("avatar_url") or ""
+            )
+            token = auth_db.create_session(conn, user["id"])
         resp = make_response(redirect("/manager"))
         return _set_session_cookie(resp, token)
     except Exception as exc:
         return redirect("/manager?auth_error=" + urllib.parse.quote(f"소셜 로그인 실패: {exc}"))
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.put("/api/manager/profile")
@@ -6517,29 +6553,28 @@ def manager_update_profile():
         b = request.get_json(silent=True) or {}
         fields = ("name", "office_name", "broker_name", "reg_no", "office_addr", "office_phone", "bio")
         updates = {k: str(b.get(k) if k in b else (u[k] or "")).strip() for k in fields}
-        conn.execute(
-            """
-            UPDATE users SET
-                name=?, office_name=?, broker_name=?, reg_no=?,
-                office_addr=?, office_phone=?, bio=?
-            WHERE id=?
-            """,
-            (
-                updates["name"] or u["name"],
-                updates["office_name"],
-                updates["broker_name"],
-                updates["reg_no"],
-                updates["office_addr"],
-                updates["office_phone"],
-                updates["bio"],
-                u["id"],
-            ),
-        )
-        conn.commit()
-        row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
+        updates["name"] = updates["name"] or u["name"]
+        if supabase_store.is_enabled():
+            row = supabase_store.update_user_fields(u["id"], updates)
+        else:
+            conn.execute(
+                """
+                UPDATE users SET
+                    name=?, office_name=?, broker_name=?, reg_no=?,
+                    office_addr=?, office_phone=?, bio=?
+                WHERE id=?
+                """,
+                (
+                    updates["name"], updates["office_name"], updates["broker_name"],
+                    updates["reg_no"], updates["office_addr"], updates["office_phone"],
+                    updates["bio"], u["id"],
+                ),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
         return jsonify(ok=True, user=auth_db.public_user(row), settings=auth_db.user_office_settings(row))
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.post("/api/manager/profile/image")
@@ -6565,12 +6600,15 @@ def manager_upload_profile_image():
             data_url = auth_db.process_image_to_data_url(raw, max_side=max_side)
         except Exception:
             return jsonify(ok=False, error="지원하지 않는 이미지 파일입니다."), 400
-        conn.execute(f"UPDATE users SET {col} = ? WHERE id = ?", (data_url, u["id"]))
-        conn.commit()
-        row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
+        if supabase_store.is_enabled():
+            row = supabase_store.update_user_fields(u["id"], {col: data_url})
+        else:
+            conn.execute(f"UPDATE users SET {col} = ? WHERE id = ?", (data_url, u["id"]))
+            conn.commit()
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
         return jsonify(ok=True, kind=kind, url=data_url, user=auth_db.public_user(row))
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.delete("/api/manager/profile/image/<kind>")
@@ -6584,12 +6622,15 @@ def manager_delete_profile_image(kind: str):
         col = col_map.get((kind or "").strip().lower())
         if not col:
             return jsonify(ok=False, error="잘못된 이미지 종류입니다."), 400
-        conn.execute(f"UPDATE users SET {col} = '' WHERE id = ?", (u["id"],))
-        conn.commit()
-        row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
+        if supabase_store.is_enabled():
+            row = supabase_store.update_user_fields(u["id"], {col: ""})
+        else:
+            conn.execute(f"UPDATE users SET {col} = '' WHERE id = ?", (u["id"],))
+            conn.commit()
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
         return jsonify(ok=True, user=auth_db.public_user(row))
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 # ── 관리자 API (/admin) ───────────────────────────────────────────────────────
@@ -6600,29 +6641,34 @@ def admin_overview():
         admin, err = _require_admin(conn)
         if err:
             return err
-        users = conn.execute(
-            """
-            SELECT u.*,
-                   (SELECT COUNT(*) FROM listings l WHERE l.owner_user_id = u.id) AS listing_count
-            FROM users u
-            ORDER BY CASE u.status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, u.id DESC
-            """
-        ).fetchall()
-        user_list = []
-        for r in users:
-            d = auth_db.public_user(r)
-            d["listing_count"] = r["listing_count"]
-            user_list.append(d)
+        if supabase_store.is_enabled():
+            user_list = supabase_store.list_users_with_counts()
+            total_listings = len(supabase_store.list_listings(None))
+        else:
+            users = conn.execute(
+                """
+                SELECT u.*,
+                       (SELECT COUNT(*) FROM listings l WHERE l.owner_user_id = u.id) AS listing_count
+                FROM users u
+                ORDER BY CASE u.status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, u.id DESC
+                """
+            ).fetchall()
+            user_list = []
+            for r in users:
+                d = auth_db.public_user(r)
+                d["listing_count"] = r["listing_count"]
+                user_list.append(d)
+            total_listings = conn.execute("SELECT COUNT(*) FROM listings").fetchone()[0]
         stats = {
             "total_users": len(user_list),
             "pending_users": sum(1 for x in user_list if x["status"] == "pending"),
             "active_users": sum(1 for x in user_list if x["status"] == "active"),
             "suspended_users": sum(1 for x in user_list if x["status"] == "suspended"),
-            "total_listings": conn.execute("SELECT COUNT(*) FROM listings").fetchone()[0],
+            "total_listings": total_listings,
         }
         return jsonify(ok=True, admin=auth_db.public_user(admin), stats=stats, users=user_list)
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.patch("/api/admin/users/<int:uid>")
@@ -6632,7 +6678,7 @@ def admin_update_user(uid: int):
         admin, err = _require_admin(conn)
         if err:
             return err
-        target = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        target = supabase_store.get_user(uid) if supabase_store.is_enabled() else conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
         if not target:
             return jsonify(ok=False, error="사용자를 찾을 수 없습니다."), 404
         b = request.get_json(silent=True) or {}
@@ -6644,17 +6690,19 @@ def admin_update_user(uid: int):
             return jsonify(ok=False, error="유효하지 않은 권한값입니다."), 400
         if uid == admin["id"] and (new_status != "active" or new_role != "admin"):
             return jsonify(ok=False, error="본인 관리자 계정은 정지하거나 권한을 해제할 수 없습니다."), 400
-        conn.execute(
-            "UPDATE users SET status = ?, role = ? WHERE id = ?",
-            (new_status, new_role, uid),
-        )
-        conn.commit()
-        if new_status == "suspended":
-            auth_db.revoke_user_sessions(conn, uid)
-        updated = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        if supabase_store.is_enabled():
+            updated = supabase_store.update_user_fields(uid, {"status": new_status, "role": new_role})
+            if new_status == "suspended":
+                supabase_store.revoke_user_sessions(uid)
+        else:
+            conn.execute("UPDATE users SET status = ?, role = ? WHERE id = ?", (new_status, new_role, uid))
+            conn.commit()
+            if new_status == "suspended":
+                auth_db.revoke_user_sessions(conn, uid)
+            updated = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
         return jsonify(ok=True, user=auth_db.public_user(updated))
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.get("/api/admin/listings")
@@ -6664,6 +6712,8 @@ def admin_list_all_listings():
         _, err = _require_admin(conn)
         if err:
             return err
+        if supabase_store.is_enabled():
+            return jsonify(ok=True, listings=supabase_store.list_all_listings_admin())
         rows = conn.execute(
             """
             SELECT l.*, u.name AS owner_name, u.office_name AS owner_office, u.email AS owner_email
@@ -6674,7 +6724,7 @@ def admin_list_all_listings():
         ).fetchall()
         return jsonify(ok=True, listings=[_row_to_listing(r) for r in rows])
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.get("/api/manager/geocode")
@@ -6710,15 +6760,18 @@ def manager_put_settings():
         if err:
             return err
         vals = {k: str(body.get(k) if k in body else (u[k] or "")).strip() for k in allowed}
-        conn.execute(
-            "UPDATE users SET office_name=?, broker_name=?, reg_no=?, office_addr=?, office_phone=? WHERE id=?",
-            (vals["office_name"], vals["broker_name"], vals["reg_no"], vals["office_addr"], vals["office_phone"], u["id"]),
-        )
-        conn.commit()
-        row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
+        if supabase_store.is_enabled():
+            row = supabase_store.update_user_fields(u["id"], vals)
+        else:
+            conn.execute(
+                "UPDATE users SET office_name=?, broker_name=?, reg_no=?, office_addr=?, office_phone=? WHERE id=?",
+                (vals["office_name"], vals["broker_name"], vals["reg_no"], vals["office_addr"], vals["office_phone"], u["id"]),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
         return jsonify(ok=True, settings=_read_office_settings(conn, row))
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.get("/api/manager/listings")
@@ -6729,10 +6782,18 @@ def manager_list_listings():
         if err:
             return err
         scope = (request.args.get("scope") or "").strip().lower()
+        if supabase_store.is_enabled():
+            items = supabase_store.list_listings(None if (u["role"] == "admin" and scope == "all") else u["id"])
+            return jsonify(
+                ok=True,
+                listings=items,
+                settings=_read_office_settings(conn, u),
+                user=auth_db.public_user(u),
+                db_mode="supabase",
+                db_path="Supabase Postgres (Seoul)",
+            )
         if u["role"] == "admin" and scope == "all":
-            rows = conn.execute(
-                "SELECT * FROM listings ORDER BY updated_at DESC, id DESC"
-            ).fetchall()
+            rows = conn.execute("SELECT * FROM listings ORDER BY updated_at DESC, id DESC").fetchall()
         else:
             rows = conn.execute(
                 "SELECT * FROM listings WHERE owner_user_id = ? ORDER BY updated_at DESC, id DESC",
@@ -6747,7 +6808,7 @@ def manager_list_listings():
             db_path=os.path.basename(auth_db.LISTINGS_DB_PATH),
         )
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.post("/api/manager/listings")
@@ -6769,49 +6830,46 @@ def manager_create_listing():
         u, err = _require_active_user(conn)
         if err:
             return err
+        payload = {
+            "owner_user_id": u["id"],
+            "title": title,
+            "deal_type": str(b.get("deal_type") or "매매").strip(),
+            "prop_type": str(b.get("prop_type") or "상가").strip(),
+            "status": str(b.get("status") or "광고중").strip(),
+            "address": addr,
+            "road_address": str(b.get("road_address") or "").strip(),
+            "lat": lat,
+            "lng": lng,
+            "price_man": _clean_int(b.get("price_man")),
+            "rent_man": _clean_int(b.get("rent_man")),
+            "mgmt_fee_man": _clean_float(b.get("mgmt_fee_man")),
+            "area_exclusive_sqm": _clean_float(b.get("area_exclusive_sqm")),
+            "area_supply_sqm": _clean_float(b.get("area_supply_sqm")),
+            "area_land_sqm": _clean_float(b.get("area_land_sqm")),
+            "floor": str(b.get("floor") or "").strip(),
+            "total_floor": str(b.get("total_floor") or "").strip(),
+            "rooms": str(b.get("rooms") or "").strip(),
+            "direction": str(b.get("direction") or "").strip(),
+            "parking": str(b.get("parking") or "").strip(),
+            "approval_date": str(b.get("approval_date") or "").strip(),
+            "features": str(b.get("features") or "").strip(),
+            "private_memo": str(b.get("private_memo") or "").strip(),
+            "created_at": now,
+            "updated_at": now,
+        }
+        if supabase_store.is_enabled():
+            created = supabase_store.create_listing(payload)
+            return jsonify(ok=True, listing=created), 201
+        cols = list(payload.keys())
         cur = conn.execute(
-            """
-            INSERT INTO listings (
-                owner_user_id, title, deal_type, prop_type, status, address, road_address,
-                lat, lng, price_man, rent_man, mgmt_fee_man,
-                area_exclusive_sqm, area_supply_sqm, area_land_sqm,
-                floor, total_floor, rooms, direction, parking, approval_date,
-                features, private_memo, created_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """,
-            (
-                u["id"],
-                title,
-                str(b.get("deal_type") or "매매").strip(),
-                str(b.get("prop_type") or "상가").strip(),
-                str(b.get("status") or "광고중").strip(),
-                addr,
-                str(b.get("road_address") or "").strip(),
-                lat,
-                lng,
-                _clean_int(b.get("price_man")),
-                _clean_int(b.get("rent_man")),
-                _clean_float(b.get("mgmt_fee_man")),
-                _clean_float(b.get("area_exclusive_sqm")),
-                _clean_float(b.get("area_supply_sqm")),
-                _clean_float(b.get("area_land_sqm")),
-                str(b.get("floor") or "").strip(),
-                str(b.get("total_floor") or "").strip(),
-                str(b.get("rooms") or "").strip(),
-                str(b.get("direction") or "").strip(),
-                str(b.get("parking") or "").strip(),
-                str(b.get("approval_date") or "").strip(),
-                str(b.get("features") or "").strip(),
-                str(b.get("private_memo") or "").strip(),
-                now,
-                now,
-            ),
+            f"INSERT INTO listings ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})",
+            tuple(payload[c] for c in cols),
         )
         conn.commit()
         row = conn.execute("SELECT * FROM listings WHERE id = ?", (cur.lastrowid,)).fetchone()
         return jsonify(ok=True, listing=_row_to_listing(row)), 201
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.put("/api/manager/listings/<int:lid>")
@@ -6822,7 +6880,7 @@ def manager_update_listing(lid: int):
         u, err = _require_active_user(conn)
         if err:
             return err
-        old = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        old = supabase_store.get_listing(lid) if supabase_store.is_enabled() else conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
         if not old:
             return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
         if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
@@ -6834,48 +6892,41 @@ def manager_update_listing(lid: int):
             g = _maps_geocode_kr(addr)
             if g:
                 lat, lng = g["lat"], g["lng"]
-        conn.execute(
-            """
-            UPDATE listings SET
-                title=?, deal_type=?, prop_type=?, status=?, address=?, road_address=?,
-                lat=?, lng=?, price_man=?, rent_man=?, mgmt_fee_man=?,
-                area_exclusive_sqm=?, area_supply_sqm=?, area_land_sqm=?,
-                floor=?, total_floor=?, rooms=?, direction=?, parking=?, approval_date=?,
-                features=?, private_memo=?, updated_at=?
-            WHERE id=?
-            """,
-            (
-                str(b.get("title") if "title" in b else old["title"]).strip() or addr or "매물",
-                str(b.get("deal_type") if "deal_type" in b else old["deal_type"]).strip(),
-                str(b.get("prop_type") if "prop_type" in b else old["prop_type"]).strip(),
-                str(b.get("status") if "status" in b else old["status"]).strip(),
-                addr,
-                str(b.get("road_address") if "road_address" in b else old["road_address"]).strip(),
-                lat,
-                lng,
-                _clean_int(b.get("price_man")) if "price_man" in b else old["price_man"],
-                _clean_int(b.get("rent_man")) if "rent_man" in b else old["rent_man"],
-                _clean_float(b.get("mgmt_fee_man")) if "mgmt_fee_man" in b else old["mgmt_fee_man"],
-                _clean_float(b.get("area_exclusive_sqm")) if "area_exclusive_sqm" in b else old["area_exclusive_sqm"],
-                _clean_float(b.get("area_supply_sqm")) if "area_supply_sqm" in b else old["area_supply_sqm"],
-                _clean_float(b.get("area_land_sqm")) if "area_land_sqm" in b else old["area_land_sqm"],
-                str(b.get("floor") if "floor" in b else old["floor"]).strip(),
-                str(b.get("total_floor") if "total_floor" in b else old["total_floor"]).strip(),
-                str(b.get("rooms") if "rooms" in b else old["rooms"]).strip(),
-                str(b.get("direction") if "direction" in b else old["direction"]).strip(),
-                str(b.get("parking") if "parking" in b else old["parking"]).strip(),
-                str(b.get("approval_date") if "approval_date" in b else old["approval_date"]).strip(),
-                str(b.get("features") if "features" in b else old["features"]).strip(),
-                str(b.get("private_memo") if "private_memo" in b else old["private_memo"]).strip(),
-                _now_iso(),
-                lid,
-            ),
-        )
+        patch = {
+            "title": str(b.get("title") if "title" in b else old["title"]).strip() or addr or "매물",
+            "deal_type": str(b.get("deal_type") if "deal_type" in b else old["deal_type"]).strip(),
+            "prop_type": str(b.get("prop_type") if "prop_type" in b else old["prop_type"]).strip(),
+            "status": str(b.get("status") if "status" in b else old["status"]).strip(),
+            "address": addr,
+            "road_address": str(b.get("road_address") if "road_address" in b else old["road_address"]).strip(),
+            "lat": lat,
+            "lng": lng,
+            "price_man": _clean_int(b.get("price_man")) if "price_man" in b else old["price_man"],
+            "rent_man": _clean_int(b.get("rent_man")) if "rent_man" in b else old["rent_man"],
+            "mgmt_fee_man": _clean_float(b.get("mgmt_fee_man")) if "mgmt_fee_man" in b else old["mgmt_fee_man"],
+            "area_exclusive_sqm": _clean_float(b.get("area_exclusive_sqm")) if "area_exclusive_sqm" in b else old["area_exclusive_sqm"],
+            "area_supply_sqm": _clean_float(b.get("area_supply_sqm")) if "area_supply_sqm" in b else old["area_supply_sqm"],
+            "area_land_sqm": _clean_float(b.get("area_land_sqm")) if "area_land_sqm" in b else old["area_land_sqm"],
+            "floor": str(b.get("floor") if "floor" in b else old["floor"]).strip(),
+            "total_floor": str(b.get("total_floor") if "total_floor" in b else old["total_floor"]).strip(),
+            "rooms": str(b.get("rooms") if "rooms" in b else old["rooms"]).strip(),
+            "direction": str(b.get("direction") if "direction" in b else old["direction"]).strip(),
+            "parking": str(b.get("parking") if "parking" in b else old["parking"]).strip(),
+            "approval_date": str(b.get("approval_date") if "approval_date" in b else old["approval_date"]).strip(),
+            "features": str(b.get("features") if "features" in b else old["features"]).strip(),
+            "private_memo": str(b.get("private_memo") if "private_memo" in b else old["private_memo"]).strip(),
+            "updated_at": _now_iso(),
+        }
+        if supabase_store.is_enabled():
+            updated = supabase_store.update_listing(lid, patch)
+            return jsonify(ok=True, listing=updated)
+        sets = ",".join(f"{k}=?" for k in patch.keys())
+        conn.execute(f"UPDATE listings SET {sets} WHERE id=?", (*patch.values(), lid))
         conn.commit()
         row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
         return jsonify(ok=True, listing=_row_to_listing(row))
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.delete("/api/manager/listings/<int:lid>")
@@ -6885,16 +6936,19 @@ def manager_delete_listing(lid: int):
         u, err = _require_active_user(conn)
         if err:
             return err
-        old = conn.execute("SELECT owner_user_id FROM listings WHERE id = ?", (lid,)).fetchone()
+        old = supabase_store.get_listing(lid) if supabase_store.is_enabled() else conn.execute("SELECT owner_user_id FROM listings WHERE id = ?", (lid,)).fetchone()
         if not old:
             return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
         if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
             return jsonify(ok=False, error="본인 매물만 삭제할 수 있습니다."), 403
-        conn.execute("DELETE FROM listings WHERE id = ?", (lid,))
-        conn.commit()
+        if supabase_store.is_enabled():
+            supabase_store.delete_listing(lid)
+        else:
+            conn.execute("DELETE FROM listings WHERE id = ?", (lid,))
+            conn.commit()
         return jsonify(ok=True, deleted_id=lid)
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.get("/api/manager/export")

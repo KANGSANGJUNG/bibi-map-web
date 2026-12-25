@@ -568,7 +568,17 @@
         </div>
         <div class="field">
           <label>비밀번호</label>
-          <input id="aPass" type="password" required minlength="4" placeholder="4자 이상">
+          <div style="position:relative;display:flex;align-items:center;">
+            <input id="aPass" type="password" required minlength="4" placeholder="4자 이상" style="width:100%;padding-right:38px;">
+            <button type="button" data-pw-toggle="aPass" aria-label="비밀번호 보기" style="position:absolute;right:6px;background:none;border:0;cursor:pointer;font-size:15px;padding:4px;opacity:.7;color:var(--muted);">👁️</button>
+          </div>
+        </div>
+        <div class="field" id="fRegPassConfirmWrap" style="display:none;">
+          <label>비밀번호 확인</label>
+          <div style="position:relative;display:flex;align-items:center;">
+            <input id="aPassConfirm" type="password" minlength="4" placeholder="비밀번호를 한 번 더 입력" style="width:100%;padding-right:38px;">
+            <button type="button" data-pw-toggle="aPassConfirm" aria-label="비밀번호 확인 보기" style="position:absolute;right:6px;background:none;border:0;cursor:pointer;font-size:15px;padding:4px;opacity:.7;color:var(--muted);">👁️</button>
+          </div>
         </div>
         <button type="submit" class="btn btn-primary" style="justify-content:center;padding:10px;margin-top:4px;" id="btnAuthSubmit">로그인</button>
       </form>
@@ -858,6 +868,9 @@ function setAuthMode(mode) {
   document.getElementById("tabRegister").classList.toggle("active", mode === "register");
   document.getElementById("fRegNameWrap").style.display = mode === "register" ? "flex" : "none";
   document.getElementById("fRegOfficeWrap").style.display = mode === "register" ? "flex" : "none";
+  document.getElementById("fRegPassConfirmWrap").style.display = mode === "register" ? "flex" : "none";
+  document.getElementById("aPassConfirm").required = mode === "register";
+  if (mode === "login") document.getElementById("aPassConfirm").value = "";
   document.getElementById("btnAuthSubmit").textContent = mode === "register" ? "회원가입" : "로그인";
   showAuthError("");
 }
@@ -908,6 +921,12 @@ async function submitAuthForm(e) {
     password: document.getElementById("aPass").value,
   };
   if (STATE.authMode === "register") {
+    const pwConfirm = document.getElementById("aPassConfirm").value;
+    if (body.password !== pwConfirm) {
+      showAuthError("비밀번호와 비밀번호 확인이 일치하지 않습니다.");
+      document.getElementById("aPassConfirm").focus();
+      return;
+    }
     body.name = document.getElementById("aName").value.trim();
     body.office_name = document.getElementById("aOffice").value.trim();
   }
@@ -1353,6 +1372,16 @@ document.querySelectorAll("[data-img-kind]").forEach(inp => {
 });
 document.querySelectorAll("[data-del-img]").forEach(btn => {
   btn.addEventListener("click", () => deleteProfileImage(btn.dataset.delImg));
+});
+document.querySelectorAll("[data-pw-toggle]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const inp = document.getElementById(btn.dataset.pwToggle);
+    if (!inp) return;
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    btn.textContent = show ? "🙈" : "👁️";
+    btn.setAttribute("aria-label", show ? "비밀번호 숨기기" : "비밀번호 보기");
+  });
 });
 
 checkAuthAndLoad();

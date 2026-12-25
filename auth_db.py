@@ -223,11 +223,33 @@ def register_email_user(conn, email: str, password: str, name: str, office_name:
     if not password or len(password) < 4:
         return None, "비밀번호는 4자 이상 입력해 주세요."
     existing = conn.execute(
-        "SELECT id FROM users WHERE provider = 'email' AND provider_id = ?",
+        "SELECT * FROM users WHERE LOWER(email) = ? ORDER BY id ASC LIMIT 1",
         (email_norm,),
     ).fetchone()
     if existing:
-        return None, "이미 가입된 이메일 주소입니다."
+        if existing["password_hash"]:
+            return None, "이미 가입된 이메일 주소입니다. 로그인해 주세요."
+        ts = now_iso()
+        conn.execute(
+            """
+            UPDATE users
+            SET password_hash = ?,
+                last_login_at = ?,
+                name = COALESCE(NULLIF(?, ''), name),
+                office_name = COALESCE(NULLIF(?, ''), office_name)
+            WHERE id = ?
+            """,
+            (
+                generate_password_hash(password),
+                ts,
+                (name or "").strip(),
+                (office_name or "").strip(),
+                existing["id"],
+            ),
+        )
+        conn.commit()
+        user = conn.execute("SELECT * FROM users WHERE id = ?", (existing["id"],)).fetchone()
+        return user, None
 
     is_admin = (not has_any_admin(conn)) or (email_norm in ADMIN_EMAILS)
     role = "admin" if is_admin else "broker"
@@ -261,7 +283,7 @@ def register_email_user(conn, email: str, password: str, name: str, office_name:
 def verify_email_login(conn, email: str, password: str):
     email_norm = (email or "").strip().lower()
     user = conn.execute(
-        "SELECT * FROM users WHERE provider = 'email' AND provider_id = ?",
+        "SELECT * FROM users WHERE LOWER(email) = ? AND password_hash IS NOT NULL AND password_hash != '' ORDER BY id ASC LIMIT 1",
         (email_norm,),
     ).fetchone()
     if not user or not user["password_hash"]:
@@ -288,6 +310,26 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
         )
         conn.commit()
         return conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
+
+    # Link to existing user when the same email already exists (e.g., email signup -> Kakao login)
+    if email_norm:
+        by_email = conn.execute(
+            "SELECT * FROM users WHERE LOWER(email) = ? ORDER BY id ASC LIMIT 1",
+            (email_norm,),
+        ).fetchone()
+        if by_email:
+            conn.execute(
+                """
+                UPDATE users
+                SET last_login_at = ?,
+                    name = COALESCE(NULLIF(name, ''), ?),
+                    profile_img = COALESCE(NULLIF(profile_img, ''), ?)
+                WHERE id = ?
+                """,
+                (ts, (name or "").strip(), avatar_url or "", by_email["id"]),
+            )
+            conn.commit()
+            return conn.execute("SELECT * FROM users WHERE id = ?", (by_email["id"],)).fetchone()
 
     is_admin = (not has_any_admin(conn)) or (email_norm and email_norm in ADMIN_EMAILS)
     role = "admin" if is_admin else "broker"

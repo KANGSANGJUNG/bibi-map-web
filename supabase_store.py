@@ -1,0 +1,354 @@
+"""Zero-dependency Supabase PostgREST adapter for bibi-map-web.
+
+Activates automatically when SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY env vars are set.
+Falls back to local SQLite otherwise.
+"""
+
+import os
+import secrets
+import time
+import requests
+from werkzeug.security import check_password_hash, generate_password_hash
+
+SESSION_TTL_SEC = 60 * 60 * 24 * 14  # 14 days
+OAUTH_STATE_TTL_SEC = 60 * 10  # 10 min
+
+ADMIN_EMAILS = {
+    e.strip().lower()
+    for e in (os.environ.get("ADMIN_EMAILS") or "b1017@korea.com").split(",")
+    if e.strip()
+}
+AUTO_APPROVE = (os.environ.get("AUTO_APPROVE") or "0").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
+
+
+def now_iso() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _cfg():
+    url = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
+    key = (
+        os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+        or os.environ.get("SUPABASE_SERVICE_KEY")
+        or ""
+    ).strip()
+    return url, key
+
+
+def is_enabled() -> bool:
+    url, key = _cfg()
+    return bool(url and key)
+
+
+def _headers(prefer: str = ""):
+    _, key = _cfg()
+    h = {
+        "apikey": key,
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
+    if prefer:
+        h["Prefer"] = prefer
+    return h
+
+
+def _req(method: str, table: str, params=None, json_body=None, prefer: str = ""):
+    url, _ = _cfg()
+    resp = requests.request(
+        method,
+        f"{url}/rest/v1/{table}",
+        headers=_headers(prefer),
+        params=params or {},
+        json=json_body,
+        timeout=12,
+    )
+    if not resp.ok:
+        raise RuntimeError(f"Supabase {method} {table} failed ({resp.status_code}): {resp.text[:240]}")
+    if resp.text.strip():
+        return resp.json()
+    return []
+
+
+def public_user(row) -> dict:
+    if not row:
+        return None
+    return {k: v for k, v in row.items() if k != "password_hash"}
+
+
+def has_any_admin() -> bool:
+    rows = _req("GET", "users", params={"role": "eq.admin", "select": "id", "limit": "1"})
+    return bool(rows)
+
+
+def get_user(uid: int):
+    rows = _req("GET", "users", params={"id": f"eq.{int(uid)}", "limit": "1"})
+    return rows[0] if rows else None
+
+
+def find_user_by_provider(provider: str, provider_id: str):
+    rows = _req(
+        "GET",
+        "users",
+        params={"provider": f"eq.{provider}", "provider_id": f"eq.{provider_id}", "limit": "1"},
+    )
+    return rows[0] if rows else None
+
+
+def create_session(user_id: int) -> str:
+    now = time.time()
+    token = secrets.token_urlsafe(32)
+    _req(
+        "POST",
+        "sessions",
+        json_body={
+            "token": token,
+            "user_id": int(user_id),
+            "created_at": now,
+            "expires_at": now + SESSION_TTL_SEC,
+        },
+        prefer="return=minimal",
+    )
+    _req(
+        "PATCH",
+        "users",
+        params={"id": f"eq.{int(user_id)}"},
+        json_body={"last_login_at": now_iso()},
+        prefer="return=minimal",
+    )
+    return token
+
+
+def revoke_session(token: str):
+    if token:
+        _req("DELETE", "sessions", params={"token": f"eq.{token}"}, prefer="return=minimal")
+
+
+def revoke_user_sessions(user_id: int):
+    _req("DELETE", "sessions", params={"user_id": f"eq.{int(user_id)}"}, prefer="return=minimal")
+
+
+def get_session_user(token: str):
+    if not token:
+        return None
+    now = time.time()
+    rows = _req(
+        "GET",
+        "sessions",
+        params={"token": f"eq.{token}", "expires_at": f"gt.{now}", "select": "user_id", "limit": "1"},
+    )
+    if not rows:
+        return None
+    return get_user(rows[0]["user_id"])
+
+
+def find_user_by_email(email: str):
+    email_norm = (email or "").strip().lower()
+    if not email_norm:
+        return None
+    rows = _req(
+        "GET",
+        "users",
+        params={"email": f"ilike.{email_norm}", "order": "id.asc", "limit": "1"},
+    )
+    return rows[0] if rows else None
+
+
+def register_email_user(email: str, password: str, name: str, office_name: str = ""):
+    email_norm = (email or "").strip().lower()
+    if not email_norm or "@" not in email_norm:
+        return None, "올바른 이메일 주소를 입력해 주세요."
+    if not password or len(password) < 4:
+        return None, "비밀번호는 4자 이상 입력해 주세요."
+    existing = find_user_by_email(email_norm)
+    if existing:
+        if existing.get("password_hash"):
+            return None, "이미 가입된 이메일 주소입니다. 로그인해 주세요."
+        patch = {
+            "password_hash": generate_password_hash(password),
+            "last_login_at": now_iso(),
+        }
+        if (name or "").strip() and not existing.get("name"):
+            patch["name"] = name.strip()
+        if (office_name or "").strip() and not existing.get("office_name"):
+            patch["office_name"] = office_name.strip()
+        updated = update_user_fields(existing["id"], patch)
+        return updated, None
+    is_admin = (not has_any_admin()) or (email_norm in ADMIN_EMAILS)
+    role = "admin" if is_admin else "broker"
+    status = "active" if (is_admin or AUTO_APPROVE) else "pending"
+    ts = now_iso()
+    rows = _req(
+        "POST",
+        "users",
+        json_body={
+            "provider": "email",
+            "provider_id": email_norm,
+            "email": email_norm,
+            "name": (name or "").strip() or email_norm.split("@")[0],
+            "password_hash": generate_password_hash(password),
+            "role": role,
+            "status": status,
+            "office_name": (office_name or "").strip(),
+            "broker_name": (name or "").strip(),
+            "created_at": ts,
+            "last_login_at": ts,
+        },
+        prefer="return=representation",
+    )
+    return (rows[0] if rows else None), None
+
+
+def verify_email_login(email: str, password: str):
+    email_norm = (email or "").strip().lower()
+    user = find_user_by_email(email_norm)
+    if not user or not user.get("password_hash"):
+        return None, "이메일 또는 비밀번호가 올바르지 않습니다."
+    if not check_password_hash(user["password_hash"], password or ""):
+        return None, "이메일 또는 비밀번호가 올바르지 않습니다."
+    return user, None
+
+
+def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, avatar_url: str = ""):
+    pid = str(provider_id or "").strip()
+    if not pid:
+        raise ValueError("Missing provider_id")
+    email_norm = (email or "").strip().lower()
+    row = find_user_by_provider(provider, pid)
+    ts = now_iso()
+    if row:
+        patch = {"last_login_at": ts}
+        if email_norm:
+            patch["email"] = email_norm
+        if (name or "").strip():
+            patch["name"] = name.strip()
+        rows = _req(
+            "PATCH",
+            "users",
+            params={"id": f"eq.{row['id']}"},
+            json_body=patch,
+            prefer="return=representation",
+        )
+        return rows[0] if rows else row
+
+    # Link to existing user when the same email already exists (e.g., email signup -> Kakao login)
+    if email_norm:
+        by_email = find_user_by_email(email_norm)
+        if by_email:
+            patch = {"last_login_at": ts}
+            if not by_email.get("name") and (name or "").strip():
+                patch["name"] = name.strip()
+            if not by_email.get("profile_img") and avatar_url:
+                patch["profile_img"] = avatar_url
+            return update_user_fields(by_email["id"], patch)
+
+    is_admin = (not has_any_admin()) or (bool(email_norm) and email_norm in ADMIN_EMAILS)
+    role = "admin" if is_admin else "broker"
+    status = "active" if (is_admin or AUTO_APPROVE) else "pending"
+    rows = _req(
+        "POST",
+        "users",
+        json_body={
+            "provider": provider,
+            "provider_id": pid,
+            "email": email_norm,
+            "name": (name or "").strip() or f"{provider} 사용자",
+            "role": role,
+            "status": status,
+            "broker_name": (name or "").strip(),
+            "profile_img": (avatar_url or "").strip(),
+            "created_at": ts,
+            "last_login_at": ts,
+        },
+        prefer="return=representation",
+    )
+    return rows[0]
+
+
+def make_oauth_state(provider: str) -> str:
+    now = time.time()
+    try:
+        _req("DELETE", "oauth_states", params={"created_at": f"lt.{now - OAUTH_STATE_TTL_SEC}"}, prefer="return=minimal")
+    except Exception:
+        pass
+    state = secrets.token_urlsafe(24)
+    _req("POST", "oauth_states", json_body={"state": state, "provider": provider, "created_at": now}, prefer="return=minimal")
+    return state
+
+
+def consume_oauth_state(state: str, provider: str) -> bool:
+    if not state:
+        return False
+    now = time.time()
+    rows = _req(
+        "GET",
+        "oauth_states",
+        params={"state": f"eq.{state}", "provider": f"eq.{provider}", "created_at": f"gt.{now - OAUTH_STATE_TTL_SEC}", "limit": "1"},
+    )
+    if not rows:
+        return False
+    _req("DELETE", "oauth_states", params={"state": f"eq.{state}"}, prefer="return=minimal")
+    return True
+
+
+def update_user_fields(uid: int, patch: dict):
+    rows = _req("PATCH", "users", params={"id": f"eq.{int(uid)}"}, json_body=patch, prefer="return=representation")
+    return rows[0] if rows else None
+
+
+def list_users_with_counts():
+    users = _req("GET", "users", params={"order": "id.desc"})
+    listings = _req("GET", "listings", params={"select": "owner_user_id"})
+    counts = {}
+    for l in listings:
+        oid = l.get("owner_user_id") or 0
+        counts[oid] = counts.get(oid, 0) + 1
+    out = []
+    for u in users:
+        d = public_user(u)
+        d["listing_count"] = counts.get(u["id"], 0)
+        out.append(d)
+    order = {"pending": 0, "active": 1, "suspended": 2}
+    out.sort(key=lambda x: (order.get(x.get("status"), 9), -int(x.get("id") or 0)))
+    return out
+
+
+def list_listings(owner_user_id=None):
+    params = {"order": "updated_at.desc,id.desc"}
+    if owner_user_id is not None:
+        params["owner_user_id"] = f"eq.{int(owner_user_id)}"
+    return _req("GET", "listings", params=params)
+
+
+def get_listing(lid: int):
+    rows = _req("GET", "listings", params={"id": f"eq.{int(lid)}", "limit": "1"})
+    return rows[0] if rows else None
+
+
+def create_listing(data: dict):
+    rows = _req("POST", "listings", json_body=data, prefer="return=representation")
+    return rows[0] if rows else None
+
+
+def update_listing(lid: int, patch: dict):
+    rows = _req("PATCH", "listings", params={"id": f"eq.{int(lid)}"}, json_body=patch, prefer="return=representation")
+    return rows[0] if rows else None
+
+
+def delete_listing(lid: int):
+    _req("DELETE", "listings", params={"id": f"eq.{int(lid)}"}, prefer="return=minimal")
+
+
+def list_all_listings_admin():
+    listings = _req("GET", "listings", params={"order": "updated_at.desc,id.desc"})
+    users = _req("GET", "users", params={"select": "id,name,office_name,email"})
+    umap = {u["id"]: u for u in users}
+    for l in listings:
+        u = umap.get(l.get("owner_user_id")) or {}
+        l["owner_name"] = u.get("name") or ""
+        l["owner_office"] = u.get("office_name") or ""
+        l["owner_email"] = u.get("email") or ""
+    return listings
