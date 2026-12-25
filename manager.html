@@ -3185,22 +3185,35 @@ if (_btnAddStaff) {
 
 const _officeQInp = document.getElementById("sOfficeQuery");
 let _suggestTimer = null;
+let _suggestSeq = 0;
+let _suggestAbort = null;
 if (_officeQInp) {
-  _officeQInp.addEventListener("input", () => {
+  const _runSuggest = () => {
     clearTimeout(_suggestTimer);
+    if (_suggestAbort) { try { _suggestAbort.abort(); } catch (e) {} _suggestAbort = null; }
     const q = (_officeQInp.value || "").trim();
     const dd = document.getElementById("officeSuggestDd");
-    if (!q) { if (dd) dd.hidden = true; return; }
+    if (!q || /^[\u3131-\u314e]+$/.test(q)) {
+      _suggestSeq++;
+      if (dd) dd.hidden = true;
+      return;
+    }
+    const mySeq = ++_suggestSeq;
     _suggestTimer = setTimeout(async () => {
+      const curQ = (_officeQInp.value || "").trim();
+      if (mySeq !== _suggestSeq || curQ !== q) return;
+      const ac = new AbortController();
+      _suggestAbort = ac;
       try {
-        const d = await fetch(`api/broker_suggest?q=${encodeURIComponent(q)}`).then(r => r.json());
+        const d = await fetch(`api/broker_suggest?q=${encodeURIComponent(q)}`, { signal: ac.signal }).then(r => r.json());
+        if (mySeq !== _suggestSeq || ((_officeQInp.value || "").trim() !== q)) return;
         if (d && d.index) updateOfficeIndexHint(d.index);
         if (!dd) return;
         const items = (d && d.items) || [];
         if (!items.length) {
           dd.innerHTML = (d && d.index && d.index.syncing)
-            ? `<div style="padding:10px 12px;font-size:12px;color:var(--muted);">자동완성 색인 준비 중… 오른쪽 [검색] 버튼으로 정확한 상호·대표자명을 바로 조회할 수 있어요.</div>`
-            : `<div style="padding:10px 12px;font-size:12px;color:var(--muted);">포함된 사무소가 아직 없어요. 오른쪽 [검색] 버튼을 눌러 실시간 조회해 보세요.</div>`;
+            ? `<div style="padding:10px 12px;font-size:12px;color:var(--muted);">자동완성 색인 준비 중… 오른쪽 [검색] 버튼으로 조회할 수 있어요.</div>`
+            : `<div style="padding:10px 12px;font-size:12px;color:var(--muted);">'${esc(q)}'에 해당하는 사무소가 없어요.</div>`;
           dd.hidden = false;
           return;
         }
@@ -3208,19 +3221,37 @@ if (_officeQInp) {
           <button type="button" data-sug-office="${i}" style="display:block;width:100%;text-align:left;padding:8px 11px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);cursor:pointer;font-size:12px;line-height:1.4;">
             <div style="display:flex;justify-content:space-between;gap:8px;">
               <b>${esc(x.office_name)}</b>
-              <span style="color:var(--accent);font-size:11px;font-weight:700;white-space:nowrap;">개공 ${esc(x.broker_name || "-")}</span>
+              <span style="color:var(--accent);font-size:11px;font-weight:700;white-space:nowrap;">개공 ${esc(x.broker_name || "-")}${x.status_name && x.status_name !== "영업중" ? ` · ${esc(x.status_name)}` : ""}</span>
             </div>
-            <div style="font-size:11px;color:var(--muted);">${esc(x.reg_no)} · ${esc(x.office_addr)}${x.staff_cnt ? ` · ${esc(x.staff_cnt)}` : ""}</div>
+            <div style="font-size:11px;color:var(--muted);">${esc(x.reg_no)} · ${esc(x.office_addr)}${x.matched_agents ? ` · 소속 ${esc(x.matched_agents)}` : (x.staff_cnt ? ` · ${esc(x.staff_cnt)}` : "")}</div>
           </button>
         `).join("");
         dd.hidden = false;
         dd.querySelectorAll("[data-sug-office]").forEach(btn => {
           btn.addEventListener("click", () => {
+            _suggestSeq++;
+            if (_suggestAbort) { try { _suggestAbort.abort(); } catch (e) {} _suggestAbort = null; }
             applyPickedOffice(items[Number(btn.dataset.sugOffice)], true);
           });
         });
-      } catch (e) {}
-    }, 180);
+      } catch (e) {
+        // aborted or stale request — ignore silently
+      } finally {
+        if (_suggestAbort === ac) _suggestAbort = null;
+      }
+    }, 280);
+  };
+  _officeQInp.addEventListener("input", _runSuggest);
+  _officeQInp.addEventListener("compositionend", _runSuggest);
+  _officeQInp.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      clearTimeout(_suggestTimer);
+      _suggestSeq++;
+      if (_suggestAbort) { try { _suggestAbort.abort(); } catch (err) {} _suggestAbort = null; }
+      const b = document.getElementById("btnSearchOffice");
+      if (b) b.click();
+    }
   });
   document.addEventListener("click", e => {
     const dd = document.getElementById("officeSuggestDd");

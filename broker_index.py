@@ -470,22 +470,41 @@ def search(q: str, limit: int = 20, include_agents: bool = False) -> list[dict[s
     try:
         rows = conn.execute(
             """
-            SELECT DISTINCT b.*,
+            SELECT b.*,
+                (
+                    SELECT GROUP_CONCAT(DISTINCT a2.name || '(' || a2.role_label || ')')
+                    FROM broker_agents a2
+                    WHERE a2.reg_no = b.reg_no AND a2.name LIKE ?
+                ) AS matched_agents,
                 CASE
-                    WHEN b.office_name = ? OR b.broker_name = ? OR b.reg_no = ? THEN 0
-                    WHEN b.office_name LIKE ? OR b.broker_name LIKE ? OR b.reg_no LIKE ? THEN 1
-                    WHEN b.office_name LIKE ? OR b.broker_name LIKE ? OR b.reg_no LIKE ? THEN 2
-                    ELSE 3
+                    WHEN b.office_name = ? THEN 0
+                    WHEN b.broker_name = ? THEN 1
+                    WHEN b.reg_no = ? THEN 2
+                    WHEN b.office_name LIKE ? THEN 3
+                    WHEN b.office_name LIKE ? THEN 4
+                    WHEN b.broker_name LIKE ? THEN 5
+                    WHEN b.broker_name LIKE ? THEN 6
+                    WHEN b.reg_no LIKE ? THEN 7
+                    ELSE 8
                 END AS rank_score,
                 CASE WHEN b.status_name = '영업중' THEN 0 ELSE 1 END AS st_score
             FROM brokers b
-            LEFT JOIN broker_agents a ON a.reg_no = b.reg_no AND a.name LIKE ?
-            WHERE b.office_name LIKE ? OR b.broker_name LIKE ? OR b.reg_no LIKE ? OR a.name IS NOT NULL
+            WHERE b.office_name LIKE ?
+               OR b.broker_name LIKE ?
+               OR b.reg_no LIKE ?
+               OR EXISTS (SELECT 1 FROM broker_agents a WHERE a.reg_no = b.reg_no AND a.name LIKE ?)
             ORDER BY st_score ASC, rank_score ASC, b.office_name ASC
             LIMIT ?
             """,
-            (q, q, q, prefix, prefix, prefix, like, like, like, like, like, like, like, max(1, min(limit, 50))),
+            (like, q, q, q, prefix, like, prefix, like, like, like, like, like, like, max(1, min(limit, 50))),
         ).fetchall()
-        return [_row_to_item(conn, r, include_agents=include_agents) for r in rows]
+        out = []
+        for r in rows:
+            item = _row_to_item(conn, r, include_agents=include_agents)
+            ma = r["matched_agents"] or ""
+            if ma and q not in (item["office_name"] + item["broker_name"] + item["reg_no"]):
+                item["matched_agents"] = ma
+            out.append(item)
+        return out
     finally:
         conn.close()
