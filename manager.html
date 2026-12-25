@@ -546,13 +546,55 @@
   .legal-check-row label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: 600; cursor: pointer; }
   .legal-check-row input { width: auto; }
   @media print {
+    @page { size: A4; margin: 10mm; }
+    body, html { background: #fff !important; color: #000 !important; }
     body * { visibility: hidden !important; }
     #legalPrintArea, #legalPrintArea * { visibility: visible !important; }
     #legalPrintArea {
-      position: fixed !important; left: 0; top: 0; width: 100%; background: #fff !important; color: #000 !important;
-      padding: 16px; font-size: 11px; line-height: 1.45; z-index: 99999;
+      display: block !important; position: fixed !important; left: 0; top: 0; width: 100%;
+      background: #fff !important; color: #000 !important; padding: 0 !important;
+      border: 0 !important; box-shadow: none !important; z-index: 99999;
     }
     .no-print { display: none !important; }
+  }
+  /* 법정서식 A4 문서 미리보기 / 인쇄 전용 스타일 */
+  .lform {
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    color: #111; background: #fff; font-size: 10.5px; line-height: 1.4;
+  }
+  .lform-tag { font-size: 9px; color: #334155; margin-bottom: 3px; }
+  .lform-title {
+    text-align: center; font-size: 17px; font-weight: 800; letter-spacing: 2px;
+    margin: 2px 0 3px; color: #000;
+  }
+  .lform-sub { text-align: center; font-size: 10px; color: #333; margin-bottom: 8px; }
+  .lform-sec {
+    font-size: 11px; font-weight: 800; color: #000; margin: 9px 0 3px;
+    border-bottom: 1.5px solid #111; padding-bottom: 2px;
+  }
+  .lform-tbl {
+    width: 100%; border-collapse: collapse; table-layout: fixed;
+    border: 1.2px solid #222; margin-bottom: 4px; page-break-inside: avoid;
+  }
+  .lform-tbl th, .lform-tbl td {
+    border: 0.7px solid #444; padding: 3.5px 5px; vertical-align: middle;
+    word-break: break-word; color: #111; text-align: left;
+  }
+  .lform-tbl th {
+    background: #eef2f6; font-weight: 700; text-align: center; font-size: 10px;
+  }
+  .lform-tbl td.c { text-align: center; }
+  .lform-tbl td.pre { white-space: pre-wrap; vertical-align: top; }
+  .lform-chk { display: inline-block; margin-right: 7px; font-size: 10px; }
+  .lform-box-note {
+    border: 0.8px solid #444; background: #fafafa; padding: 5px 7px;
+    font-size: 9.5px; color: #222; margin-top: 6px; line-height: 1.45;
+  }
+  .lform-date {
+    text-align: right; font-size: 11px; font-weight: 700; margin: 10px 2px 6px; color: #111;
+  }
+  .lform-foot {
+    margin-top: 6px; font-size: 9px; color: #555; text-align: right;
   }
   @media (max-width: 860px) {
     .img-grid { grid-template-columns: 1fr; }
@@ -3388,36 +3430,167 @@ const LAW_FORM_URLS = {
   contract: "https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lspttninfSeq=106767",
 };
 
+function lchk(label, checked) {
+  return `<span class="lform-chk">${checked ? "■" : "□"} ${esc(label)}</span>`;
+}
+
 function buildLegalPrintHtml() {
   if (!_legalItem) return "";
+  const it = _legalItem;
   const s = STATE.settings || {};
-  const secs = LEGAL_SCHEMA[_legalTab] || [];
-  const data = _legalDraft[_legalTab] || {};
-  const titleMap = {
-    disc_1: "중개대상물 확인·설명서 [Ⅰ] 주거용 건축물",
-    disc_2: "중개대상물 확인·설명서 [Ⅱ] 비주거용 건축물",
-    disc_3: "중개대상물 확인·설명서 [Ⅲ] 토지",
-    disc_4: "중개대상물 확인·설명서 [Ⅳ] 입목·광업재단·공장재단",
-    contract: "부동산 거래계약서 (공인중개사법 시행령 제22조)",
-  };
-  return `
-    <h2 style="margin:0 0 8px;font-size:16px;text-align:center;color:#111;">${esc(titleMap[_legalTab] || "법정 서식")}</h2>
-    <div style="font-size:11px;margin-bottom:10px;border-bottom:1.5px solid #111;padding-bottom:6px;color:#111;">
-      <b>소재지:</b> ${esc(_legalItem.address)} | <b>물건종류:</b> ${esc(_legalItem.prop_type)} | <b>거래:</b> ${esc(priceText(_legalItem))} | <b>전용/대지:</b> ${_legalItem.area_exclusive_sqm || "-"}㎡ / ${_legalItem.area_land_sqm || "-"}㎡<br>
-      <b>개업공인중개사:</b> ${esc(s.office_name || "")} (${esc(s.broker_name || "")}${s.reg_no ? `, 등록번호 ${esc(s.reg_no)}` : ""}${s.office_phone ? `, ${esc(s.office_phone)}` : ""})
-    </div>
-    ${secs.map(sec => `
-      <div style="margin-bottom:10px;">
-        <div style="font-weight:800;font-size:11.5px;background:#f1f5f9;color:#111;padding:4px 8px;border:1px solid #94a3b8;">${esc(sec.sec)}</div>
-        <table style="width:100%;border-collapse:collapse;font-size:11px;color:#111;">
-          ${sec.fields.map(([k, lbl]) => `<tr><th style="width:30%;text-align:left;border:1px solid #cbd5e1;padding:4px 8px;background:#f8fafc;color:#111;vertical-align:top;">${esc(lbl)}</th><td style="border:1px solid #cbd5e1;padding:4px 8px;white-space:pre-wrap;color:#111;">${esc(data[k] || "")}</td></tr>`).join("")}
+  const d = _legalDraft[_legalTab] || {};
+  const today = new Date();
+  const y = today.getFullYear(), m = today.getMonth() + 1, day = today.getDate();
+  const dealLbl = it.deal_type || "거래";
+  const areaEx = Number(it.area_exclusive_sqm || 0) > 0 ? `${it.area_exclusive_sqm}㎡` : "";
+  const areaSup = Number(it.area_supply_sqm || 0) > 0 ? `${it.area_supply_sqm}㎡` : "";
+  const areaLand = Number(it.area_land_sqm || 0) > 0 ? `${it.area_land_sqm}㎡` : "";
+  const flStr = [it.floor, it.total_floor ? `총 ${it.total_floor}` : ""].filter(Boolean).join(" / ");
+  const brokerBlock = `
+    <table class="lform-tbl">
+      <colgroup><col style="width:14%"><col style="width:16%"><col style="width:24%"><col style="width:13%"><col style="width:21%"><col style="width:12%"></colgroup>
+      <tr>
+        <th rowspan="2">개업<br>공인중개사</th>
+        <th>사무소 소재지</th><td colspan="4">${esc(s.office_address || "")}</td>
+      </tr>
+      <tr>
+        <th>사무소 명칭</th><td>${esc(s.office_name || "")}</td>
+        <th>등록번호</th><td>${esc(s.reg_no || "")}</td>
+        <td rowspan="2" class="c" style="font-size:9.5px;color:#444;">(서명·날인)</td>
+      </tr>
+      <tr>
+        <th>대표 / 연락처</th>
+        <th>대표 성명</th><td>${esc(s.broker_name || "")}</td>
+        <th>전화번호</th><td>${esc(s.office_phone || "")}</td>
+      </tr>
+    </table>
+  `;
+
+  if (_legalTab === "contract") {
+    const cd = d.contract_date || `${y}-${String(m).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+    return `
+      <div class="lform">
+        <div class="lform-tag">공인중개사법 시행령 제22조 (거래계약서 기재사항 반영 표준 양식)</div>
+        <div class="lform-title">부동산 ${esc(dealLbl)} 계약서</div>
+        <div class="lform-sub">${lchk("매매", dealLbl === "매매")} ${lchk("전세", dealLbl === "전세")} ${lchk("월세", dealLbl === "월세" || dealLbl === "단기임대")} ${lchk("교환", dealLbl === "교환")}</div>
+
+        <div class="lform-sec">1. 부동산의 표시</div>
+        <table class="lform-tbl">
+          <colgroup><col style="width:16%"><col style="width:34%"><col style="width:16%"><col style="width:34%"></colgroup>
+          <tr><th>소재지</th><td colspan="3">${esc(it.address || "")}</td></tr>
+          <tr><th>물건종류</th><td>${esc(it.prop_type || "")}</td><th>대지 / 전용</th><td>${esc([areaLand ? `대지 ${areaLand}` : "", areaEx ? `전용 ${areaEx}` : "", areaSup ? `공급 ${areaSup}` : ""].filter(Boolean).join(" / ") || "-")}</td></tr>
+          <tr><th>층수 / 방향</th><td>${esc([flStr, it.direction].filter(Boolean).join(" · ") || "-")}</td><th>사용승인일</th><td>${esc(fmtDateStr(it.approval_date || "") || "-")}</td></tr>
         </table>
+
+        <div class="lform-sec">2. 계약 내용 (거래금액 · 지급일자 · 인도 · 권리이전 · 교부일)</div>
+        <table class="lform-tbl">
+          <colgroup><col style="width:20%"><col style="width:80%"></colgroup>
+          <tr><th>거래금액 / 보증금</th><td><b>${esc(priceText(it))}</b></td></tr>
+          <tr><th>계약금</th><td>${esc(d.deposit || "")}</td></tr>
+          <tr><th>중도금</th><td>${esc(d.mid_pay || "")}</td></tr>
+          <tr><th>잔금</th><td>${esc(d.balance || "")}</td></tr>
+          <tr><th>차임(월세) 및 지급일</th><td>${esc(d.rent_pay_day || "")}</td></tr>
+          <tr><th>물건의 인도일시</th><td>${esc(d.delivery_date || "")}</td></tr>
+          <tr><th>권리이전의 내용</th><td>${esc(d.right_transfer || "")}</td></tr>
+          <tr><th>계약의 조건·기한</th><td>${esc(d.conditions || "")}</td></tr>
+          <tr><th>확인·설명서 교부일자</th><td>${esc(d.disc_issue_date || "")}</td></tr>
+          <tr><th>특약사항<br><span style="font-weight:400;font-size:9px;">(그 밖의 약정)</span></th><td class="pre" style="min-height:70px;height:80px;">${esc(d.special_terms || "")}</td></tr>
+        </table>
+
+        <div class="lform-box-note">
+          본 계약에 관하여 매도인(임대인)과 매수인(임차인)은 합의에 따라 위와 같이 계약을 체결하고, 그 증명으로 계약서를 작성하여 기명·날인 후 각 1통씩 보관한다. (개업공인중개사는 공인중개사법 시행령 제22조제2항에 따라 본 계약서 사본을 5년간 보존한다.)
+        </div>
+        <div class="lform-date">계약일: ${esc(cd)}</div>
+
+        <div class="lform-sec">3. 거래당사자 및 개업공인중개사</div>
+        <table class="lform-tbl">
+          <colgroup><col style="width:14%"><col style="width:14%"><col style="width:30%"><col style="width:14%"><col style="width:16%"><col style="width:12%"></colgroup>
+          <tr><th rowspan="2">매도인<br>(임대인)</th><th>성명/상호</th><td>${esc(d.seller_name || "")}</td><th>생년월일<br>/사업자</th><td>${esc(d.seller_birth || "")}</td><td rowspan="2" class="c" style="font-size:9.5px;color:#444;">(서명·날인)</td></tr>
+          <tr><th>주소</th><td>${esc(d.seller_addr || "")}</td><th>연락처</th><td>${esc(d.seller_phone || "")}</td></tr>
+          <tr><th rowspan="2">매수인<br>(임차인)</th><th>성명/상호</th><td>${esc(d.buyer_name || "")}</td><th>생년월일<br>/사업자</th><td>${esc(d.buyer_birth || "")}</td><td rowspan="2" class="c" style="font-size:9.5px;color:#444;">(서명·날인)</td></tr>
+          <tr><th>주소</th><td>${esc(d.buyer_addr || "")}</td><th>연락처</th><td>${esc(d.buyer_phone || "")}</td></tr>
+        </table>
+        ${brokerBlock}
+        <div class="lform-foot">비비맵 - 매물관리 · 공인중개사법 시행령 제22조 기준 출력물</div>
       </div>
-    `).join("")}
-    <div style="margin-top:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;font-size:11px;text-align:center;color:#111;">
-      <div style="border:1px solid #94a3b8;padding:10px 6px;">매도인(임대인)<br><br>________________ (서명·날인)</div>
-      <div style="border:1px solid #94a3b8;padding:10px 6px;">매수인(임차인)<br><br>________________ (서명·날인)</div>
-      <div style="border:1px solid #94a3b8;padding:10px 6px;">개업공인중개사<br><br>${esc(s.broker_name || "____________")} (서명·날인)</div>
+    `;
+  }
+
+  const formMeta = {
+    disc_1: { no: "제20호서식", sub: "[Ⅰ] 주거용 건축물", cats: ["단독주택","공동주택","주거용 오피스텔"] },
+    disc_2: { no: "제20호의2서식", sub: "[Ⅱ] 비주거용 건축물", cats: ["상업용","업무용","공업용"] },
+    disc_3: { no: "제20호의3서식", sub: "[Ⅲ] 토지", cats: [] },
+    disc_4: { no: "제20호의4서식", sub: "[Ⅳ] 입목·광업재단·공장재단", cats: ["공장재단","광업재단","입목"] },
+  };
+  const fm = formMeta[_legalTab] || formMeta.disc_1;
+  const catRow = fm.cats.length
+    ? fm.cats.map(c => lchk(c, (d.subtype || "") === c)).join(" ")
+    : esc(it.prop_type || "토지");
+
+  return `
+    <div class="lform">
+      <div class="lform-tag">■ 공인중개사법 시행규칙 [별지 ${esc(fm.no)}]</div>
+      <div class="lform-title">중개대상물 확인·설명서 ${esc(fm.sub)}</div>
+      <div class="lform-sub">${catRow} &nbsp;&nbsp;|&nbsp;&nbsp; ${lchk("매매", dealLbl === "매매")} ${lchk("전세", dealLbl === "전세")} ${lchk("월세", dealLbl === "월세" || dealLbl === "단기임대")}</div>
+
+      <div class="lform-sec">Ⅰ. 개업공인중개사 기본 확인사항</div>
+      <table class="lform-tbl">
+        <colgroup><col style="width:18%"><col style="width:32%"><col style="width:18%"><col style="width:32%"></colgroup>
+        <tr><th>① 대상물건<br>소재지</th><td colspan="3">${esc(it.address || "")}</td></tr>
+        <tr><th>토지 (지목/면적)</th><td>공부: ${esc(d.jimok_pub || "-")} / 실제: ${esc(d.jimok_act || "-")}<br>면적/지분: ${esc(d.land_share || areaLand || "-")}</td><th>건축물<br>(용도/구조)</th><td>공부: ${esc(d.use_pub || "-")} / 실제: ${esc(d.use_act || "-")}<br>구조: ${esc(d.structure || "-")} · ${esc(it.approval_date ? fmtDateStr(it.approval_date) : "-")}</td></tr>
+        <tr><th>전용/공급/층수</th><td>${esc(d.area_note || [areaEx ? `전용 ${areaEx}` : "", areaSup ? `공급 ${areaSup}` : "", flStr].filter(Boolean).join(" · ") || "-")}</td><th>위반건축물 여부<br>및 내진설계</th><td>${esc(d.violation || "적법")}${d.seismic ? `<br>내진: ${esc(d.seismic)}` : ""}</td></tr>
+        <tr><th>② 소유권<br>관한 사항</th><td>${esc(d.owner_rights || "")}</td><th>소유권 외<br>권리사항</th><td>${esc(d.other_rights || "")}</td></tr>
+        ${_legalTab === "disc_1" ? `
+        <tr><th>신탁 / 공동담보</th><td>${esc([d.trust, d.joint_mort].filter(Boolean).join(" / ") || "-")}</td><th>갱신요구권 행사</th><td>${esc(d.renewal || "해당 없음")}</td></tr>
+        <tr><th>③ 용도지역·지구</th><td>${esc(d.zone || "")}</td><th>건폐율 / 용적률</th><td>${esc(d.bcr_far || "")}</td></tr>
+        <tr><th>도시계획시설 /<br>허가구역</th><td colspan="3">${esc([d.plan_fac, d.permit_area].filter(Boolean).join(" · ") || "-")}</td></tr>
+        <tr><th>④ 임대차 확인</th><td colspan="3">확정일자: ${esc(d.fixed_date_info || "해당 없음")} | 체납정보: ${esc(d.tax_info || "해당 없음")} | 전입세대: ${esc(d.movein_cert || "해당 없음")}${d.top_repay ? ` | 최우선변제: ${esc(d.top_repay)}` : ""}${d.priv_rental ? ` | 민간임대: ${esc(d.priv_rental)}` : ""}</td></tr>
+        ` : _legalTab === "disc_3" ? `
+        <tr><th>③ 용도지역·지구</th><td>${esc(d.zone || "")}</td><th>건폐율 / 용적률</th><td>${esc(d.bcr_far || "")}</td></tr>
+        <tr><th>도시계획·허가구역</th><td colspan="3">${esc([d.plan_fac, d.permit_area].filter(Boolean).join(" · ") || "-")}</td></tr>
+        ` : _legalTab === "disc_4" ? `
+        <tr><th>등기부 상세내역</th><td colspan="3" class="pre">${esc(d.reg_detail || "")}</td></tr>
+        <tr><th>용도지역·제한</th><td colspan="3">${esc(d.zone || "")}</td></tr>
+        ` : `
+        <tr><th>③ 용도지역·지구</th><td>${esc(d.zone || "")}</td><th>건폐율 / 용적률</th><td>${esc(d.bcr_far || "")}</td></tr>
+        <tr><th>민간임대 / 갱신</th><td colspan="3">${esc([d.priv_rental, d.renewal].filter(Boolean).join(" / ") || "-")}</td></tr>
+        `}
+        <tr><th>입지 / 도로 / 교통</th><td>${esc([d.road, d.transit, d.school].filter(Boolean).join(" · ") || "-")}</td><th>주차 / 관리</th><td>주차: ${esc(d.parking_type || it.parking || "-")}<br>${esc(d.mgmt_method || d.security_mgmt || "-")}</td></tr>
+        <tr><th>비선호시설(1km)</th><td>${esc(d.dislike_1km || "-")}</td><th>공시지가 / 조세</th><td>${esc([d.jiga_pub, d.taxes].filter(Boolean).join(" · ") || "-")}</td></tr>
+      </table>
+
+      <div class="lform-sec">Ⅱ. 개업공인중개사 세부 확인사항 (실제 권리 · 시설 · 상태)</div>
+      <table class="lform-tbl">
+        <colgroup><col style="width:20%"><col style="width:80%"></colgroup>
+        <tr><th>실제 권리관계 /<br>비공시 권리</th><td class="pre">${esc(d.undisclosed || "")}</td></tr>
+        ${_legalTab === "disc_1" || _legalTab === "disc_2" ? `
+        <tr><th>시설물 상태</th><td>수도·전기·배수: ${esc(d.fac_water_elec || "-")} | 가스·난방: ${esc(d.fac_gas_heat || "-")} | 소방·승강기: ${esc(d.fac_fire_elev || "-")}</td></tr>
+        <tr><th>벽면·바닥·도배</th><td>${esc(d.wall_floor || "-")}</td></tr>
+        <tr><th>환경 조건</th><td>${esc(d.env || "-")}</td></tr>
+        ` : ``}
+        <tr><th>현장안내자</th><td>${esc(d.guide_person || "")}</td></tr>
+      </table>
+
+      <div class="lform-sec">Ⅲ. 중개보수 및 실비의 금액과 산출내역</div>
+      <table class="lform-tbl">
+        <colgroup><col style="width:20%"><col style="width:80%"></colgroup>
+        <tr><th>거래예정금액</th><td>${esc(priceText(it))}</td></tr>
+        <tr><th>중개보수 · 실비</th><td>${esc(d.broker_fee || "")}</td></tr>
+      </table>
+
+      <div class="lform-box-note">
+        공인중개사법 제25조제3항 및 같은 법 시행령 제21조제3항에 따라 위와 같이 확인·설명하고, 매도(임대)의뢰인과 매수(임차)의뢰인에게 이 확인·설명서를 교부합니다.
+      </div>
+      <div class="lform-date">${y}년 ${m}월 ${day}일</div>
+      <table class="lform-tbl">
+        <colgroup><col style="width:16%"><col style="width:24%"><col style="width:10%"><col style="width:16%"><col style="width:24%"><col style="width:10%"></colgroup>
+        <tr>
+          <th>매도(임대)인</th><td></td><td class="c" style="font-size:9px;color:#444;">(서명·날인)</td>
+          <th>매수(임차)인</th><td></td><td class="c" style="font-size:9px;color:#444;">(서명·날인)</td>
+        </tr>
+      </table>
+      ${brokerBlock}
+      <div class="lform-foot">비비맵 - 매물관리 · 공인중개사법 시행규칙 별지 ${esc(fm.no)} 참고 출력물</div>
     </div>
   `;
 }
