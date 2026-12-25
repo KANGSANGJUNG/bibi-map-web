@@ -7837,6 +7837,8 @@ function applyViewMode(mode, save = true) {
   if (sw) sw.setAttribute("aria-checked", m === "pc" ? "true" : "false");
   if (save) {
     try { localStorage.setItem("bibi_view_mode_v1", m); } catch (e) {}
+    window.location.reload();
+    return;
   }
   const relayoutMap = () => {
     if (typeof kakaoState !== "undefined" && kakaoState.active && kakaoState.map) {
