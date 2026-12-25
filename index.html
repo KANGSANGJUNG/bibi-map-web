@@ -2235,7 +2235,6 @@ button:active { transform: scale(0.98); }
     <form class="search-wrap" id="searchForm" style="gap:6px;">
       <input id="searchInput" placeholder="지번·도로명·단지명 입력 (예: 387-1, 평산동 678-4)" autocomplete="off">
       <button type="submit" class="pill-toggle on" style="min-height:30px;white-space:nowrap;flex-shrink:0;padding:0 12px;">🔍 조회</button>
-      <button type="button" class="pill-toggle" id="btnCancelLookup" style="display:none;min-height:30px;white-space:nowrap;flex-shrink:0;padding:0 10px;border-color:#dc2626;color:#f87171;">✕ 취소</button>
       <div id="searchDropdown" class="search-dropdown" hidden></div>
     </form>
 
@@ -2244,7 +2243,6 @@ button:active { transform: scale(0.98); }
       <button type="button" class="unit-seg-btn on" data-unit="pyeong" aria-pressed="true">평</button>
     </div>
     <a href="manager" target="bibi_manager" class="theme-toggle-btn" id="btnManagerLink" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;" title="비비맵 - 매물관리">📋 매물관리</a>
-    <button type="button" class="theme-toggle-btn" id="btnThemeToggle" title="PC 화면 테마 전환 (라이트/다크)">🌙 다크</button>
   </div>
 
   <div class="workspace">
@@ -2302,15 +2300,15 @@ button:active { transform: scale(0.98); }
           <button type="button" class="ctrl-btn" id="btnGoogleToggle">구글지도(앱)</button>
         </div>
         <div class="kakao-toolbar" id="kakaoToolbar" hidden>
-          <div class="kakao-seg" role="group" aria-label="지도 종류">
-            <button type="button" class="kakao-seg-btn on" data-kakao-type="ROADMAP" aria-pressed="true">일반</button>
-            <button type="button" class="kakao-seg-btn" data-kakao-type="SKYVIEW" aria-pressed="false">스카이뷰</button>
+          <div class="kakao-seg" role="group" aria-label="지도 유형">
+            <button type="button" class="kakao-seg-btn on" data-kakao-type="ROADMAP" aria-pressed="true">🗺️ 일반</button>
+            <button type="button" class="kakao-seg-btn" data-kakao-type="SKYVIEW" aria-pressed="false">🛰️ 위성</button>
           </div>
-          <button type="button" class="ctrl-btn kakao-district-btn" id="btnKakaoDistrict" aria-pressed="false" title="지적편집도 겹쳐 보기">지적편집도</button>
+          <button type="button" class="ctrl-btn kakao-district-btn" id="btnKakaoDistrict" aria-pressed="false" title="지적도 겹쳐 보기">▦ 지적도</button>
         </div>
         <div class="map-float-links" aria-label="외부 부동산 지도 바로가기">
-          <a class="map-float-link naver" id="btnNaverLandOpen" target="_blank" rel="noopener" href="https://new.land.naver.com/search?sk=%EB%B6%80%EC%82%B0%EA%B4%91%EC%97%AD%EC%8B%9C%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%8F%99%2098-8"><span class="dot" aria-hidden="true"></span>네이버 부동산</a>
-          <a class="map-float-link conmarket" id="btnConmarketOpen" target="_blank" rel="noopener" href="https://www.conmarket.net/map?z=17&amp;lat=35.196122&amp;lng=129.064299&amp;pnu=2626010900100980008&amp;layers=recommend%2Ctrade%2Clisting"><span class="dot" aria-hidden="true"></span>콘마켓</a>
+          <a class="map-float-link naver" id="btnNaverLandOpen" target="_blank" rel="noopener" href="https://new.land.naver.com/search?sk=%EB%B6%80%EC%82%B0%EA%B4%91%EC%97%AD%EC%8B%9C%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%8F%99%2098-8">↗ 네이버 부동산</a>
+          <a class="map-float-link conmarket" id="btnConmarketOpen" target="_blank" rel="noopener" href="https://www.conmarket.net/map?z=17&amp;lat=35.196122&amp;lng=129.064299&amp;pnu=2626010900100980008&amp;layers=recommend%2Ctrade%2Clisting">↗ 콘마켓</a>
         </div>
         <div class="map-attrib">© OpenStreetMap contributors</div>
       </div>
@@ -3479,16 +3477,18 @@ function renderValuationHero(p) {
   return `
     <div class="val-hero">
       <div class="val-hero-top">
-        <span class="val-hero-title">추정가 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">(참고용)</span></span>
+        <span class="val-hero-title" style="display:inline-flex;align-items:center;gap:6px;">
+          <span>추정가</span>
+          <button type="button" id="btnValInfoModal" title="추정가 산정 기준 · 비교 요약 보기" style="width:20px;height:20px;border-radius:999px;border:1.5px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:900;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;">!</button>
+        </span>
         <span class="val-badge">${escapeHtml(badge)}</span>
       </div>
       <div class="val-hero-main">
         <span class="val-hero-amount">약 ${escapeHtml(fmtEokShort(use.est_total))}</span>
         <span class="val-hero-range">범위 ${escapeHtml(fmtEokShort(use.est_low))} ~ ${escapeHtml(fmtEokShort(use.est_high))}</span>
       </div>
-      <div class="val-hero-sub">${escapeHtml(areaTxt)}${use.basis ? ` · ${escapeHtml(fmtBasisText(use.basis))}` : ""}</div>
+      <div class="val-hero-sub">${escapeHtml(areaTxt)}</div>
       ${renderValuationSplit(use)}
-      <div class="val-hero-note">${escapeHtml(fmtUnitWordText(use.disclaimer || "감정평가액이 아닌 참고용 추정치입니다."))}</div>
     </div>`;
 }
 
@@ -3671,20 +3671,13 @@ function renderSidebar() {
         </div>`;
     }).join("");
     body.innerHTML = heroHtml + `
-      <div class="info-card">
-        <h3>추정가 비교 요약</h3>
-        <div class="kv-grid">
-          <div><div class="kv-label">대표 거래·매물가</div><div class="kv-val" style="color:var(--accent);">${p.priceText}</div></div>
-          <div><div class="kv-label">개별공시지가 ${p.officialYm ? `(${p.officialYm})` : ""}</div><div class="kv-val">${fmtOfficial(p.officialPrice, p.officialWon)}</div></div>
-          <div><div class="kv-label">대지면적</div><div class="kv-val">${fmtArea(p.landSqm)}</div></div>
-          <div><div class="kv-label">건물 연면적</div><div class="kv-val">${p.bldgSqm ? fmtArea(p.bldgSqm) : "-"}</div></div>
-        </div>
-        ${(sp && sp.mode === "summation") ? `<div class="lp-note" style="margin-top:8px;">적산법 적용 · 비교사례 ${Number(sp.land_comp_count || 0)}건에서 거래 당시 건물가를 뺀 순수 토지 배수 중앙값(${Number(sp.land_jiga_ratio || 0).toFixed(2)}배) + 건물 원가법 합산</div>` : ""}
-      </div>
       ${comps.length ? `
-      <div class="info-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-          <h3 style="margin:0;">비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건 · 지도 핀 연동</span></h3>
+      <details class="info-card" id="compListDetails" style="padding:10px 12px;">
+        <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;font-weight:800;font-size:13px;">
+          <span>비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건 · 지도 핀 호버/클릭</span></span>
+          <span style="font-size:11px;color:var(--accent);font-weight:700;">펼쳐보기 ▾</span>
+        </summary>
+        <div style="display:flex;justify-content:flex-end;margin:8px 0 6px;">
           <select id="compSortSelect" aria-label="비교사례 정렬" style="padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size:11.5px;font-weight:700;">
             <option value="dist" ${cSort === "dist" ? "selected" : ""}>거리순</option>
             <option value="date" ${cSort === "date" ? "selected" : ""}>최신순</option>
@@ -3693,9 +3686,34 @@ function renderSidebar() {
           </select>
         </div>
         ${compRowsHtml}
-      </div>` : ""}
-      ${(use && use.disclaimer) ? `<div style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;padding:0 2px;">※ ${escapeHtml(use.disclaimer)}</div>` : ""}
+      </details>` : ""}
     `;
+    const valInfoBtn = document.getElementById("btnValInfoModal");
+    if (valInfoBtn) {
+      valInfoBtn.addEventListener("click", () => {
+        const tblRow = (k, v) => `<tr><th style="text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);color:var(--ink-muted);font-size:12px;width:36%;white-space:nowrap;">${k}</th><td style="text-align:right;padding:7px 9px;border-bottom:1px solid var(--border);font-weight:700;font-size:12.5px;">${v}</td></tr>`;
+        const rows = [
+          tblRow("대표 거래·매물가", escapeHtml(p.priceText || "-")),
+          tblRow(`개별공시지가 ${p.officialYm ? `(${p.officialYm})` : ""}`, escapeHtml(fmtOfficial(p.officialPrice, p.officialWon))),
+          tblRow("대지면적", escapeHtml(fmtArea(p.landSqm))),
+          tblRow("건물 연면적", escapeHtml(p.bldgSqm ? fmtArea(p.bldgSqm) : "-")),
+        ];
+        if (sp) {
+          if (sp.mode === "summation") {
+            rows.push(tblRow("적산법 토지 배수", `중앙값 ${Number(sp.land_jiga_ratio || 0).toFixed(2)}배 (${Number(sp.land_comp_count || 0)}건)`));
+          }
+          rows.push(tblRow("건물 신축 재조달가", `약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}`));
+          rows.push(tblRow("잔가율 / 감가 후", `${Number(sp.bld_remain_pct || 0).toFixed(1)}% · 약 ${escapeHtml(fmtEokShort(sp.bld_est))}`));
+          rows.push(tblRow("건물 정보", `${escapeHtml(sp.bld_strct || "-")} · ${sp.bld_approval_year || "-"}년 (${sp.bld_age_years || 0}/${sp.bld_useful_life || 0}년)`));
+          if (sp.legacy_ratio_total) {
+            rows.push(tblRow("참고(단순 배수 총액)", `약 ${escapeHtml(fmtEokShort(sp.legacy_ratio_total))} (${Number(sp.legacy_ratio_median || 0).toFixed(2)}배)`));
+          }
+        }
+        const basisLine = use && use.basis ? `<div style="font-size:11.5px;color:var(--ink-muted);margin-top:10px;line-height:1.55;">· ${escapeHtml(fmtBasisText(use.basis))}</div>` : "";
+        const discLine = use && use.disclaimer ? `<div style="font-size:11px;color:var(--ink-muted);margin-top:6px;line-height:1.5;">※ ${escapeHtml(fmtUnitWordText(use.disclaimer))}</div>` : "";
+        openModal(`추정가 산정 기준 · ${p.jibun}`, `<table style="width:100%;border-collapse:collapse;border:1px solid var(--border);border-radius:10px;overflow:hidden;"><tbody>${rows.join("")}</tbody></table>${basisLine}${discLine}`);
+      });
+    }
     const compSel = document.getElementById("compSortSelect");
     if (compSel) {
       compSel.addEventListener("change", () => {
@@ -3708,6 +3726,7 @@ function renderSidebar() {
       lng: Number(c.lng),
       title: c.label || "-",
       amountText: c.comp_total ? `약 ${fmtEokShort(c.comp_total)}` : (c.comp_total_man ? `${Number(c.comp_total_man).toLocaleString()}만원` : "-"),
+      subText: [fmtValYm(c.deal_ym), (Number(c.dist_m) > 0 ? `${Math.round(Number(c.dist_m))}m` : ""), (c.comp_area ? `대지 ${fmtArea(c.comp_area)}` : "")].filter(Boolean).join(" · "),
     }));
     body.querySelectorAll(".sim-item-row").forEach(row => {
       row.addEventListener("click", () => {
@@ -4631,6 +4650,20 @@ function applyActFilter() {
 function renderActTab(body, p) {
   const pnu = p.pnu || "";
   if (!pnu) {
+    const qTry = (p.jibun || p.road || "").trim();
+    if (qTry && !p._actPnuTried) {
+      p._actPnuTried = true;
+      body.innerHTML = `<div class="info-card" style="text-align:center;padding:22px 14px;"><div style="font-weight:800;font-size:14px;margin-bottom:6px;">토지이음 행위제한</div><div style="font-size:12px;color:var(--ink-muted);">필지번호(PNU)를 자동으로 조회하는 중…</div></div>`;
+      fetch(`api/quick_parcel?q=${encodeURIComponent(qTry)}`).then(r => r.json()).then(qp => {
+        if (qp && qp.ok && /^\d{19}$/.test(String(qp.pnu || ""))) {
+          p.pnu = String(qp.pnu);
+          renderSidebar();
+        } else {
+          renderSidebar();
+        }
+      }).catch(() => renderSidebar());
+      return;
+    }
     body.innerHTML = `
       <div class="info-card" style="text-align:center;padding:22px 14px;">
         <div style="font-weight:800;font-size:14px;margin-bottom:6px;">토지이음 행위제한</div>
@@ -5226,6 +5259,9 @@ async function runAddressLookup(q, showCandidates = true, hint = null) {
         if (ld.trend) custom.trend = ld.trend;
         if (ld.trend_labels) custom.trendLabels = ld.trend_labels;
       }
+      if (!custom.pnu && typeof data.pnu === "string" && /^\d{19}$/.test(data.pnu)) custom.pnu = data.pnu;
+      if (!custom.pnu && data.place && typeof data.place.pnu === "string" && /^\d{19}$/.test(data.place.pnu)) custom.pnu = data.place.pnu;
+      if (!custom.pnu && _pendingQuickParcel && typeof _pendingQuickParcel.pnu === "string" && /^\d{19}$/.test(_pendingQuickParcel.pnu)) custom.pnu = _pendingQuickParcel.pnu;
       if (!custom.pnu && typeof data.store_pnu === "string" && /^\d{19}$/.test(data.store_pnu)) custom.pnu = data.store_pnu;
 
       if (b) {
@@ -5497,14 +5533,10 @@ function updateThemeButton(theme) {
   btn.setAttribute("aria-pressed", String(isDark));
 }
 function applyThemeMode() {
-  if (!desktopMq.matches) {
-    // 폰에서는 시스템(OS) 다크/라이트 설정 그대로 따름
-    document.documentElement.removeAttribute("data-theme");
-    return;
-  }
   let saved = "";
   try { saved = localStorage.getItem(THEME_KEY) || ""; } catch {}
-  const next = saved === "dark" ? "dark" : "light";
+  const osDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const next = (saved === "dark" || saved === "light") ? saved : (osDark ? "dark" : "light");
   document.documentElement.setAttribute("data-theme", next);
   updateThemeButton(next);
 }
@@ -5552,14 +5584,18 @@ function openFeasibilityModal(p) {
     ? `${lim.bcr.pct}% / ${lim.far.pct}% (조례 상한)`
     : `${p.feasibility.bcr} / ${p.feasibility.far}`;
   appState.feasibilityModalPnu = pnu || null;
-  openModal(`사업성 분석 · ${p.jibun}`, `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+    openModal(`사업성 분석 · ${p.jibun}`, `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
       <span style="font-size:12px;font-weight:700;color:var(--ink-muted);">면적 단위</span>
       ${unitSegHtml()}
     </div>
-    <p><strong>용도지역:</strong> ${escapeHtml(p.zone || "")}${p.roadCond ? ` (${escapeHtml(p.roadCond)})` : ""}</p>
-    <p><strong>법정 건폐율 / 용적률:</strong> ${escapeHtml(bcrFarText)}</p>
-    <p><strong>검토 의견:</strong> ${escapeHtml(p.feasibility.estFloor || "")} · ${escapeHtml(p.feasibility.yield || "")}</p>
+    <table style="width:100%;border-collapse:collapse;border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:10px;">
+      <tbody>
+        <tr><th style="text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);color:var(--ink-muted);font-size:12px;width:36%;">용도지역</th><td style="text-align:right;padding:7px 9px;border-bottom:1px solid var(--border);font-weight:700;font-size:12.5px;">${escapeHtml(p.zone || "")}${p.roadCond ? ` (${escapeHtml(p.roadCond)})` : ""}</td></tr>
+        <tr><th style="text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);color:var(--ink-muted);font-size:12px;">법정 건폐율 / 용적률</th><td style="text-align:right;padding:7px 9px;border-bottom:1px solid var(--border);font-weight:700;font-size:12.5px;color:var(--accent);">${escapeHtml(bcrFarText)}</td></tr>
+        <tr><th style="text-align:left;padding:7px 9px;color:var(--ink-muted);font-size:12px;">검토 의견</th><td style="text-align:right;padding:7px 9px;font-weight:700;font-size:12.5px;">${escapeHtml(p.feasibility.estFloor || "")} · ${escapeHtml(p.feasibility.yield || "")}</td></tr>
+      </tbody>
+    </table>
     ${detailHtml}
     <p style="color:var(--ink-muted);margin-top:10px;font-size:12px;">* 상세 권리분석 및 수익률 시뮬레이션은 비비 부동산 강상중 공인중개사(010-5512-7394)에게 문의해 주세요.</p>
   `);
@@ -6462,6 +6498,20 @@ function renderKakaoSimilarPins(p, items) {
     el.addEventListener("pointerdown", suppressMapClick);
     el.addEventListener("mousedown", suppressMapClick);
     el.addEventListener("touchstart", suppressMapClick, { passive: true });
+    let _pinHoverOv = null;
+    el.addEventListener("mouseenter", () => {
+      try {
+        if (_pinHoverOv) _pinHoverOv.setMap(null);
+        const hEl = document.createElement("div");
+        hEl.style.cssText = "background:#0f172a;color:#f8fafc;border:1.5px solid #fcd34d;border-radius:10px;padding:7px 10px;font-size:11.5px;line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.38);white-space:nowrap;pointer-events:none;";
+        hEl.innerHTML = `<div style="font-weight:800;color:#fcd34d;">#${idx + 1} ${escapeHtml(it.title || "-")}</div><div>${escapeHtml(it.amountText || "-")}${it.subText ? ` · ${escapeHtml(it.subText)}` : ""}</div>`;
+        _pinHoverOv = new kakao.maps.CustomOverlay({ position: pos, content: hEl, yAnchor: 1.55, zIndex: 25 });
+        _pinHoverOv.setMap(map);
+      } catch (e) {}
+    });
+    el.addEventListener("mouseleave", () => {
+      if (_pinHoverOv) { try { _pinHoverOv.setMap(null); } catch (e) {} _pinHoverOv = null; }
+    });
     el.addEventListener("click", async ev => {
       suppressMapClick(ev);
       selectKakaoSimilarPin(idx, false);
@@ -7596,6 +7646,36 @@ bindKakaoEvents();
 
 syncUnitToggle();
 renderAll();
+// 사업성 분석 · 추정가 산정 기준 등 모달 팝업 마우스/터치 드래그 이동 지원
+(function initDraggableIndexModals() {
+  document.querySelectorAll(".modal-card").forEach(card => {
+    const head = card.firstElementChild;
+    if (!head) return;
+    head.style.cursor = "grab";
+    head.style.userSelect = "none";
+    head.style.touchAction = "none";
+    let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    head.addEventListener("pointerdown", e => {
+      if (e.target.closest("button, a, input, select, textarea")) return;
+      dragging = true;
+      sx = e.clientX; sy = e.clientY;
+      ox = Number(card.dataset.dragX || 0);
+      oy = Number(card.dataset.dragY || 0);
+      try { head.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    head.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      const nx = Math.max(-window.innerWidth + 100, Math.min(window.innerWidth - 100, ox + (e.clientX - sx)));
+      const ny = Math.max(-window.innerHeight + 80, Math.min(window.innerHeight - 80, oy + (e.clientY - sy)));
+      card.dataset.dragX = String(nx);
+      card.dataset.dragY = String(ny);
+      card.style.transform = `translate(${nx}px, ${ny}px)`;
+    });
+    const end = () => { dragging = false; };
+    head.addEventListener("pointerup", end);
+    head.addEventListener("pointercancel", end);
+  });
+})();
 const _initAddrParam = (new URLSearchParams(window.location.search).get("addr") || "").trim();
 const _initAddr = _initAddrParam || "부산광역시 동래구 사직동 98-8";
 document.getElementById("searchInput").value = _initAddr;
