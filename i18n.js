@@ -8,10 +8,10 @@
 
   var STORAGE_KEY = "bibi_lang_v1";
   var LANGS = [
-    { code: "ko", label: "한국어", short: "KO" },
-    { code: "en", label: "English", short: "EN" },
-    { code: "zh", label: "中文", short: "ZH" },
-    { code: "ja", label: "日本語", short: "JA" }
+    { code: "ko", label: "한국어", short: "KO", flag: "🇰🇷" },
+    { code: "en", label: "English", short: "EN", flag: "🇺🇸" },
+    { code: "zh", label: "中文", short: "ZH", flag: "🇨🇳" },
+    { code: "ja", label: "日本語", short: "JA", flag: "🇯🇵" }
   ];
   var DEFAULT_LANG = "ko";
   var ATTRS = ["placeholder", "title", "aria-label", "alt"];
@@ -319,6 +319,8 @@
     var wraps = document.querySelectorAll("[data-bibi-lang]");
     for (var i = 0; i < wraps.length; i++) {
       var w = wraps[i];
+      var f = w.querySelector(".bibi-lang-ico");
+      if (f) f.textContent = meta.flag;
       var b = w.querySelector(".bibi-lang-cur");
       if (b) b.textContent = meta.short;
       var btn = w.querySelector(".bibi-lang-btn");
@@ -368,7 +370,8 @@
     ".bibi-lang{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;line-height:1}",
     ".bibi-lang-btn{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 9px;border:1px solid var(--border,#334155);border-radius:999px;background:var(--surface-alt,var(--card,#172033));color:var(--ink,#f8fafc);font:700 11.5px/1 -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Pretendard','Malgun Gothic',sans-serif;cursor:pointer;white-space:nowrap;flex:0 0 auto;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s}",
     ".bibi-lang-btn:hover{border-color:var(--accent,#2563eb)}",
-    ".bibi-lang-ico{font-size:12px;line-height:1}",
+    ".bibi-lang-ico{font-size:13px;line-height:1}",
+    ".bibi-lang-flag{font-size:13px;line-height:1;flex:0 0 auto}",
     ".bibi-lang-cur{letter-spacing:.02em}",
     ".bibi-lang-caret{font-size:9px;opacity:.75;margin-left:-1px}",
     ".bibi-lang-menu{position:absolute;top:calc(100% + 6px);right:0;min-width:172px;background:var(--panel,#111827);border:1px solid var(--border,#334155);border-radius:10px;padding:4px;box-shadow:0 12px 30px rgba(0,0,0,.35);z-index:4000;display:flex;flex-direction:column;gap:2px}",
@@ -410,7 +413,7 @@
     btn.setAttribute("aria-haspopup", "listbox");
     btn.setAttribute("aria-expanded", "false");
     btn.setAttribute("data-no-i18n", "1");
-    var ico = document.createElement("span"); ico.className = "bibi-lang-ico"; ico.textContent = "🌐";
+    var ico = document.createElement("span"); ico.className = "bibi-lang-ico"; ico.textContent = langMeta(cur).flag;
     var curEl = document.createElement("span"); curEl.className = "bibi-lang-cur"; curEl.textContent = langMeta(cur).short;
     var caret = document.createElement("span"); caret.className = "bibi-lang-caret"; caret.textContent = "▾";
     btn.appendChild(ico); btn.appendChild(curEl); btn.appendChild(caret);
@@ -426,9 +429,10 @@
       o.setAttribute("data-lang", l.code);
       o.setAttribute("aria-selected", l.code === cur ? "true" : "false");
       var chk = document.createElement("span"); chk.className = "bibi-lang-check"; chk.textContent = "✓";
+      var flg = document.createElement("span"); flg.className = "bibi-lang-flag"; flg.textContent = l.flag;
       var nm = document.createElement("span"); nm.className = "bibi-lang-name"; nm.textContent = l.label;
       var cd = document.createElement("span"); cd.className = "bibi-lang-code"; cd.textContent = l.short;
-      o.appendChild(chk); o.appendChild(nm); o.appendChild(cd);
+      o.appendChild(chk); o.appendChild(flg); o.appendChild(nm); o.appendChild(cd);
       o.addEventListener("click", function (ev) {
         ev.stopPropagation();
         setLanguage(l.code);
@@ -451,44 +455,17 @@
 
   function mountDropdowns() {
     if (!document.body) return;
-    var placed = [];
 
-    // 1) 매물관리: 상단 ⚙️ 설정 버튼 바로 왼쪽
+    // 다국어 선택기는 매물관리(manager) 헤더에만 1개 둔다.
+    // (매물분석·관리자·로그인 창 등 다른 화면에서는 드롭다운을 두지 않고 localStorage 값만 자동 적용)
+    // 매물관리 헤더: `관리자` 버튼(#btnAdmin)과 자리를 서로 바꿔, 다국어 선택기가 #btnAdmin 자리(설정 왼쪽)에 온다.
     var settingsBtn = document.getElementById("btnSettings");
     if (settingsBtn && settingsBtn.parentElement) {
+      var host = settingsBtn.parentElement;
       var dd1 = buildDropdown();
-      settingsBtn.parentElement.insertBefore(dd1, settingsBtn);
-      placed.push(dd1);
-    }
-
-    // 2) 관리자: 헤더의 매물관리 링크 앞
-    var adminLink = document.querySelector("header.topbar a[href='manager'], header.topbar a[href='manager.html']");
-    if (adminLink && adminLink.parentElement) {
-      var dd2 = buildDropdown();
-      adminLink.parentElement.insertBefore(dd2, adminLink);
-      placed.push(dd2);
-    }
-
-    // 3) 매물분석: 상단 헤더 오른쪽 끝
-    var cmHeader = document.querySelector(".cm-header");
-    if (cmHeader) {
-      var dd3 = buildDropdown("bibi-lang-mount-header");
-      cmHeader.appendChild(dd3);
-      placed.push(dd3);
-    }
-
-    // 4) 로그인 화면: 로그인 카드 우측 상단
-    var authCard = document.querySelector("#authOverlay .auth-card");
-    if (authCard) {
-      var dd4 = buildDropdown("bibi-lang-auth");
-      authCard.appendChild(dd4);
-      placed.push(dd4);
-    }
-
-    // 5) 어디에도 못 붙였으면 화면 우측 상단 고정
-    if (!placed.length) {
-      var dd5 = buildDropdown("bibi-lang-fixed");
-      document.body.appendChild(dd5);
+      var adminBtn = document.getElementById("btnAdmin");
+      if (adminBtn && adminBtn.parentElement === host) host.insertBefore(dd1, adminBtn);
+      else host.insertBefore(dd1, settingsBtn);
     }
 
     // 바깥 클릭·ESC로 닫기

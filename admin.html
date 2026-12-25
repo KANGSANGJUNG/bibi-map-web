@@ -83,8 +83,8 @@
     <span class="badge-admin">관리자</span>
   </div>
   <div class="spacer"></div>
-  <a class="btn" href="manager">📋 내 매물관리</a>
   <button type="button" class="btn" id="btnRefresh">🔄 새로고침</button>
+  <button type="button" class="btn" id="btnClose">닫기</button>
 </header>
 
 <div class="wrap" id="content">
@@ -307,6 +307,12 @@ async function switchTab(tab) {
 }
 
 document.getElementById("btnRefresh").addEventListener("click", loadOverview);
+document.getElementById("btnClose").addEventListener("click", () => {
+  // 매물관리에서 새 탭으로 열었으면 이 탭만 닫는다.
+  // 직접 URL로 연 경우처럼 브라우저가 close()를 무시하면 매물관리 화면으로 이동한다.
+  try { window.close(); } catch (e) {}
+  setTimeout(() => { location.href = "manager"; }, 220);
+});
 loadOverview();
 </script>
 </body>

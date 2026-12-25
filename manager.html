@@ -62,6 +62,7 @@
     --shadow: 0 10px 28px rgba(15,23,42,.12);
   }
   * { box-sizing: border-box; }
+  input:focus::placeholder, textarea:focus::placeholder { color: transparent !important; }
   html, body {
     margin: 0; padding: 0; height: 100%;
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
@@ -315,8 +316,25 @@
   .user-pill {
     display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
     padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--border);
+    min-width: 0; overflow: hidden; white-space: nowrap;
   }
-  .user-pill img { width: 18px; height: 18px; border-radius: 99px; object-fit: cover; }
+  .user-pill img { width: 18px; height: 18px; border-radius: 99px; object-fit: cover; flex: 0 0 auto; }
+  .user-av-init {
+    width: 18px; height: 18px; border-radius: 999px; flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff;
+    font-size: 10.5px; font-weight: 800; line-height: 1; text-transform: uppercase;
+  }
+  /* 폰처럼 폭이 좁은 화면: 배지 텍스트는 숨기고 프로필 아바타(또는 이니셜 원)만 표시 */
+  @media (max-width: 860px) {
+    #userBadge {
+      width: 30px; height: 30px; padding: 0; gap: 0;
+      justify-content: center; border-radius: 999px; flex: 0 0 auto;
+    }
+    #userBadge .user-badge-text { display: none; }
+    #userBadge img { width: 28px; height: 28px; border-radius: 999px; }
+    #userBadge .user-av-init { width: 28px; height: 28px; font-size: 13px; }
+  }
   .map-ctrl-top {
     position: absolute; top: 10px; left: 10px; right: 54px; z-index: 14;
     display: flex; gap: 6px; align-items: center; flex-wrap: wrap; pointer-events: none;
@@ -388,24 +406,18 @@
     backdrop-filter: blur(6px); height: 34px; box-sizing: border-box; align-items: center;
   }
   }
-  .unit-seg {
-    display: inline-flex; align-items: center; gap: 2px; padding: 2px; height: 30px;
-    border: 1px solid var(--border); border-radius: 999px;
-    background: var(--card-hover, var(--card)); flex: 0 0 auto;
-  }
-  .unit-seg button {
-    min-height: 24px; min-width: 34px; padding: 0 9px; border-radius: 999px;
-    border: 1px solid transparent; background: transparent;
-    color: var(--muted); font-size: 11.5px; font-weight: 700;
+  .unit-toggle {
     display: inline-flex; align-items: center; justify-content: center;
-    white-space: nowrap; cursor: pointer;
-    transition: background .15s, color .15s, border-color .15s;
-  }
-  .unit-seg button.active {
-    border-color: var(--accent); background: var(--card); color: var(--accent-text, var(--accent));
+    min-width: 40px; height: 30px; padding: 0 11px;
+    border: 1px solid var(--accent); border-radius: 999px;
+    background: var(--card); color: var(--accent-text, var(--accent));
+    font-size: 11.5px; font-weight: 800; letter-spacing: .01em;
+    white-space: nowrap; cursor: pointer; flex: 0 0 auto;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    transition: background .15s, color .15s, border-color .15s, transform .1s;
   }
-  .unit-seg button:active { transform: scale(.97); }
+  .unit-toggle:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .unit-toggle:active { transform: scale(.97); }
   .view-mode-seg { display: none; }
   html.is-mobile-device .view-mode-seg { display: inline-flex; }
   .vm-switch {
@@ -633,16 +645,13 @@
       <a class="btn" id="btnBibiLinkTop" href="map" target="bibi_map" title="비비맵 - 매물분석으로 이동">🗺️ 매물분석 ↗</a>
       <div class="top-spacer"></div>
       <span class="user-pill" id="userBadge" style="display:none;"></span>
-      <div class="unit-seg" id="unitSeg" role="group" aria-label="면적 단위 선택">
-        <button type="button" data-unit="sqm">㎡</button>
-        <button type="button" data-unit="pyeong" class="active">평</button>
-      </div>
+      <button type="button" class="unit-toggle" id="btnUnitToggle" data-no-i18n="1" aria-label="면적 단위 변경" title="면적 단위 변경">평</button>
       <button type="button" class="vm-switch" id="viewModeSwitch" role="switch" aria-checked="false" aria-label="PC 버전 전환" title="폰 / PC 보기 전환">
         <span class="vm-lbl vm-lbl-m">폰</span>
         <span class="vm-track"><span class="vm-thumb"></span></span>
         <span class="vm-lbl vm-lbl-p">PC</span>
       </button>
-      <a class="icon-btn admin-ico" id="btnAdmin" href="admin" style="display:none;" title="관리자 페이지" aria-label="관리자 페이지">
+      <a class="icon-btn admin-ico" id="btnAdmin" href="admin" target="_blank" rel="noopener" style="display:none;" title="관리자 페이지" aria-label="관리자 페이지">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
       </a>
       <button type="button" class="icon-btn" id="btnSettings" title="설정" aria-label="설정">
@@ -1335,9 +1344,11 @@ function fmtAreaByUnit(sqm) {
 }
 
 function syncUnitToggleUI() {
-  document.querySelectorAll("#unitSeg [data-unit]").forEach(b => {
-    b.classList.toggle("active", b.dataset.unit === STATE.areaUnit);
-  });
+  const btn = document.getElementById("btnUnitToggle");
+  if (btn) {
+    btn.textContent = STATE.areaUnit === "sqm" ? "㎡" : "평";
+    btn.title = STATE.areaUnit === "sqm" ? "면적 단위 변경 (누르면 평)" : "면적 단위 변경 (누르면 ㎡)";
+  }
   updateAreaHints();
 }
 
@@ -1986,11 +1997,15 @@ function renderUserHeader() {
     if (logoutBtn) logoutBtn.style.display = "none";
     return;
   }
-  const av = STATE.user.profile_img ? `<img src="${esc(STATE.user.profile_img)}" alt="">` : "👤";
   const offNm = ((STATE.settings && STATE.settings.office_name) || "").trim();
   const usrNm = (STATE.user.name || STATE.user.email || "").trim();
+  const initial = (usrNm || "?").slice(0, 1).toUpperCase();
+  const av = STATE.user.profile_img
+    ? `<img src="${esc(STATE.user.profile_img)}" alt="">`
+    : `<span class="user-av-init">${esc(initial)}</span>`;
   const badgeText = offNm ? `${offNm} · ${usrNm}` : usrNm;
-  badge.innerHTML = `${av} <span>${esc(badgeText)}</span>`;
+  badge.innerHTML = `${av} <span class="user-badge-text">${esc(badgeText)}</span>`;
+  badge.title = badgeText;
   badge.style.display = "inline-flex";
   adminBtn.style.display = STATE.user.role === "admin" ? "inline-flex" : "none";
   if (logoutBtn) logoutBtn.style.display = "none";
@@ -2196,15 +2211,15 @@ function closeModal(id) { document.getElementById(id).classList.remove("open"); 
 function sqmToInputVal(sqm) {
   const n = Number(sqm || 0);
   if (!(n > 0)) return "";
-  return STATE.areaUnit === "py" ? Number((n / 3.305785).toFixed(2)) : n;
+  return STATE.areaUnit !== "sqm" ? Number((n / 3.305785).toFixed(2)) : n;
 }
 function inputValToSqm(val) {
   const n = Number(val || 0);
   if (!(n > 0)) return "";
-  return STATE.areaUnit === "py" ? Number((n * 3.305785).toFixed(2)) : n;
+  return STATE.areaUnit !== "sqm" ? Number((n * 3.305785).toFixed(2)) : n;
 }
 function updateAreaHints() {
-  const isPy = STATE.areaUnit === "py";
+  const isPy = STATE.areaUnit !== "sqm";
   const lblMap = [["lblAreaLand","대지면적"],["lblAreaSup","공급 / 연면적"],["lblAreaEx","전용면적"]];
   lblMap.forEach(([id, base]) => {
     const el = document.getElementById(id);
@@ -3934,13 +3949,11 @@ document.getElementById("btnPreviewLegal").addEventListener("click", () => {
   renderLegalModal();
 });
 document.getElementById("btnPrintLegal").addEventListener("click", printLegalModal);
-document.querySelectorAll("#unitSeg [data-unit]").forEach(btn => {
-  btn.addEventListener("click", () => {
-    STATE.areaUnit = btn.dataset.unit;
-    try { localStorage.setItem("bibi_area_unit_v1", STATE.areaUnit); } catch (e) {}
-    syncUnitToggleUI();
-    renderList();
-  });
+document.getElementById("btnUnitToggle").addEventListener("click", () => {
+  STATE.areaUnit = STATE.areaUnit === "sqm" ? "pyeong" : "sqm";
+  try { localStorage.setItem("bibi_area_unit_v1", STATE.areaUnit); } catch (e) {}
+  syncUnitToggleUI();
+  renderList();
 });
 bindSearchHistoryInput("mapAddrInput", "mapHistDd", q => searchMapAddress(q));
 bindSearchHistoryInput("fAddress", "formHistDd", () => geocodeFormAddress());
