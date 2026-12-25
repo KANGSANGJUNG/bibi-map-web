@@ -2297,7 +2297,6 @@ button:active { transform: scale(0.98); }
         <div class="kakao-map-container" id="kakaoMapContainer" aria-label="카카오 지도"></div>
 
         <div class="map-area-badge">📍 <span id="mapBadgeAddr">부산 동래구 사직동 98-8</span> · <span id="zoomText">확대 16</span></div>
-        <button type="button" class="ctrl-btn map-jibun-toggle" id="btnJibunToggle" aria-pressed="true" title="주변 지번 라벨 표시/숨김">지번 ON</button>
         <div class="map-notice" id="mapNotice" hidden>내장 지도 범위(사직동 일대) 밖 위치입니다 · 네이버/콘마켓 지도 버튼으로 확인</div>
         <div class="map-controls">
           <button type="button" class="ctrl-btn ctrl-square" id="btnZoomIn" aria-label="확대" title="확대">+</button>
@@ -3719,8 +3718,8 @@ function renderSidebar() {
         const baseRows = [
           rowHtml("최근 거래·매물가", escapeHtml(p.priceText || "-"), 0),
           rowHtml(`나라에서 정한 땅값 (공시지가${p.officialYm ? ` · ${p.officialYm}` : ""})`, escapeHtml(fmtOfficial(p.officialPrice, p.officialWon)), 1),
-          rowHtml("땅 넓이", escapeHtml(fmtArea(p.landSqm)), 2),
-          rowHtml("건물 전체 넓이", escapeHtml(p.bldgSqm ? fmtArea(p.bldgSqm) : "-"), 3),
+          rowHtml("대지면적", escapeHtml(fmtArea(p.landSqm)), 2),
+          rowHtml("연면적", escapeHtml(p.bldgSqm ? fmtArea(p.bldgSqm) : "-"), 3),
         ];
         let bodyHtml = topSummary + secCard("📌 기본 자료 (출발점)", cBlueBg, cBlueBd, cBlueTx, baseRows, "주변 실제 거래와 나라에서 발표하는 기준 땅값(공시지가), 건축물대장 넓이를 바탕으로 계산했어요.");
 
@@ -3744,9 +3743,6 @@ function renderSidebar() {
           bodyHtml += secCard("🟠 건물값은 이렇게 계산했어요", cAmbBg, cAmbBd, cAmbTx, bldRows, "<b>새로 지을 때 드는 돈</b>에서, 지어진 지 오래된 만큼 값을 깎아(감가상각) 지금 남은 가치를 구했어요.");
         }
 
-        if (sp && sp.legacy_ratio_total) {
-          bodyHtml += `<div style="padding:8px 11px;border-radius:9px;background:${cRowAlt};border:1px solid ${cLine};font-size:12px;color:var(--ink-muted);line-height:1.55;margin-bottom:8px;">💡 예전 방식(단순 배수만 곱한 금액) 참고치: <strong style="color:var(--ink);">약 ${escapeHtml(fmtEokShort(sp.legacy_ratio_total))}</strong> (${Number(sp.legacy_ratio_median || 0).toFixed(2)}배)</div>`;
-        }
         bodyHtml += `<div style="font-size:11.5px;color:var(--ink-muted);line-height:1.5;padding:0 2px;">※ 공인 감정평가액이 아닌 참고용 추정가예요. 실제 거래 가격은 건물 상태·위치·협상 조건에 따라 달라질 수 있어요.</div>`;
         openModal("추정가 산정 기준", bodyHtml);
       });
@@ -5510,7 +5506,8 @@ document.getElementById("btnResetMap").addEventListener("click", () => {
   focusParcelOnLocalMap(p);
 });
 
-document.getElementById("btnJibunToggle").addEventListener("click", () => {
+const _btnJibunTog = document.getElementById("btnJibunToggle");
+if (_btnJibunTog) _btnJibunTog.addEventListener("click", () => {
   appState.jibunOn = !appState.jibunOn;
   const btn = document.getElementById("btnJibunToggle");
   if (btn) {
@@ -6360,7 +6357,7 @@ function setupKakaoMap() {
   });
 
   try { map.relayout(); } catch (e) {}
-  syncKakaoParcel(activeParcel(), true, true);
+  if (!_initAddrParam) syncKakaoParcel(activeParcel(), true, true);
   renderKakaoMarkers(activeParcel(), true);
   updateZoomLabel();
   return true;
@@ -6809,6 +6806,7 @@ function renderKakaoMarkers(active, force) {
   const key = items.map(it => it.id).join(",") + "|" + (activeId || "") + "|" + (appState.jibunOn ? "1" : "0");
   if (!force && kakaoState.markerKey === key) return;
   clearKakaoMarkers();
+  if (_initAddrParam) return;
   items.forEach(it => {
     if (it.id === activeId) return;
     const pos = kakaoParcelPos(it);

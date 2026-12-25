@@ -202,10 +202,11 @@ def find_user_by_email(email: str):
 
 def register_email_user(email: str, password: str, name: str, office_name: str = ""):
     email_norm = (email or "").strip().lower()
-    if not email_norm or "@" not in email_norm:
-        return None, "올바른 이메일 주소를 입력해 주세요."
-    if not password or len(password) < 4:
-        return None, "비밀번호는 4자 이상 입력해 주세요."
+    import re
+    if not email_norm or not re.match(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$", email_norm) or ".." in email_norm:
+        return None, "올바른 이메일 주소를 입력해 주세요. (예: name@example.com)"
+    if not password or len(password) < 6:
+        return None, "비밀번호는 6자 이상 입력해 주세요."
     existing = find_user_by_email(email_norm)
     if existing:
         if existing.get("password_hash"):
