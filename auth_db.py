@@ -29,7 +29,7 @@ OAUTH_STATE_TTL_SEC = 60 * 10  # 10 min
 
 ADMIN_EMAILS = {
     e.strip().lower()
-    for e in (os.environ.get("ADMIN_EMAILS") or "b1017@korea.com").split(",")
+    for e in (os.environ.get("ADMIN_EMAILS") or "").split(",")
     if e.strip()
 }
 AUTO_APPROVE = (os.environ.get("AUTO_APPROVE") or "0").strip().lower() in (
