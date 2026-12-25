@@ -1507,18 +1507,6 @@ button:active { transform: scale(0.98); }
 }
 @media (max-width: 860px) {
   .lookup-overlay { top: 152px; }
-  .kakao-toolbar {
-    left: 8px; right: 8px; bottom: 56px;
-    justify-content: flex-start; gap: 5px;
-  }
-  .kakao-seg-btn { min-height: 30px; padding: 0 9px; font-size: 11px; }
-  .kakao-district-btn { min-height: 30px; padding: 0 9px; font-size: 11px; }
-  .map-float-links {
-    left: 8px; right: 8px; bottom: 12px;
-    justify-content: flex-end; gap: 6px;
-  }
-  .map-float-link { padding: 6px 10px; font-size: 11.5px; }
-  .map-attrib { display: none; }
 }
 [data-theme="dark"] h1, [data-theme="dark"] h2, [data-theme="dark"] h3, [data-theme="dark"] h4,
 [data-theme="dark"] .val-hero-title, [data-theme="dark"] .comp-map-title, [data-theme="dark"] .lookup-title,
@@ -2110,6 +2098,21 @@ button:active { transform: scale(0.98); }
   background: var(--accent);
   color: #fff;
   border-color: var(--accent);
+}
+
+@media (max-width: 860px) {
+  .kakao-toolbar {
+    left: 8px; right: auto; bottom: 54px; z-index: 9;
+    justify-content: flex-start; gap: 5px;
+  }
+  .kakao-seg-btn { min-height: 32px; padding: 0 9px; font-size: 11.5px; }
+  .kakao-district-btn { min-height: 32px; padding: 0 9px; font-size: 11.5px; }
+  .map-float-links {
+    left: auto; right: 8px; bottom: 10px; z-index: 8;
+    justify-content: flex-end; gap: 6px;
+  }
+  .map-float-link { min-height: 32px; padding: 0 10px; font-size: 11.5px; }
+  .map-attrib { display: none; }
 }
 
 .kakao-marker {
