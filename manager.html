@@ -373,14 +373,23 @@
   }
   }
   .unit-seg {
-    display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
-    background: var(--card); flex-shrink: 0;
+    display: inline-flex; align-items: center; gap: 2px; padding: 2px; height: 30px;
+    border: 1px solid var(--border); border-radius: 999px;
+    background: var(--card-hover, var(--card)); flex: 0 0 auto;
   }
   .unit-seg button {
-    border: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 800;
-    padding: 5px 9px; cursor: pointer;
+    min-height: 24px; min-width: 34px; padding: 0 9px; border-radius: 999px;
+    border: 1px solid transparent; background: transparent;
+    color: var(--muted); font-size: 11.5px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+    white-space: nowrap; cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
   }
-  .unit-seg button.active { background: var(--accent); color: #fff; }
+  .unit-seg button.active {
+    border-color: var(--accent); background: var(--card); color: var(--accent-text, var(--accent));
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+  .unit-seg button:active { transform: scale(.97); }
   .hist-wrap { position: relative; flex: 1; min-width: 0; }
   .hist-dd {
     position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 60;
@@ -2665,7 +2674,23 @@ function renderAccountTab() {
   const roleLabel = u.role === "admin" ? "🛡️ 최고 관리자" : "중개사";
   const stMap = { active: "✅ 승인됨", pending: "⏳ 승인 대기", suspended: "⛔ 정지" };
   const stLabel = stMap[u.status] || (u.status || "-");
-  const fmtDt = v => v ? String(v).slice(0, 16).replace("T", " ") : "-";
+  const fmtDt = v => {
+    if (!v) return "-";
+    let s = String(v).trim();
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s) && !/(Z|[+-]\d{2}:?\d{2})$/.test(s)) {
+      s = s.replace(" ", "T") + "Z";
+    }
+    const d = new Date(s);
+    if (isNaN(d.getTime())) return String(v).slice(0, 16).replace("T", " ");
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Seoul",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }).formatToParts(d);
+    const get = t => (parts.find(p => p.type === t) || {}).value || "";
+    const hh = get("hour") === "24" ? "00" : get("hour");
+    return `${get("year")}-${get("month")}-${get("day")} ${hh}:${get("minute")}`;
+  };
   if (box) {
     box.innerHTML = [
       ["로그인 방식", `<span class="prov-badge">${provIconHtml(effectiveKey)}<span>${esc(provFull)}</span></span>`, true],
