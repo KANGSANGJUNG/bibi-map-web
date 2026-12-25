@@ -104,7 +104,7 @@ def get_db() -> sqlite3.Connection:
             title TEXT NOT NULL DEFAULT '',
             deal_type TEXT NOT NULL DEFAULT '매매',
             prop_type TEXT NOT NULL DEFAULT '상가',
-            status TEXT NOT NULL DEFAULT '광고중',
+            status TEXT NOT NULL DEFAULT '접수',
             address TEXT NOT NULL DEFAULT '',
             road_address TEXT NOT NULL DEFAULT '',
             lat REAL,
