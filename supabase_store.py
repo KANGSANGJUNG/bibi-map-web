@@ -48,9 +48,11 @@ def _headers(prefer: str = ""):
     _, key = _cfg()
     h = {
         "apikey": key,
-        "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
+    # New sb_secret_ / sb_publishable_ keys are not JWTs; only send Bearer for legacy JWT keys.
+    if key and not key.startswith("sb_"):
+        h["Authorization"] = f"Bearer {key}"
     if prefer:
         h["Prefer"] = prefer
     return h
