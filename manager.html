@@ -11,7 +11,7 @@
     if (isMob) document.documentElement.classList.add("is-mobile-device");
     if (m === "pc") {
       var vp = document.getElementById("bibiViewportMeta");
-      if (vp) vp.setAttribute("content", "width=1280, user-scalable=yes, viewport-fit=cover");
+      if (vp) vp.setAttribute("content", "width=1280, minimum-scale=0.25, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover");
       document.documentElement.setAttribute("data-view-mode", "pc");
     } else {
       document.documentElement.setAttribute("data-view-mode", "mobile");
@@ -408,6 +408,37 @@
   .unit-seg button:active { transform: scale(.97); }
   .view-mode-seg { display: none; }
   html.is-mobile-device .view-mode-seg { display: inline-flex; }
+  .vm-switch {
+    display: none; align-items: center; gap: 6px; height: 30px; padding: 0 9px;
+    border: 1px solid var(--border); border-radius: 999px;
+    background: var(--card-hover, var(--card)); color: var(--muted);
+    font: 700 11.5px/1 inherit; cursor: pointer; flex: 0 0 auto;
+    user-select: none; -webkit-tap-highlight-color: transparent;
+    transition: border-color .18s, background .18s;
+  }
+  html.is-mobile-device .vm-switch { display: inline-flex; }
+  .vm-switch .vm-lbl { transition: color .18s; opacity: .72; }
+  .vm-switch[aria-checked="false"] .vm-lbl-m,
+  .vm-switch[aria-checked="true"] .vm-lbl-p { color: var(--accent-text, var(--accent)); opacity: 1; font-weight: 800; }
+  .vm-switch .vm-track {
+    position: relative; width: 32px; height: 18px; border-radius: 999px;
+    background: #64748b; transition: background .2s ease; flex-shrink: 0;
+  }
+  .vm-switch[aria-checked="true"] .vm-track { background: var(--accent, #2563eb); }
+  .vm-switch .vm-thumb {
+    position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 50%; background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.28);
+    transition: transform .2s ease;
+  }
+  .vm-switch[aria-checked="true"] .vm-thumb { transform: translateX(14px); }
+  html[data-view-mode="pc"],
+  html[data-view-mode="pc"] body,
+  html[data-view-mode="pc"] .app,
+  html[data-view-mode="pc"] .topbar,
+  html[data-view-mode="pc"] .sidebar {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
   .hist-wrap { position: relative; flex: 1; min-width: 0; }
   .hist-dd {
     position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 60;
@@ -556,10 +587,11 @@
         <button type="button" data-unit="sqm">㎡</button>
         <button type="button" data-unit="pyeong" class="active">평</button>
       </div>
-      <div class="unit-seg view-mode-seg" id="viewModeSeg" role="group" aria-label="화면 보기 모드">
-        <button type="button" data-vmode="mobile" class="active">폰</button>
-        <button type="button" data-vmode="pc">PC</button>
-      </div>
+      <button type="button" class="vm-switch" id="viewModeSwitch" role="switch" aria-checked="false" aria-label="PC 버전 전환" title="폰 / PC 보기 전환">
+        <span class="vm-lbl vm-lbl-m">폰</span>
+        <span class="vm-track"><span class="vm-thumb"></span></span>
+        <span class="vm-lbl vm-lbl-p">PC</span>
+      </button>
       <a class="icon-btn admin-ico" id="btnAdmin" href="admin" style="display:none;" title="관리자 페이지" aria-label="관리자 페이지">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
       </a>
@@ -3823,14 +3855,13 @@ function applyViewMode(mode, save = true) {
     vp.setAttribute(
       "content",
       m === "pc"
-        ? "width=1280, user-scalable=yes, viewport-fit=cover"
-        : "width=device-width, initial-scale=1.0, viewport-fit=cover"
+        ? "width=1280, minimum-scale=0.25, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover"
+        : "width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover"
     );
   }
   document.documentElement.setAttribute("data-view-mode", m);
-  document.querySelectorAll("#viewModeSeg [data-vmode]").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.vmode === m);
-  });
+  const sw = document.getElementById("viewModeSwitch");
+  if (sw) sw.setAttribute("aria-checked", m === "pc" ? "true" : "false");
   if (save) {
     try { localStorage.setItem("bibi_view_mode_v1", m); } catch (e) {}
   }
@@ -3849,10 +3880,14 @@ function applyViewMode(mode, save = true) {
 (function initViewModeSeg() {
   let saved = "mobile";
   try { saved = localStorage.getItem("bibi_view_mode_v1") === "pc" ? "pc" : "mobile"; } catch (e) {}
-  document.querySelectorAll("#viewModeSeg [data-vmode]").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.vmode === saved);
-    btn.addEventListener("click", () => applyViewMode(btn.dataset.vmode, true));
-  });
+  const sw = document.getElementById("viewModeSwitch");
+  if (sw) {
+    sw.setAttribute("aria-checked", saved === "pc" ? "true" : "false");
+    sw.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-view-mode") === "pc" ? "pc" : "mobile";
+      applyViewMode(cur === "pc" ? "mobile" : "pc", true);
+    });
+  }
 })();
 checkAuthAndLoad();
 </script>
