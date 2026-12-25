@@ -1555,7 +1555,11 @@ html[data-view-mode="pc"] body,
 html[data-view-mode="pc"] .app-shell,
 html[data-view-mode="pc"] .cm-header,
 html[data-view-mode="pc"] .toolbar,
-html[data-view-mode="pc"] .sidebar {
+html[data-view-mode="pc"] .sidebar,
+html[data-view-mode="pc"] .modal-backdrop,
+html[data-view-mode="pc"] .modal-card,
+.modal-backdrop,
+.modal-card {
   touch-action: pan-x pan-y pinch-zoom;
 }
 [data-theme="dark"] h1, [data-theme="dark"] h2, [data-theme="dark"] h3, [data-theme="dark"] h4,
@@ -7784,7 +7788,7 @@ renderAll();
     if (!head) return;
     head.style.cursor = "grab";
     head.style.userSelect = "none";
-    head.style.touchAction = "none";
+    head.style.touchAction = "pinch-zoom";
     let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
     head.addEventListener("pointerdown", e => {
       if (e.target.closest("button, a, input, select, textarea")) return;

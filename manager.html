@@ -201,7 +201,7 @@
   .modal-head {
     padding: 13px 18px; border-bottom: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between;
-    cursor: grab; user-select: none; touch-action: none; flex-shrink: 0;
+    cursor: grab; user-select: none; touch-action: pinch-zoom; flex-shrink: 0;
   }
   .modal-head:active { cursor: grabbing; }
   .modal-head h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--heading); }
@@ -436,7 +436,11 @@
   html[data-view-mode="pc"] body,
   html[data-view-mode="pc"] .app,
   html[data-view-mode="pc"] .topbar,
-  html[data-view-mode="pc"] .sidebar {
+  html[data-view-mode="pc"] .sidebar,
+  html[data-view-mode="pc"] .modal-backdrop,
+  html[data-view-mode="pc"] .modal,
+  .modal-backdrop,
+  .modal {
     touch-action: pan-x pan-y pinch-zoom;
   }
   .hist-wrap { position: relative; flex: 1; min-width: 0; }
