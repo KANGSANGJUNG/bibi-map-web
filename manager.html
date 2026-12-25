@@ -2,7 +2,23 @@
 <html lang="ko" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" id="bibiViewportMeta" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script>
+(function(){
+  try {
+    var m = localStorage.getItem("bibi_view_mode_v1");
+    var isMob = (window.screen && Math.min(screen.width, screen.height) <= 900) || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    if (isMob) document.documentElement.classList.add("is-mobile-device");
+    if (m === "pc") {
+      var vp = document.getElementById("bibiViewportMeta");
+      if (vp) vp.setAttribute("content", "width=1280, user-scalable=yes, viewport-fit=cover");
+      document.documentElement.setAttribute("data-view-mode", "pc");
+    } else {
+      document.documentElement.setAttribute("data-view-mode", "mobile");
+    }
+  } catch (e) {}
+})();
+</script>
 <title>비비맵 - 매물관리</title>
 <style>
   :root {
@@ -390,6 +406,8 @@
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
   }
   .unit-seg button:active { transform: scale(.97); }
+  .view-mode-seg { display: none; }
+  html.is-mobile-device .view-mode-seg { display: inline-flex; }
   .hist-wrap { position: relative; flex: 1; min-width: 0; }
   .hist-dd {
     position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 60;
@@ -537,6 +555,10 @@
       <div class="unit-seg" id="unitSeg" role="group" aria-label="면적 단위 선택">
         <button type="button" data-unit="sqm">㎡</button>
         <button type="button" data-unit="pyeong" class="active">평</button>
+      </div>
+      <div class="unit-seg view-mode-seg" id="viewModeSeg" role="group" aria-label="화면 보기 모드">
+        <button type="button" data-vmode="mobile" class="active">폰</button>
+        <button type="button" data-vmode="pc">PC</button>
       </div>
       <a class="icon-btn admin-ico" id="btnAdmin" href="admin" style="display:none;" title="관리자 페이지" aria-label="관리자 페이지">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
@@ -3794,6 +3816,44 @@ document.querySelectorAll("[data-pw-toggle]").forEach(btn => {
 document.getElementById("fApproval").addEventListener("blur", e => {
   e.target.value = fmtDateStr(e.target.value);
 });
+function applyViewMode(mode, save = true) {
+  const m = mode === "pc" ? "pc" : "mobile";
+  const vp = document.getElementById("bibiViewportMeta");
+  if (vp) {
+    vp.setAttribute(
+      "content",
+      m === "pc"
+        ? "width=1280, user-scalable=yes, viewport-fit=cover"
+        : "width=device-width, initial-scale=1.0, viewport-fit=cover"
+    );
+  }
+  document.documentElement.setAttribute("data-view-mode", m);
+  document.querySelectorAll("#viewModeSeg [data-vmode]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.vmode === m);
+  });
+  if (save) {
+    try { localStorage.setItem("bibi_view_mode_v1", m); } catch (e) {}
+  }
+  const relayoutMap = () => {
+    if (STATE.map) {
+      try { STATE.map.relayout(); } catch (e) {}
+      if (m === "pc" && STATE._pendingFitOnShow) {
+        STATE._pendingFitOnShow = false;
+        try { fitAllMarkers(); } catch (e) {}
+      }
+    }
+  };
+  setTimeout(relayoutMap, 120);
+  setTimeout(relayoutMap, 400);
+}
+(function initViewModeSeg() {
+  let saved = "mobile";
+  try { saved = localStorage.getItem("bibi_view_mode_v1") === "pc" ? "pc" : "mobile"; } catch (e) {}
+  document.querySelectorAll("#viewModeSeg [data-vmode]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.vmode === saved);
+    btn.addEventListener("click", () => applyViewMode(btn.dataset.vmode, true));
+  });
+})();
 checkAuthAndLoad();
 </script>
 </body>
