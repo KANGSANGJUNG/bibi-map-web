@@ -36,6 +36,7 @@
     --surface-alt: #1F2937;
     --ink: #F8FAFC;
     --ink-muted: #CBD5E1;
+    --heading: #FCD34D;
     --accent: #60A5FA;
     --accent-soft: rgba(96, 165, 250, 0.18);
     --red: #FCA5A5;
@@ -55,6 +56,7 @@
   --surface-alt: #1F2937;
   --ink: #F8FAFC;
   --ink-muted: #CBD5E1;
+  --heading: #FCD34D;
   --accent: #60A5FA;
   --accent-soft: rgba(96, 165, 250, 0.18);
   --red: #FCA5A5;
@@ -1477,7 +1479,7 @@ button:active { transform: scale(0.98); }
 .lookup-overlay {
   position: fixed;
   left: 50%;
-  top: 76px;
+  top: 132px;
   transform: translateX(-50%) translateY(-8px);
   z-index: 1200;
   width: min(360px, calc(100vw - 24px));
@@ -1495,6 +1497,36 @@ button:active { transform: scale(0.98); }
 .lookup-overlay.show {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+@media (max-width: 860px) {
+  .lookup-overlay { top: 152px; }
+  .kakao-toolbar {
+    left: 8px; right: 8px; bottom: 56px;
+    justify-content: flex-start; gap: 5px;
+  }
+  .kakao-seg-btn { min-height: 30px; padding: 0 9px; font-size: 11px; }
+  .kakao-district-btn { min-height: 30px; padding: 0 9px; font-size: 11px; }
+  .map-float-links {
+    left: 8px; right: 8px; bottom: 12px;
+    justify-content: flex-end; gap: 6px;
+  }
+  .map-float-link { padding: 6px 10px; font-size: 11.5px; }
+  .map-attrib { display: none; }
+}
+[data-theme="dark"] h1, [data-theme="dark"] h2, [data-theme="dark"] h3, [data-theme="dark"] h4,
+[data-theme="dark"] .val-hero-title, [data-theme="dark"] .comp-map-title, [data-theme="dark"] .lookup-title,
+[data-theme="dark"] .brand-title, [data-theme="dark"] .sec-title, [data-theme="dark"] .section-title,
+[data-theme="dark"] .card-title, [data-theme="dark"] .detail-title, [data-theme="dark"] .panel-title {
+  color: var(--heading, #FCD34D) !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) h1, :root:not([data-theme="light"]) h2, :root:not([data-theme="light"]) h3,
+  :root:not([data-theme="light"]) .val-hero-title, :root:not([data-theme="light"]) .comp-map-title,
+  :root:not([data-theme="light"]) .lookup-title, :root:not([data-theme="light"]) .section-title,
+  :root:not([data-theme="light"]) .card-title, :root:not([data-theme="light"]) .detail-title {
+    color: var(--heading, #FCD34D);
+  }
 }
 .lookup-head {
   display: flex;
@@ -2202,8 +2234,8 @@ button:active { transform: scale(0.98); }
   <div class="toolbar">
     <form class="search-wrap" id="searchForm" style="gap:6px;">
       <input id="searchInput" placeholder="지번·도로명·단지명 입력 (예: 387-1, 평산동 678-4)" autocomplete="off">
-      <button type="submit" class="pill-toggle on" style="min-height:30px;white-space:nowrap;flex-shrink:0;padding:0 12px;">조회</button>
-      <button type="button" class="pill-toggle" id="btnCancelLookup" style="display:none;min-height:30px;white-space:nowrap;flex-shrink:0;padding:0 10px;border-color:#dc2626;color:#dc2626;">취소</button>
+      <button type="submit" class="pill-toggle on" style="min-height:30px;white-space:nowrap;flex-shrink:0;padding:0 12px;">🔍 조회</button>
+      <button type="button" class="pill-toggle" id="btnCancelLookup" style="display:none;min-height:30px;white-space:nowrap;flex-shrink:0;padding:0 10px;border-color:#dc2626;color:#f87171;">✕ 취소</button>
       <div id="searchDropdown" class="search-dropdown" hidden></div>
     </form>
 
@@ -2295,6 +2327,7 @@ button:active { transform: scale(0.98); }
       <div class="lookup-sub" id="lookupSubText">서버에 요청을 보내는 중이에요</div>
     </div>
     <div class="lookup-elapsed" id="lookupElapsed">0.0초</div>
+    <button type="button" id="btnCancelOverlay" style="margin-left:4px;border:1px solid #ef4444;background:rgba(239,68,68,.12);color:#ef4444;border-radius:8px;padding:3px 8px;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;">✕ 중지</button>
   </div>
   <div class="lookup-bar"><div class="lookup-bar-fill" id="lookupBarFill"></div></div>
   <div class="lookup-steps" id="lookupSteps">
@@ -7521,17 +7554,18 @@ bindKakaoEvents();
     });
   }
   const cancelBtn = document.getElementById("btnCancelLookup");
-  if (cancelBtn) {
-    cancelBtn.addEventListener("click", () => {
-      if (_activeLookupAbort) { try { _activeLookupAbort.abort(); } catch (e) {} _activeLookupAbort = null; }
-      const sb = document.querySelector("#searchForm button[type='submit']");
-      if (sb) { sb.textContent = "조회"; sb.disabled = false; }
-      cancelBtn.style.display = "none";
-      if (typeof LookupProgress !== "undefined" && LookupProgress.finish) {
-        try { LookupProgress.finish(null, false, "조회를 취소했어요"); } catch (e) {}
-      }
-    });
-  }
+  const cancelOverlayBtn = document.getElementById("btnCancelOverlay");
+  const _doCancelLookup = () => {
+    if (_activeLookupAbort) { try { _activeLookupAbort.abort(); } catch (e) {} _activeLookupAbort = null; }
+    const sb = document.querySelector("#searchForm button[type='submit']");
+    if (sb) { sb.textContent = "🔍 조회"; sb.disabled = false; }
+    if (cancelBtn) cancelBtn.style.display = "none";
+    if (typeof LookupProgress !== "undefined" && LookupProgress.finish) {
+      try { LookupProgress.finish(null, false, "조회를 취소했어요"); } catch (e) {}
+    }
+  };
+  if (cancelBtn) cancelBtn.addEventListener("click", _doCancelLookup);
+  if (cancelOverlayBtn) cancelOverlayBtn.addEventListener("click", _doCancelLookup);
   if (bc) {
     bc.addEventListener("message", ev => {
       const msg = ev.data || {};

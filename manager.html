@@ -2,7 +2,7 @@
 <html lang="ko" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>비비맵 - 매물관리</title>
 <style>
   :root {
@@ -13,6 +13,7 @@
     --border: #334155;
     --ink: #f8fafc;
     --muted: #cbd5e1;
+    --heading: #fcd34d;
     --accent: #2563eb;
     --accent-hover: #1d4ed8;
     --accent-text: #60a5fa;
@@ -32,6 +33,7 @@
     --border: #cbd5e1;
     --ink: #0f172a;
     --muted: #475569;
+    --heading: #0f172a;
     --accent: #2563eb;
     --accent-hover: #1d4ed8;
     --accent-text: #1d4ed8;
@@ -49,7 +51,7 @@
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
     background: var(--bg); color: var(--ink);
   }
-  .app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
   .topbar {
     display: flex; align-items: center; gap: 10px; padding: 10px 16px;
     background: var(--panel); border-bottom: 1px solid var(--border);
@@ -151,10 +153,44 @@
     box-shadow: var(--shadow); overflow: hidden;
   }
   .modal-head {
-    padding: 14px 18px; border-bottom: 1px solid var(--border);
+    padding: 13px 18px; border-bottom: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between;
+    cursor: grab; user-select: none; touch-action: none; flex-shrink: 0;
   }
-  .modal-head h3 { margin: 0; font-size: 16px; font-weight: 800; }
+  .modal-head:active { cursor: grabbing; }
+  .modal-head h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--heading); }
+  .brand { color: var(--heading); }
+  .card-title { color: var(--heading); }
+  .auth-title { color: var(--heading); }
+  .form-section-title, .sec-heading { color: var(--heading) !important; }
+  .modal-tabs {
+    display: flex; gap: 4px; align-items: flex-end;
+    padding: 8px 14px 0; border-bottom: 2px solid var(--border);
+    background: var(--bg); flex-shrink: 0; overflow-x: auto;
+  }
+  .modal-tab {
+    flex: 1; min-width: max-content; padding: 9px 10px;
+    border: 1px solid transparent; border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    background: transparent; color: var(--muted);
+    font-size: 12.5px; font-weight: 700; cursor: pointer;
+    text-align: center; white-space: nowrap; margin-bottom: -2px;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .modal-tab:hover { color: var(--ink); background: rgba(148,163,184,.12); }
+  .modal-tab.active {
+    background: var(--panel); color: var(--heading);
+    border-color: var(--border); border-top: 2.5px solid var(--heading);
+    border-bottom: 2px solid var(--panel); font-weight: 800;
+  }
+  html[data-theme="light"] .modal-tab.active {
+    color: var(--accent); border-top-color: var(--accent);
+  }
+  .acct-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .acct-item { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; }
+  .acct-k { font-size: 11px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+  .acct-v { font-size: 13px; color: var(--ink); font-weight: 800; word-break: break-all; }
+  .legal-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
   .modal-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
   .modal-foot {
     padding: 12px 18px; border-top: 1px solid var(--border);
@@ -390,7 +426,7 @@
     grid-column: 1 / -1; background: rgba(148,163,184,.07); border: 1px solid var(--border);
     border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
   }
-  .legal-sec h4 { grid-column: 1 / -1; margin: 0 0 2px; font-size: 12px; font-weight: 800; color: var(--accent-text); border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+  .legal-sec h4 { grid-column: 1 / -1; margin: 0 0 2px; font-size: 12px; font-weight: 800; color: var(--heading); border-bottom: 1px solid var(--border); padding-bottom: 5px; }
   .legal-sec .full { grid-column: 1 / -1; }
   .legal-check-row { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; }
   .legal-check-row label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: 600; cursor: pointer; }
@@ -417,7 +453,7 @@
     .map-search-wrap { max-width: none; }
     .map-zoom-col { top: 8px; right: 8px; gap: 4px; }
     .map-zoom-btn { width: 32px; height: 32px; font-size: 16px; }
-    .map-ctrl-bottom { left: 8px; right: 8px; bottom: 10px; gap: 6px; flex-direction: column; align-items: stretch; }
+    .map-ctrl-bottom { left: 8px; right: 8px; bottom: max(18px, env(safe-area-inset-bottom, 14px)); gap: 6px; flex-direction: column; align-items: stretch; }
     .map-ctrl-bl { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; }
     .map-legend { display: none; }
     .map-seg button { padding: 6px 9px; font-size: 11px; }
@@ -443,8 +479,8 @@
     </div>
     <a class="btn" id="btnBibiLinkTop" href="map" target="bibi_map" title="비비맵 - 매물분석으로 이동">🗺️ 매물분석 ↗</a>
     <button type="button" class="btn" id="btnSettings">⚙️ 설정</button>
-    <button type="button" class="btn" id="btnLogout" style="display:none;">로그아웃</button>
-    <button type="button" class="btn btn-primary" id="btnAdd">+ 매물 등록</button>
+    <button type="button" class="btn" id="btnLogout" style="display:none;">🚪 로그아웃</button>
+    <button type="button" class="btn btn-primary" id="btnAdd">➕ 매물 등록</button>
   </header>
 
   <div class="mobile-tabs">
@@ -792,14 +828,15 @@
   <div class="modal">
     <div class="modal-head">
       <h3>⚙️ 설정</h3>
-      <button type="button" class="btn btn-sm" data-close="settingsModal">닫기</button>
+      <button type="button" class="btn btn-sm" data-close="settingsModal">✕ 닫기</button>
+    </div>
+    <div class="modal-tabs" id="settingsTabs" role="tablist">
+      <button type="button" class="modal-tab active" role="tab" data-stab="basic">🎨 화면·기본</button>
+      <button type="button" class="modal-tab" role="tab" data-stab="members">👥 사무소·구성원</button>
+      <button type="button" class="modal-tab" role="tab" data-stab="images">🖼️ 이미지·명함</button>
+      <button type="button" class="modal-tab" role="tab" data-stab="account">👤 내 계정</button>
     </div>
     <div class="modal-body">
-      <div class="modal-tabs" id="settingsTabs" role="tablist">
-        <button type="button" class="modal-tab active" role="tab" data-stab="basic">화면 · 기본정보</button>
-        <button type="button" class="modal-tab" role="tab" data-stab="members">사무소 · 구성원</button>
-        <button type="button" class="modal-tab" role="tab" data-stab="images">이미지 · 명함</button>
-      </div>
 
       <!-- 탭 1: 화면 · 기본정보 -->
       <div id="sTabBasic">
@@ -904,10 +941,41 @@
         </div>
       </div>
 
+      <!-- 탭 4: 내 계정 -->
+      <div id="sTabAccount" style="display:none;">
+        <div class="sec-heading" style="font-size:13px;font-weight:800;margin-bottom:8px;">내 계정 정보</div>
+        <div id="accountInfoBox" class="acct-grid"></div>
+        <div id="pwChangeSection" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+          <div class="sec-heading" style="font-size:13px;font-weight:800;margin-bottom:8px;">🔑 비밀번호 변경</div>
+          <div class="form-grid">
+            <div class="field full">
+              <label>현재 비밀번호</label>
+              <input id="cpCurrent" type="password" autocomplete="current-password" placeholder="현재 비밀번호">
+            </div>
+            <div class="field">
+              <label>새 비밀번호 (6자 이상)</label>
+              <input id="cpNew" type="password" autocomplete="new-password" placeholder="새 비밀번호">
+            </div>
+            <div class="field">
+              <label>새 비밀번호 확인</label>
+              <input id="cpConfirm" type="password" autocomplete="new-password" placeholder="다시 입력">
+            </div>
+          </div>
+          <div id="cpMsg" class="field-hint" style="margin-top:6px;"></div>
+          <div style="margin-top:8px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnChangePw">💾 비밀번호 변경</button>
+          </div>
+        </div>
+        <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="field-hint" style="margin:0;">현재 기기에서 계정을 로그아웃합니다.</span>
+          <button type="button" class="btn btn-danger" id="btnSettingsLogout">🚪 로그아웃</button>
+        </div>
+      </div>
+
     </div>
     <div class="modal-foot">
-      <button type="button" class="btn" data-close="settingsModal">닫기</button>
-      <button type="button" class="btn btn-primary" id="btnSaveSettings">사무소 정보 저장</button>
+      <button type="button" class="btn" data-close="settingsModal">✕ 닫기</button>
+      <button type="button" class="btn btn-primary" id="btnSaveSettings">💾 사무소 정보 저장</button>
     </div>
   </div>
 </div>
@@ -1680,14 +1748,14 @@ function renderUserHeader() {
   if (!STATE.user) {
     badge.style.display = "none";
     adminBtn.style.display = "none";
-    logoutBtn.style.display = "none";
+    if (logoutBtn) logoutBtn.style.display = "none";
     return;
   }
   const av = STATE.user.profile_img ? `<img src="${esc(STATE.user.profile_img)}" alt="">` : "👤";
   badge.innerHTML = `${av} <span>${esc(STATE.user.name || STATE.user.email)}</span>`;
   badge.style.display = "inline-flex";
   adminBtn.style.display = STATE.user.role === "admin" ? "inline-flex" : "none";
-  logoutBtn.style.display = "inline-flex";
+  if (logoutBtn) logoutBtn.style.display = "none";
 }
 
 function showAuthError(msg) {
@@ -2426,12 +2494,40 @@ function switchSettingsTab(tab) {
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
   });
-  const m = { basic: "sTabBasic", members: "sTabMembers", images: "sTabImages" };
+  const m = { basic: "sTabBasic", members: "sTabMembers", images: "sTabImages", account: "sTabAccount" };
   Object.keys(m).forEach(k => {
     const el = document.getElementById(m[k]);
     if (el) el.style.display = k === tab ? "" : "none";
   });
   if (tab === "members") renderOfficeMembersTab();
+  if (tab === "account") renderAccountTab();
+}
+function renderAccountTab() {
+  const u = STATE.user || {};
+  const box = document.getElementById("accountInfoBox");
+  const provMap = { kakao: "카카오 로그인", naver: "네이버 로그인", google: "구글 로그인", email: "이메일 · 비밀번호" };
+  const provLabel = provMap[String(u.auth_provider || u.provider || "").toLowerCase()] || (u.has_password ? "이메일 · 비밀번호" : "소셜 로그인");
+  const provFull = (u.has_password && u.auth_provider && u.auth_provider !== "email") ? `${provLabel} + 비밀번호 통합` : provLabel;
+  const roleLabel = u.role === "admin" ? "🛡️ 최고 관리자" : "중개사";
+  const stMap = { active: "✅ 승인됨", pending: "⏳ 승인 대기", suspended: "⛔ 정지" };
+  const stLabel = stMap[u.status] || (u.status || "-");
+  const fmtDt = v => v ? String(v).slice(0, 16).replace("T", " ") : "-";
+  if (box) {
+    box.innerHTML = [
+      ["로그인 방식", provFull],
+      ["이름", u.name || "-"],
+      ["이메일(아이디)", u.email || "-"],
+      ["권한 / 상태", `${roleLabel} · ${stLabel}`],
+      ["가입일", fmtDt(u.created_at)],
+      ["최근 로그인", fmtDt(u.last_login_at)],
+      ["내 등록 매물", `${(STATE.listings || []).length}건`],
+      ["계정 번호", u.id ? `#${u.id}` : "-"],
+    ].map(([k, v]) => `<div class="acct-item"><div class="acct-k">${esc(k)}</div><div class="acct-v">${esc(v)}</div></div>`).join("");
+  }
+  const pwSec = document.getElementById("pwChangeSection");
+  if (pwSec) pwSec.style.display = u.has_password ? "block" : "none";
+  const cpMsg = document.getElementById("cpMsg");
+  if (cpMsg) cpMsg.textContent = "";
 }
 function renderOfficeMembersTab() {
   const s = STATE.settings || {};
@@ -3056,7 +3152,15 @@ document.querySelectorAll("[data-mtab-btn]").forEach(b => {
   b.addEventListener("click", () => {
     document.getElementById("app").setAttribute("data-mtab", b.dataset.mtabBtn);
     document.querySelectorAll("[data-mtab-btn]").forEach(x => x.classList.toggle("active", x === b));
-    if (b.dataset.mtabBtn === "map" && STATE.map) setTimeout(() => STATE.map.relayout(), 80);
+    if (b.dataset.mtabBtn === "map" && STATE.map) {
+      setTimeout(() => STATE.map.relayout(), 80);
+    } else if (b.dataset.mtabBtn === "list" && STATE.activeId) {
+      setTimeout(() => {
+        document.querySelectorAll(".card").forEach(c => c.classList.toggle("active", Number(c.dataset.id) === STATE.activeId));
+        const card = document.querySelector(`.card[data-id="${STATE.activeId}"]`);
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
+    }
   });
 });
 document.getElementById("btnTheme").addEventListener("click", () => {
@@ -3319,6 +3423,70 @@ document.getElementById("tabLogin").addEventListener("click", () => setAuthMode(
 document.getElementById("tabRegister").addEventListener("click", () => setAuthMode("register"));
 document.getElementById("authForm").addEventListener("submit", submitAuthForm);
 document.getElementById("btnLogout").addEventListener("click", logoutUser);
+const _btnSettingsLogout = document.getElementById("btnSettingsLogout");
+if (_btnSettingsLogout) _btnSettingsLogout.addEventListener("click", logoutUser);
+const _btnChangePw = document.getElementById("btnChangePw");
+if (_btnChangePw) {
+  _btnChangePw.addEventListener("click", async () => {
+    const cur = document.getElementById("cpCurrent")?.value || "";
+    const nw = document.getElementById("cpNew")?.value || "";
+    const cf = document.getElementById("cpConfirm")?.value || "";
+    const msg = document.getElementById("cpMsg");
+    if (!cur || !nw) { if (msg) { msg.style.color = "#f87171"; msg.textContent = "현재 비밀번호와 새 비밀번호를 입력해 주세요."; } return; }
+    if (nw.length < 6) { if (msg) { msg.style.color = "#f87171"; msg.textContent = "새 비밀번호는 6자 이상이어야 해요."; } return; }
+    if (nw !== cf) { if (msg) { msg.style.color = "#f87171"; msg.textContent = "새 비밀번호 확인이 일치하지 않아요."; } return; }
+    try {
+      const d = await fetch("api/auth/change_password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current_password: cur, new_password: nw }),
+      }).then(r => r.json());
+      if (!d || !d.ok) {
+        if (msg) { msg.style.color = "#f87171"; msg.textContent = (d && d.error) || "비밀번호 변경에 실패했어요."; }
+        return;
+      }
+      document.getElementById("cpCurrent").value = "";
+      document.getElementById("cpNew").value = "";
+      document.getElementById("cpConfirm").value = "";
+      if (msg) { msg.style.color = "#34d399"; msg.textContent = "✅ 비밀번호를 변경했어요!"; }
+      toast("비밀번호를 변경했어요!");
+    } catch (e) {
+      if (msg) { msg.style.color = "#f87171"; msg.textContent = "네트워크 오류가 발생했어요."; }
+    }
+  });
+}
+// 모든 모달 팝업 마우스·터치 드래그 이동 지원
+(function initDraggableModals() {
+  document.querySelectorAll(".modal").forEach(modal => {
+    const head = modal.querySelector(".modal-head");
+    if (!head) return;
+    let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    const setPos = (x, y) => {
+      const maxX = Math.max(0, window.innerWidth - 120);
+      const maxY = Math.max(0, window.innerHeight - 100);
+      const cx = Math.max(-maxX, Math.min(maxX, x));
+      const cy = Math.max(-maxY, Math.min(maxY, y));
+      modal.dataset.dragX = String(cx);
+      modal.dataset.dragY = String(cy);
+      modal.style.transform = `translate(${cx}px, ${cy}px)`;
+    };
+    head.addEventListener("pointerdown", e => {
+      if (e.target.closest("button, a, input, select, textarea, label")) return;
+      dragging = true;
+      sx = e.clientX; sy = e.clientY;
+      ox = Number(modal.dataset.dragX || 0);
+      oy = Number(modal.dataset.dragY || 0);
+      try { head.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    head.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      setPos(ox + (e.clientX - sx), oy + (e.clientY - sy));
+    });
+    const endDrag = () => { dragging = false; };
+    head.addEventListener("pointerup", endDrag);
+    head.addEventListener("pointercancel", endDrag);
+  });
+})();
 document.getElementById("btnPendingLogout").addEventListener("click", logoutUser);
 document.getElementById("btnPendingRefresh").addEventListener("click", checkAuthAndLoad);
 document.querySelectorAll("[data-img-kind]").forEach(inp => {

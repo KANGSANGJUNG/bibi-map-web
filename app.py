@@ -6502,6 +6502,35 @@ def auth_logout():
         _close_db(conn)
 
 
+@app.post("/api/auth/change_password")
+def auth_change_password():
+    b = request.get_json(silent=True) or {}
+    cur_pw = str(b.get("current_password") or "")
+    new_pw = str(b.get("new_password") or "")
+    if len(new_pw) < 6:
+        return jsonify(ok=False, error="새 비밀번호는 6자 이상으로 입력해 주세요."), 400
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        pw_hash = u["password_hash"] if isinstance(u, dict) else (u["password_hash"] if "password_hash" in u.keys() else "")
+        if not pw_hash:
+            return jsonify(ok=False, error="소셜 로그인 전용 계정은 비밀번호를 변경할 수 없어요."), 400
+        from werkzeug.security import check_password_hash, generate_password_hash
+        if not check_password_hash(pw_hash, cur_pw):
+            return jsonify(ok=False, error="현재 비밀번호가 올바르지 않습니다."), 400
+        new_hash = generate_password_hash(new_pw)
+        if supabase_store.is_enabled():
+            supabase_store.update_user_fields(u["id"], {"password_hash": new_hash})
+        else:
+            conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_hash, u["id"]))
+            conn.commit()
+        return jsonify(ok=True, message="비밀번호를 변경했어요.")
+    finally:
+        _close_db(conn)
+
+
 @app.get("/api/auth/oauth/<provider>")
 def auth_oauth_start(provider: str):
     p = (provider or "").strip().lower()

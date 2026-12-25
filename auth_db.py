@@ -153,7 +153,10 @@ def get_db() -> sqlite3.Connection:
 def public_user(row) -> dict:
     if not row:
         return None
-    d = {k: row[k] for k in row.keys() if k != "password_hash"}
+    keys = row.keys() if hasattr(row, "keys") else list(row.keys())
+    has_pw = bool(row["password_hash"]) if "password_hash" in keys else False
+    d = {k: row[k] for k in keys if k != "password_hash"}
+    d["has_password"] = has_pw
     return d
 
 
