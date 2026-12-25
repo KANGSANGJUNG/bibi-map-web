@@ -904,19 +904,21 @@
       <button type="button" class="btn btn-sm" data-close="legalModal">닫기</button>
     </div>
     <div class="modal-body">
-      <div class="legal-tabs no-print">
+      <div class="legal-tabs no-print" id="legalTabs" style="display:none;">
         <button type="button" class="chip active" data-ltab="disc_1">[Ⅰ] 주거용</button>
         <button type="button" class="chip" data-ltab="disc_2">[Ⅱ] 비주거·상가</button>
         <button type="button" class="chip" data-ltab="disc_3">[Ⅲ] 토지</button>
         <button type="button" class="chip" data-ltab="disc_4">[Ⅳ] 공장·입목·재단</button>
         <button type="button" class="chip" data-ltab="contract">거래계약서</button>
       </div>
+      <div id="legalTypeBadge" class="no-print" style="margin-bottom:8px;font-size:12px;font-weight:700;color:var(--accent-text);"></div>
       <div id="legalSubTabs" class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px;"></div>
       <div id="legalFormBody" class="legal-grid"></div>
-      <div id="legalPrintArea" style="display:none;"></div>
+      <div id="legalPrintArea" style="display:none;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:18px 20px;box-shadow:0 4px 16px rgba(0,0,0,.18);line-height:1.45;"></div>
     </div>
     <div class="modal-foot no-print">
       <a class="btn" id="btnLawFormLink" target="_blank" rel="noopener" style="margin-right:auto;">⚖️ 최신 법정서식 원문 ↗</a>
+      <button type="button" class="btn" id="btnPreviewLegal">👁️ 미리보기</button>
       <button type="button" class="btn" id="btnPrintLegal">🖨️ 인쇄 / PDF</button>
       <button type="button" class="btn" data-close="legalModal">닫기</button>
       <button type="button" class="btn btn-primary" id="btnSaveLegal">저장</button>
@@ -3118,9 +3120,12 @@ document.getElementById("fMgmt").addEventListener("input", syncDealUnitVisibilit
 
 // === 법정 서식 (확인·설명서 4종 + 거래계약서) ===
 let _legalItem = null;
+let _legalMode = "disc";
 let _legalTab = "disc_1";
 let _legalSubIdx = 0;
 let _legalDraft = {};
+let _legalPreview = false;
+let _legalParcelCache = {};
 
 const LEGAL_SCHEMA = {
   disc_1: [
@@ -3241,10 +3246,10 @@ function defaultLegalTab(propType) {
   return "disc_2";
 }
 
-function buildAutoLegalPrefill(it, tab) {
+function buildAutoLegalPrefill(it, tab, parcelOverride) {
   const ex = parseExtra(it);
   const s = STATE.settings || {};
-  const p = _lastParcelData || {};
+  const p = parcelOverride || ((_lastParcelData && _lastParcelData._addr === it.address) ? _lastParcelData : (_legalParcelCache[it.address] || {}));
   const md = ex.mgmt_detail || {};
   const mgmtBreak = (!md.unknown && Number(it.mgmt_fee_man || 0) >= 10)
     ? [["일반",md.gen],["전기",md.elec],["수도",md.water],["가스",md.gas],["난방",md.heat],["인터넷",md.net],["TV",md.tv],["기타",md.etc]]
@@ -3253,12 +3258,30 @@ function buildAutoLegalPrefill(it, tab) {
   const mgmtSummary = Number(it.mgmt_fee_man || 0) > 0
     ? `월 ${it.mgmt_fee_man}만원${mgmtBreak ? ` (${mgmtBreak})` : (md.unknown ? " (세부 비목 미제시)" : "")}`
     : "";
+  const areaLand = Number(it.area_land_sqm || 0) > 0 ? `${it.area_land_sqm}㎡` : (p.landArea ? `${p.landArea}㎡` : "");
+  const areaEx = Number(it.area_exclusive_sqm || 0) > 0 ? `${it.area_exclusive_sqm}㎡` : "";
+  const areaSup = Number(it.area_supply_sqm || 0) > 0 ? `${it.area_supply_sqm}㎡` : "";
+  const areaNote = [
+    areaLand ? `대지 ${areaLand}` : "",
+    areaSup ? `공급/연면적 ${areaSup}` : "",
+    areaEx ? `전용 ${areaEx}` : "",
+    it.floor ? `층수 ${it.floor}${it.total_floor ? `/${it.total_floor}` : ""}` : "",
+    it.direction ? `방향 ${it.direction}` : "",
+    it.approval_date ? `사용승인 ${fmtDateStr(it.approval_date)}` : "",
+  ].filter(Boolean).join(" · ");
+  const bcrFar = [
+    p.bcr ? `건폐율 ${p.bcr}%` : "",
+    p.far ? `용적률 ${p.far}%` : "",
+  ].filter(Boolean).join(" / ");
   const pre = {};
   if (tab === "contract") {
     const today = new Date().toISOString().slice(0, 10);
     pre.contract_date = today;
     pre.disc_issue_date = today;
     pre.delivery_date = ex.move_in || "";
+    pre.seller_name = ex.owner_name || "";
+    pre.seller_phone = ex.owner_phone || "";
+    pre.right_transfer = it.deal_type === "매매" ? "소유권 이전 및 인도" : `${it.deal_type || "임대차"} 목적물 인도`;
     if (it.deal_type === "월세" || it.deal_type === "단기임대") {
       pre.deposit = it.price_man ? `보증금 ${fmtPriceMan(it.price_man)}` : "";
       pre.rent_pay_day = it.rent_man ? `월 ${fmtPriceMan(it.rent_man)}` : "";
@@ -3266,22 +3289,30 @@ function buildAutoLegalPrefill(it, tab) {
       pre.balance = `총액 ${fmtPriceMan(it.price_man)} 기준 (협의)`;
     }
     pre.special_terms = [
+      areaNote ? `물건 현황: ${areaNote}` : "",
       ex.violation && ex.violation !== "적법" ? `본 건은 ${ex.violation} 상태임을 확인함.` : "",
+      it.parking ? `주차: ${it.parking}` : "",
+      mgmtSummary ? `관리비: ${mgmtSummary}` : "",
       it.features ? `참고사항: ${it.features}` : "",
     ].filter(Boolean).join("\n");
     return pre;
   }
   pre.jimok_pub = p.jimok || (it.prop_type === "토지" ? "" : "대");
   pre.jimok_act = pre.jimok_pub;
+  pre.land_share = areaLand;
+  pre.area_note = areaNote;
+  pre.structure = p.structure || "";
   pre.use_pub = p.mainPurpose || it.prop_type || "";
   pre.use_act = pre.use_pub;
   pre.violation = ex.violation || "적법";
   pre.zone = p.zone || "";
+  pre.bcr_far = bcrFar;
   pre.jiga_pub = p.jigaTotalText || "";
   pre.parking_type = it.parking || "";
   pre.mgmt_method = mgmtSummary;
   pre.security_mgmt = mgmtSummary;
-  pre.guide_person = s.broker_name ? `개업공인중개사 ${s.broker_name} (신분고지 완료)` : "";
+  pre.guide_person = s.broker_name ? `개업공인중개사 ${s.broker_name}${s.reg_no ? ` (${s.reg_no})` : ""} · 신분고지 완료` : "";
+  if (it.features) pre.undisclosed = `참고(매물 특징): ${it.features}`;
   if (tab === "disc_1") {
     pre.subtype = it.prop_type === "단독/다가구" ? "단독주택"
       : (it.prop_type === "오피스텔" ? "주거용 오피스텔" : "공동주택");
@@ -3293,9 +3324,9 @@ function buildAutoLegalPrefill(it, tab) {
   return pre;
 }
 
-function applyLegalPrefill(it, tab) {
+function applyLegalPrefill(it, tab, parcelOverride) {
   if (!_legalDraft[tab]) _legalDraft[tab] = {};
-  const pre = buildAutoLegalPrefill(it, tab);
+  const pre = buildAutoLegalPrefill(it, tab, parcelOverride);
   Object.entries(pre).forEach(([k, v]) => {
     if (v && !String(_legalDraft[tab][k] || "").trim()) {
       _legalDraft[tab][k] = String(v);
@@ -3303,19 +3334,50 @@ function applyLegalPrefill(it, tab) {
   });
 }
 
+async function fetchLegalParcelPrefill(it) {
+  if (!it || !it.address || _legalParcelCache[it.address]) return;
+  try {
+    const r = await fetch(`api/lookup?addr=${encodeURIComponent(it.address)}`).then(res => res.json());
+    const d = r && (r.data || r);
+    if (!d) return;
+    const b = d.building || (Array.isArray(d.buildings) && d.buildings[0]) || {};
+    const l = d.land || {};
+    const jiga = (d.jiga && (d.jiga.total_text || d.jiga.price_text)) || l.jiga_text || "";
+    const parsed = {
+      _addr: it.address,
+      jimok: l.jimok || d.jimok || "",
+      landArea: l.area || l.parea || d.land_area || "",
+      zone: l.zone || l.use_zone || d.zone || "",
+      bcr: b.bc_rat || b.bcr || "",
+      far: b.vl_rat || b.far || "",
+      structure: b.strct_cd_nm || b.structure || "",
+      mainPurpose: b.main_purps || b.main_purpose || "",
+      jigaTotalText: jiga,
+    };
+    _legalParcelCache[it.address] = parsed;
+    if (_legalItem && _legalItem.id === it.id) {
+      applyLegalPrefill(it, _legalTab, parsed);
+      renderLegalModal();
+    }
+  } catch (e) {}
+}
+
 function openLegalModal(id, mode = "disc") {
   const it = STATE.listings.find(x => x.id === id);
   if (!it) return;
   _legalItem = it;
+  _legalMode = mode === "contract" ? "contract" : "disc";
+  _legalPreview = false;
   const ex = parseExtra(it);
   _legalDraft = JSON.parse(JSON.stringify(ex.legal || {}));
-  _legalTab = mode === "contract" ? "contract" : defaultLegalTab(it.prop_type);
+  _legalTab = _legalMode === "contract" ? "contract" : defaultLegalTab(it.prop_type);
   applyLegalPrefill(it, _legalTab);
   _legalSubIdx = 0;
-  const modeLabel = mode === "contract" ? "거래계약서" : "확인·설명서";
-  document.getElementById("legalTitle").textContent = `📄 ${modeLabel} · ${it.title}`;
+  const modeLabel = _legalMode === "contract" ? "거래계약서" : "확인·설명서";
+  document.getElementById("legalTitle").textContent = `${_legalMode === "contract" ? "📜" : "📄"} ${modeLabel} · ${it.title}`;
   renderLegalModal();
   openModal("legalModal");
+  fetchLegalParcelPrefill(it);
 }
 
 const LAW_FORM_URLS = {
@@ -3326,16 +3388,79 @@ const LAW_FORM_URLS = {
   contract: "https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lspttninfSeq=106767",
 };
 
+function buildLegalPrintHtml() {
+  if (!_legalItem) return "";
+  const s = STATE.settings || {};
+  const secs = LEGAL_SCHEMA[_legalTab] || [];
+  const data = _legalDraft[_legalTab] || {};
+  const titleMap = {
+    disc_1: "중개대상물 확인·설명서 [Ⅰ] 주거용 건축물",
+    disc_2: "중개대상물 확인·설명서 [Ⅱ] 비주거용 건축물",
+    disc_3: "중개대상물 확인·설명서 [Ⅲ] 토지",
+    disc_4: "중개대상물 확인·설명서 [Ⅳ] 입목·광업재단·공장재단",
+    contract: "부동산 거래계약서 (공인중개사법 시행령 제22조)",
+  };
+  return `
+    <h2 style="margin:0 0 8px;font-size:16px;text-align:center;color:#111;">${esc(titleMap[_legalTab] || "법정 서식")}</h2>
+    <div style="font-size:11px;margin-bottom:10px;border-bottom:1.5px solid #111;padding-bottom:6px;color:#111;">
+      <b>소재지:</b> ${esc(_legalItem.address)} | <b>물건종류:</b> ${esc(_legalItem.prop_type)} | <b>거래:</b> ${esc(priceText(_legalItem))} | <b>전용/대지:</b> ${_legalItem.area_exclusive_sqm || "-"}㎡ / ${_legalItem.area_land_sqm || "-"}㎡<br>
+      <b>개업공인중개사:</b> ${esc(s.office_name || "")} (${esc(s.broker_name || "")}${s.reg_no ? `, 등록번호 ${esc(s.reg_no)}` : ""}${s.office_phone ? `, ${esc(s.office_phone)}` : ""})
+    </div>
+    ${secs.map(sec => `
+      <div style="margin-bottom:10px;">
+        <div style="font-weight:800;font-size:11.5px;background:#f1f5f9;color:#111;padding:4px 8px;border:1px solid #94a3b8;">${esc(sec.sec)}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:11px;color:#111;">
+          ${sec.fields.map(([k, lbl]) => `<tr><th style="width:30%;text-align:left;border:1px solid #cbd5e1;padding:4px 8px;background:#f8fafc;color:#111;vertical-align:top;">${esc(lbl)}</th><td style="border:1px solid #cbd5e1;padding:4px 8px;white-space:pre-wrap;color:#111;">${esc(data[k] || "")}</td></tr>`).join("")}
+        </table>
+      </div>
+    `).join("")}
+    <div style="margin-top:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;font-size:11px;text-align:center;color:#111;">
+      <div style="border:1px solid #94a3b8;padding:10px 6px;">매도인(임대인)<br><br>________________ (서명·날인)</div>
+      <div style="border:1px solid #94a3b8;padding:10px 6px;">매수인(임차인)<br><br>________________ (서명·날인)</div>
+      <div style="border:1px solid #94a3b8;padding:10px 6px;">개업공인중개사<br><br>${esc(s.broker_name || "____________")} (서명·날인)</div>
+    </div>
+  `;
+}
+
 function renderLegalModal() {
-  document.querySelectorAll("[data-ltab]").forEach(b => b.classList.toggle("active", b.dataset.ltab === _legalTab));
+  const tabsEl = document.getElementById("legalTabs");
+  if (tabsEl) tabsEl.style.display = "none";
+  const badgeMap = {
+    disc_1: "📋 [Ⅰ] 주거용 건축물 (별지 제20호서식)",
+    disc_2: "📋 [Ⅱ] 비주거용 건축물·상가 (별지 제20호의2서식)",
+    disc_3: "📋 [Ⅲ] 토지 (별지 제20호의3서식)",
+    disc_4: "📋 [Ⅳ] 입목·광업재단·공장재단 (별지 제20호의4서식)",
+    contract: "📜 부동산 거래계약서 (공인중개사법 시행령 제22조)",
+  };
+  const badgeEl = document.getElementById("legalTypeBadge");
+  if (badgeEl) badgeEl.textContent = (_legalPreview ? "👁️ 미리보기 · " : "") + (badgeMap[_legalTab] || "");
   const lawLink = document.getElementById("btnLawFormLink");
   if (lawLink) {
     lawLink.href = LAW_FORM_URLS[_legalTab] || LAW_FORM_URLS.disc_1;
     lawLink.textContent = _legalTab === "contract" ? "⚖️ 시행령 제22조 원문 ↗" : "⚖️ 최신 법정서식 원문 ↗";
   }
+  const prevBtn = document.getElementById("btnPreviewLegal");
+  if (prevBtn) prevBtn.textContent = _legalPreview ? "✏️ 편집으로" : "👁️ 미리보기";
+
+  const subBar = document.getElementById("legalSubTabs");
+  const body = document.getElementById("legalFormBody");
+  const area = document.getElementById("legalPrintArea");
+
+  if (_legalPreview) {
+    if (subBar) subBar.style.display = "none";
+    if (body) body.style.display = "none";
+    if (area) {
+      area.innerHTML = buildLegalPrintHtml();
+      area.style.display = "block";
+    }
+    return;
+  }
+
+  if (area) area.style.display = "none";
+  if (body) body.style.display = "";
+
   const secs = LEGAL_SCHEMA[_legalTab] || [];
   if (_legalSubIdx >= secs.length) _legalSubIdx = 0;
-  const subBar = document.getElementById("legalSubTabs");
   if (subBar) {
     subBar.style.display = secs.length > 1 ? "flex" : "none";
     subBar.innerHTML = secs.map((s, i) => {
@@ -3349,7 +3474,6 @@ function renderLegalModal() {
   }
   const activeSec = secs[_legalSubIdx];
   const data = _legalDraft[_legalTab] || {};
-  const body = document.getElementById("legalFormBody");
   body.innerHTML = activeSec ? [activeSec].map(s => `
     <div class="legal-sec" style="margin-bottom:0;">
       <h4>${esc(s.sec)}</h4>
@@ -3392,40 +3516,12 @@ async function saveLegalModal() {
 
 function printLegalModal() {
   if (!_legalItem) return;
-  const s = STATE.settings || {};
-  const secs = LEGAL_SCHEMA[_legalTab] || [];
-  const data = _legalDraft[_legalTab] || {};
-  const titleMap = {
-    disc_1: "중개대상물 확인·설명서 [Ⅰ] 주거용 건축물",
-    disc_2: "중개대상물 확인·설명서 [Ⅱ] 비주거용 건축물",
-    disc_3: "중개대상물 확인·설명서 [Ⅲ] 토지",
-    disc_4: "중개대상물 확인·설명서 [Ⅳ] 입목·광업재단·공장재단",
-    contract: "부동산 거래계약서 (공인중개사법 시행령 제22조)",
-  };
   const area = document.getElementById("legalPrintArea");
-  area.innerHTML = `
-    <h2 style="margin:0 0 6px;font-size:16px;text-align:center;">${esc(titleMap[_legalTab] || "법정 서식")}</h2>
-    <div style="font-size:11px;margin-bottom:10px;border-bottom:1px solid #000;padding-bottom:6px;">
-      <b>소재지:</b> ${esc(_legalItem.address)} | <b>물건종류:</b> ${esc(_legalItem.prop_type)} | <b>거래:</b> ${esc(priceText(_legalItem))} | <b>전용/대지:</b> ${_legalItem.area_exclusive_sqm || "-"}㎡ / ${_legalItem.area_land_sqm || "-"}㎡<br>
-      <b>개업공인중개사:</b> ${esc(s.office_name || "")} (${esc(s.broker_name || "")}, 등록번호 ${esc(s.reg_no || "")}, ${esc(s.office_phone || "")})
-    </div>
-    ${secs.map(sec => `
-      <div style="margin-bottom:9px;">
-        <div style="font-weight:800;font-size:11.5px;background:#f1f5f9;padding:3px 6px;border:1px solid #999;">${esc(sec.sec)}</div>
-        <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
-          ${sec.fields.map(([k, lbl]) => `<tr><th style="width:30%;text-align:left;border:1px solid #999;padding:3px 6px;background:#fafafa;">${esc(lbl)}</th><td style="border:1px solid #999;padding:3px 6px;">${esc(data[k] || "")}</td></tr>`).join("")}
-        </table>
-      </div>
-    `).join("")}
-    <div style="margin-top:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;font-size:11px;text-align:center;">
-      <div style="border:1px solid #999;padding:10px 6px;">매도인(임대인)<br><br>________________ (서명·날인)</div>
-      <div style="border:1px solid #999;padding:10px 6px;">매수인(임차인)<br><br>________________ (서명·날인)</div>
-      <div style="border:1px solid #999;padding:10px 6px;">개업공인중개사<br><br>${esc(s.broker_name || "____________")} (서명·날인)</div>
-    </div>
-  `;
+  area.innerHTML = buildLegalPrintHtml();
+  const prev = _legalPreview;
   area.style.display = "block";
   window.print();
-  area.style.display = "none";
+  if (!prev) area.style.display = "none";
 }
 
 document.querySelectorAll("[data-ltab]").forEach(b => {
@@ -3437,6 +3533,10 @@ document.querySelectorAll("[data-ltab]").forEach(b => {
   });
 });
 document.getElementById("btnSaveLegal").addEventListener("click", saveLegalModal);
+document.getElementById("btnPreviewLegal").addEventListener("click", () => {
+  _legalPreview = !_legalPreview;
+  renderLegalModal();
+});
 document.getElementById("btnPrintLegal").addEventListener("click", printLegalModal);
 document.querySelectorAll("#unitSeg [data-unit]").forEach(btn => {
   btn.addEventListener("click", () => {
