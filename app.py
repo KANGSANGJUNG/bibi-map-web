@@ -7280,8 +7280,21 @@ def manager_update_listing(lid: int):
             return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
         if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
             return jsonify(ok=False, error="본인 매물만 수정할 수 있습니다."), 403
-        if str(old["status"] or "").strip() == "거래완료":
+        old_status = str(old["status"] or "").strip()
+        new_status = str(b.get("status") if "status" in b else old_status).strip()
+        if old_status == "거래완료":
             return jsonify(ok=False, error="거래완료된 매물은 수정할 수 없습니다."), 403
+        if old_status == "계약진행":
+            if new_status == "거래완료":
+                patch_done = {"status": "거래완료", "updated_at": _now_iso()}
+                if supabase_store.is_enabled():
+                    updated = supabase_store.update_listing(lid, patch_done)
+                    return jsonify(ok=True, listing=updated)
+                conn.execute("UPDATE listings SET status=?, updated_at=? WHERE id=?", ("거래완료", _now_iso(), lid))
+                conn.commit()
+                row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+                return jsonify(ok=True, listing=_row_to_listing(row))
+            return jsonify(ok=False, error="계약진행 중인 매물은 수정할 수 없습니다. (거래완료 전환만 가능)"), 403
         addr = str(b.get("address") if "address" in b else old["address"]).strip()
         lat = _clean_coord(b.get("lat")) if "lat" in b else old["lat"]
         lng = _clean_coord(b.get("lng")) if "lng" in b else old["lng"]
@@ -7343,8 +7356,8 @@ def manager_delete_listing(lid: int):
             return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
         if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
             return jsonify(ok=False, error="본인 매물만 삭제할 수 있습니다."), 403
-        if str(old["status"] or "").strip() == "거래완료":
-            return jsonify(ok=False, error="거래완료된 매물은 삭제할 수 없습니다."), 403
+        if str(old["status"] or "").strip() in ("계약진행", "거래완료"):
+            return jsonify(ok=False, error="계약진행·거래완료된 매물은 삭제할 수 없습니다."), 403
         if supabase_store.is_enabled():
             supabase_store.delete_listing(lid)
         else:
@@ -7367,8 +7380,8 @@ def manager_upload_listing_photo(lid: int):
             return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
         if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
             return jsonify(ok=False, error="본인 매물에만 사진을 올릴 수 있습니다."), 403
-        if str(old["status"] or "").strip() == "거래완료":
-            return jsonify(ok=False, error="거래완료된 매물은 사진을 변경할 수 없습니다."), 403
+        if str(old["status"] or "").strip() in ("계약진행", "거래완료"):
+            return jsonify(ok=False, error="계약진행·거래완료된 매물은 사진을 변경할 수 없습니다."), 403
         f = request.files.get("file")
         if not f:
             return jsonify(ok=False, error="업로드할 사진 파일이 없습니다."), 400
@@ -7425,8 +7438,8 @@ def manager_delete_listing_photo(lid: int):
             return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
         if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
             return jsonify(ok=False, error="본인 매물만 수정할 수 있습니다."), 403
-        if str(old["status"] or "").strip() == "거래완료":
-            return jsonify(ok=False, error="거래완료된 매물은 사진을 삭제할 수 없습니다."), 403
+        if str(old["status"] or "").strip() in ("계약진행", "거래완료"):
+            return jsonify(ok=False, error="계약진행·거래완료된 매물은 사진을 삭제할 수 없습니다."), 403
         raw_ex = old["extra_json"] if hasattr(old, "keys") and "extra_json" in old.keys() else (old.get("extra_json") if isinstance(old, dict) else "{}")
         try:
             ex = json.loads(raw_ex) if isinstance(raw_ex, str) and raw_ex.strip() else (raw_ex if isinstance(raw_ex, dict) else {})

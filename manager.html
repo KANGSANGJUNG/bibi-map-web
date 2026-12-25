@@ -665,6 +665,7 @@
           <button type="button" class="chip active" data-st="전체">전체</button>
           <button type="button" class="chip" data-st="접수">접수</button>
           <button type="button" class="chip" data-st="광고중">광고중</button>
+          <button type="button" class="chip" data-st="가계약">가계약</button>
           <button type="button" class="chip" data-st="계약진행">계약진행</button>
           <button type="button" class="chip" data-st="거래완료">거래완료</button>
           <button type="button" class="chip" data-st="보류">보류</button>
@@ -779,6 +780,7 @@
           <select id="fStatus">
             <option>접수</option>
             <option>광고중</option>
+            <option>가계약</option>
             <option>계약진행</option>
             <option>거래완료</option>
             <option>보류</option>
@@ -916,11 +918,11 @@
               + 사진 추가
               <input type="file" id="listingPhotoInput" accept="image/*" multiple style="display:none;">
             </label>
-            <span id="listingPhotoHint" style="font-size:11px;color:var(--muted);">Supabase Storage에 저장돼요 (장당 8MB 이하, 최대 12장)</span>
+            <span id="listingPhotoHint" style="font-size:11px;color:var(--muted);">장당 8MB 이하, 최대 12장</span>
           </div>
         </div>
         <div class="field full" id="listingLockBanner" style="display:none;background:rgba(100,116,139,.12);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:12px;font-weight:700;color:var(--heading);">
-          🔒 거래완료된 매물입니다. 5년 보존 의무에 따라 수정·삭제할 수 없습니다. (확인·설명서 / 거래계약서는 당시 보관본으로 열람 가능)
+          🔒 계약진행·거래완료된 매물입니다. 수정·삭제할 수 없습니다. (확인·설명서 / 거래계약서는 당시 보관본으로 열람 가능)
         </div>
       </form>
     </div>
@@ -929,7 +931,7 @@
       <button type="button" class="btn" id="btnOpenAdFromEdit" style="display:none;">📝 광고문구</button>
       <button type="button" class="btn" id="btnOpenDiscFromEdit" style="display:none;">📄 확인·설명서</button>
       <button type="button" class="btn" id="btnOpenContractFromEdit" style="display:none;">📜 거래계약서</button>
-      <button type="button" class="btn" data-close="formModal">취소</button>
+      <button type="button" class="btn btn-primary" id="btnMarkDealDone" style="display:none;">✅ 거래완료 전환</button>
       <button type="button" class="btn btn-primary" id="btnSave">저장</button>
     </div>
   </div>
@@ -1341,6 +1343,7 @@ function syncUnitToggleUI() {
 const STATUS_COLORS = {
   "접수": "#0ea5e9",
   "광고중": "#2563eb",
+  "가계약": "#14b8a6",
   "계약진행": "#f59e0b",
   "거래완료": "#64748b",
   "보류": "#8b5cf6",
@@ -2376,7 +2379,7 @@ function openAddModal(prefillAddr = "") {
   ["mGen","mElec","mWater","mGas","mHeat","mNet","mTv","mEtc"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
   const mu = document.getElementById("mUnknown"); if (mu) mu.checked = false;
   document.getElementById("btnDelete").style.display = "none";
-  ["btnOpenAdFromEdit","btnOpenDiscFromEdit","btnOpenContractFromEdit"].forEach(bid => {
+  ["btnOpenAdFromEdit","btnOpenDiscFromEdit","btnOpenContractFromEdit","btnMarkDealDone"].forEach(bid => {
     const b = document.getElementById(bid); if (b) b.style.display = "none";
   });
   document.getElementById("existingOnParcelWrap").style.display = "none";
@@ -2474,17 +2477,17 @@ document.addEventListener("change", async e => {
   }
   await loadData();
   const refreshed = STATE.listings.find(x => x.id === lid);
-  if (refreshed) renderListingPhotos(refreshed, refreshed.status === "거래완료");
-  if (hint) hint.textContent = "Supabase Storage에 저장돼요 (장당 8MB 이하, 최대 12장)";
+  if (refreshed) renderListingPhotos(refreshed, isLegalLocked(refreshed));
+  if (hint) hint.textContent = "장당 8MB 이하, 최대 12장";
   if (okCount > 0) toast(`사진 ${okCount}장을 올렸어요!`);
 });
 
 function openEditModal(id) {
   const it = STATE.listings.find(x => x.id === id);
   if (!it) return;
-  const locked = it.status === "거래완료";
+  const locked = isLegalLocked(it);
   const ex = parseExtra(it);
-  document.getElementById("formTitle").textContent = locked ? "🔒 매물 상세 (거래완료 · 수정불가)" : "매물 상세";
+  document.getElementById("formTitle").textContent = locked ? `🔒 매물 상세 (${it.status} · 수정불가)` : "매물 상세";
   document.getElementById("fId").value = it.id;
   document.getElementById("fTitle").value = it.title || "";
   document.getElementById("fStatus").value = it.status || "접수";
@@ -2525,6 +2528,22 @@ function openEditModal(id) {
   if (discBtn) { discBtn.style.display = "inline-flex"; discBtn.onclick = () => { closeModal("formModal"); openLegalModal(it.id, "disc"); }; }
   const ctBtn = document.getElementById("btnOpenContractFromEdit");
   if (ctBtn) { ctBtn.style.display = "inline-flex"; ctBtn.onclick = () => { closeModal("formModal"); openLegalModal(it.id, "contract"); }; }
+  const doneBtn = document.getElementById("btnMarkDealDone");
+  if (doneBtn) {
+    doneBtn.style.display = it.status === "계약진행" ? "inline-flex" : "none";
+    doneBtn.onclick = async () => {
+      if (!confirm("이 매물을 거래완료로 전환할까요? 전환 후에는 다시 바꿀 수 없습니다.")) return;
+      const r = await fetch(`api/manager/listings/${it.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "거래완료" }),
+      }).then(x => x.json());
+      if (!r.ok) { toast(r.error || "전환 실패"); return; }
+      await loadData();
+      openEditModal(it.id);
+      toast("거래완료로 전환했어요!");
+    };
+  }
   setOfficialReadonly(false);
   setListingFormLocked(locked);
   renderListingPhotos(it, locked);
@@ -2682,9 +2701,10 @@ async function saveListing() {
     body: JSON.stringify(payload),
   }).then(r => r.json());
   if (!res.ok) { toast(res.error || "저장 실패"); return; }
-  closeModal("formModal");
   STATE.activeId = res.listing.id;
   await loadData();
+  const saved = STATE.listings.find(x => x.id === res.listing.id) || res.listing;
+  openEditModal(saved.id);
   toast(id ? "매물을 수정했어요." : "새 매물을 등록했어요!");
 }
 
@@ -3276,7 +3296,7 @@ const LEGAL_FORM_META_VER = {
   contract: "시행령 제22조 (2026.08.28 시행)",
 };
 function isLegalLocked(it) {
-  return Boolean(it && it.status === "거래완료");
+  return Boolean(it && (it.status === "계약진행" || it.status === "거래완료"));
 }
 
 const LEGAL_SCHEMA = {
