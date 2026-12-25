@@ -6395,12 +6395,15 @@ def serve_admin():
 
 
 # ── 인증 API (이메일 + 카카오/구글/네이버 OAuth) ────────────────────────────────
+import hashlib as _ev_hashlib
 import hmac as _ev_hmac
+import secrets as _ev_secrets
 import smtplib as _ev_smtplib
 import ssl as _ev_ssl
+import threading as _ev_threading
 from email.message import EmailMessage as _EvEmailMessage
 
-_EV_LOCK = threading.Lock()
+_EV_LOCK = _ev_threading.Lock()
 _EV_CODES = {}   # email -> {"code_hash": str, "expires_at": float, "sent_at": float, "attempts": int}
 _EV_TOKENS = {}  # token -> {"email": str, "expires_at": float}
 _EV_TTL_SEC = 600
@@ -6424,7 +6427,7 @@ def _ev_smtp_config():
 
 def _ev_hash(email: str, code: str) -> str:
     salt = os.environ.get("SESSION_SECRET") or os.environ.get("SMTP_PASS") or "bibi-ev-salt"
-    return hashlib.sha256(f"{salt}:{email}:{code}".encode("utf-8")).hexdigest()
+    return _ev_hashlib.sha256(f"{salt}:{email}:{code}".encode("utf-8")).hexdigest()
 
 
 def _ev_send_mail(to_email: str, code: str):
@@ -6505,7 +6508,7 @@ def auth_send_email_code():
         if prev and (now - prev["sent_at"]) < _EV_COOLDOWN_SEC:
             wait = int(_EV_COOLDOWN_SEC - (now - prev["sent_at"])) + 1
             return jsonify(ok=False, error=f"잠시 후 다시 시도해 주세요. ({wait}초 후 재발송 가능)"), 429
-    code = f"{secrets.randbelow(1000000):06d}"
+    code = f"{_ev_secrets.randbelow(1000000):06d}"
     ok, err = _ev_send_mail(email, code)
     if not ok:
         return jsonify(ok=False, error=err), 502
@@ -6541,7 +6544,7 @@ def auth_verify_email_code():
         if not _ev_hmac.compare_digest(rec["code_hash"], _ev_hash(email, code)):
             return jsonify(ok=False, error="인증번호가 일치하지 않습니다."), 400
         _EV_CODES.pop(email, None)
-        token = secrets.token_urlsafe(24)
+        token = _ev_secrets.token_urlsafe(24)
         _EV_TOKENS[token] = {"email": email, "expires_at": now + _EV_TOKEN_TTL_SEC}
     return jsonify(ok=True, verified_token=token, email=email)
 
