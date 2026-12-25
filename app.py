@@ -6816,7 +6816,7 @@ def api_broker_search():
             hdr = ((data.get("OpenAPI_ServiceResponse") or {}).get("cmmMsgHeader")) or {}
             msg = hdr.get("returnAuthMsg") or f"HTTP {r.status_code}"
             return jsonify({"ok": False, "error": f"공공데이터 API 오류: {msg}", "items": []}), 200
-        resp = data.get("response") or {}
+        resp = data.get("response") if isinstance(data.get("response"), dict) else data
         hdr = resp.get("header") or {}
         if hdr.get("resultCode") not in ("00", "0", None, ""):
             if hdr.get("resultCode") == "03":
