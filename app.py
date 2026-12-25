@@ -6782,11 +6782,10 @@ def admin_list_all_listings():
 @app.get("/api/broker_index_status")
 def api_broker_index_status():
     import broker_index
-    api_key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
-    if api_key and request.args.get("kick") == "1":
-        broker_index.ensure_sync(api_key, force=False)
+    if request.args.get("kick") == "1":
+        broker_index.ensure_sync(force=False)
     st = broker_index.status()
-    st["has_key"] = bool(api_key)
+    st["has_key"] = bool((os.environ.get("DATA_GO_KR_KEY") or "").strip())
     return jsonify({"ok": True, **st})
 
 
@@ -6822,48 +6821,46 @@ def _live_broker_query(api_key: str, params_extra: dict) -> list[dict]:
 
 @app.get("/api/broker_suggest")
 def api_broker_suggest():
-    """Fast partial-match autocomplete across office_name, broker_name(개공), reg_no."""
+    """Fast partial-match autocomplete across office_name, broker_name(개공), reg_no, and agent names."""
     import broker_index
     q = (request.args.get("q") or "").strip()
     if not q:
         return jsonify({"ok": True, "items": [], "index": broker_index.status()})
-    api_key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
-    if api_key:
-        broker_index.ensure_sync(api_key, force=False)
-    items = broker_index.search(q, limit=15)
+    items = broker_index.search(q, limit=15, include_agents=False)
     st = broker_index.status()
-    return jsonify({"ok": True, "items": items, "source": "index" if items else "empty", "index": st})
+    return jsonify({"ok": True, "items": items, "source": "vworld" if items else "empty", "index": st})
 
 
 @app.get("/api/broker_search")
 def api_broker_search():
-    """공인중개사 사무소 정보 검색 (부분 일치 색인 + 대표자명 + 실시간 API 연동)"""
+    """공인중개사 사무소 + 개공/소공/보조원 검색 (브이월드 전국 105,740개 사무소 + 177,976명 종사자)"""
     import re
     import broker_index
     q = (request.args.get("q") or "").strip()
     live_only = request.args.get("live") == "1"
     if not q:
-        return jsonify({"ok": False, "error": "검색어(사무소명, 대표자명, 등록번호)를 입력해 주세요."}), 400
-    api_key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
-    if not api_key:
-        return jsonify({
-            "ok": False,
-            "code": "KEY_MISSING",
-            "error": "공공데이터포털 인증키(DATA_GO_KR_KEY)가 아직 서버에 설정되지 않았어요. 직접 입력하시거나 키를 추가해 주세요.",
-            "items": [],
-        }), 200
+        return jsonify({"ok": False, "error": "검색어(사무소명, 대표자명, 소공·보조원명, 등록번호)를 입력해 주세요."}), 400
     try:
-        # 1) 월 1회 자동 갱신 트리거 (백그라운드, 비차단)
-        broker_index.ensure_sync(api_key, force=False)
-
-        # 2) live=1 이 아니면 부분 일치 색인 우선 조회 (사무소명 / 대표자명 / 등록번호)
-        if not live_only:
-            idx_items = broker_index.search(q, limit=20)
-            if idx_items:
-                return jsonify({"ok": True, "items": idx_items, "source": "index", "index": broker_index.status()})
-
-        # 3) 실시간 API 조회 (등록번호 → 사무소명 → 대표자명 순)
         is_reg = bool(re.search(r"\d{4,}-\d{2,}-\d{2,}", q) or re.match(r"^[가-힣A-Za-z]?\d{3,}-\d{2,}", q))
+        if is_reg:
+            one = broker_index.get_office(q)
+            if one:
+                return jsonify({"ok": True, "items": [one], "source": "vworld", "index": broker_index.status()})
+
+        if not live_only:
+            idx_items = broker_index.search(q, limit=20, include_agents=True)
+            if idx_items:
+                return jsonify({"ok": True, "items": idx_items, "source": "vworld", "index": broker_index.status()})
+        else:
+            # live=1이라도 브이월드 DB에 등록번호가 있으면 개별 구성원(agents) 포함해 우선 반환
+            idx_items = broker_index.search(q, limit=10, include_agents=True)
+            if idx_items:
+                return jsonify({"ok": True, "items": idx_items, "source": "vworld", "index": broker_index.status()})
+
+        # Fallback: data.go.kr live API (신규 개설 사무소 대비)
+        api_key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
+        if not api_key:
+            return jsonify({"ok": True, "items": [], "source": "vworld", "index": broker_index.status()})
         if is_reg:
             items = _live_broker_query(api_key, {"estblRegNo": q})
         else:

@@ -831,13 +831,13 @@
       <!-- 탭 2: 사무소 · 구성원 (개공 · 소공 · 보조원) -->
       <div id="sTabMembers" style="display:none;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-          <div style="font-size:12.5px;font-weight:800;">공공데이터 표준정보 (개공 · 소공 · 보조원)</div>
+          <div style="font-size:12.5px;font-weight:800;">브이월드 등록 정보 (개공 · 소공 · 보조원)</div>
           <button type="button" class="btn btn-sm" id="btnRefreshOfficeMeta">실시간 재조회</button>
         </div>
         <div id="officeMembersSummary" class="legal-grid" style="margin-bottom:12px;"></div>
-        <div class="field-hint" style="margin-bottom:14px;">공공데이터포털 표준데이터는 <b>대표자명(개공)</b>과 <b>소공·보조원 인원수</b>만 제공하며, 개별 성명은 제공하지 않습니다. 아래에서 직접 메모·관리할 수 있어요.</div>
+        <div id="officeAgentsBox" style="margin-bottom:14px;"></div>
         <hr style="border:0;border-top:1px solid var(--border);margin:12px 0;">
-        <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">소속공인중개사 · 중개보조원 개별 메모</div>
+        <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">소속공인중개사 · 중개보조원 추가 메모 (선택)</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
           <select id="staffRoleInput" style="padding:7px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:12px;">
             <option value="소속공인중개사">소속공인중개사</option>
@@ -2416,27 +2416,43 @@ function renderOfficeMembersTab() {
     const aff = (meta.aff_cnt !== undefined && meta.aff_cnt !== "") ? `${meta.aff_cnt}명` : "미확인";
     const ast = (meta.ast_cnt !== undefined && meta.ast_cnt !== "") ? `${meta.ast_cnt}명` : "미확인";
     const ddc = meta.ddc_join_yn === "Y" ? "가입 (Y)" : (meta.ddc_join_yn === "N" ? "미가입 (N)" : "미확인");
-    const hp = meta.homepage ? `<a href="${esc(meta.homepage.startsWith("http") ? meta.homepage : "https://" + meta.homepage)}" target="_blank" rel="noopener" style="color:var(--accent);">${esc(meta.homepage)}</a>` : "없음";
+    const guar = (meta.guar_start || meta.guar_end) ? `${meta.guar_start || ""} ~ ${meta.guar_end || ""}` : ddc;
+    const hp = meta.homepage ? `<a href="${esc(meta.homepage.startsWith("http") ? meta.homepage : "https://" + meta.homepage)}" target="_blank" rel="noopener" style="color:var(--accent);">${esc(meta.homepage)}</a>` : "";
     box.innerHTML = `
       <div class="legal-sec">
-        <h4>개업공인중개사 (대표)</h4>
+        <h4>개업공인중개사 (대표) ${meta.status_name ? `· ${esc(meta.status_name)}` : ""}</h4>
         <div><div class="field-hint">성명</div><div style="font-size:13px;font-weight:800;">${esc(meta.broker_name || s.broker_name || "미입력")}</div></div>
         <div><div class="field-hint">종별 구분</div><div style="font-size:13px;font-weight:700;">${esc(meta.broker_type || "미확인")}</div></div>
         <div class="full"><div class="field-hint">중개사무소명 / 등록번호</div><div style="font-size:12.5px;font-weight:700;">${esc(meta.office_name || s.office_name || "미입력")} · ${esc(meta.reg_no || s.reg_no || "미입력")}</div></div>
       </div>
       <div class="legal-sec">
-        <h4>소속공인중개사 · 중개보조원 (공공데이터 인원수)</h4>
+        <h4>소속공인중개사 · 중개보조원 (브이월드 등록 인원)</h4>
         <div><div class="field-hint">소속공인중개사(소공)</div><div style="font-size:15px;font-weight:800;color:var(--accent);">${esc(aff)}</div></div>
         <div><div class="field-hint">중개보조원</div><div style="font-size:15px;font-weight:800;color:var(--accent);">${esc(ast)}</div></div>
       </div>
       <div class="legal-sec">
-        <h4>등록 · 공제 · 기준일</h4>
-        <div><div class="field-hint">공제 가입 여부</div><div style="font-size:12.5px;font-weight:700;">${esc(ddc)}</div></div>
+        <h4>등록 · 보증 · 기준일</h4>
+        <div><div class="field-hint">보증 기간 / 공제</div><div style="font-size:12px;font-weight:700;">${esc(guar)}</div></div>
         <div><div class="field-hint">개설등록일자</div><div style="font-size:12.5px;font-weight:700;">${esc(meta.estbl_reg_ymd || "미확인")}</div></div>
         <div><div class="field-hint">데이터 기준일</div><div style="font-size:12.5px;font-weight:700;">${esc(meta.ref_date || "미확인")}</div></div>
-        <div><div class="field-hint">홈페이지</div><div style="font-size:12px;word-break:break-all;">${hp}</div></div>
+        ${hp ? `<div><div class="field-hint">홈페이지</div><div style="font-size:12px;word-break:break-all;">${hp}</div></div>` : `<div><div class="field-hint">시군구</div><div style="font-size:12px;font-weight:700;">${esc(meta.sigungu || "미확인")}</div></div>`}
       </div>
     `;
+  }
+  const agentsBox = document.getElementById("officeAgentsBox");
+  if (agentsBox) {
+    const agents = Array.isArray(meta.agents) ? meta.agents : [];
+    if (!agents.length) {
+      agentsBox.innerHTML = `<div class="field-hint">사무소를 검색해 선택하면 브이월드에 등록된 <b>개공 · 소공 · 보조원 개별 성명</b>과 자격정보가 여기에 자동 표시됩니다.</div>`;
+    } else {
+      agentsBox.innerHTML = `<div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">등록 구성원 명단 (${agents.length}명)</div>` +
+        agents.map(a => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:5px;background:rgba(148,163,184,.06);gap:8px;flex-wrap:wrap;">
+            <div style="font-size:12.5px;"><b>${esc(a.name)}</b> <span style="font-size:11px;color:var(--accent);font-weight:700;">${esc(a.role)}</span>${a.kind && a.role !== a.kind ? ` <span class="field-hint" style="margin:0;">(${esc(a.kind)})</span>` : ""}</div>
+            <div class="field-hint" style="margin:0;">${a.cert_no ? `자격번호 ${esc(a.cert_no)}` : ""}${a.cert_ymd ? ` · 취득 ${esc(a.cert_ymd)}` : ""}</div>
+          </div>
+        `).join("");
+    }
   }
   const listBox = document.getElementById("staffListBox");
   if (listBox) {
@@ -2468,7 +2484,7 @@ function updateOfficeIndexHint(st) {
     const pct = st.total ? ` ${Number(st.progress || 0).toLocaleString()}/${Number(st.total).toLocaleString()}건` : (st.progress ? ` ${Number(st.progress).toLocaleString()}건` : "");
     el.textContent = `자동완성 색인 갱신 중…${pct}`;
   } else if (st.ready) {
-    el.textContent = `색인 ${Number(st.count || 0).toLocaleString()}건${st.ref_date ? ` · 기준일 ${st.ref_date}` : ""}`;
+    el.textContent = `전국 ${Number(st.count || 0).toLocaleString()}곳${st.agent_count ? ` · 종사자 ${Number(st.agent_count).toLocaleString()}명` : ""}${st.ref_date ? ` · 기준일 ${st.ref_date}` : ""}`;
   } else if (st.last_error) {
     el.textContent = "색인 준비 대기(직접 검색 가능)";
   } else {
@@ -3091,15 +3107,20 @@ function applyPickedOffice(it, verifyLive = true) {
     office_name: it.office_name || "",
     broker_name: it.broker_name || "",
     broker_type: it.broker_type || "",
+    status_name: it.status_name || "",
+    sigungu: it.sigungu || "",
     reg_no: it.reg_no || "",
     office_addr: it.office_addr || "",
     office_phone: it.office_phone || "",
     aff_cnt: it.aff_cnt ?? prev.aff_cnt ?? "",
     ast_cnt: it.ast_cnt ?? prev.ast_cnt ?? "",
     ddc_join_yn: it.ddc_join_yn || "",
+    guar_start: it.guar_start || "",
+    guar_end: it.guar_end || "",
     estbl_reg_ymd: it.estbl_reg_ymd || "",
     homepage: it.homepage || "",
     ref_date: it.ref_date || "",
+    agents: Array.isArray(it.agents) && it.agents.length ? it.agents : (prev.reg_no === it.reg_no ? (prev.agents || []) : []),
   });
   renderOfficeMembersTab();
   const dd = document.getElementById("officeSuggestDd");
