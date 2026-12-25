@@ -91,6 +91,18 @@
   .btn:hover { background: var(--card-hover); border-color: var(--accent); }
   .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-add-listing {
+    background: linear-gradient(135deg, #2563eb 0%, #0d9488 100%);
+    border: 0; color: #fff; font-weight: 800; padding: 7px 14px; border-radius: 10px;
+    box-shadow: 0 3px 10px rgba(37,99,235,.28);
+    transition: transform .12s ease, box-shadow .15s ease, filter .15s ease;
+  }
+  .btn-add-listing:hover {
+    filter: brightness(1.06); transform: translateY(-1px);
+    box-shadow: 0 5px 14px rgba(13,148,136,.35);
+    background: linear-gradient(135deg, #2563eb 0%, #0d9488 100%);
+  }
+  .btn-add-listing:active { transform: translateY(0); }
   .btn-danger { color: var(--red); border-color: rgba(239,68,68,.35); }
   .btn-danger:hover { background: rgba(239,68,68,.12); }
   .btn-sm { padding: 5px 9px; font-size: 11.5px; border-radius: 7px; }
@@ -506,14 +518,17 @@
       <span>비비맵 - 매물관리</span>
     </a>
     <div class="top-actions">
-      <button type="button" class="btn btn-primary" id="btnAdd">➕ 매물 등록</button>
+      <button type="button" class="btn btn-add-listing" id="btnAdd" title="새 매물 등록">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        <span>매물 등록</span>
+      </button>
+      <a class="btn" id="btnBibiLinkTop" href="map" target="bibi_map" title="비비맵 - 매물분석으로 이동">🗺️ 매물분석 ↗</a>
+      <div class="top-spacer"></div>
+      <span class="user-pill" id="userBadge" style="display:none;"></span>
       <div class="unit-seg" id="unitSeg" role="group" aria-label="면적 단위 선택">
         <button type="button" data-unit="sqm">㎡</button>
         <button type="button" data-unit="pyeong" class="active">평</button>
       </div>
-      <a class="btn" id="btnBibiLinkTop" href="map" target="bibi_map" title="비비맵 - 매물분석으로 이동">🗺️ 매물분석 ↗</a>
-      <div class="top-spacer"></div>
-      <span class="user-pill" id="userBadge" style="display:none;"></span>
       <a class="icon-btn admin-ico" id="btnAdmin" href="admin" style="display:none;" title="관리자 페이지" aria-label="관리자 페이지">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
       </a>
@@ -1257,8 +1272,14 @@ function sqmToPy(sqm) {
   return n > 0 ? (n / 3.305785).toFixed(1) : "";
 }
 
-function bibiUrl(addr) {
-  return addr ? `map?addr=${encodeURIComponent(addr)}` : "map";
+function bibiUrl(addr, lat, lng) {
+  if (!addr) return "map";
+  const ps = new URLSearchParams({ addr });
+  if (lat != null && lng != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))) {
+    ps.set("lat", String(lat));
+    ps.set("lng", String(lng));
+  }
+  return `map?${ps.toString()}`;
 }
 
 function filteredListings() {
@@ -1300,7 +1321,7 @@ function renderList() {
         <div class="card-price">${esc(priceText(it))}</div>
         <div class="card-meta">${esc(meta)}</div>
         <div class="card-actions">
-          <a class="btn btn-sm" href="${esc(bibiUrl(it.address))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')">🗺️ 매물분석 ↗</a>
+          <a class="btn btn-sm" href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')">🗺️ 매물분석 ↗</a>
           <button type="button" class="btn btn-sm" data-edit="${it.id}" onclick="event.stopPropagation();">수정</button>
         </div>
       </div>
@@ -1351,6 +1372,12 @@ function drawQuickPolygons(d, pos) {
 
 function fitAllMarkers(list) {
   if (!STATE.map || !window.kakao || !kakao.maps) return;
+  const mapEl = document.getElementById("map");
+  if (!mapEl || mapEl.offsetWidth === 0 || mapEl.offsetHeight === 0) {
+    STATE._pendingFitOnShow = true;
+    return;
+  }
+  STATE._pendingFitOnShow = false;
   const pts = (list || filteredListings()).filter(x => x.lat != null && x.lng != null);
   if (!pts.length) {
     STATE.map.setCenter(new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng));
@@ -1378,7 +1405,7 @@ async function focusListing(id) {
     STATE.map.setLevel(1);
     showMarkerInfo(it, pos);
     const topBibi = document.getElementById("btnBibiLinkTop");
-    if (topBibi && it.address) topBibi.href = bibiUrl(it.address);
+    if (topBibi && it.address) topBibi.href = bibiUrl(it.address, it.lat, it.lng);
     updateExtMapLinks(it.address, it.lat, it.lng, "");
     try {
       const q = it.address ? `q=${encodeURIComponent(it.address)}` : `lat=${it.lat}&lng=${it.lng}`;
@@ -1411,7 +1438,7 @@ function showMarkerInfo(it, pos) {
       <div style="font-size:13px;font-weight:900;color:#1d4ed8;margin-bottom:4px;">${esc(priceText(it))}</div>
       <div style="font-size:11px;color:#475569;margin-bottom:7px;">${esc(it.address)}</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;">
-        <a href="${esc(bibiUrl(it.address))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">매물분석 ↗</a>
+        <a href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">매물분석 ↗</a>
         <button type="button" onclick="window.__editFromMap(${it.id})" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">수정</button>
       </div>
     </div>
@@ -1557,7 +1584,7 @@ function buildParcelPopupHtml(qp) {
       ${listHtml}
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button type="button" onclick="window.__registerFromMap('${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:800;color:#fff;background:#2563eb;border:0;padding:5px 12px;border-radius:7px;cursor:pointer;">등록</button>
-        <a href="${esc(bibiUrl(qp.address))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;padding:5px 9px;border-radius:7px;text-decoration:none;">매물분석 ↗</a>
+        <a href="${esc(bibiUrl(qp.address, qp.lat, qp.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;padding:5px 9px;border-radius:7px;text-decoration:none;">매물분석 ↗</a>
       </div>
     </div>
   `;
@@ -1587,7 +1614,7 @@ async function searchMapAddress(q) {
     const inp = document.getElementById("mapAddrInput");
     if (inp) inp.value = d.address || q;
     const topBibi = document.getElementById("btnBibiLinkTop");
-    if (topBibi) topBibi.href = bibiUrl(d.address || q);
+    if (topBibi) topBibi.href = bibiUrl(d.address || q, d.lat, d.lng);
     updateExtMapLinks(d.address, d.lat, d.lng, d.pnu);
     if (STATE.map && window.kakao) {
       const pos = new kakao.maps.LatLng(d.lat, d.lng);
@@ -2628,13 +2655,20 @@ function renderOfficeMembersTab() {
   const box = document.getElementById("officeMembersSummary");
   if (box) {
     const guar = (meta.guar_start || meta.guar_end) ? `${meta.guar_start || ""} ~ ${meta.guar_end || ""}` : (meta.ddc_join_yn === "Y" ? "가입" : (meta.ddc_join_yn === "N" ? "미가입" : "미확인"));
+    const agentsAll = Array.isArray(meta.agents) ? meta.agents : [];
+    const repAgent = agentsAll.find(a => String(a.role || "").includes("대표"))
+      || agentsAll.find(a => s.broker_name && String(a.name || "").trim() === String(s.broker_name).trim());
+    const certText = repAgent && (repAgent.cert_no || repAgent.cert_ymd)
+      ? `${repAgent.cert_no || "-"}${repAgent.cert_ymd ? ` (취득 ${repAgent.cert_ymd})` : ""}`
+      : "";
     const metaItems = [
       ["등록일", meta.estbl_reg_ymd || "-"],
       ["보증기간", guar],
       ["기준일", meta.ref_date || "-"],
     ];
-    box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:rgba(148,163,184,.06);">` +
-      metaItems.map(([k, v]) => `<div><div class="field-hint" style="margin:0 0 2px;">${k}</div><div style="font-size:12px;font-weight:700;word-break:break-word;">${esc(v)}</div></div>`).join("") +
+    if (certText) metaItems.push(["대표자 자격증", certText]);
+    box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:rgba(148,163,184,.06);">` +
+      metaItems.map(([k, v], i) => `<div${i === 3 ? ' style="grid-column:1 / -1;padding-top:6px;border-top:1px dashed var(--border);"' : ""}><div class="field-hint" style="margin:0 0 2px;">${k}</div><div style="font-size:12px;font-weight:700;word-break:break-word;">${esc(v)}</div></div>`).join("") +
       `</div>`;
   }
   const agentsBox = document.getElementById("officeAgentsBox");
@@ -3233,7 +3267,22 @@ document.querySelectorAll("[data-mtab-btn]").forEach(b => {
     document.getElementById("app").setAttribute("data-mtab", b.dataset.mtabBtn);
     document.querySelectorAll("[data-mtab-btn]").forEach(x => x.classList.toggle("active", x === b));
     if (b.dataset.mtabBtn === "map" && STATE.map) {
-      setTimeout(() => STATE.map.relayout(), 80);
+      setTimeout(() => {
+        STATE.map.relayout();
+        if (STATE.activeId) {
+          const it = STATE.listings.find(x => x.id === STATE.activeId);
+          if (it && it.lat != null && it.lng != null) {
+            STATE.map.setCenter(new kakao.maps.LatLng(it.lat, it.lng));
+            STATE.map.setLevel(1);
+            STATE._pendingFitOnShow = false;
+            return;
+          }
+        }
+        if (STATE._pendingFitOnShow) {
+          STATE._pendingFitOnShow = false;
+          fitAllMarkers();
+        }
+      }, 80);
     } else if (b.dataset.mtabBtn === "list" && STATE.activeId) {
       setTimeout(() => {
         document.querySelectorAll(".card").forEach(c => c.classList.toggle("active", Number(c.dataset.id) === STATE.activeId));

@@ -6289,15 +6289,20 @@ function setupKakaoMap() {
   if (local) local.style.display = "none";
 
   const p = activeParcel();
-  const lat = Number(p && p.lat);
-  const lng = Number(p && p.lng);
+  const qParams = new URLSearchParams(window.location.search);
+  const qAddr = (qParams.get("addr") || "").trim();
+  const qLat = Number(qParams.get("lat"));
+  const qLng = Number(qParams.get("lng"));
+  const hasQLatLng = qAddr && Number.isFinite(qLat) && Number.isFinite(qLng) && qLat > 30 && qLng > 120;
+  const lat = hasQLatLng ? qLat : Number(p && p.lat);
+  const lng = hasQLatLng ? qLng : Number(p && p.lng);
   const center = new kakao.maps.LatLng(
     Number.isFinite(lat) ? lat : MAP_DEFAULT_CENTER.lat,
     Number.isFinite(lng) ? lng : MAP_DEFAULT_CENTER.lng
   );
   const map = new kakao.maps.Map(container, {
     center: center,
-    level: 3,
+    level: hasQLatLng ? 1 : 3,
     mapTypeId: kakao.maps.MapTypeId.ROADMAP,
     mapTypeControl: false,
     zoomControl: false,
@@ -7730,6 +7735,14 @@ renderAll();
 const _initAddrParam = (new URLSearchParams(window.location.search).get("addr") || "").trim();
 const _initAddr = _initAddrParam || "부산광역시 동래구 사직동 98-8";
 document.getElementById("searchInput").value = _initAddr;
+if (_initAddrParam) {
+  const _pt = document.getElementById("pTitle");
+  const _pr = document.getElementById("pRoad");
+  const _mb = document.getElementById("mapBadgeAddr");
+  if (_pt) _pt.textContent = _initAddrParam;
+  if (_pr) _pr.textContent = "선택한 필지 정보를 불러오는 중…";
+  if (_mb) _mb.textContent = _initAddrParam;
+}
 initKakaoMap();
 let _keepMaxZoomOnce = false;
 if (_initAddrParam) {
