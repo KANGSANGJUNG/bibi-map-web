@@ -2203,6 +2203,7 @@ button:active { transform: scale(0.98); }
     <form class="search-wrap" id="searchForm" style="gap:6px;">
       <input id="searchInput" placeholder="지번·도로명·단지명 입력 (예: 387-1, 평산동 678-4)" autocomplete="off">
       <button type="submit" class="pill-toggle on" style="min-height:30px;white-space:nowrap;flex-shrink:0;padding:0 12px;">조회</button>
+      <button type="button" class="pill-toggle" id="btnCancelLookup" style="display:none;min-height:30px;white-space:nowrap;flex-shrink:0;padding:0 10px;border-color:#dc2626;color:#dc2626;">취소</button>
       <div id="searchDropdown" class="search-dropdown" hidden></div>
     </form>
 
@@ -2210,7 +2211,7 @@ button:active { transform: scale(0.98); }
       <button type="button" class="unit-seg-btn" data-unit="sqm" aria-pressed="false">㎡</button>
       <button type="button" class="unit-seg-btn on" data-unit="pyeong" aria-pressed="true">평</button>
     </div>
-    <a href="manager" class="theme-toggle-btn" id="btnManagerLink" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;" title="비비 매물관리 (등록·지도·광고문구)">📋 매물관리</a>
+    <a href="manager" target="bibi_manager" class="theme-toggle-btn" id="btnManagerLink" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;" title="비비맵 - 매물관리">📋 매물관리</a>
     <button type="button" class="theme-toggle-btn" id="btnThemeToggle" title="PC 화면 테마 전환 (라이트/다크)">🌙 다크</button>
   </div>
 
@@ -3623,16 +3624,16 @@ function renderSidebar() {
       const hasCoord = Number.isFinite(la) && Number.isFinite(lo) && la !== 0 && lo !== 0;
       return `
         <div class="sim-item-row" data-sim-idx="${idx}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 4px;${idx > 0 ? "border-top:1px solid var(--border);" : ""}">
-          <div style="min-width:0;">
+          <div style="min-width:0;flex:1;">
             <div style="display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
               ${hasCoord ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;">${idx + 1}</span>` : `<span style="display:inline-flex;align-items:center;padding:1px 5px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size:9.5px;font-weight:700;flex-shrink:0;">위치 비공개</span>`}
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.label || "-")}</span>
             </div>
             <div style="font-size:10.5px;color:var(--ink-muted);margin-top:2px;">${escapeHtml(fmtValYm(c.deal_ym))}${distTxt ? ` · ${escapeHtml(distTxt)}` : ""}${c.comp_area ? ` · 대지 ${escapeHtml(fmtArea(c.comp_area))}` : ""}</div>
           </div>
-          <div style="text-align:right;flex-shrink:0;">
-            <div style="font-size:12px;font-weight:800;color:var(--ink);">${escapeHtml(amtTxt)}</div>
-            ${ratioTxt ? `<div style="font-size:10.5px;color:var(--accent);font-weight:700;margin-top:1px;">${escapeHtml(ratioTxt)}</div>` : ""}
+          <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:3px;">
+            <div style="font-size:12px;font-weight:800;color:var(--ink);">${escapeHtml(amtTxt)}${ratioTxt ? ` <span style="font-size:10px;color:var(--accent);font-weight:700;">${escapeHtml(ratioTxt)}</span>` : ""}</div>
+            ${c.label ? `<button type="button" class="pill-toggle" data-comp-analyze="${idx}" style="min-height:22px;padding:0 7px;font-size:10px;font-weight:700;">매물분석</button>` : ""}
           </div>
         </div>`;
     }).join("");
@@ -3679,6 +3680,19 @@ function renderSidebar() {
       row.addEventListener("click", () => {
         const i = Number(row.dataset.simIdx);
         selectKakaoSimilarPin(i, true);
+      });
+    });
+    body.querySelectorAll("[data-comp-analyze]").forEach(btn => {
+      btn.addEventListener("click", ev => {
+        ev.stopPropagation();
+        const i = Number(btn.dataset.compAnalyze);
+        const c = comps[i];
+        if (!c) return;
+        const addr = String(c.label || "").trim();
+        if (!addr) return;
+        const inp = document.getElementById("searchInput");
+        if (inp) inp.value = addr;
+        runAddressLookup(addr, false, (Number.isFinite(Number(c.lat)) && Number.isFinite(Number(c.lng))) ? { lat: Number(c.lat), lng: Number(c.lng) } : null);
       });
     });
     if (typeof renderKakaoSimilarPins === "function") {
@@ -4633,7 +4647,7 @@ function renderActTab(body, p) {
         <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${escapeHtml(errTitle)}</div>
         <div style="font-size:12px;color:var(--ink-muted);line-height:1.6;">${escapeHtml(errMsg)}</div>
         <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px;">
-          <button type="button" class="pill-toggle on ext-link-btn" data-ext-url="${escapeHtml(ordUrl)}" data-ext-label="${escapeHtml(ordName)}" style="min-height:36px;background:var(--accent,#2563eb);border-color:var(--accent,#2563eb);color:#fff;font-weight:700;">${escapeHtml(ordLabel)}</button>
+          <button type="button" class="pill-toggle on ext-link-btn" data-ext-url="${escapeHtml(ordUrl)}" data-ext-label="${escapeHtml(ordName)}" style="min-height:36px;height:auto;max-width:100%;padding:8px 14px;white-space:normal;word-break:keep-all;line-height:1.35;text-align:center;background:var(--accent,#2563eb);border-color:var(--accent,#2563eb);color:#fff;font-weight:700;">${escapeHtml(ordLabel)}</button>
           <button type="button" class="pill-toggle" id="actRetryBtn" style="min-height:36px;">다시 시도</button>
         </div>
       </div>
@@ -5107,16 +5121,30 @@ async function previewQuickParcel(q) {
   }
 }
 
+let _activeLookupAbort = null;
 async function runAddressLookup(q, showCandidates = true, hint = null) {
+  if (_activeLookupAbort) {
+    try { _activeLookupAbort.abort(); } catch (e) {}
+  }
+  const abortCtrl = new AbortController();
+  _activeLookupAbort = abortCtrl;
   const btn = document.querySelector("#searchForm button[type='submit']");
+  const cancelBtn = document.getElementById("btnCancelLookup");
   const oldTxt = btn.textContent;
   btn.textContent = "조회 중";
   btn.disabled = true;
+  if (cancelBtn) cancelBtn.style.display = "inline-flex";
   // 영역을 먼저 그리고 지도를 이동한 뒤 나머지 상세 정보를 조회한다.
   await previewQuickParcel(q);
+  if (abortCtrl.signal.aborted) {
+    btn.textContent = oldTxt;
+    btn.disabled = false;
+    if (cancelBtn) cancelBtn.style.display = "none";
+    return;
+  }
   const loadToken = LookupProgress.start(q);
   try {
-    const res = await fetch(`api/lookup?q=${encodeURIComponent(q)}`);
+    const res = await fetch(`api/lookup?q=${encodeURIComponent(q)}`, { signal: abortCtrl.signal });
     const data = await res.json();
     if (data && data.ok && data.place) {
       if (showCandidates && data.places && data.places.length >= 2) {
@@ -5217,15 +5245,22 @@ async function runAddressLookup(q, showCandidates = true, hint = null) {
       renderAll();
       LookupProgress.finish(loadToken, false, "정확한 필지를 찾지 못해 기본 화면을 표시했어요");
     }
-  } catch {
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      LookupProgress.finish(loadToken, false, "조회를 취소했어요");
+      return;
+    }
     const custom = buildCustomParcel(q, hint);
     appState.customParcel = custom;
     appState.selectedId = custom.id;
     renderAll();
     LookupProgress.finish(loadToken, false, "네트워크 오류로 조회를 끝내지 못했어요");
   } finally {
+    if (_activeLookupAbort === abortCtrl) _activeLookupAbort = null;
     btn.textContent = oldTxt;
     btn.disabled = false;
+    const cb = document.getElementById("btnCancelLookup");
+    if (cb) cb.style.display = "none";
   }
 }
 
@@ -6387,9 +6422,23 @@ function renderKakaoSimilarPins(p, items) {
     el.dataset.simIdx = String(idx);
     el.textContent = String(idx + 1);
     el.title = `${idx + 1}. ${it.title || ""} · ${it.amountText || ""}`;
-    el.addEventListener("click", ev => {
+    el.addEventListener("click", async ev => {
       ev.stopPropagation();
       selectKakaoSimilarPin(idx, false);
+      try {
+        const qp = await fetch(`api/quick_parcel?lat=${encodeURIComponent(it.lat)}&lng=${encodeURIComponent(it.lng)}`).then(r => r.json());
+        if (qp && qp.ok && Array.isArray(qp.polygons) && qp.polygons.length && typeof drawRawKakaoPolygons === "function") {
+          drawRawKakaoPolygons(qp.polygons, false);
+        }
+      } catch (e) {}
+    });
+    el.addEventListener("dblclick", ev => {
+      ev.stopPropagation();
+      const addr = String(it.title || "").trim();
+      if (!addr) return;
+      const inp = document.getElementById("searchInput");
+      if (inp) inp.value = addr;
+      runAddressLookup(addr, false, { lat: it.lat, lng: it.lng });
     });
     const ov = new kakao.maps.CustomOverlay({
       position: pos,
@@ -6402,9 +6451,10 @@ function renderKakaoSimilarPins(p, items) {
     bounds.extend(pos);
     hasAny = true;
   });
-  if (hasAny) {
+  if (hasAny && !_keepMaxZoomOnce) {
     try { map.setBounds(bounds, 60, 60, 60, 60); } catch (e) {}
   }
+  _keepMaxZoomOnce = false;
 }
 
 /* ── 필지 경계 폴리곤 (VWorld 연속지적도, 콘마켓식 파란 강조) ───────────── */
@@ -7437,18 +7487,70 @@ initSidebarSplitter();
 bindKakaoEvents();
 
 (function bindManagerLink() {
+  try { window.name = "bibi_map"; } catch (e) {}
+  const bc = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("bibi_sync") : null;
   const link = document.getElementById("btnManagerLink");
-  if (!link) return;
-  const syncHref = () => {
-    const titleAddr = (document.getElementById("pTitle")?.textContent || "").trim();
-    const inputAddr = (document.getElementById("searchInput")?.value || "").trim();
-    const curAddr = (typeof state !== "undefined" && state.data && state.data.parcel && state.data.parcel.address)
-      ? state.data.parcel.address.trim()
-      : (titleAddr || inputAddr);
-    link.href = curAddr ? `manager?addr=${encodeURIComponent(curAddr)}` : "manager";
-  };
-  link.addEventListener("pointerdown", syncHref);
-  link.addEventListener("click", syncHref);
+  if (link) {
+    const getCurAddr = () => {
+      const titleAddr = (document.getElementById("pTitle")?.textContent || "").trim();
+      const inputAddr = (document.getElementById("searchInput")?.value || "").trim();
+      return (typeof state !== "undefined" && state.data && state.data.parcel && state.data.parcel.address)
+        ? state.data.parcel.address.trim()
+        : (titleAddr || inputAddr);
+    };
+    const syncHref = () => {
+      const curAddr = getCurAddr();
+      link.href = curAddr ? `manager?addr=${encodeURIComponent(curAddr)}` : "manager";
+    };
+    link.addEventListener("pointerdown", syncHref);
+    link.addEventListener("click", ev => {
+      syncHref();
+      const curAddr = getCurAddr();
+      if (bc && curAddr) {
+        try { bc.postMessage({ type: "select_addr", addr: curAddr }); } catch (e) {}
+      }
+      ev.preventDefault();
+      try { const w = window.open(link.href, "bibi_manager"); if (w && w.focus) w.focus(); } catch (e) { location.href = link.href; }
+    });
+  }
+  const cancelBtn = document.getElementById("btnCancelLookup");
+  if (cancelBtn) {
+    cancelBtn.addEventListener("click", () => {
+      if (_activeLookupAbort) { try { _activeLookupAbort.abort(); } catch (e) {} _activeLookupAbort = null; }
+      const sb = document.querySelector("#searchForm button[type='submit']");
+      if (sb) { sb.textContent = "조회"; sb.disabled = false; }
+      cancelBtn.style.display = "none";
+      if (typeof LookupProgress !== "undefined" && LookupProgress.finish) {
+        try { LookupProgress.finish(null, false, "조회를 취소했어요"); } catch (e) {}
+      }
+    });
+  }
+  if (bc) {
+    bc.addEventListener("message", ev => {
+      const msg = ev.data || {};
+      if (msg.type === "lookup_addr" && msg.addr) {
+        const inp = document.getElementById("searchInput");
+        if (inp) inp.value = msg.addr;
+        runAddressLookup(msg.addr, false);
+      } else if (msg.type === "theme" && msg.theme) {
+        document.documentElement.setAttribute("data-theme", msg.theme);
+        if (typeof updateThemeButton === "function") updateThemeButton(msg.theme);
+      } else if (msg.type === "unit" && msg.unit) {
+        appState.unit = msg.unit;
+        if (typeof syncUnitToggle === "function") syncUnitToggle();
+        renderAll();
+      }
+    });
+  }
+  const tBtn = document.getElementById("btnThemeToggle");
+  if (tBtn && bc) {
+    tBtn.addEventListener("click", () => {
+      setTimeout(() => {
+        const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        try { bc.postMessage({ type: "theme", theme: cur }); } catch (e) {}
+      }, 20);
+    });
+  }
 })();
 
 syncUnitToggle();
@@ -7457,8 +7559,10 @@ const _initAddrParam = (new URLSearchParams(window.location.search).get("addr") 
 const _initAddr = _initAddrParam || "부산광역시 동래구 사직동 98-8";
 document.getElementById("searchInput").value = _initAddr;
 initKakaoMap();
+let _keepMaxZoomOnce = false;
 if (_initAddrParam) {
-  // 매물관리 등 외부에서 특정 주소로 들어온 경우 바로 전체 조회
+  // 매물관리 등 외부에서 특정 주소로 들어온 경우 최대 확대(level 1)로 바로 전체 조회
+  _keepMaxZoomOnce = true;
   runAddressLookup(_initAddr, false);
 } else {
   // 최초 오픈 시에는 전체 조회 없이 기본 주소 필지 영역만 먼저 표시

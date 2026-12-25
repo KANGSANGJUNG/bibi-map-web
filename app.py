@@ -6779,6 +6779,52 @@ def admin_list_all_listings():
         _close_db(conn)
 
 
+@app.get("/api/broker_search")
+def api_broker_search():
+    """공인중개사 사무소 정보 검색 (공공데이터포털 DATA_GO_KR_KEY 연동)"""
+    q = (request.args.get("q") or "").strip()
+    if not q:
+        return jsonify({"ok": False, "error": "검색어(사무소명 또는 등록번호)를 입력해 주세요."}), 400
+    api_key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
+    if not api_key:
+        return jsonify({
+            "ok": False,
+            "code": "KEY_MISSING",
+            "error": "공공데이터포털 인증키(DATA_GO_KR_KEY)가 아직 서버에 설정되지 않았어요. 직접 입력하시거나 키를 추가해 주세요.",
+            "items": [],
+        }), 200
+    try:
+        r = requests.get(
+            "http://apis.data.go.kr/1611000/nsdi/EstateBrkInfoService/attr/getEBOfficeInfo",
+            params={
+                "serviceKey": api_key,
+                "format": "json",
+                "numOfRows": 10,
+                "pageNo": 1,
+                "bsnmCmpnm": q,
+            },
+            timeout=10,
+        )
+        data = r.json() if r.ok else {}
+        fields = ((data.get("ebOffices") or {}).get("field")) or []
+        if isinstance(fields, dict):
+            fields = [fields]
+        items = []
+        for f in fields:
+            items.append({
+                "office_name": f.get("bsnmCmpnm") or "",
+                "broker_name": f.get("jurirnoNm") or f.get("rprsvNm") or "",
+                "reg_no": f.get("estblRegNo") or "",
+                "office_addr": f.get("rdnmadr") or f.get("lnmadr") or "",
+                "office_phone": f.get("telno") or "",
+                "staff_cnt": f.get("emplyCo") or "",
+                "has_individual_staff": False,
+            })
+        return jsonify({"ok": True, "items": items})
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"사무소 조회 중 오류: {e}", "items": []}), 200
+
+
 @app.get("/api/quick_parcel")
 def quick_parcel():
     """Fast geocode (or reverse lat/lng) + VWorld parcel boundary lookup (no heavy /api/lookup)."""
