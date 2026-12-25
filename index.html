@@ -6422,8 +6422,15 @@ function renderKakaoSimilarPins(p, items) {
     el.dataset.simIdx = String(idx);
     el.textContent = String(idx + 1);
     el.title = `${idx + 1}. ${it.title || ""} · ${it.amountText || ""}`;
+    const suppressMapClick = ev => {
+      kakaoState.ignoreMapClickUntil = Date.now() + 700;
+      if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+    };
+    el.addEventListener("pointerdown", suppressMapClick);
+    el.addEventListener("mousedown", suppressMapClick);
+    el.addEventListener("touchstart", suppressMapClick, { passive: true });
     el.addEventListener("click", async ev => {
-      ev.stopPropagation();
+      suppressMapClick(ev);
       selectKakaoSimilarPin(idx, false);
       try {
         const qp = await fetch(`api/quick_parcel?lat=${encodeURIComponent(it.lat)}&lng=${encodeURIComponent(it.lng)}`).then(r => r.json());
@@ -6433,7 +6440,7 @@ function renderKakaoSimilarPins(p, items) {
       } catch (e) {}
     });
     el.addEventListener("dblclick", ev => {
-      ev.stopPropagation();
+      suppressMapClick(ev);
       const addr = String(it.title || "").trim();
       if (!addr) return;
       const inp = document.getElementById("searchInput");

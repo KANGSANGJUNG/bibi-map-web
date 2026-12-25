@@ -769,76 +769,115 @@
 <div class="modal-bg" id="settingsModal">
   <div class="modal">
     <div class="modal-head">
-      <h3>⚙️ 설정 (화면 · 중개사무소 · 명함)</h3>
+      <h3>⚙️ 설정</h3>
       <button type="button" class="btn btn-sm" data-close="settingsModal">닫기</button>
     </div>
     <div class="modal-body">
-      <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">화면 테마 설정 (매물분석·매물관리 공통)</div>
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;">
-        <button type="button" class="btn" id="btnTheme">☀️ 라이트 모드로 전환</button>
-        <span class="field-hint">선택한 다크/라이트 테마가 두 화면 모두 유지됩니다.</span>
+      <div class="legal-tabs" id="settingsTabs">
+        <button type="button" class="btn btn-sm btn-primary" data-stab="basic">화면 · 기본정보</button>
+        <button type="button" class="btn btn-sm" data-stab="members">사무소 · 구성원</button>
+        <button type="button" class="btn btn-sm" data-stab="images">이미지 · 명함</button>
       </div>
-      <hr style="border:0;border-top:1px solid var(--border);margin:12px 0;">
-      <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">중개사무소 자동 검색 (공공데이터포털 연동)</div>
-      <div style="display:flex;gap:6px;margin-bottom:6px;">
-        <input id="sOfficeQuery" placeholder="사무소명 또는 등록번호 일부 (예: 비비부동산)" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:12.5px;">
-        <button type="button" class="btn btn-sm btn-primary" id="btnSearchOffice">검색</button>
-      </div>
-      <div id="officeSearchResult" class="field-hint" style="margin-bottom:12px;"></div>
-      <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">중개사무소 기본 정보 (광고 문구 자동 삽입)</div>
-      <div class="form-grid">
-        <div class="field full">
-          <label>중개사무소 명칭</label>
-          <input id="sOfficeName" placeholder="비비 부동산 공인중개사사무소">
+
+      <!-- 탭 1: 화면 · 기본정보 -->
+      <div id="sTabBasic">
+        <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">화면 테마 설정 (매물분석·매물관리 공통)</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap;">
+          <button type="button" class="btn" id="btnTheme">☀️ 라이트 모드로 전환</button>
+          <span class="field-hint">선택한 다크/라이트 테마가 두 화면 모두 유지됩니다.</span>
         </div>
-        <div class="field">
-          <label>대표 공인중개사 성명</label>
-          <input id="sBrokerName" placeholder="강상중">
+        <hr style="border:0;border-top:1px solid var(--border);margin:12px 0;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+          <div style="font-size:12.5px;font-weight:800;">중개사무소 자동 검색 (공공데이터포털 연동)</div>
+          <span id="officeIdxHint" class="field-hint" style="margin:0;"></span>
         </div>
-        <div class="field">
-          <label>중개사무소 등록번호</label>
-          <input id="sRegNo" placeholder="예: 26260-2026-00000">
+        <div style="position:relative;margin-bottom:6px;">
+          <div style="display:flex;gap:6px;">
+            <input id="sOfficeQuery" autocomplete="off" placeholder="사무소명 · 개업공인중개사 이름 · 등록번호 입력" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:12.5px;">
+            <button type="button" class="btn btn-sm btn-primary" id="btnSearchOffice">검색</button>
+          </div>
+          <div id="officeSuggestDd" hidden style="position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:80;max-height:240px;overflow-y:auto;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.35);"></div>
         </div>
-        <div class="field full">
-          <label>사무소 소재지</label>
-          <input id="sOfficeAddr" placeholder="부산광역시 동래구 사직동 …">
-        </div>
-        <div class="field full">
-          <label>대표 연락처</label>
-          <input id="sOfficePhone" placeholder="010-5512-7394">
-        </div>
-        <div class="field full">
-          <label>한줄 소개 (선택)</label>
-          <input id="sBio" placeholder="예: 부산 동래구 상가·재개발 전문 중개사">
+        <div id="officeSearchResult" class="field-hint" style="margin-bottom:12px;">글자를 입력하면 포함되는 사무소가 아래에 자동 표시됩니다. (월 1회 자동 갱신 · 선택 시 실시간 재확인)</div>
+        <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">중개사무소 기본 정보 (광고 문구 자동 삽입)</div>
+        <div class="form-grid">
+          <div class="field full">
+            <label>중개사무소 명칭</label>
+            <input id="sOfficeName" placeholder="비비 부동산 공인중개사사무소">
+          </div>
+          <div class="field">
+            <label>대표 공인중개사 성명</label>
+            <input id="sBrokerName" placeholder="강상중">
+          </div>
+          <div class="field">
+            <label>중개사무소 등록번호</label>
+            <input id="sRegNo" placeholder="예: 26260-2026-00000">
+          </div>
+          <div class="field full">
+            <label>사무소 소재지</label>
+            <input id="sOfficeAddr" placeholder="부산광역시 동래구 사직동 …">
+          </div>
+          <div class="field full">
+            <label>대표 연락처</label>
+            <input id="sOfficePhone" placeholder="010-5512-7394">
+          </div>
+          <div class="field full">
+            <label>한줄 소개 (선택)</label>
+            <input id="sBio" placeholder="예: 부산 동래구 상가·재개발 전문 중개사">
+          </div>
         </div>
       </div>
 
-      <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
-      <div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">프로필 · 명함 · 사무소 이미지 관리</div>
-      <div class="field-hint">5MB 이하 이미지(JPG/PNG)를 올리면 자동으로 가볍게 최적화해 저장합니다.</div>
-      <div class="img-grid">
-        <div class="img-slot">
-          <div class="img-slot-label">프로필 사진</div>
-          <div id="prevProfile"><span class="field-hint">미등록</span></div>
-          <div style="display:flex;gap:4px;">
-            <label class="btn btn-sm" style="cursor:pointer;">업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="profile"></label>
-            <button type="button" class="btn btn-sm btn-danger" id="delProfile" style="display:none;" data-del-img="profile">삭제</button>
-          </div>
+      <!-- 탭 2: 사무소 · 구성원 (개공 · 소공 · 보조원) -->
+      <div id="sTabMembers" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+          <div style="font-size:12.5px;font-weight:800;">공공데이터 표준정보 (개공 · 소공 · 보조원)</div>
+          <button type="button" class="btn btn-sm" id="btnRefreshOfficeMeta">실시간 재조회</button>
         </div>
-        <div class="img-slot">
-          <div class="img-slot-label">명함 이미지</div>
-          <div id="prevCard"><span class="field-hint">미등록</span></div>
-          <div style="display:flex;gap:4px;">
-            <label class="btn btn-sm" style="cursor:pointer;">업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="card"></label>
-            <button type="button" class="btn btn-sm btn-danger" id="delCard" style="display:none;" data-del-img="card">삭제</button>
-          </div>
+        <div id="officeMembersSummary" class="legal-grid" style="margin-bottom:12px;"></div>
+        <div class="field-hint" style="margin-bottom:14px;">공공데이터포털 표준데이터는 <b>대표자명(개공)</b>과 <b>소공·보조원 인원수</b>만 제공하며, 개별 성명은 제공하지 않습니다. 아래에서 직접 메모·관리할 수 있어요.</div>
+        <hr style="border:0;border-top:1px solid var(--border);margin:12px 0;">
+        <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">소속공인중개사 · 중개보조원 개별 메모</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <select id="staffRoleInput" style="padding:7px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:12px;">
+            <option value="소속공인중개사">소속공인중개사</option>
+            <option value="중개보조원">중개보조원</option>
+          </select>
+          <input id="staffNameInput" placeholder="성명" style="width:110px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:12px;">
+          <input id="staffPhoneInput" placeholder="연락처 (선택)" style="flex:1;min-width:120px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:12px;">
+          <button type="button" class="btn btn-sm btn-primary" id="btnAddStaff">추가</button>
         </div>
-        <div class="img-slot">
-          <div class="img-slot-label">사무소 대표 이미지</div>
-          <div id="prevOffice"><span class="field-hint">미등록</span></div>
-          <div style="display:flex;gap:4px;">
-            <label class="btn btn-sm" style="cursor:pointer;">업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="office"></label>
-            <button type="button" class="btn btn-sm btn-danger" id="delOffice" style="display:none;" data-del-img="office">삭제</button>
+        <div id="staffListBox"></div>
+      </div>
+
+      <!-- 탭 3: 이미지 · 명함 -->
+      <div id="sTabImages" style="display:none;">
+        <div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">프로필 · 명함 · 사무소 이미지 관리</div>
+        <div class="field-hint">5MB 이하 이미지(JPG/PNG)를 올리면 자동으로 가볍게 최적화해 저장합니다.</div>
+        <div class="img-grid">
+          <div class="img-slot">
+            <div class="img-slot-label">프로필 사진</div>
+            <div id="prevProfile"><span class="field-hint">미등록</span></div>
+            <div style="display:flex;gap:4px;">
+              <label class="btn btn-sm" style="cursor:pointer;">업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="profile"></label>
+              <button type="button" class="btn btn-sm btn-danger" id="delProfile" style="display:none;" data-del-img="profile">삭제</button>
+            </div>
+          </div>
+          <div class="img-slot">
+            <div class="img-slot-label">명함 이미지</div>
+            <div id="prevCard"><span class="field-hint">미등록</span></div>
+            <div style="display:flex;gap:4px;">
+              <label class="btn btn-sm" style="cursor:pointer;">업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="card"></label>
+              <button type="button" class="btn btn-sm btn-danger" id="delCard" style="display:none;" data-del-img="card">삭제</button>
+            </div>
+          </div>
+          <div class="img-slot">
+            <div class="img-slot-label">사무소 대표 이미지</div>
+            <div id="prevOffice"><span class="field-hint">미등록</span></div>
+            <div style="display:flex;gap:4px;">
+              <label class="btn btn-sm" style="cursor:pointer;">업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="office"></label>
+              <button type="button" class="btn btn-sm btn-danger" id="delOffice" style="display:none;" data-del-img="office">삭제</button>
+            </div>
           </div>
         </div>
       </div>
@@ -2347,6 +2386,95 @@ function openAdModal(id) {
   openModal("adModal");
 }
 
+function _officeMetaKey() {
+  const uid = (STATE.user && STATE.user.id) ? String(STATE.user.id) : "anon";
+  return `bibi_office_meta_v1_${uid}`;
+}
+function loadOfficeMeta() {
+  try { return JSON.parse(localStorage.getItem(_officeMetaKey()) || "{}") || {}; }
+  catch (e) { return {}; }
+}
+function saveOfficeMeta(meta) {
+  try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
+}
+function switchSettingsTab(tab) {
+  document.querySelectorAll("#settingsTabs [data-stab]").forEach(b => {
+    b.classList.toggle("btn-primary", b.dataset.stab === tab);
+  });
+  const m = { basic: "sTabBasic", members: "sTabMembers", images: "sTabImages" };
+  Object.keys(m).forEach(k => {
+    const el = document.getElementById(m[k]);
+    if (el) el.style.display = k === tab ? "" : "none";
+  });
+  if (tab === "members") renderOfficeMembersTab();
+}
+function renderOfficeMembersTab() {
+  const s = STATE.settings || {};
+  const meta = loadOfficeMeta();
+  const box = document.getElementById("officeMembersSummary");
+  if (box) {
+    const aff = (meta.aff_cnt !== undefined && meta.aff_cnt !== "") ? `${meta.aff_cnt}명` : "미확인";
+    const ast = (meta.ast_cnt !== undefined && meta.ast_cnt !== "") ? `${meta.ast_cnt}명` : "미확인";
+    const ddc = meta.ddc_join_yn === "Y" ? "가입 (Y)" : (meta.ddc_join_yn === "N" ? "미가입 (N)" : "미확인");
+    const hp = meta.homepage ? `<a href="${esc(meta.homepage.startsWith("http") ? meta.homepage : "https://" + meta.homepage)}" target="_blank" rel="noopener" style="color:var(--accent);">${esc(meta.homepage)}</a>` : "없음";
+    box.innerHTML = `
+      <div class="legal-sec">
+        <h4>개업공인중개사 (대표)</h4>
+        <div><div class="field-hint">성명</div><div style="font-size:13px;font-weight:800;">${esc(meta.broker_name || s.broker_name || "미입력")}</div></div>
+        <div><div class="field-hint">종별 구분</div><div style="font-size:13px;font-weight:700;">${esc(meta.broker_type || "미확인")}</div></div>
+        <div class="full"><div class="field-hint">중개사무소명 / 등록번호</div><div style="font-size:12.5px;font-weight:700;">${esc(meta.office_name || s.office_name || "미입력")} · ${esc(meta.reg_no || s.reg_no || "미입력")}</div></div>
+      </div>
+      <div class="legal-sec">
+        <h4>소속공인중개사 · 중개보조원 (공공데이터 인원수)</h4>
+        <div><div class="field-hint">소속공인중개사(소공)</div><div style="font-size:15px;font-weight:800;color:var(--accent);">${esc(aff)}</div></div>
+        <div><div class="field-hint">중개보조원</div><div style="font-size:15px;font-weight:800;color:var(--accent);">${esc(ast)}</div></div>
+      </div>
+      <div class="legal-sec">
+        <h4>등록 · 공제 · 기준일</h4>
+        <div><div class="field-hint">공제 가입 여부</div><div style="font-size:12.5px;font-weight:700;">${esc(ddc)}</div></div>
+        <div><div class="field-hint">개설등록일자</div><div style="font-size:12.5px;font-weight:700;">${esc(meta.estbl_reg_ymd || "미확인")}</div></div>
+        <div><div class="field-hint">데이터 기준일</div><div style="font-size:12.5px;font-weight:700;">${esc(meta.ref_date || "미확인")}</div></div>
+        <div><div class="field-hint">홈페이지</div><div style="font-size:12px;word-break:break-all;">${hp}</div></div>
+      </div>
+    `;
+  }
+  const listBox = document.getElementById("staffListBox");
+  if (listBox) {
+    const staff = Array.isArray(meta.manual_staff) ? meta.manual_staff : [];
+    if (!staff.length) {
+      listBox.innerHTML = `<div class="field-hint">아직 등록된 개별 메모가 없어요.</div>`;
+    } else {
+      listBox.innerHTML = staff.map((st, i) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:rgba(148,163,184,.06);">
+          <div style="font-size:12.5px;"><b>${esc(st.name)}</b> <span style="font-size:11px;color:var(--accent);font-weight:700;">${esc(st.role)}</span>${st.phone ? ` · <span class="field-hint" style="margin:0;">${esc(st.phone)}</span>` : ""}</div>
+          <button type="button" class="btn btn-sm btn-danger" data-del-staff="${i}">삭제</button>
+        </div>
+      `).join("");
+      listBox.querySelectorAll("[data-del-staff]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const cur = loadOfficeMeta();
+          cur.manual_staff = (cur.manual_staff || []).filter((_, idx) => idx !== Number(btn.dataset.delStaff));
+          saveOfficeMeta(cur);
+          renderOfficeMembersTab();
+        });
+      });
+    }
+  }
+}
+function updateOfficeIndexHint(st) {
+  const el = document.getElementById("officeIdxHint");
+  if (!el || !st) return;
+  if (st.syncing) {
+    const pct = st.total ? ` ${Number(st.progress || 0).toLocaleString()}/${Number(st.total).toLocaleString()}건` : (st.progress ? ` ${Number(st.progress).toLocaleString()}건` : "");
+    el.textContent = `자동완성 색인 갱신 중…${pct}`;
+  } else if (st.ready) {
+    el.textContent = `색인 ${Number(st.count || 0).toLocaleString()}건${st.ref_date ? ` · 기준일 ${st.ref_date}` : ""}`;
+  } else if (st.last_error) {
+    el.textContent = "색인 준비 대기(직접 검색 가능)";
+  } else {
+    el.textContent = "";
+  }
+}
 function openSettingsModal() {
   const s = STATE.settings || {};
   const u = STATE.user || {};
@@ -2357,6 +2485,13 @@ function openSettingsModal() {
   document.getElementById("sOfficePhone").value = s.office_phone || "";
   document.getElementById("sBio").value = u.bio || "";
   renderProfileImages();
+  renderOfficeMembersTab();
+  switchSettingsTab("basic");
+  const dd = document.getElementById("officeSuggestDd");
+  if (dd) dd.hidden = true;
+  fetch("api/broker_index_status?kick=1").then(r => r.json()).then(d => {
+    if (d && d.ok) updateOfficeIndexHint(d);
+  }).catch(() => {});
   openModal("settingsModal");
 }
 
@@ -2943,30 +3078,157 @@ if (_bibiBC) {
     }
   });
 }
+function applyPickedOffice(it, verifyLive = true) {
+  if (!it) return;
+  document.getElementById("sOfficeName").value = it.office_name || "";
+  document.getElementById("sBrokerName").value = it.broker_name || "";
+  document.getElementById("sRegNo").value = it.reg_no || "";
+  document.getElementById("sOfficeAddr").value = it.office_addr || "";
+  document.getElementById("sOfficePhone").value = it.office_phone || "";
+  const prev = loadOfficeMeta();
+  saveOfficeMeta({
+    ...prev,
+    office_name: it.office_name || "",
+    broker_name: it.broker_name || "",
+    broker_type: it.broker_type || "",
+    reg_no: it.reg_no || "",
+    office_addr: it.office_addr || "",
+    office_phone: it.office_phone || "",
+    aff_cnt: it.aff_cnt ?? prev.aff_cnt ?? "",
+    ast_cnt: it.ast_cnt ?? prev.ast_cnt ?? "",
+    ddc_join_yn: it.ddc_join_yn || "",
+    estbl_reg_ymd: it.estbl_reg_ymd || "",
+    homepage: it.homepage || "",
+    ref_date: it.ref_date || "",
+  });
+  renderOfficeMembersTab();
+  const dd = document.getElementById("officeSuggestDd");
+  if (dd) dd.hidden = true;
+  const box = document.getElementById("officeSearchResult");
+  if (box) box.textContent = `${it.office_name} 정보를 불러왔어요! '사무소 · 구성원' 탭에서 개공·소공·보조원 정보를 확인할 수 있어요.`;
+  if (verifyLive && it.reg_no) {
+    fetch(`api/broker_search?live=1&q=${encodeURIComponent(it.reg_no)}`)
+      .then(r => r.json())
+      .then(d => {
+        if (d && d.ok && Array.isArray(d.items) && d.items.length) {
+          applyPickedOffice(d.items[0], false);
+          if (box) box.textContent = `${d.items[0].office_name} 최신 정보로 재확인 완료했어요! (기준일 ${d.items[0].ref_date || "-"})`;
+        }
+      }).catch(() => {});
+  }
+}
+
+document.querySelectorAll("#settingsTabs [data-stab]").forEach(btn => {
+  btn.addEventListener("click", () => switchSettingsTab(btn.dataset.stab));
+});
+
+const _btnRefreshMeta = document.getElementById("btnRefreshOfficeMeta");
+if (_btnRefreshMeta) {
+  _btnRefreshMeta.addEventListener("click", async () => {
+    const regNo = (document.getElementById("sRegNo")?.value || "").trim() || (STATE.settings && STATE.settings.reg_no) || "";
+    const q = regNo || (document.getElementById("sOfficeName")?.value || "").trim() || (STATE.settings && STATE.settings.office_name) || "";
+    if (!q) { toast("등록번호 또는 사무소명이 먼저 있어야 해요."); return; }
+    toast("실시간 정보를 다시 확인하는 중이에요…");
+    try {
+      const d = await fetch(`api/broker_search?live=1&q=${encodeURIComponent(q)}`).then(r => r.json());
+      if (d && d.ok && Array.isArray(d.items) && d.items.length) {
+        applyPickedOffice(d.items[0], false);
+        toast("사무소·구성원 정보를 최신으로 갱신했어요!");
+      } else {
+        toast("일치하는 실시간 데이터를 찾지 못했어요.");
+      }
+    } catch (e) {
+      toast("실시간 재조회 중 오류가 발생했어요.");
+    }
+  });
+}
+
+const _btnAddStaff = document.getElementById("btnAddStaff");
+if (_btnAddStaff) {
+  _btnAddStaff.addEventListener("click", () => {
+    const role = document.getElementById("staffRoleInput")?.value || "소속공인중개사";
+    const name = (document.getElementById("staffNameInput")?.value || "").trim();
+    const phone = (document.getElementById("staffPhoneInput")?.value || "").trim();
+    if (!name) { toast("성명을 입력해 주세요."); return; }
+    const cur = loadOfficeMeta();
+    const list = Array.isArray(cur.manual_staff) ? cur.manual_staff : [];
+    list.push({ role, name, phone });
+    cur.manual_staff = list;
+    saveOfficeMeta(cur);
+    document.getElementById("staffNameInput").value = "";
+    document.getElementById("staffPhoneInput").value = "";
+    renderOfficeMembersTab();
+    toast("구성원 메모를 추가했어요.");
+  });
+}
+
+const _officeQInp = document.getElementById("sOfficeQuery");
+let _suggestTimer = null;
+if (_officeQInp) {
+  _officeQInp.addEventListener("input", () => {
+    clearTimeout(_suggestTimer);
+    const q = (_officeQInp.value || "").trim();
+    const dd = document.getElementById("officeSuggestDd");
+    if (!q) { if (dd) dd.hidden = true; return; }
+    _suggestTimer = setTimeout(async () => {
+      try {
+        const d = await fetch(`api/broker_suggest?q=${encodeURIComponent(q)}`).then(r => r.json());
+        if (d && d.index) updateOfficeIndexHint(d.index);
+        if (!dd) return;
+        const items = (d && d.items) || [];
+        if (!items.length) {
+          dd.innerHTML = (d && d.index && d.index.syncing)
+            ? `<div style="padding:10px 12px;font-size:12px;color:var(--muted);">자동완성 색인 준비 중… 오른쪽 [검색] 버튼으로 정확한 상호·대표자명을 바로 조회할 수 있어요.</div>`
+            : `<div style="padding:10px 12px;font-size:12px;color:var(--muted);">포함된 사무소가 아직 없어요. 오른쪽 [검색] 버튼을 눌러 실시간 조회해 보세요.</div>`;
+          dd.hidden = false;
+          return;
+        }
+        dd.innerHTML = items.map((x, i) => `
+          <button type="button" data-sug-office="${i}" style="display:block;width:100%;text-align:left;padding:8px 11px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);cursor:pointer;font-size:12px;line-height:1.4;">
+            <div style="display:flex;justify-content:space-between;gap:8px;">
+              <b>${esc(x.office_name)}</b>
+              <span style="color:var(--accent);font-size:11px;font-weight:700;white-space:nowrap;">개공 ${esc(x.broker_name || "-")}</span>
+            </div>
+            <div style="font-size:11px;color:var(--muted);">${esc(x.reg_no)} · ${esc(x.office_addr)}${x.staff_cnt ? ` · ${esc(x.staff_cnt)}` : ""}</div>
+          </button>
+        `).join("");
+        dd.hidden = false;
+        dd.querySelectorAll("[data-sug-office]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            applyPickedOffice(items[Number(btn.dataset.sugOffice)], true);
+          });
+        });
+      } catch (e) {}
+    }, 180);
+  });
+  document.addEventListener("click", e => {
+    const dd = document.getElementById("officeSuggestDd");
+    if (dd && !dd.hidden && !dd.contains(e.target) && e.target !== _officeQInp) {
+      dd.hidden = true;
+    }
+  });
+}
+
 const _searchOfficeBtn = document.getElementById("btnSearchOffice");
 if (_searchOfficeBtn) {
   _searchOfficeBtn.addEventListener("click", async () => {
     const q = (document.getElementById("sOfficeQuery")?.value || "").trim();
     const box = document.getElementById("officeSearchResult");
-    if (!q) { toast("사무소명이나 등록번호를 입력해 주세요."); return; }
+    const dd = document.getElementById("officeSuggestDd");
+    if (dd) dd.hidden = true;
+    if (!q) { toast("사무소명, 대표자명 또는 등록번호를 입력해 주세요."); return; }
     if (box) box.textContent = "조회 중…";
     try {
       const d = await fetch(`api/broker_search?q=${encodeURIComponent(q)}`).then(r => r.json());
+      if (d && d.index) updateOfficeIndexHint(d.index);
       if (!d.ok) { if (box) box.textContent = d.error || "조회 실패"; return; }
       const items = d.items || [];
-      if (!items.length) { if (box) box.textContent = "검색 결과가 없어요."; return; }
+      if (!items.length) { if (box) box.textContent = "검색 결과가 없어요. 상호·대표자명·등록번호를 확인해 주세요."; return; }
       if (box) {
-        box.innerHTML = items.map((x, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border);"><span><b>${esc(x.office_name)}</b> · ${esc(x.reg_no)}<br>${esc(x.office_addr)}</span><button type="button" class="btn btn-sm" data-pick-office="${i}">선택</button></div>`).join("");
+        box.innerHTML = items.map((x, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border);gap:8px;"><span><b>${esc(x.office_name)}</b> (개공 ${esc(x.broker_name || "-")}) · ${esc(x.reg_no)}<br>${esc(x.office_addr)}${x.staff_cnt ? ` · ${esc(x.staff_cnt)}` : ""}</span><button type="button" class="btn btn-sm" data-pick-office="${i}">선택</button></div>`).join("");
         box.querySelectorAll("[data-pick-office]").forEach(btn => {
           btn.addEventListener("click", () => {
-            const it = items[Number(btn.dataset.pickOffice)];
-            if (!it) return;
-            document.getElementById("sOfficeName").value = it.office_name || "";
-            document.getElementById("sBrokerName").value = it.broker_name || "";
-            document.getElementById("sRegNo").value = it.reg_no || "";
-            document.getElementById("sOfficeAddr").value = it.office_addr || "";
-            document.getElementById("sOfficePhone").value = it.office_phone || "";
-            box.textContent = `${it.office_name} 정보를 불러왔어요! (소공·보조원 개별 성명은 공공 API 미제공 시 직접 입력)`;
+            applyPickedOffice(items[Number(btn.dataset.pickOffice)], d.source !== "live");
           });
         });
       }

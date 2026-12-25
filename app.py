@@ -6779,12 +6779,71 @@ def admin_list_all_listings():
         _close_db(conn)
 
 
-@app.get("/api/broker_search")
-def api_broker_search():
-    """공인중개사 사무소 정보 검색 (전국공인중개사사무소표준데이터 DATA_GO_KR_KEY 연동)"""
+@app.get("/api/broker_index_status")
+def api_broker_index_status():
+    import broker_index
+    api_key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
+    if api_key and request.args.get("kick") == "1":
+        broker_index.ensure_sync(api_key, force=False)
+    st = broker_index.status()
+    st["has_key"] = bool(api_key)
+    return jsonify({"ok": True, **st})
+
+
+def _live_broker_query(api_key: str, params_extra: dict) -> list[dict]:
+    import broker_index
+    params = {
+        "serviceKey": api_key,
+        "type": "json",
+        "numOfRows": 15,
+        "pageNo": 1,
+        **params_extra,
+    }
+    r = requests.get(
+        "https://api.data.go.kr/openapi/tn_pubr_public_med_office_api",
+        params=params,
+        timeout=10,
+    )
+    data = r.json() if r.text.lstrip().startswith("{") else {}
+    if not r.ok or data.get("OpenAPI_ServiceResponse"):
+        return []
+    resp = data.get("response") if isinstance(data.get("response"), dict) else data
+    hdr = resp.get("header") or {}
+    if hdr.get("resultCode") not in ("00", "0", None, ""):
+        return []
+    body = resp.get("body") or {}
+    raw_items = body.get("items") or []
+    if isinstance(raw_items, dict):
+        raw_items = raw_items.get("item") or []
+    if isinstance(raw_items, dict):
+        raw_items = [raw_items]
+    return [broker_index.format_api_item(f) for f in raw_items if isinstance(f, dict)]
+
+
+@app.get("/api/broker_suggest")
+def api_broker_suggest():
+    """Fast partial-match autocomplete across office_name, broker_name(개공), reg_no."""
+    import broker_index
     q = (request.args.get("q") or "").strip()
     if not q:
-        return jsonify({"ok": False, "error": "검색어(사무소명 또는 등록번호)를 입력해 주세요."}), 400
+        return jsonify({"ok": True, "items": [], "index": broker_index.status()})
+    api_key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
+    if api_key:
+        broker_index.ensure_sync(api_key, force=False)
+    items = broker_index.search(q, limit=15)
+    st = broker_index.status()
+    return jsonify({"ok": True, "items": items, "source": "index" if items else "empty", "index": st})
+
+
+@app.get("/api/broker_search")
+def api_broker_search():
+    """공인중개사 사무소 정보 검색 (부분 일치 색인 + 대표자명 + 실시간 API 연동)"""
+    import re
+    import broker_index
+    q = (request.args.get("q") or "").strip()
+    live_only = request.args.get("live") == "1"
+    if not q:
+        return jsonify({"ok": False, "error": "검색어(사무소명, 대표자명, 등록번호)를 입력해 주세요."}), 400
     api_key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
     if not api_key:
         return jsonify({
@@ -6794,64 +6853,24 @@ def api_broker_search():
             "items": [],
         }), 200
     try:
-        import re
-        params = {
-            "serviceKey": api_key,
-            "type": "json",
-            "numOfRows": 15,
-            "pageNo": 1,
-        }
-        # 등록번호 패턴(예: 26260-2020-00012 또는 가1234-567)이면 estblRegNo, 아니면 medOfficeNm
-        if re.search(r"\d{4,}-\d{2,}-\d{2,}", q) or re.match(r"^[가-힣A-Za-z]?\d{3,}-\d{2,}", q):
-            params["estblRegNo"] = q
+        # 1) 월 1회 자동 갱신 트리거 (백그라운드, 비차단)
+        broker_index.ensure_sync(api_key, force=False)
+
+        # 2) live=1 이 아니면 부분 일치 색인 우선 조회 (사무소명 / 대표자명 / 등록번호)
+        if not live_only:
+            idx_items = broker_index.search(q, limit=20)
+            if idx_items:
+                return jsonify({"ok": True, "items": idx_items, "source": "index", "index": broker_index.status()})
+
+        # 3) 실시간 API 조회 (등록번호 → 사무소명 → 대표자명 순)
+        is_reg = bool(re.search(r"\d{4,}-\d{2,}-\d{2,}", q) or re.match(r"^[가-힣A-Za-z]?\d{3,}-\d{2,}", q))
+        if is_reg:
+            items = _live_broker_query(api_key, {"estblRegNo": q})
         else:
-            params["medOfficeNm"] = q
-        r = requests.get(
-            "https://api.data.go.kr/openapi/tn_pubr_public_med_office_api",
-            params=params,
-            timeout=10,
-        )
-        data = r.json() if r.text.lstrip().startswith("{") else {}
-        if not r.ok or data.get("OpenAPI_ServiceResponse"):
-            hdr = ((data.get("OpenAPI_ServiceResponse") or {}).get("cmmMsgHeader")) or {}
-            msg = hdr.get("returnAuthMsg") or f"HTTP {r.status_code}"
-            return jsonify({"ok": False, "error": f"공공데이터 API 오류: {msg}", "items": []}), 200
-        resp = data.get("response") if isinstance(data.get("response"), dict) else data
-        hdr = resp.get("header") or {}
-        if hdr.get("resultCode") not in ("00", "0", None, ""):
-            if hdr.get("resultCode") == "03":
-                return jsonify({"ok": True, "items": []})
-            return jsonify({"ok": False, "error": hdr.get("resultMsg") or "조회 결과가 없습니다.", "items": []}), 200
-        body = resp.get("body") or {}
-        raw_items = body.get("items") or []
-        if isinstance(raw_items, dict):
-            raw_items = raw_items.get("item") or []
-        if isinstance(raw_items, dict):
-            raw_items = [raw_items]
-        items = []
-        for f in raw_items:
-            aff = f.get("ogdpLreaCnt")
-            ast = f.get("medSpmbrCnt")
-            cnt_parts = []
-            if aff not in (None, ""):
-                cnt_parts.append(f"소공 {aff}명")
-            if ast not in (None, ""):
-                cnt_parts.append(f"보조원 {ast}명")
-            items.append({
-                "office_name": f.get("medOfficeNm") or "",
-                "broker_name": f.get("rprsvNm") or "",
-                "reg_no": f.get("estblRegNo") or "",
-                "office_addr": f.get("lctnRoadNmAddr") or f.get("lctnLotnoAddr") or "",
-                "office_phone": f.get("telno") or "",
-                "staff_cnt": " / ".join(cnt_parts),
-                "has_individual_staff": False,
-                "ddc_join_yn": f.get("ddcJoinYn") or "",
-                "estbl_reg_ymd": f.get("estblRegYmd") or "",
-                "broker_type": f.get("opbizLreaClscSe") or "",
-                "homepage": f.get("hmpgAddr") or "",
-                "ref_date": f.get("crtrYmd") or "",
-            })
-        return jsonify({"ok": True, "items": items})
+            items = _live_broker_query(api_key, {"medOfficeNm": q})
+            if not items:
+                items = _live_broker_query(api_key, {"rprsvNm": q})
+        return jsonify({"ok": True, "items": items, "source": "live", "index": broker_index.status()})
     except Exception as e:
         return jsonify({"ok": False, "error": f"사무소 조회 중 오류: {e}", "items": []}), 200
 
