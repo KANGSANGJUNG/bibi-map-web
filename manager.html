@@ -1048,7 +1048,15 @@
         </div>
         <div class="field">
           <label>이메일</label>
-          <input id="aEmail" type="email" required placeholder="name@example.com">
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input id="aEmail" type="email" required placeholder="name@example.com" style="flex:1;min-width:0;">
+            <button type="button" class="btn btn-sm" id="btnSendEmailCode" style="display:none;white-space:nowrap;padding:8px 10px;">인증번호 발송</button>
+          </div>
+          <div id="emailVerifyRow" style="display:none;gap:6px;align-items:center;margin-top:6px;">
+            <input id="aEmailCode" type="text" inputmode="numeric" maxlength="6" placeholder="6자리 인증번호" style="flex:1;min-width:0;letter-spacing:2px;font-weight:700;">
+            <button type="button" class="btn btn-sm btn-primary" id="btnVerifyEmailCode" style="white-space:nowrap;padding:8px 12px;">확인</button>
+          </div>
+          <div class="pw-msg" id="emailVerifyMsg"></div>
         </div>
         <div class="field">
           <label>비밀번호</label>
@@ -1874,6 +1882,18 @@ function renderProviders() {
   });
 }
 
+function syncEmailVerifyUI() {
+  const on = STATE.authMode === "register" && Boolean(STATE.emailVerifyEnabled);
+  const sendBtn = document.getElementById("btnSendEmailCode");
+  const row = document.getElementById("emailVerifyRow");
+  const msg = document.getElementById("emailVerifyMsg");
+  if (sendBtn) sendBtn.style.display = on ? "inline-flex" : "none";
+  if (!on) {
+    if (row) row.style.display = "none";
+    if (msg) { msg.className = "pw-msg"; msg.textContent = ""; }
+  }
+}
+
 function setAuthMode(mode) {
   STATE.authMode = mode;
   document.getElementById("tabLogin").classList.toggle("active", mode === "login");
@@ -1884,13 +1904,18 @@ function setAuthMode(mode) {
   document.getElementById("aPassConfirm").required = mode === "register";
   if (mode === "login") document.getElementById("aPassConfirm").value = "";
   document.getElementById("btnAuthSubmit").textContent = mode === "register" ? "회원가입" : "로그인";
+  syncEmailVerifyUI();
   showAuthError("");
 }
 
 async function checkAuthAndLoad() {
   try {
     const pRes = await fetch("api/auth/providers").then(r => r.json());
-    if (pRes.ok) STATE.providers = pRes.providers || {};
+    if (pRes.ok) {
+      STATE.providers = pRes.providers || {};
+      STATE.emailVerifyEnabled = Boolean(pRes.email_verify_enabled);
+      syncEmailVerifyUI();
+    }
   } catch (e) {}
   renderProviders();
 
@@ -1937,6 +1962,13 @@ async function submitAuthForm(e) {
     if (!emailRe.test(body.email) || body.email.includes("..")) {
       showAuthError("올바른 이메일 주소를 입력해 주세요. (예: name@example.com)");
       return;
+    }
+    if (STATE.emailVerifyEnabled) {
+      if (!STATE.verifiedEmailToken || STATE.verifiedEmailAddr !== body.email.toLowerCase()) {
+        showAuthError("이메일 인증번호 확인을 먼저 완료해 주세요.");
+        return;
+      }
+      body.email_verify_token = STATE.verifiedEmailToken;
     }
     if (!body.password || body.password.length < 6) {
       showAuthError("비밀번호는 6자 이상 입력해 주세요.");
@@ -2880,6 +2912,109 @@ function syncPwMatchMsg() {
     msg.textContent = "⚠️ 비밀번호가 일치하지 않습니다.";
   }
 }
+
+(function bindEmailVerifyEvents() {
+  let evTimer = null;
+  const emailInp = document.getElementById("aEmail");
+  const sendBtn = document.getElementById("btnSendEmailCode");
+  const verifyBtn = document.getElementById("btnVerifyEmailCode");
+  const codeInp = document.getElementById("aEmailCode");
+  const row = document.getElementById("emailVerifyRow");
+  const msg = document.getElementById("emailVerifyMsg");
+  if (!emailInp || !sendBtn || !verifyBtn || !codeInp) return;
+
+  emailInp.addEventListener("input", () => {
+    if (STATE.verifiedEmailAddr && emailInp.value.trim().toLowerCase() !== STATE.verifiedEmailAddr) {
+      STATE.verifiedEmailToken = "";
+      STATE.verifiedEmailAddr = "";
+      if (msg) { msg.className = "pw-msg"; msg.textContent = ""; }
+    }
+  });
+
+  sendBtn.addEventListener("click", async () => {
+    const email = emailInp.value.trim();
+    const emailRe = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    if (!emailRe.test(email) || email.includes("..")) {
+      showAuthError("올바른 이메일 주소를 입력한 뒤 발송해 주세요.");
+      return;
+    }
+    showAuthError("");
+    sendBtn.disabled = true;
+    sendBtn.textContent = "발송 중…";
+    try {
+      const res = await fetch("api/auth/send_email_code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      }).then(r => r.json());
+      if (!res.ok) {
+        showAuthError(res.error || "인증번호 발송에 실패했습니다.");
+        sendBtn.disabled = false;
+        sendBtn.textContent = "인증번호 발송";
+        return;
+      }
+      STATE.verifiedEmailToken = "";
+      STATE.verifiedEmailAddr = "";
+      if (row) row.style.display = "flex";
+      codeInp.value = "";
+      codeInp.focus();
+      if (msg) {
+        msg.className = "pw-msg ok";
+        msg.textContent = "📩 인증번호 6자리를 보냈어요. (메일함·스팸함을 확인해 주세요)";
+      }
+      let left = Number(res.cooldown || 45);
+      if (evTimer) clearInterval(evTimer);
+      sendBtn.textContent = `재발송 (${left}초)`;
+      evTimer = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(evTimer);
+          evTimer = null;
+          sendBtn.disabled = false;
+          sendBtn.textContent = "인증번호 재발송";
+        } else {
+          sendBtn.textContent = `재발송 (${left}초)`;
+        }
+      }, 1000);
+    } catch (e) {
+      showAuthError("네트워크 오류로 발송에 실패했습니다.");
+      sendBtn.disabled = false;
+      sendBtn.textContent = "인증번호 발송";
+    }
+  });
+
+  verifyBtn.addEventListener("click", async () => {
+    const email = emailInp.value.trim();
+    const code = codeInp.value.trim();
+    if (code.length !== 6) {
+      if (msg) { msg.className = "pw-msg err"; msg.textContent = "6자리 인증번호를 입력해 주세요."; }
+      return;
+    }
+    verifyBtn.disabled = true;
+    try {
+      const res = await fetch("api/auth/verify_email_code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code }),
+      }).then(r => r.json());
+      if (!res.ok) {
+        if (msg) { msg.className = "pw-msg err"; msg.textContent = res.error || "인증번호가 일치하지 않습니다."; }
+        verifyBtn.disabled = false;
+        return;
+      }
+      STATE.verifiedEmailToken = res.verified_token;
+      STATE.verifiedEmailAddr = email.toLowerCase();
+      if (row) row.style.display = "none";
+      if (msg) { msg.className = "pw-msg ok"; msg.textContent = "✅ 이메일 인증이 완료되었습니다."; }
+      if (evTimer) { clearInterval(evTimer); evTimer = null; }
+      sendBtn.textContent = "인증 완료";
+      sendBtn.disabled = true;
+    } catch (e) {
+      if (msg) { msg.className = "pw-msg err"; msg.textContent = "네트워크 오류가 발생했습니다."; }
+      verifyBtn.disabled = false;
+    }
+  });
+})();
 document.getElementById("aPass").addEventListener("input", syncPwMatchMsg);
 document.getElementById("aPassConfirm").addEventListener("input", syncPwMatchMsg);
 ["fAreaEx","fAreaSup","fAreaLand"].forEach(id => document.getElementById(id).addEventListener("input", updateAreaHints));

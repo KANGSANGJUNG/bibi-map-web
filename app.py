@@ -6395,20 +6395,155 @@ def serve_admin():
 
 
 # ── 인증 API (이메일 + 카카오/구글/네이버 OAuth) ────────────────────────────────
+import hmac as _ev_hmac
+import smtplib as _ev_smtplib
+import ssl as _ev_ssl
+from email.message import EmailMessage as _EvEmailMessage
+
+_EV_LOCK = threading.Lock()
+_EV_CODES = {}   # email -> {"code_hash": str, "expires_at": float, "sent_at": float, "attempts": int}
+_EV_TOKENS = {}  # token -> {"email": str, "expires_at": float}
+_EV_TTL_SEC = 600
+_EV_TOKEN_TTL_SEC = 1800
+_EV_COOLDOWN_SEC = 45
+_EV_EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
+
+
+def _ev_smtp_config():
+    user = (os.environ.get("SMTP_USER") or "").strip()
+    pw = (os.environ.get("SMTP_PASS") or "").strip().replace(" ", "")
+    host = (os.environ.get("SMTP_HOST") or "smtp.gmail.com").strip()
+    try:
+        port = int((os.environ.get("SMTP_PORT") or "465").strip())
+    except Exception:
+        port = 465
+    sender = (os.environ.get("SMTP_FROM") or user).strip()
+    enabled = bool(user and pw and host)
+    return {"enabled": enabled, "host": host, "port": port, "user": user, "pass": pw, "from": sender}
+
+
+def _ev_hash(email: str, code: str) -> str:
+    salt = os.environ.get("SESSION_SECRET") or os.environ.get("SMTP_PASS") or "bibi-ev-salt"
+    return hashlib.sha256(f"{salt}:{email}:{code}".encode("utf-8")).hexdigest()
+
+
+def _ev_send_mail(to_email: str, code: str):
+    cfg = _ev_smtp_config()
+    if not cfg["enabled"]:
+        return False, "이메일 발송 서버(SMTP)가 아직 설정되지 않았습니다."
+    msg = _EvEmailMessage()
+    msg["Subject"] = f"[비비맵] 이메일 인증번호 {code}"
+    msg["From"] = f"비비맵 매물관리 <{cfg['from']}>"
+    msg["To"] = to_email
+    plain = (
+        f"비비맵 - 매물관리 회원가입 이메일 인증번호입니다.\n\n"
+        f"인증번호: {code}\n"
+        f"유효시간: 10분\n\n"
+        f"본인이 요청하지 않았다면 이 메일을 무시하셔도 됩니다."
+    )
+    html = (
+        f"<div style='font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:460px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;'>"
+        f"<h2 style='margin:0 0 8px;color:#0f172a;font-size:18px;'>비비맵 - 매물관리 이메일 인증</h2>"
+        f"<p style='color:#475569;font-size:14px;line-height:1.6;margin:0 0 18px;'>회원가입을 계속하려면 아래 6자리 인증번호를 입력해 주세요.</p>"
+        f"<div style='background:#f1f5f9;border-radius:10px;padding:16px;text-align:center;font-size:28px;font-weight:800;letter-spacing:6px;color:#1d4ed8;'>{code}</div>"
+        f"<p style='color:#64748b;font-size:12px;margin:16px 0 0;'>유효시간은 <b>10분</b>입니다. 본인이 요청하지 않았다면 이 메일을 무시해 주세요.</p>"
+        f"</div>"
+    )
+    msg.set_content(plain)
+    msg.add_alternative(html, subtype="html")
+    try:
+        if cfg["port"] == 465:
+            ctx = _ev_ssl.create_default_context()
+            with _ev_smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=15, context=ctx) as s:
+                s.login(cfg["user"], cfg["pass"])
+                s.send_message(msg)
+        else:
+            with _ev_smtplib.SMTP(cfg["host"], cfg["port"], timeout=15) as s:
+                s.ehlo()
+                s.starttls(context=_ev_ssl.create_default_context())
+                s.ehlo()
+                s.login(cfg["user"], cfg["pass"])
+                s.send_message(msg)
+        return True, ""
+    except Exception as e:
+        return False, f"메일 발송 실패: {type(e).__name__}"
+
+
 @app.get("/api/auth/providers")
 def auth_providers():
     cfg = auth_db.oauth_providers_config()
+    smtp = _ev_smtp_config()
     out = dict(
         ok=True,
         db_mode="supabase" if supabase_store.is_enabled() else "sqlite",
         providers={
             k: {"enabled": bool(v["enabled"])} for k, v in cfg.items()
         },
+        email_verify_enabled=bool(smtp["enabled"]),
         auto_approve=auth_db.AUTO_APPROVE,
     )
     if (request.args.get("diag") or "").strip() == "1":
         out["supabase_diag"] = supabase_store.diagnose()
     return jsonify(**out)
+
+
+@app.post("/api/auth/send_email_code")
+def auth_send_email_code():
+    b = request.get_json(silent=True) or {}
+    email = (b.get("email") or "").strip().lower()
+    if not _EV_EMAIL_RE.match(email) or ".." in email:
+        return jsonify(ok=False, error="올바른 이메일 주소를 입력해 주세요."), 400
+    smtp = _ev_smtp_config()
+    if not smtp["enabled"]:
+        return jsonify(ok=False, error="이메일 인증 발송 설정이 아직 완료되지 않았습니다."), 503
+    now = time.time()
+    with _EV_LOCK:
+        # 만료 항목 정리
+        for k in [k for k, v in _EV_CODES.items() if v["expires_at"] < now]:
+            _EV_CODES.pop(k, None)
+        prev = _EV_CODES.get(email)
+        if prev and (now - prev["sent_at"]) < _EV_COOLDOWN_SEC:
+            wait = int(_EV_COOLDOWN_SEC - (now - prev["sent_at"])) + 1
+            return jsonify(ok=False, error=f"잠시 후 다시 시도해 주세요. ({wait}초 후 재발송 가능)"), 429
+    code = f"{secrets.randbelow(1000000):06d}"
+    ok, err = _ev_send_mail(email, code)
+    if not ok:
+        return jsonify(ok=False, error=err), 502
+    with _EV_LOCK:
+        _EV_CODES[email] = {
+            "code_hash": _ev_hash(email, code),
+            "expires_at": now + _EV_TTL_SEC,
+            "sent_at": now,
+            "attempts": 0,
+        }
+    return jsonify(ok=True, expires_in=_EV_TTL_SEC, cooldown=_EV_COOLDOWN_SEC)
+
+
+@app.post("/api/auth/verify_email_code")
+def auth_verify_email_code():
+    b = request.get_json(silent=True) or {}
+    email = (b.get("email") or "").strip().lower()
+    code = re.sub(r"\D", "", (b.get("code") or "").strip())
+    if not _EV_EMAIL_RE.match(email) or ".." in email:
+        return jsonify(ok=False, error="올바른 이메일 주소를 입력해 주세요."), 400
+    if len(code) != 6:
+        return jsonify(ok=False, error="6자리 인증번호를 입력해 주세요."), 400
+    now = time.time()
+    with _EV_LOCK:
+        rec = _EV_CODES.get(email)
+        if not rec or rec["expires_at"] < now:
+            _EV_CODES.pop(email, None)
+            return jsonify(ok=False, error="인증번호가 만료되었거나 발송 내역이 없습니다."), 400
+        rec["attempts"] += 1
+        if rec["attempts"] > 8:
+            _EV_CODES.pop(email, None)
+            return jsonify(ok=False, error="시도 횟수를 초과했습니다. 인증번호를 다시 받아 주세요."), 429
+        if not _ev_hmac.compare_digest(rec["code_hash"], _ev_hash(email, code)):
+            return jsonify(ok=False, error="인증번호가 일치하지 않습니다."), 400
+        _EV_CODES.pop(email, None)
+        token = secrets.token_urlsafe(24)
+        _EV_TOKENS[token] = {"email": email, "expires_at": now + _EV_TOKEN_TTL_SEC}
+    return jsonify(ok=True, verified_token=token, email=email)
 
 
 @app.get("/api/auth/me")
@@ -6432,6 +6567,17 @@ def auth_me():
 @app.post("/api/auth/register")
 def auth_register():
     b = request.get_json(silent=True) or {}
+    email = (b.get("email") or "").strip().lower()
+    if _ev_smtp_config()["enabled"]:
+        vtok = (b.get("email_verify_token") or "").strip()
+        now = time.time()
+        with _EV_LOCK:
+            for k in [k for k, v in _EV_TOKENS.items() if v["expires_at"] < now]:
+                _EV_TOKENS.pop(k, None)
+            trec = _EV_TOKENS.get(vtok)
+            if not trec or trec["email"] != email:
+                return jsonify(ok=False, error="이메일 인증을 먼저 완료해 주세요."), 400
+            _EV_TOKENS.pop(vtok, None)
     conn = _get_listings_db()
     try:
         if supabase_store.is_enabled():
