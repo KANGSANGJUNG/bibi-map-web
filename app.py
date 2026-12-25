@@ -6781,7 +6781,7 @@ def admin_list_all_listings():
 
 @app.get("/api/broker_search")
 def api_broker_search():
-    """공인중개사 사무소 정보 검색 (공공데이터포털 DATA_GO_KR_KEY 연동)"""
+    """공인중개사 사무소 정보 검색 (전국공인중개사사무소표준데이터 DATA_GO_KR_KEY 연동)"""
     q = (request.args.get("q") or "").strip()
     if not q:
         return jsonify({"ok": False, "error": "검색어(사무소명 또는 등록번호)를 입력해 주세요."}), 400
@@ -6794,31 +6794,62 @@ def api_broker_search():
             "items": [],
         }), 200
     try:
+        import re
+        params = {
+            "serviceKey": api_key,
+            "type": "json",
+            "numOfRows": 15,
+            "pageNo": 1,
+        }
+        # 등록번호 패턴(예: 26260-2020-00012 또는 가1234-567)이면 estblRegNo, 아니면 medOfficeNm
+        if re.search(r"\d{4,}-\d{2,}-\d{2,}", q) or re.match(r"^[가-힣A-Za-z]?\d{3,}-\d{2,}", q):
+            params["estblRegNo"] = q
+        else:
+            params["medOfficeNm"] = q
         r = requests.get(
-            "http://apis.data.go.kr/1611000/nsdi/EstateBrkInfoService/attr/getEBOfficeInfo",
-            params={
-                "serviceKey": api_key,
-                "format": "json",
-                "numOfRows": 10,
-                "pageNo": 1,
-                "bsnmCmpnm": q,
-            },
+            "https://api.data.go.kr/openapi/tn_pubr_public_med_office_api",
+            params=params,
             timeout=10,
         )
-        data = r.json() if r.ok else {}
-        fields = ((data.get("ebOffices") or {}).get("field")) or []
-        if isinstance(fields, dict):
-            fields = [fields]
+        data = r.json() if r.text.lstrip().startswith("{") else {}
+        if not r.ok or data.get("OpenAPI_ServiceResponse"):
+            hdr = ((data.get("OpenAPI_ServiceResponse") or {}).get("cmmMsgHeader")) or {}
+            msg = hdr.get("returnAuthMsg") or f"HTTP {r.status_code}"
+            return jsonify({"ok": False, "error": f"공공데이터 API 오류: {msg}", "items": []}), 200
+        resp = data.get("response") or {}
+        hdr = resp.get("header") or {}
+        if hdr.get("resultCode") not in ("00", "0", None, ""):
+            if hdr.get("resultCode") == "03":
+                return jsonify({"ok": True, "items": []})
+            return jsonify({"ok": False, "error": hdr.get("resultMsg") or "조회 결과가 없습니다.", "items": []}), 200
+        body = resp.get("body") or {}
+        raw_items = body.get("items") or []
+        if isinstance(raw_items, dict):
+            raw_items = raw_items.get("item") or []
+        if isinstance(raw_items, dict):
+            raw_items = [raw_items]
         items = []
-        for f in fields:
+        for f in raw_items:
+            aff = f.get("ogdpLreaCnt")
+            ast = f.get("medSpmbrCnt")
+            cnt_parts = []
+            if aff not in (None, ""):
+                cnt_parts.append(f"소공 {aff}명")
+            if ast not in (None, ""):
+                cnt_parts.append(f"보조원 {ast}명")
             items.append({
-                "office_name": f.get("bsnmCmpnm") or "",
-                "broker_name": f.get("jurirnoNm") or f.get("rprsvNm") or "",
+                "office_name": f.get("medOfficeNm") or "",
+                "broker_name": f.get("rprsvNm") or "",
                 "reg_no": f.get("estblRegNo") or "",
-                "office_addr": f.get("rdnmadr") or f.get("lnmadr") or "",
+                "office_addr": f.get("lctnRoadNmAddr") or f.get("lctnLotnoAddr") or "",
                 "office_phone": f.get("telno") or "",
-                "staff_cnt": f.get("emplyCo") or "",
+                "staff_cnt": " / ".join(cnt_parts),
                 "has_individual_staff": False,
+                "ddc_join_yn": f.get("ddcJoinYn") or "",
+                "estbl_reg_ymd": f.get("estblRegYmd") or "",
+                "broker_type": f.get("opbizLreaClscSe") or "",
+                "homepage": f.get("hmpgAddr") or "",
+                "ref_date": f.get("crtrYmd") or "",
             })
         return jsonify({"ok": True, "items": items})
     except Exception as e:
