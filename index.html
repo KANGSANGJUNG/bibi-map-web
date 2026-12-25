@@ -2254,11 +2254,12 @@ button:active { transform: scale(0.98); }
   <div class="workspace">
     <!-- 좌측/하단 필지 상세 패널 -->
     <aside class="sidebar">
-      <div class="sidebar-head">
-        <div>
+      <div class="sidebar-head" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+        <div style="min-width:0;flex:1;">
           <h2 id="pTitle">부산광역시 동래구 사직동 98-8</h2>
           <div class="sidebar-road" id="pRoad">부산광역시 동래구 사직로 13</div>
         </div>
+        <button type="button" id="btnRefreshParcel" title="현재 필지 최신 정보 다시 불러오기" aria-label="현재 필지 새로고침" style="flex-shrink:0;width:30px;height:30px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size:15px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1;">↻</button>
       </div>
 
       <div class="tab-strip">
@@ -5221,7 +5222,15 @@ async function previewQuickParcel(q) {
 }
 
 let _activeLookupAbort = null;
-async function runAddressLookup(q, showCandidates = true, hint = null) {
+let _lastLookedUpKey = "";
+function _normAddrKey(s) {
+  return String(s || "").trim().replace(/\s+/g, " ");
+}
+async function runAddressLookup(q, showCandidates = true, hint = null, forceRefresh = false) {
+  const qKey = _normAddrKey(q);
+  if (!forceRefresh && qKey && _lastLookedUpKey && qKey === _lastLookedUpKey) {
+    return;
+  }
   if (_activeLookupAbort) {
     try { _activeLookupAbort.abort(); } catch (e) {}
   }
@@ -5229,23 +5238,29 @@ async function runAddressLookup(q, showCandidates = true, hint = null) {
   _activeLookupAbort = abortCtrl;
   const btn = document.querySelector("#searchForm button[type='submit']");
   const cancelBtn = document.getElementById("btnCancelLookup");
+  const refreshBtn = document.getElementById("btnRefreshParcel");
   const oldTxt = btn.textContent;
   btn.textContent = "조회 중";
   btn.disabled = true;
+  if (refreshBtn) refreshBtn.disabled = true;
   if (cancelBtn) cancelBtn.style.display = "inline-flex";
+  const loadToken = LookupProgress.start(q);
   // 영역을 먼저 그리고 지도를 이동한 뒤 나머지 상세 정보를 조회한다.
   await previewQuickParcel(q);
   if (abortCtrl.signal.aborted) {
     btn.textContent = oldTxt;
     btn.disabled = false;
+    if (refreshBtn) refreshBtn.disabled = false;
     if (cancelBtn) cancelBtn.style.display = "none";
+    LookupProgress.finish(loadToken, false);
     return;
   }
-  const loadToken = LookupProgress.start(q);
   try {
-    const res = await fetch(`api/lookup?q=${encodeURIComponent(q)}`, { signal: abortCtrl.signal });
+    const refreshQs = forceRefresh ? "&refresh=1" : "";
+    const res = await fetch(`api/lookup?q=${encodeURIComponent(q)}${refreshQs}`, { signal: abortCtrl.signal });
     const data = await res.json();
     if (data && data.ok && data.place) {
+      _lastLookedUpKey = qKey;
       if (showCandidates && data.places && data.places.length >= 2) {
         showSearchDropdown(
           data.places.map(pl => ({
@@ -5361,6 +5376,8 @@ async function runAddressLookup(q, showCandidates = true, hint = null) {
     if (_activeLookupAbort === abortCtrl) _activeLookupAbort = null;
     btn.textContent = oldTxt;
     btn.disabled = false;
+    const rb = document.getElementById("btnRefreshParcel");
+    if (rb) rb.disabled = false;
     const cb = document.getElementById("btnCancelLookup");
     if (cb) cb.style.display = "none";
   }
@@ -7732,6 +7749,16 @@ renderAll();
     head.addEventListener("pointercancel", end);
   });
 })();
+const _btnRefreshParcel = document.getElementById("btnRefreshParcel");
+if (_btnRefreshParcel) {
+  _btnRefreshParcel.addEventListener("click", () => {
+    const inp = (document.getElementById("searchInput")?.value || "").trim();
+    const titleAddr = (document.getElementById("pTitle")?.textContent || "").trim();
+    const q = inp || titleAddr;
+    if (!q) return;
+    runAddressLookup(q, false, null, true);
+  });
+}
 const _initAddrParam = (new URLSearchParams(window.location.search).get("addr") || "").trim();
 const _initAddr = _initAddrParam || "부산광역시 동래구 사직동 98-8";
 document.getElementById("searchInput").value = _initAddr;
