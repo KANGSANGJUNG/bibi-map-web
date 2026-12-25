@@ -9,19 +9,20 @@
     --bg: #0b1120;
     --panel: #111827;
     --card: #172033;
-    --card-hover: #1e293b;
-    --border: #263248;
-    --ink: #f1f5f9;
-    --muted: #94a3b8;
+    --card-hover: #223047;
+    --border: #334155;
+    --ink: #f8fafc;
+    --muted: #cbd5e1;
     --accent: #2563eb;
     --accent-hover: #1d4ed8;
-    --accent-soft: rgba(37,99,235,.16);
-    --green: #10b981;
-    --amber: #f59e0b;
-    --purple: #8b5cf6;
-    --gray: #64748b;
-    --red: #ef4444;
-    --shadow: 0 12px 32px rgba(0,0,0,.35);
+    --accent-text: #60a5fa;
+    --accent-soft: rgba(59,130,246,.20);
+    --green: #34d399;
+    --amber: #fbbf24;
+    --purple: #a78bfa;
+    --gray: #94a3b8;
+    --red: #f87171;
+    --shadow: 0 12px 32px rgba(0,0,0,.42);
   }
   html[data-theme="light"] {
     --bg: #f1f5f9;
@@ -30,10 +31,16 @@
     --card-hover: #eff6ff;
     --border: #cbd5e1;
     --ink: #0f172a;
-    --muted: #64748b;
+    --muted: #475569;
     --accent: #2563eb;
     --accent-hover: #1d4ed8;
-    --accent-soft: rgba(37,99,235,.1);
+    --accent-text: #1d4ed8;
+    --accent-soft: rgba(37,99,235,.10);
+    --green: #059669;
+    --amber: #d97706;
+    --purple: #7c3aed;
+    --gray: #64748b;
+    --red: #dc2626;
     --shadow: 0 10px 28px rgba(15,23,42,.12);
   }
   * { box-sizing: border-box; }
@@ -132,7 +139,7 @@
     flex: 1; padding: 10px; border: 0; background: transparent; color: var(--muted); font-weight: 800; font-size: 13px;
     border-bottom: 2px solid transparent; cursor: pointer;
   }
-  .mobile-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .mobile-tabs button.active { color: var(--accent-text); border-bottom-color: var(--accent-text); }
   .modal-bg {
     position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 100;
     display: none; align-items: center; justify-content: center; padding: 14px;
@@ -363,12 +370,27 @@
   .pw-msg.err { display: block; color: #f87171; }
   .pw-msg.ok { display: block; color: #34d399; }
   .legal-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .modal-tabs {
+    display: flex; gap: 0; border-bottom: 1px solid var(--border);
+    margin: -4px -18px 14px; padding: 0 18px;
+    background: var(--panel);
+  }
+  .modal-tab {
+    flex: 1; padding: 11px 8px; border: 0; border-bottom: 2.5px solid transparent;
+    background: transparent; color: var(--muted); font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: color .15s, border-color .15s, background .15s;
+    text-align: center; white-space: nowrap;
+  }
+  .modal-tab:hover { color: var(--ink); background: var(--accent-soft); }
+  .modal-tab.active {
+    color: var(--accent-text); border-bottom-color: var(--accent-text); font-weight: 800;
+  }
   .legal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
   .legal-sec {
     grid-column: 1 / -1; background: rgba(148,163,184,.07); border: 1px solid var(--border);
     border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
   }
-  .legal-sec h4 { grid-column: 1 / -1; margin: 0 0 2px; font-size: 12px; font-weight: 800; color: var(--accent); border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+  .legal-sec h4 { grid-column: 1 / -1; margin: 0 0 2px; font-size: 12px; font-weight: 800; color: var(--accent-text); border-bottom: 1px solid var(--border); padding-bottom: 5px; }
   .legal-sec .full { grid-column: 1 / -1; }
   .legal-check-row { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; }
   .legal-check-row label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: 600; cursor: pointer; }
@@ -773,10 +795,10 @@
       <button type="button" class="btn btn-sm" data-close="settingsModal">닫기</button>
     </div>
     <div class="modal-body">
-      <div class="legal-tabs" id="settingsTabs">
-        <button type="button" class="btn btn-sm btn-primary" data-stab="basic">화면 · 기본정보</button>
-        <button type="button" class="btn btn-sm" data-stab="members">사무소 · 구성원</button>
-        <button type="button" class="btn btn-sm" data-stab="images">이미지 · 명함</button>
+      <div class="modal-tabs" id="settingsTabs" role="tablist">
+        <button type="button" class="modal-tab active" role="tab" data-stab="basic">화면 · 기본정보</button>
+        <button type="button" class="modal-tab" role="tab" data-stab="members">사무소 · 구성원</button>
+        <button type="button" class="modal-tab" role="tab" data-stab="images">이미지 · 명함</button>
       </div>
 
       <!-- 탭 1: 화면 · 기본정보 -->
@@ -1571,7 +1593,8 @@ function renderMapMarkers(list) {
     ov.setMap(STATE.map);
     STATE.markers.push(ov);
   });
-  if (!STATE.activeId) {
+  if (!STATE.activeId && !STATE._didInitialMapCenter) {
+    STATE._didInitialMapCenter = true;
     if (count > 0) {
       const firstValid = list.find(x => x.lat != null && x.lng != null);
       STATE.map.setCenter(new kakao.maps.LatLng(firstValid.lat, firstValid.lng));
@@ -1616,12 +1639,12 @@ async function initKakaoMap() {
             const matched = sameParcelListings(d.address);
             if (matched.length) {
               STATE.activeId = matched[0].id;
-              renderList();
+              document.querySelectorAll(".card").forEach(c => c.classList.toggle("active", Number(c.dataset.id) === STATE.activeId));
               const card = document.querySelector(`.card[data-id="${matched[0].id}"]`);
               if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
             } else {
               STATE.activeId = null;
-              renderList();
+              document.querySelectorAll(".card.active").forEach(c => c.classList.remove("active"));
             }
             openParcelOverlay(d, pos);
           } catch (e) {}
@@ -2399,7 +2422,9 @@ function saveOfficeMeta(meta) {
 }
 function switchSettingsTab(tab) {
   document.querySelectorAll("#settingsTabs [data-stab]").forEach(b => {
-    b.classList.toggle("btn-primary", b.dataset.stab === tab);
+    const on = b.dataset.stab === tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
   });
   const m = { basic: "sTabBasic", members: "sTabMembers", images: "sTabImages" };
   Object.keys(m).forEach(k => {
@@ -2417,7 +2442,7 @@ function renderOfficeMembersTab() {
     const ast = (meta.ast_cnt !== undefined && meta.ast_cnt !== "") ? `${meta.ast_cnt}명` : "미확인";
     const ddc = meta.ddc_join_yn === "Y" ? "가입 (Y)" : (meta.ddc_join_yn === "N" ? "미가입 (N)" : "미확인");
     const guar = (meta.guar_start || meta.guar_end) ? `${meta.guar_start || ""} ~ ${meta.guar_end || ""}` : ddc;
-    const hp = meta.homepage ? `<a href="${esc(meta.homepage.startsWith("http") ? meta.homepage : "https://" + meta.homepage)}" target="_blank" rel="noopener" style="color:var(--accent);">${esc(meta.homepage)}</a>` : "";
+    const hp = meta.homepage ? `<a href="${esc(meta.homepage.startsWith("http") ? meta.homepage : "https://" + meta.homepage)}" target="_blank" rel="noopener" style="color:var(--accent-text);">${esc(meta.homepage)}</a>` : "";
     box.innerHTML = `
       <div class="legal-sec">
         <h4>개업공인중개사 (대표) ${meta.status_name ? `· ${esc(meta.status_name)}` : ""}</h4>
@@ -2427,8 +2452,8 @@ function renderOfficeMembersTab() {
       </div>
       <div class="legal-sec">
         <h4>소속공인중개사 · 중개보조원 (브이월드 등록 인원)</h4>
-        <div><div class="field-hint">소속공인중개사(소공)</div><div style="font-size:15px;font-weight:800;color:var(--accent);">${esc(aff)}</div></div>
-        <div><div class="field-hint">중개보조원</div><div style="font-size:15px;font-weight:800;color:var(--accent);">${esc(ast)}</div></div>
+        <div><div class="field-hint">소속공인중개사(소공)</div><div style="font-size:15px;font-weight:800;color:var(--accent-text);">${esc(aff)}</div></div>
+        <div><div class="field-hint">중개보조원</div><div style="font-size:15px;font-weight:800;color:var(--accent-text);">${esc(ast)}</div></div>
       </div>
       <div class="legal-sec">
         <h4>등록 · 보증 · 기준일</h4>
@@ -2448,7 +2473,7 @@ function renderOfficeMembersTab() {
       agentsBox.innerHTML = `<div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">등록 구성원 명단 (${agents.length}명)</div>` +
         agents.map(a => `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:5px;background:rgba(148,163,184,.06);gap:8px;flex-wrap:wrap;">
-            <div style="font-size:12.5px;"><b>${esc(a.name)}</b> <span style="font-size:11px;color:var(--accent);font-weight:700;">${esc(a.role)}</span>${a.kind && a.role !== a.kind ? ` <span class="field-hint" style="margin:0;">(${esc(a.kind)})</span>` : ""}</div>
+            <div style="font-size:12.5px;"><b>${esc(a.name)}</b> <span style="font-size:11px;color:var(--accent-text);font-weight:700;">${esc(a.role)}</span>${a.kind && a.role !== a.kind ? ` <span class="field-hint" style="margin:0;">(${esc(a.kind)})</span>` : ""}</div>
             <div class="field-hint" style="margin:0;">${a.cert_no ? `자격번호 ${esc(a.cert_no)}` : ""}${a.cert_ymd ? ` · 취득 ${esc(a.cert_ymd)}` : ""}</div>
           </div>
         `).join("");
@@ -2462,7 +2487,7 @@ function renderOfficeMembersTab() {
     } else {
       listBox.innerHTML = staff.map((st, i) => `
         <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:rgba(148,163,184,.06);">
-          <div style="font-size:12.5px;"><b>${esc(st.name)}</b> <span style="font-size:11px;color:var(--accent);font-weight:700;">${esc(st.role)}</span>${st.phone ? ` · <span class="field-hint" style="margin:0;">${esc(st.phone)}</span>` : ""}</div>
+          <div style="font-size:12.5px;"><b>${esc(st.name)}</b> <span style="font-size:11px;color:var(--accent-text);font-weight:700;">${esc(st.role)}</span>${st.phone ? ` · <span class="field-hint" style="margin:0;">${esc(st.phone)}</span>` : ""}</div>
           <button type="button" class="btn btn-sm btn-danger" data-del-staff="${i}">삭제</button>
         </div>
       `).join("");
@@ -3221,7 +3246,7 @@ if (_officeQInp) {
           <button type="button" data-sug-office="${i}" style="display:block;width:100%;text-align:left;padding:8px 11px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);cursor:pointer;font-size:12px;line-height:1.4;">
             <div style="display:flex;justify-content:space-between;gap:8px;">
               <b>${esc(x.office_name)}</b>
-              <span style="color:var(--accent);font-size:11px;font-weight:700;white-space:nowrap;">개공 ${esc(x.broker_name || "-")}${x.status_name && x.status_name !== "영업중" ? ` · ${esc(x.status_name)}` : ""}</span>
+              <span style="color:var(--accent-text);font-size:11px;font-weight:700;white-space:nowrap;">개공 ${esc(x.broker_name || "-")}${x.status_name && x.status_name !== "영업중" ? ` · ${esc(x.status_name)}` : ""}</span>
             </div>
             <div style="font-size:11px;color:var(--muted);">${esc(x.reg_no)} · ${esc(x.office_addr)}${x.matched_agents ? ` · 소속 ${esc(x.matched_agents)}` : (x.staff_cnt ? ` · ${esc(x.staff_cnt)}` : "")}</div>
           </button>
