@@ -159,6 +159,14 @@ async function updateUser(uid, body, label) {
   loadOverview();
 }
 
+async function deleteUser(uid, name) {
+  if (!confirm(`'${name}' 계정을 삭제할까요? (등록 매물 0건 확인됨 · 복구 불가)`)) return;
+  const res = await fetch(`api/admin/users/${uid}`, { method: "DELETE" }).then(r => r.json());
+  if (!res.ok) { toast(res.error || "삭제 실패"); return; }
+  toast("계정을 삭제했어요!");
+  loadOverview();
+}
+
 function renderUsersTable() {
   const list = ST.users.filter(u => ST.filter === "all" || u.status === ST.filter);
   if (!list.length) return `<div class="empty">해당 상태의 중개사 계정이 없어요.</div>`;
@@ -213,6 +221,9 @@ function renderUsersTable() {
                       ${u.role !== "admin"
                         ? `<button type="button" class="btn btn-sm" onclick='updateUser(${u.id},{role:"admin"},"관리자 지정")'>관리자</button>`
                         : `<button type="button" class="btn btn-sm" onclick='updateUser(${u.id},{role:"broker"},"권한 해제")'>일반 전환</button>`}
+                      ${Number(u.listing_count || 0) === 0
+                        ? `<button type="button" class="btn btn-sm btn-red" onclick='deleteUser(${u.id},${JSON.stringify(String(u.name || u.email || "사용자"))})'>삭제</button>`
+                        : ""}
                     </div>
                   `}
                 </td>

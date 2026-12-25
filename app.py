@@ -6727,6 +6727,36 @@ def admin_update_user(uid: int):
         _close_db(conn)
 
 
+@app.delete("/api/admin/users/<int:uid>")
+def admin_delete_user(uid: int):
+    conn = _get_listings_db()
+    try:
+        admin, err = _require_admin(conn)
+        if err:
+            return err
+        if uid == admin["id"]:
+            return jsonify(ok=False, error="본인 관리자 계정은 삭제할 수 없습니다."), 400
+        target = supabase_store.get_user(uid) if supabase_store.is_enabled() else conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        if not target:
+            return jsonify(ok=False, error="사용자를 찾을 수 없습니다."), 404
+        if supabase_store.is_enabled():
+            cnt = supabase_store.count_user_listings(uid)
+            if cnt > 0:
+                return jsonify(ok=False, error=f"등록된 매물이 {cnt}건 있어 삭제할 수 없습니다. 정지 처리를 이용해 주세요."), 400
+            supabase_store.delete_user(uid)
+        else:
+            row = conn.execute("SELECT COUNT(*) AS c FROM listings WHERE owner_user_id = ?", (uid,)).fetchone()
+            cnt = int(row["c"] if row else 0)
+            if cnt > 0:
+                return jsonify(ok=False, error=f"등록된 매물이 {cnt}건 있어 삭제할 수 없습니다. 정지 처리를 이용해 주세요."), 400
+            auth_db.revoke_user_sessions(conn, uid)
+            conn.execute("DELETE FROM users WHERE id = ?", (uid,))
+            conn.commit()
+        return jsonify(ok=True, deleted_id=uid)
+    finally:
+        _close_db(conn)
+
+
 @app.get("/api/admin/listings")
 def admin_list_all_listings():
     conn = _get_listings_db()

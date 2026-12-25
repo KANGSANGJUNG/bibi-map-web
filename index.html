@@ -7436,6 +7436,21 @@ initLocalMapEvents();
 initSidebarSplitter();
 bindKakaoEvents();
 
+(function bindManagerLink() {
+  const link = document.getElementById("btnManagerLink");
+  if (!link) return;
+  const syncHref = () => {
+    const titleAddr = (document.getElementById("pTitle")?.textContent || "").trim();
+    const inputAddr = (document.getElementById("searchInput")?.value || "").trim();
+    const curAddr = (typeof state !== "undefined" && state.data && state.data.parcel && state.data.parcel.address)
+      ? state.data.parcel.address.trim()
+      : (titleAddr || inputAddr);
+    link.href = curAddr ? `manager?addr=${encodeURIComponent(curAddr)}` : "manager";
+  };
+  link.addEventListener("pointerdown", syncHref);
+  link.addEventListener("click", syncHref);
+})();
+
 syncUnitToggle();
 renderAll();
 const _initAddrParam = (new URLSearchParams(window.location.search).get("addr") || "").trim();

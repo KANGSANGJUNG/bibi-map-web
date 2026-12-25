@@ -397,6 +397,16 @@ def delete_listing(lid: int):
     _req("DELETE", "listings", params={"id": f"eq.{int(lid)}"}, prefer="return=minimal")
 
 
+def count_user_listings(uid: int) -> int:
+    rows = _req("GET", "listings", params={"select": "id", "owner_user_id": f"eq.{int(uid)}"})
+    return len(rows or [])
+
+
+def delete_user(uid: int):
+    revoke_user_sessions(uid)
+    _req("DELETE", "users", params={"id": f"eq.{int(uid)}"}, prefer="return=minimal")
+
+
 def list_all_listings_admin():
     listings = _req("GET", "listings", params={"order": "updated_at.desc,id.desc"})
     users = _req("GET", "users", params={"select": "id,name,office_name,email"})
