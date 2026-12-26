@@ -400,6 +400,30 @@
   .reg-link { color: var(--accent-text); font-size: 11.5px; font-weight: 700; text-decoration: underline; }
   .roadview-box { width: 100%; height: 230px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #0f172a; }
   .roadview-msg { font-size: 11.5px; color: var(--muted); margin-top: 5px; min-height: 16px; }
+  /* 🛣️ 로드뷰 아이콘 버튼 · 아이콘 커서 · 크기조절 모달 */
+  .rv-icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; padding: 0 8px; }
+  .rv-icon-btn svg { display: block; width: 17px; height: 17px; }
+  .map-rv-cursor, .map-rv-cursor * { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><circle cx='16' cy='16' r='13' fill='%232563eb' stroke='white' stroke-width='2'/><path d='M9 19c3-4 11-4 14 0' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/><path d='M6 11h20' stroke='white' stroke-width='2.2' stroke-linecap='round'/><circle cx='16' cy='12' r='2.3' fill='white'/></svg>") 16 16, pointer !important; }
+  .modal.rv-modal { width: 540px; max-width: 96vw; height: 430px; max-height: 92vh; resize: both; overflow: hidden; display: flex; flex-direction: column; }
+  .modal.rv-modal.rv-max { width: min(96vw, 1280px); height: 92vh; max-width: none; }
+  .modal.rv-modal .modal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+  .modal.rv-modal .roadview-box { flex: 1; height: auto; min-height: 150px; }
+  .rv-cone { width: 72px; height: 72px; pointer-events: none; transform-origin: 50% 50%; }
+  .rv-cone svg { display: block; width: 100%; height: 100%; }
+  /* 업로드/삭제 아이콘 버튼 */
+  .btn-ico { display: inline-flex; align-items: center; gap: 5px; }
+  .btn-ico svg { width: 14px; height: 14px; flex-shrink: 0; }
+  .photo-del-btn { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 999px; background: rgba(15,23,42,.78); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  .photo-del-btn svg { width: 12px; height: 12px; }
+  /* 업데이트 이력 */
+  .upd-list { display: flex; flex-direction: column; gap: 8px; }
+  .upd-item { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; background: var(--card); }
+  .upd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .upd-ver { font-size: 11.5px; font-weight: 900; color: var(--accent-text); border: 1px solid var(--accent-text); border-radius: 999px; padding: 1px 8px; }
+  .upd-item.latest .upd-ver { background: var(--accent-text); color: #fff; }
+  .upd-date { font-size: 11px; color: var(--muted); font-weight: 700; }
+  .upd-title { font-size: 12.5px; font-weight: 800; margin-top: 4px; }
+  .upd-body { font-size: 11.5px; color: var(--muted); line-height: 1.55; margin-top: 2px; word-break: keep-all; }
   .map-ext-btns { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .map-ext-btns a {
     display: inline-flex; align-items: center; gap: 6px;
@@ -744,7 +768,7 @@
             <button type="button" class="active" data-maptype="road">🗺️ 일반</button>
             <button type="button" data-maptype="sky">🛰️ 위성</button>
             <button type="button" data-maptype="cadastral">▦ 지적도</button>
-            <button type="button" id="btnManagerRoadview" aria-pressed="false" title="로드뷰 도로선 보기 — 켜고 지도를 클릭하면 주변 거리뷰가 열립니다">🛣️ 로드뷰</button>
+            <button type="button" id="btnManagerRoadview" class="rv-icon-btn" aria-pressed="false" aria-label="로드뷰" title="로드뷰"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.2c-3 0-5.4 1.6-5.4 3.6 0 2 2.4 3.6 5.4 3.6s5.4-1.6 5.4-3.6"/><path d="M15.6 9.2 17.4 12l2.1-2.3"/><circle cx="12" cy="10.8" r="1.1" fill="currentColor" stroke="none"/></svg></button>
           </div>
         </div>
         <div class="map-ext-btns">
@@ -952,8 +976,9 @@
           <label>📷 물건 사진 <span id="listingPhotoCount" style="color:var(--muted);font-weight:500;">(0/12)</span></label>
           <div id="listingPhotoGrid" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;"></div>
           <div style="display:flex;align-items:center;gap:8px;margin-top:6px;">
-            <label class="btn btn-sm" id="btnAddListingPhoto" style="cursor:pointer;">
-              + 사진 추가
+            <label class="btn btn-sm btn-ico" id="btnAddListingPhoto" style="cursor:pointer;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
+              사진 추가
               <input type="file" id="listingPhotoInput" accept="image/*" multiple style="display:none;">
             </label>
             <span id="listingPhotoHint" style="font-size:11px;color:var(--muted);">장당 8MB 이하, 최대 12장</span>
@@ -963,8 +988,10 @@
           <label>📄 등기부등본 <span style="color:var(--muted);font-weight:500;">인터넷등기소 열람 · PDF 자동 분석</span></label>
           <div id="registrySummaryBox"></div>
           <div class="reg-actions">
-            <button type="button" class="btn btn-sm" id="btnRegistryOpen">등기부 열람 ↗</button>
-            <label class="btn btn-sm" id="btnRegistryUpload" style="cursor:pointer;margin:0;">+ 등기부 PDF 올리기
+            <button type="button" class="btn btn-sm btn-ico" id="btnRegistryOpen">등기부 열람 ↗</button>
+            <label class="btn btn-sm btn-ico" id="btnRegistryUpload" style="cursor:pointer;margin:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
+              등기부 PDF 올리기
               <input type="file" id="registryPdfInput" accept="application/pdf,.pdf" style="display:none;">
             </label>
             <span id="registryHint" style="font-size:11px;color:var(--muted);">PDF 10MB 이하 · 올리면 자동 분석</span>
@@ -1037,12 +1064,15 @@
   </div>
 </div>
 
-<!-- 카카오 실시간 거리뷰 모달 (지도 클릭) -->
+<!-- 카카오 실시간 로드뷰 모달 (지도 클릭) -->
 <div class="modal-bg" id="roadviewModal" style="z-index:275;">
-  <div class="modal" style="max-width:520px;">
+  <div class="modal rv-modal" id="roadviewModalCard">
     <div class="modal-head">
-      <h3 id="roadviewTitle">🛣️ 거리뷰</h3>
-      <button type="button" class="btn btn-sm" data-close="roadviewModal">닫기</button>
+      <h3 id="roadviewTitle">🛣️ 로드뷰</h3>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn btn-sm" id="btnRoadviewMax">⤢ 최대화</button>
+        <button type="button" class="btn btn-sm" data-close="roadviewModal">닫기</button>
+      </div>
     </div>
     <div class="modal-body" style="padding:12px;">
       <div class="roadview-box" id="roadviewModalBox" style="height:300px;"></div>
@@ -1088,6 +1118,7 @@
     <div class="modal-tabs" id="settingsTabs" role="tablist">
       <button type="button" class="modal-tab active" role="tab" data-stab="basic">🏢 사무소 · 화면</button>
       <button type="button" class="modal-tab" role="tab" data-stab="account">👤 내 계정</button>
+      <button type="button" class="modal-tab" role="tab" data-stab="updates">📜 업데이트 이력</button>
     </div>
     <div class="modal-body">
 
@@ -1150,24 +1181,24 @@
             <div class="img-slot-label">프로필 사진</div>
             <div id="prevProfile"><span class="field-hint">미등록</span></div>
             <div style="display:flex;gap:4px;">
-              <label class="btn btn-sm" style="cursor:pointer;">업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="profile"></label>
-              <button type="button" class="btn btn-sm btn-danger" id="delProfile" style="display:none;" data-del-img="profile">삭제</button>
+              <label class="btn btn-sm btn-ico" style="cursor:pointer;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="profile"></label>
+              <button type="button" class="btn btn-sm btn-danger btn-ico" id="delProfile" style="display:none;" data-del-img="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>삭제</button>
             </div>
           </div>
           <div class="img-slot">
             <div class="img-slot-label">명함 이미지</div>
             <div id="prevCard"><span class="field-hint">미등록</span></div>
             <div style="display:flex;gap:4px;">
-              <label class="btn btn-sm" style="cursor:pointer;">업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="card"></label>
-              <button type="button" class="btn btn-sm btn-danger" id="delCard" style="display:none;" data-del-img="card">삭제</button>
+              <label class="btn btn-sm btn-ico" style="cursor:pointer;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="card"></label>
+              <button type="button" class="btn btn-sm btn-danger btn-ico" id="delCard" style="display:none;" data-del-img="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>삭제</button>
             </div>
           </div>
           <div class="img-slot">
             <div class="img-slot-label">사무소 대표 이미지</div>
             <div id="prevOffice"><span class="field-hint">미등록</span></div>
             <div style="display:flex;gap:4px;">
-              <label class="btn btn-sm" style="cursor:pointer;">업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="office"></label>
-              <button type="button" class="btn btn-sm btn-danger" id="delOffice" style="display:none;" data-del-img="office">삭제</button>
+              <label class="btn btn-sm btn-ico" style="cursor:pointer;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>업로드<input type="file" accept="image/*" style="display:none;" data-img-kind="office"></label>
+              <button type="button" class="btn btn-sm btn-danger btn-ico" id="delOffice" style="display:none;" data-del-img="office"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>삭제</button>
             </div>
           </div>
         </div>
@@ -1202,6 +1233,13 @@
           <span class="field-hint" style="margin:0;">현재 기기에서 계정을 로그아웃합니다.</span>
           <button type="button" class="btn btn-danger" id="btnSettingsLogout">🚪 로그아웃</button>
         </div>
+      </div>
+
+      <!-- 탭 3: 업데이트 이력 -->
+      <div id="sTabUpdates" style="display:none;">
+        <div class="sec-heading" style="font-size:13px;font-weight:800;margin-bottom:4px;">📜 업데이트 이력</div>
+        <div class="field-hint" style="margin:0 0 10px;">버전 형식 YYYY.MM.DD.N — 비비맵 - 매물관리 · 매물분석 주요 배포 기록입니다.</div>
+        <div id="updateHistoryBox" class="upd-list"></div>
       </div>
 
     </div>
@@ -2049,6 +2087,37 @@ async function initKakaoMap() {
 }
 
 /* ── 🛣️ 카카오 실시간 로드뷰 (약관상 캡처·저장 없이 위젯으로만 표시) ── */
+function clearManagerRoadviewCone() {
+  const c = STATE._rvCone;
+  if (c && c.overlay) { try { c.overlay.setMap(null); } catch (e) {} }
+  STATE._rvCone = null;
+}
+
+function ensureManagerRoadviewCone(lat, lng) {
+  if (!STATE.map || !window.kakao || !kakao.maps) return;
+  clearManagerRoadviewCone();
+  try {
+    const el = document.createElement("div");
+    el.className = "rv-cone";
+    el.innerHTML = `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M36 36 L20 10 A30 30 0 0 1 52 10 Z" fill="rgba(59,130,246,.42)" stroke="#2563eb" stroke-width="2"/><path d="M36 36 L28 12" stroke="rgba(96,165,250,.9)" stroke-width="1.2"/><path d="M36 36 L44 12" stroke="rgba(96,165,250,.9)" stroke-width="1.2"/><circle cx="36" cy="36" r="5.5" fill="#2563eb" stroke="#ffffff" stroke-width="2"/></svg>`;
+    const overlay = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(Number(lat), Number(lng)),
+      content: el, xAnchor: 0.5, yAnchor: 0.5, zIndex: 6, clickable: false,
+    });
+    overlay.setMap(STATE.map);
+    STATE._rvCone = { overlay, el };
+  } catch (e) {}
+}
+
+function rotateManagerRoadviewCone(pan) {
+  const c = STATE._rvCone;
+  if (c && c.el) { try { c.el.style.transform = `rotate(${Number(pan) || 0}deg)`; } catch (e) {} }
+}
+
+function relayoutManagerRoadview() {
+  try { if (STATE._roadview && typeof STATE._roadview.relayout === "function") STATE._roadview.relayout(); } catch (e) {}
+}
+
 function renderRoadviewInto(box, msgEl, lat, lng) {
   if (!box) return;
   if (!(window.kakao && kakao.maps && typeof kakao.maps.Roadview === "function" && typeof kakao.maps.RoadviewClient === "function")) {
@@ -2060,6 +2129,20 @@ function renderRoadviewInto(box, msgEl, lat, lng) {
     const client = new kakao.maps.RoadviewClient();
     box.innerHTML = "";
     const rv = new kakao.maps.Roadview(box);
+    STATE._roadview = rv;
+    if (!rv.__bibiBound && kakao.maps.event && kakao.maps.event.addListener) {
+      rv.__bibiBound = true;
+      kakao.maps.event.addListener(rv, "viewpoint_changed", () => {
+        try {
+          const vp = typeof rv.getViewpoint === "function" ? rv.getViewpoint() : null;
+          if (vp && vp.pan !== undefined && vp.pan !== null) rotateManagerRoadviewCone(vp.pan);
+        } catch (e) {}
+        try {
+          const p = typeof rv.getPosition === "function" ? rv.getPosition() : null;
+          if (p && STATE._rvCone && STATE._rvCone.overlay) STATE._rvCone.overlay.setPosition(p);
+        } catch (e) {}
+      });
+    }
     client.getNearestPanoId(pos, 120, (panoId) => {
       if (!panoId) {
         box.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1;font-size:12.5px;font-weight:700;">이 위치 주변 로드뷰가 없어요</div>`;
@@ -2107,18 +2190,48 @@ function toggleManagerRoadview(force, silent) {
     btn.classList.toggle("rv-on", next);
     btn.setAttribute("aria-pressed", next ? "true" : "false");
   }
+  const mapEl = document.getElementById("kakaoMap");
+  if (mapEl) mapEl.classList.toggle("map-rv-cursor", next);
+  if (!next) clearManagerRoadviewCone();
   if (!silent) toast(next ? "로드뷰 모드 — 지도에서 위치를 클릭해 주세요" : "로드뷰 모드를 껐습니다");
 }
 
 function openRoadviewModal(lat, lng, label) {
   openModal("roadviewModal");
-  document.getElementById("roadviewTitle").textContent = "🛣️ 거리뷰" + (label ? ` · ${label}` : "");
+  document.getElementById("roadviewTitle").textContent = "🛣️ 로드뷰" + (label ? ` · ${label}` : "");
+  const card = document.getElementById("roadviewModalCard");
+  if (card) card.classList.remove("rv-max");
+  const mx = document.getElementById("btnRoadviewMax");
+  if (mx) mx.textContent = "⤢ 최대화";
+  ensureManagerRoadviewCone(lat, lng);
   const box = document.getElementById("roadviewModalBox");
   const msg = document.getElementById("roadviewModalMsg");
   if (box) box.innerHTML = "";
   if (msg) msg.textContent = "가장 가까운 로드뷰를 불러오는 중…";
   setTimeout(() => renderRoadviewInto(box, msg, lat, lng), 80);
 }
+
+const _btnRoadviewMax = document.getElementById("btnRoadviewMax");
+if (_btnRoadviewMax) {
+  _btnRoadviewMax.addEventListener("click", () => {
+    const card = document.getElementById("roadviewModalCard");
+    if (!card) return;
+    const on = card.classList.toggle("rv-max");
+    _btnRoadviewMax.textContent = on ? "⤡ 원래 크기" : "⤢ 최대화";
+    setTimeout(relayoutManagerRoadview, 70);
+    setTimeout(relayoutManagerRoadview, 280);
+  });
+}
+try {
+  const _rvBox = document.getElementById("roadviewModalBox");
+  if (_rvBox && typeof ResizeObserver !== "undefined") {
+    let _rvT = null;
+    new ResizeObserver(() => {
+      if (_rvT) clearTimeout(_rvT);
+      _rvT = setTimeout(relayoutManagerRoadview, 80);
+    }).observe(_rvBox);
+  }
+} catch (e) {}
 
 /* ── 📄 등기부등본 (PDF 업로드 → 자동 분석 → 확인·설명서 권리관계 반영) ── */
 function regWon(v) {
@@ -2254,7 +2367,7 @@ function renderRegistrySection(it, locked) {
   const actions = locked ? "" : `
     <div class="reg-actions" style="margin-top:2px;">
       <button type="button" class="btn btn-sm btn-primary" id="btnRegistryApplyLegal">📄 확인·설명서 권리관계 반영</button>
-      <button type="button" class="btn btn-sm" id="btnRegistryDelete">등기부 삭제</button>
+      <button type="button" class="btn btn-sm btn-ico" id="btnRegistryDelete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>등기부 삭제</button>
     </div>`;
   box.innerHTML = `
     <div class="registry-card">
@@ -2427,6 +2540,20 @@ function setAuthMode(mode) {
   showAuthError("");
 }
 
+async function maybeAutoOpenSettings() {
+  try { if (sessionStorage.getItem("bibi_settings_autoshown_v1")) return; } catch (e) {}
+  const s = STATE.settings || {};
+  const missing = !String(s.office_name || "").trim() || !String(s.reg_no || "").trim();
+  if (!missing) return;
+  try { sessionStorage.setItem("bibi_settings_autoshown_v1", "1"); } catch (e) {}
+  showToastSafe("사무소명·등록번호 등 사무소 정보를 먼저 입력해 주세요.");
+  openSettingsModal();
+}
+
+function showToastSafe(msg) {
+  try { if (typeof toast === "function") toast(msg); } catch (e) {}
+}
+
 async function checkAuthAndLoad() {
   try {
     const pRes = await fetch("api/auth/providers").then(r => r.json());
@@ -2466,6 +2593,7 @@ async function checkAuthAndLoad() {
   overlay.classList.remove("open");
   await loadData();
   initKakaoMap();
+  maybeAutoOpenSettings();
 }
 
 async function submitAuthForm(e) {
@@ -2520,6 +2648,7 @@ async function logoutUser() {
     m.classList.remove("show", "open");
     m.style.display = "none";
   });
+  try { if (typeof _authBC !== "undefined" && _authBC) _authBC.postMessage({ type: "logout" }); } catch (e) {}
   await fetch("api/auth/logout", { method: "POST" });
   STATE.user = null;
   STATE.listings = [];
@@ -2579,7 +2708,14 @@ async function loadData() {
 
 function openModal(id) { document.getElementById(id).classList.add("open"); }
 function closeModal(id) {
-  if (id === "roadviewModal" && STATE._roadviewOn) toggleManagerRoadview(false, true);
+  if (id === "roadviewModal") {
+    if (STATE._roadviewOn) toggleManagerRoadview(false, true);
+    clearManagerRoadviewCone();
+    const card = document.getElementById("roadviewModalCard");
+    if (card) card.classList.remove("rv-max");
+    const mx = document.getElementById("btnRoadviewMax");
+    if (mx) mx.textContent = "⤢ 최대화";
+  }
   document.getElementById(id).classList.remove("open");
 }
 
@@ -2684,13 +2820,27 @@ function renderExistingOnParcel(addr) {
 }
 
 function guessPropType(p) {
+  p = p || {};
+  const pk = String(p.propKind || p.prop_kind || "").trim();
+  const etc = String(p.etcPurpose || p.etc_purps || p.useEtc || p.etc_purpose || "").trim();
+  const toUi = { "연립·다세대": "연립/다세대", "오피스텔": "오피스텔", "아파트": "아파트", "단독주택": "단독/다가구", "상업·업무": "상가", "공장·창고": "공장/창고", "토지": "토지" };
+  // 1) 서버 prop_kind(건축물대장 기타용도·층별 주용도까지 반영)를 우선한다.
+  if (pk && toUi[pk]) return toUi[pk];
+  // 2) 기타용도(etc_purps)에 다세대·연립·오피스텔이 명시되면 주용도보다 우선한다.
+  if (/오피스텔/.test(etc)) return "오피스텔";
+  if (/다세대|연립/.test(etc)) return "연립/다세대";
+  if (/아파트/.test(etc)) return "아파트";
+  if (/단독|다가구|다중주택/.test(etc)) return "단독/다가구";
+  if (/공장|창고/.test(etc)) return "공장/창고";
+  if (/근린생활|상가|판매|업무|숙박|위락|운동|의료/.test(etc)) return "상가";
   const usage = `${p.mainPurpose || ""} ${p.bldName || ""} ${p.jimok || ""}`;
-  if (/아파트/.test(usage)) return "아파트";
   if (/오피스텔/.test(usage)) return "오피스텔";
   if (/다세대|연립/.test(usage)) return "연립/다세대";
-  if (/단독|다가구/.test(usage)) return "단독/다가구";
+  if (/아파트/.test(usage)) return "아파트";
+  if (/단독|다가구|다중주택/.test(usage)) return "단독/다가구";
   if (/공장|창고/.test(usage)) return "공장/창고";
-  if (/근린생활|상가|판매|업무/.test(usage)) return "상가";
+  if (/근린생활|상가|판매|업무|숙박|위락|운동|의료/.test(usage)) return "상가";
+  if (/공동주택/.test(usage)) return "연립/다세대";
   if (!p.bldName && !(Number(p.totAreaSqm || 0) > 0)) return "토지";
   return "상가";
 }
@@ -2828,7 +2978,7 @@ function renderListingPhotos(it, locked) {
   grid.innerHTML = photos.map((p, idx) => `
     <div style="position:relative;width:82px;height:82px;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--surface-2);">
       <img src="${esc(p.url || "")}" alt="매물 사진 ${idx + 1}" style="width:100%;height:100%;object-fit:cover;cursor:pointer;" onclick="window.open('${esc(p.url || "")}','_blank','noopener')">
-      ${locked ? "" : `<button type="button" data-del-photo="${idx}" title="삭제" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border:0;border-radius:999px;background:rgba(15,23,42,.75);color:#fff;font-size:12px;line-height:1;cursor:pointer;">×</button>`}
+      ${locked ? "" : `<button type="button" class="photo-del-btn" data-del-photo="${idx}" title="사진 삭제" aria-label="사진 삭제"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg></button>`}
     </div>
   `).join("");
   if (!locked) {
@@ -2994,6 +3144,8 @@ async function geocodeFormAddress(preserveExisting = false) {
           totAreaSqm: Number(b.tot_area || b.tot_area_sqm || 0),
           bldName: b.bld_nm || b.bld_name || "",
           mainPurpose: b.main_purps || b.main_purpose || "",
+          etcPurpose: b.etc_purps || b.etc_purpose || b.use_etc || "",
+          propKind: lu.prop_kind || "",
           approvalDate: b.use_apr_day || "",
           floorsAbove: b.grnd_flr || b.grnd_flr_cnt || "",
           jigaTotalText: l.official_won ? `${Number(l.official_won).toLocaleString()}원/㎡ (${l.official_ym || ""})` : "",
@@ -3261,22 +3413,44 @@ function loadOfficeMeta() {
 function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
+const UPDATE_HISTORY = [
+  { ver: "2026.12.26.1", date: "2026-12-26", title: "추정가 정확도·도로명 주소·로드뷰·매물관리 UX 22건", body: "자기거래 제외·노후 건물 잔존가치 하한 20%·면적 유사도 가중으로 추정가를 보정하고, 도로명 주소를 지번·PNU로 역변환해 조회합니다. 건축 인허가 이력(대수선·증축·개축·용도변경) 리모델링 배지, 유사거래 거래유형 배지·필터, 로드뷰 아이콘 버튼·크기조절·시야각 표시, 설정 업데이트 이력, 로그아웃 시 열린 탭 자동 닫기를 추가했습니다." },
+  { ver: "2026.12.25.4", date: "2026-12-25", title: "법정 서식·중개사무소 검색·이메일 인증·모바일 버튼 수정", body: "법정 확인·설명서 4종과 거래계약서 서식, 브이월드 기반 중개사무소·소속 공인중개사·보조원 검색, 이메일 인증번호 발송, 모바일 좌하단 버튼 겹침 수정을 반영했습니다." },
+  { ver: "2026.12.25.3", date: "2026-12-25", title: "Supabase 영구 DB·카카오 로그인·등기부 PDF 자동 분석", body: "계정·매물·서식을 Supabase에 영구 저장하고 카카오 로그인을 연동했습니다. 등기부등본 PDF를 올리면 소유자·근저당·주의 권리를 자동으로 정리합니다." },
+  { ver: "2026.12.25.2", date: "2026-12-25", title: "비비맵 - 매물관리 오픈(공인중개사용)", body: "같은 서버에 /manager 매물관리 앱(매물 CRUD·지도 핀·광고 문구·매물분석 연동)과 /admin 관리자 콘솔을 공개했습니다." },
+  { ver: "2026.12.25.1", date: "2026-12-25", title: "추정가 적산법·토지·건물·실거래·유사거래 탭 개편", body: "비비맵 - 매물분석에 독립 적산법 추정가, 개별공시지가 25년 추이, 층별 임대 추정, 공시지가 배수 비교사례 지도 핀을 반영했습니다." },
+  { ver: "2026.12.24.1", date: "2026-12-24", title: "비비맵 - 매물분석 리브랜딩 및 Cloudtype 서울 배포", body: "피클 미니앱에서 독립 웹앱으로 전환해 Cloudtype 서울 서버에 올렸습니다. 카카오맵·필지 경계·토지이음·건축물대장·실거래 연동이 들어갔습니다." },
+  { ver: "2026.12.21.1", date: "2026-12-21", title: "비비 부동산 지도탐색 미니앱 시작", body: "사직동 지도와 매물·실거래·공적 자료 조회를 갖춘 비비맵 미니앱을 만들었습니다." },
+];
+
+function renderUpdateHistory() {
+  const box = document.getElementById("updateHistoryBox");
+  if (!box) return;
+  box.innerHTML = UPDATE_HISTORY.map((u, i) => `
+    <div class="upd-item${i === 0 ? " latest" : ""}">
+      <div class="upd-head"><span class="upd-ver">v${esc(u.ver)}</span><span class="upd-date">${esc(u.date)}</span></div>
+      <div class="upd-title">${esc(u.title)}</div>
+      <div class="upd-body">${esc(u.body)}</div>
+    </div>`).join("");
+}
+
 function switchSettingsTab(tab) {
-  const safe = tab === "account" ? "account" : "basic";
+  const safe = (tab === "account" || tab === "updates") ? tab : "basic";
   document.querySelectorAll("#settingsTabs [data-stab]").forEach(b => {
     const on = b.dataset.stab === safe;
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
   });
-  const m = { basic: "sTabBasic", account: "sTabAccount" };
+  const m = { basic: "sTabBasic", account: "sTabAccount", updates: "sTabUpdates" };
   Object.keys(m).forEach(k => {
     const el = document.getElementById(m[k]);
     if (el) el.style.display = k === safe ? "" : "none";
   });
   if (safe === "basic") renderOfficeMembersTab();
   if (safe === "account") renderAccountTab();
+  if (safe === "updates") renderUpdateHistory();
   const footEl = document.getElementById("settingsModalFoot");
-  if (footEl) footEl.style.display = safe === "account" ? "none" : "flex";
+  if (footEl) footEl.style.display = safe === "basic" ? "flex" : "none";
 }
 function renderAccountTab() {
   const u = STATE.user || {};
@@ -3403,6 +3577,7 @@ function openSettingsModal() {
   document.getElementById("sBio").value = u.bio || "";
   renderProfileImages();
   renderOfficeMembersTab();
+  renderUpdateHistory();
   switchSettingsTab("basic");
   const dd = document.getElementById("officeSuggestDd");
   if (dd) dd.hidden = true;
@@ -4344,11 +4519,18 @@ document.querySelectorAll("#statusChips .chip").forEach(b => {
     STATE.statusFilter = b.dataset.st;
     document.querySelectorAll("#statusChips .chip").forEach(x => x.classList.toggle("active", x === b));
     if (b.dataset.st === "전체") {
+      STATE.statusFilter = "전체";
+      STATE.query = "";
       STATE.activeId = null;
+      const qi = document.getElementById("qInput");
+      if (qi) qi.value = "";
+      const mi = document.getElementById("mapAddrInput");
+      if (mi) mi.value = "";
       closeParcelOverlay();
       clearSearchPolygons();
       renderList();
-      fitAllMarkers(filteredListings());
+      if (STATE.map) { try { STATE.map.relayout(); } catch (e) {} }
+      fitAllMarkers(STATE.listings);
     } else {
       renderList();
     }
@@ -4415,6 +4597,7 @@ document.getElementById("btnTheme").addEventListener("click", () => {
 // 두 탭 고정(bibi_manager <-> bibi_map) + 실시간 테마/단위/지번 동기화
 try { window.name = "bibi_manager"; } catch (e) {}
 const _bibiBC = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("bibi_sync") : null;
+const _authBC = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("bibi_auth") : null;
 (function initSyncedTheme() {
   let saved = "";
   try { saved = localStorage.getItem("bibi_theme_v1") || ""; } catch (e) {}
@@ -4464,8 +4647,11 @@ if (_bibiBC) {
     }
   });
 }
+let _officePickSeq = 0;
+
 function applyPickedOffice(it, verifyLive = true) {
   if (!it) return;
+  const seq = ++_officePickSeq;
   document.getElementById("sOfficeName").value = it.office_name || "";
   document.getElementById("sBrokerName").value = it.broker_name || "";
   document.getElementById("sRegNo").value = it.reg_no || "";
@@ -4501,9 +4687,13 @@ function applyPickedOffice(it, verifyLive = true) {
     fetch(`api/broker_search?live=1&q=${encodeURIComponent(it.reg_no)}`)
       .then(r => r.json())
       .then(d => {
+        if (seq !== _officePickSeq) return;
         if (d && d.ok && Array.isArray(d.items) && d.items.length) {
-          applyPickedOffice(d.items[0], false);
-          if (box) box.textContent = `${d.items[0].office_name} 최신 정보로 재확인 완료했어요! (기준일 ${d.items[0].ref_date || "-"})`;
+          const liveItem = d.items[0];
+          if (seq !== _officePickSeq) return;
+          applyPickedOffice(liveItem, false);
+          const box2 = document.getElementById("officeSearchResult");
+          if (box2) box2.textContent = `${liveItem.office_name} 최신 정보로 재확인 완료했어요! (기준일 ${liveItem.ref_date || "-"})`;
         }
       }).catch(() => {});
   }
