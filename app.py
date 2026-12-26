@@ -3558,13 +3558,14 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     sim_has_cm = any(t.get("source") == "콘마켓" for t in similar)
     sim_has_ft = any(t.get("source") == "핀테이트" for t in similar)
     sim_has_rent = any(t.get("deal_type") in ("전세", "월세") for t in similar)
+    sim_has_rent_ft = any(t.get("deal_type") in ("전세", "월세") and t.get("source") == "핀테이트" for t in similar)
     if prop_kind == "아파트" and apt_live:
         sim_src.append("직방 실시간 단지 시세·인근 단지 실거래")
     if sim_has_cm:
         sim_src.append("콘마켓 실시간 유사거래(반경 500m)")
     if sim_has_ft:
         sim_src.append("핀테이트 실시간 주변거래(반경 500m)")
-    if sim_has_rent:
+    if sim_has_rent_ft:
         sim_src.append("국토교통부 전·월세 실거래(핀테이트·반경 500m)")
     rent_ref_labels = []
     for t in similar:
