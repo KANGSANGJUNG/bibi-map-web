@@ -507,7 +507,7 @@
   "로 팔렸는지 중간값을 찾아, 이 땅 공시지가에 곱했어요.": "was found, then multiplied by this land's official price.",
   "건물 구조 · 지은 연도": "Building structure · year built",
   "사용한 기간 / 보통 수명": "Age used / typical lifespan",
-  "지금 새로 지으면 드는 비용": "Cost to rebuild now",
+  "지금 새로 지으면 드는 비용": "Cost to build new today",
   "오래된 만큼 빼고 남은 비율": "Remaining ratio after age deduction",
   "% 남음": "% remaining",
   "계산한 지금 건물값": "Calculated current building value",
@@ -634,7 +634,7 @@
   "권리금:": "Premium:",
   "인근 해당 층 표본 없음": "No samples for this floor nearby",
   "적정 보증금": "Fair deposit",
-  "적정 월세": "Fair rent",
+  "적정 월세": "Fair monthly rent",
   "인근 표본 없음": "No nearby samples",
   "표본": "samples",
   "보강": "supplemented",
@@ -809,7 +809,43 @@
   "허가": "Permit",
   "철거멸실": "Demolition",
   "가설건축물": "Temporary building",
-  "2026.12.26.1": "2026.12.26.1"
+  "2026.12.26.1": "2026.12.26.1",
+  "적정 매매 · 전세 · 월세 시세": "Fair sale · jeonse · monthly rent prices",
+  "적정 전세": "Fair jeonse",
+  "전세가율": "Jeonse ratio",
+  "매매 추정가": "Estimated sale price",
+  "이 필지 실거래 기반": "Based on this parcel's transactions",
+  "적정 전세 ÷ 매매 추정가": "Fair jeonse ÷ estimated sale price",
+  "전세 표본 없음": "No jeonse samples",
+  "월세 표본 없음": "No monthly-rent samples",
+  "1세대 기준": "per unit",
+  "계약 해지 (광고중 복귀)": "Cancel contract (back to advertising)",
+  "계약 해지 · 광고중 복귀": "Cancel contract · back to advertising",
+  "해지 사유": "Reason for cancellation",
+  "상세 메모 (선택)": "Details (optional)",
+  "합의 해제": "Mutual release",
+  "계약 취소": "Contract cancelled",
+  "잔금 불이행": "Balance unpaid",
+  "계약을 해지하고 광고중으로 되돌렸어요!": "Contract cancelled — listing is back to advertising!",
+  "※ 토지이음 장애로 법령 기준 참고 상한 표시 (지자체 조례 별도 확인)": "※ Showing statutory reference caps due to a land-use service outage (check local ordinance separately)",
+  "법령 기준 참고 상한": "Statutory reference cap",
+  "법령 기준 참고 상한 · 조례 별도 확인": "Statutory reference cap · check ordinance separately",
+  "예상 임대수익 · 수익률": "Estimated rental income · yield",
+  "월 임대수익": "Monthly rental income",
+  "연 임대수익": "Annual rental income",
+  "수익률": "Yield",
+  "평균 보증금": "Average deposit",
+  "토지 매물은 네이버 부동산·콘마켓에서 확인하세요": "Check land listings on Naver Real Estate or Conmarket",
+  "지금 새로 지으면 드는 비용 계산식 보기": "Show the calculation for cost to build new",
+  "알림": "Notice",
+  "입력": "Input",
+  "등기부등본 삭제": "Delete registry document",
+  "계정 삭제": "Delete account",
+  "거래완료 전환": "Mark as closed",
+  "이 매물의 등기부등본 분석·원본 PDF를 삭제할까요?": "Delete this listing's registry analysis and original PDF?",
+  "예상 임대수익": "Estimated rental income",
+  "법령 기준 보기": "View statutory basis",
+  "토지 매물": "Land listings"
  },
  "patterns": [
   [
@@ -1019,6 +1055,10 @@
   [
    "^⚠ 노후 건물 .*$",
    "⚠ Old building — residual value floor 20% applied. Actual value may differ with condition or remodeling"
+  ],
+  [
+   "^\\(전용 ([\\d.]+)(평|㎡) · 1세대 기준\\)$",
+   "($1 $2 exclusive · per unit)"
   ]
  ]
 }
