@@ -4753,7 +4753,7 @@ function renderBuildFeasibilityHtml(p, d) {
           <div><div class="kv-label">월 임대수익 <small>최대 연면적 ${Number(ry.gfa_pyeong).toLocaleString()}평 × 월 ${ry.unit_rent_man_py}만원/평</small></div><div class="kv-val" style="color:var(--accent);">약 ${Number(ry.est_monthly_man).toLocaleString()}만원</div></div>
           <div><div class="kv-label">연 임대수익</div><div class="kv-val">약 ${fmtKoreanWonMan(ry.est_annual_man)}</div></div>
           <div><div class="kv-label">수익률 <small>연 임대수익 ÷ 예상 건축비 중간값 ${ry.cost_mid_man ? fmtKoreanWonMan(ry.cost_mid_man) : "-"}</small></div><div class="kv-val" style="color:var(--accent);">${ry.yield_pct !== null && ry.yield_pct !== undefined ? `${ry.yield_pct}%` : "-"}</div></div>
-          <div><div class="kv-label">평균 보증금 <small>${escapeHtml(ry.market || "")}</small></div><div class="kv-val">${ry.unit_deposit_man_py ? `월 ${ry.unit_deposit_man_py}만원/평` : "-"}</div></div>
+          <div><div class="kv-label">평당 평균 보증금 <small>${escapeHtml(ry.market || "")}</small></div><div class="kv-val">${ry.unit_deposit_man_py ? `${ry.unit_deposit_man_py}만원/평` : "-"}</div></div>
         </div>
         <div class="lp-note">※ ${escapeHtml(ry.note || "")}</div>
       </div>` : (ry && ry.note ? `<div class="lp-note">${escapeHtml(ry.note)}</div>` : "");
