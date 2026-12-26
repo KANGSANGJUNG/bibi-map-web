@@ -109,6 +109,11 @@
     border-radius: 999px; font-size: 12.5px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s;
   }
   .toast.show { opacity: 1; }
+  /* [2026.12.27.1] 밝게/어둡게 버튼 — manager.html · index.html .theme-pill 과 동일한 모양(아이콘·크기·색상·테두리·글자) */
+  .theme-pill { display:inline-flex; align-items:center; gap:4px; height:30px; padding:0 11px; border-radius:999px; border:1px dashed var(--border); background:transparent; color:var(--muted); font-size:11.5px; font-weight:800; white-space:nowrap; cursor:pointer; flex:0 0 auto; transition:background .15s, color .15s, border-color .15s; }
+  .theme-pill:hover { color:var(--ink); border-color:var(--muted); background:var(--card); }
+  html[data-theme="dark"] .theme-pill { color:#cbd5e1; border-color:rgba(148,163,184,.5); }
+  html[data-theme="light"] .theme-pill { color:#475569; border-color:#cbd5e1; }
 </style>
 </head>
 <body>
@@ -118,7 +123,7 @@
     <span class="badge-admin">관리자</span>
   </div>
   <div class="spacer"></div>
-  <button type="button" class="btn" id="btnThemeToggle" data-no-i18n="1" aria-label="다크·라이트 전환" title="다크 · 라이트 모드 전환">☀️ 밝게</button>
+  <button type="button" class="theme-pill" id="btnThemeToggle" data-no-i18n="1" aria-label="다크·라이트 전환" title="다크 · 라이트 모드 전환">☀️ 밝게</button>
   <button type="button" class="btn" id="btnRefresh">🔄 새로고침</button>
   <button type="button" class="btn" id="btnClose">닫기</button>
 </header>

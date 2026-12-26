@@ -2690,14 +2690,18 @@ html[data-view-mode="pc"] .modal-card,
 .apt-sub-switch .ul-tab { flex:1; text-align:center; justify-content:center; padding:8px 10px 7px; font-size:12px; }
 .deal-sub-tabs .ul-tab { flex:1; text-align:center; justify-content:center; font-size:12.5px; }
 /* 건물 탭 동별 밑줄 탭바 + 좌·우 ‹ › 슬라이드 화살표 [2026.12.26.7] */
-.bld-dong-tabbar { position:relative; display:flex; align-items:stretch; gap:2px; margin-bottom:8px; }
-.bld-dong-tabbar .bld-dong-tabs { flex:1 1 auto; min-width:0; margin-bottom:0; }
+.bld-dong-tabbar { position:relative; display:flex; align-items:center; gap:5px; margin-bottom:8px; }
+.bld-dong-tabbar .bld-dong-tabs { flex:1 1 auto; min-width:0; margin-bottom:0; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.bld-dong-tabbar .bld-dong-tabs::-webkit-scrollbar { display:none; }
 .bld-dong-tabs.ul-tabs { gap:2px; padding-bottom:0; }
 .bld-dong-tab.ul-tab { min-height:0; padding:8px 10px 7px; border-radius:0; border:0; border-bottom:2px solid transparent; background:transparent; font-size:12px; }
 .bld-dong-tab.ul-tab.on, .bld-dong-tab.ul-tab.active { border-color:transparent; border-bottom-color:var(--accent); background:transparent; color:var(--accent); }
-.bld-dong-nav { flex:0 0 auto; align-self:flex-end; margin-bottom:-1px; width:28px; height:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-bottom:2px solid transparent; border-radius:6px 6px 0 0; background:transparent; color:var(--accent); font-size:17px; font-weight:900; line-height:1; cursor:pointer; }
-.bld-dong-nav:hover:not(:disabled) { background:var(--accent-soft); }
-.bld-dong-nav:disabled { color:var(--border); cursor:default; opacity:.5; }
+/* [2026.12.27.1] 동별 탭 좌·우 이동 — 둥근 SVG 화살표 버튼 + 양끝 페이드(마스크) + hover 반응 */
+.bld-dong-nav { flex:0 0 auto; width:26px; height:26px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--accent); cursor:pointer; box-shadow:0 1px 4px rgba(15,23,42,.12); transition:transform .12s ease, background .15s, color .15s, border-color .15s, box-shadow .15s; }
+.bld-dong-nav svg { display:block; width:14px; height:14px; pointer-events:none; }
+.bld-dong-nav:hover:not(:disabled) { background:var(--accent); color:#fff; border-color:var(--accent); transform:scale(1.08); box-shadow:0 3px 8px rgba(37,99,235,.3); }
+.bld-dong-nav:active:not(:disabled) { transform:scale(.94); }
+.bld-dong-nav:disabled { opacity:.4; cursor:default; }
 /* 실거래/매물 탭 헤더([실거래|매물] · [아파트|단지 내 상가]) 스크롤 고정 [2026.12.26.7] */
 .deal-sticky-head { position:sticky; top:0; z-index:24; background:var(--surface); margin:0 -16px 8px; padding:14px 16px 4px; border-bottom:1px solid var(--border); }
 .sidebar-body.deals-mode { padding-top:0; }
@@ -3284,6 +3288,8 @@ function parseTradeItem(t) {
     dateSort: `${ym}${dd}`,
     prevBuilding: !!t.prev_building,
     prevKind: t.prev_kind || "",
+    refLabel: t.ref_label || "",
+    refKind: t.ref_kind || "",
     lat: (t.lat !== undefined && t.lat !== null && Number.isFinite(Number(t.lat))) ? Number(t.lat) : null,
     lng: (t.lng !== undefined && t.lng !== null && Number.isFinite(Number(t.lng))) ? Number(t.lng) : null,
   };
@@ -3797,6 +3803,7 @@ function bldRentUnits(p) {
   }
   return out;
 }
+function fmtManCommaNum(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
 function fmtManShort(man) {
   const n = Math.round(Number(man) || 0);
   if (n <= 0) return "-";
@@ -3861,40 +3868,17 @@ function renderCoHouseFloorsHtml(p) {
   });
   Object.keys(byFloor).forEach(f => {
     const rs = byFloor[f].slice().sort((a, b) => String(a.ho).localeCompare(String(b.ho), "ko", { numeric: true }));
-    const totEx = rs.reduce((s, r) => s + (Number(r.exclusive_m2) || 0), 0);
-    const totSup = rs.reduce((s, r) => s + (Number(r.supply_m2) || 0), 0);
     const kind = bldKindOf(f);
-    const body = `<div class="floor-body">
-      <div class="floor-use">${rs.length}호 <span class="floor-area">· 전유 합 <strong>${fmtSqm(totEx)}</strong> · 공급 합 ${fmtSqm(totSup)}</span></div>
-      ${rs.map(r => `<div class="room-line" style="padding:2px 0;border-top:1px dashed var(--border);"><span><strong>${escapeHtml(String(r.ho))}호</strong> <span style="color:var(--ink-muted);">전용 ${fmtSqm(r.exclusive_m2)}${Number(r.common_m2) > 0 ? ` · 공용 ${fmtSqm(r.common_m2)}` : ""}</span></span><span style="font-weight:800;color:var(--accent);">${bldRoomEstimateHtml(p, r.exclusive_m2, mode)}</span></div>`).join("")}
-    </div>`;
-    const html = bldRowHtml(kind, f, "", body);
-    floors.push({ floor: f, kind, html, sig: `${rs.length}|${rs.map(r => Math.round(Number(r.exclusive_m2) || 0)).join(",")}`, sigLabel: `${rs.length}호 · 전용 ${fmtSqm((Number(rs[0].exclusive_m2) || 0))}급` });
+    const body = `<div class="floor-body">${rs.map(r => roomLineHtml(p, r, mode)).join("")}</div>`;
+    const sig = rs.map(r => `${Math.round(Number(r.exclusive_m2) || 0)}|${roomSupplyInfo(p, r).supply_pyeong}|${roomUnitEstimate(p, r, mode)}`).join(",");
+    const firstSup = rs.map(r => fmtSupplyMain(p, r)).filter(Boolean)[0] || "";
+    floors.push({ floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${rs.length}|${sig}`, sigLabel: `${rs.length}호 · ${firstSup}` });
   });
   floors.sort((a, b) => floorSortRank(String(b.floor || "")) - floorSortRank(String(a.floor || "")));
-  const u = bldRentUnits(p);
   const totEx = rooms.reduce((s, r) => s + (Number(r.exclusive_m2) || 0), 0);
-  const totPy = totEx / PYEONG_SQM;
-  let totalRow = "";
-  if (mode === "sale" && u.sale > 0) {
-    const sum = totPy * u.sale;
-    totalRow = `<div class="room-line" style="font-weight:800;"><span>건물 전체 합계 (전용 ${fmtArea(totEx)} · ${rooms.length}호)</span><span style="color:var(--accent);">약 ${fmtEokShort(sum * 10000)}</span></div>${u.saleTotal > 0 ? `<div class="lp-note" style="margin-top:2px;">추정가(대표 1세대 기준) 약 ${fmtEokShort(u.saleTotal)} · 전 호실 합산(전용면적 기준) 약 ${fmtEokShort(sum * 10000)}</div>` : ""}`;
-  } else if (mode === "jeonse" && u.jeonse > 0) {
-    totalRow = `<div class="room-line" style="font-weight:800;"><span>건물 전체 전세 합계 (전용 ${fmtArea(totEx)})</span><span style="color:var(--accent);">약 ${fmtEokShort(totPy * u.jeonse * 10000)}</span></div>`;
-  } else if (mode === "monthly" && u.monthRent > 0) {
-    const rentTot = Math.round(totPy * u.monthRent);
-    const depTot = Math.round(totPy * u.monthDep);
-    const annual = rentTot * 12;
-    const yld = (u.saleTotal > 0) ? (annual * 10000 * 100 / u.saleTotal).toFixed(1) : null;
-    totalRow = `<div class="room-line" style="font-weight:800;"><span>건물 전체 임대 합계 (전용 ${fmtArea(totEx)} · ${rooms.length}호)</span><span style="color:var(--accent);">보증금 ${fmtManShort(depTot)} / 월 ${rentTot.toLocaleString()}만원</span></div>
-      <div class="lp-note" style="margin-top:2px;">연 임대수익 약 ${fmtKoreanWonMan(annual)}${yld !== null ? ` · 추정가 대비 연 수익률 약 ${yld}%` : ""}</div>`;
-  } else {
-    totalRow = `<div class="lp-note" style="margin-top:2px;">${escapeHtml(mode === "sale" ? "추정가 표본이 없어 매매 금액을 계산하지 못했습니다." : "주변 전·월세 실거래 표본이 없어 금액을 계산하지 못했습니다.")}</div>`;
-  }
-  const note = `<div class="floor-source">출처: ${escapeHtml((ep && ep.source) || "국토교통부 건축HUB 건축물대장 전유공용면적")} · 호실 면적은 전용·공용면적이고, 금액은 ${escapeHtml(mode === "sale" ? `평당 추정가 ${u.sale ? u.sale.toLocaleString() + "만원/평" : "-"}` : (mode === "jeonse" ? `전세 평당가 ${u.jeonse ? u.jeonse.toLocaleString() + "만원/평" : "-"}` : `월세 ${u.monthRent ? u.monthRent.toLocaleString() + "만원/평" : "-"}`))} × 전용면적 기준의 참고 추정치입니다.<br>${escapeHtml((ep && ep.note) || "")}</div>`;
+  const note = `<div class="floor-source">출처: ${escapeHtml((ep && ep.source) || "국토교통부 건축HUB 건축물대장 전유공용면적")} · 호실 면적은 전용·주거공용(공급면적)이고, 금액은 ${escapeHtml(mode === "sale" ? "매매 추정가" : (mode === "jeonse" ? "전세" : "월세"))} 전용평당 시세 × 전용면적 기준의 참고 추정치입니다.<br>${escapeHtml((ep && ep.note) || "")}</div>`;
   return `${tabsHtml}
     <div class="floor-summary"><span>층별 현황 <strong>${floors.length}개 층 · ${rooms.length}호</strong></span><span>전유 합계 <span class="floor-sum-area">${fmtSqm(totEx)}</span></span></div>
-    <div class="info-card" style="padding:8px 10px;margin-bottom:8px;">${totalRow}</div>
     ${buildingFrameHtml(collapseFloorRows(floors))}
     ${note}`;
 }
@@ -3902,8 +3886,28 @@ function renderDongFloorsHtml(p, dongName) {
   const dd = p.dongData || {};
   const meta = (dd.dongs || []).find(d => d.name === dongName) || {};
   const rows = ((dd.floors_by_dong || {})[dongName] || []).slice();
-  if (!rows.length) return `<div class="lp-note">${escapeHtml(dongName)} 층별개요 정보가 없습니다.</div>`;
-  // 같은 층에 여러 행(부대시설 등)이 있으면 하나의 층으로 합친다
+  const mode = appState.bldRentTab || "sale";
+  /* [2026.12.27.1] 동별 현황도 층 합계 대신 호실별(공급평형 + 시세) — 전유부를 동별로 지연 조회한다 */
+  const rr = unitRoomsFor(p, dongName);
+  const rooms = rr.rooms || [];
+  const metaTxt = `${escapeHtml(dongName)}${meta.main_purps ? ` · ${escapeHtml(meta.main_purps)}` : ""}${meta.grnd_flr ? ` · 지상 ${escapeHtml(String(meta.grnd_flr))}층` : ""}${meta.ugrnd_flr ? ` / 지하 ${escapeHtml(String(meta.ugrnd_flr))}층` : ""}`;
+  if (rooms.length) {
+    const byRoomFloor = {};
+    rooms.forEach(r => { const k = String(r.floor || "층 미상").trim() || "층 미상"; (byRoomFloor[k] = byRoomFloor[k] || []).push(r); });
+    const fls = Object.keys(byRoomFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
+      const rs = byRoomFloor[f].slice().sort((a, b) => String(a.ho).localeCompare(String(b.ho), "ko", { numeric: true }));
+      const kind = bldKindOf(f);
+      const body = `<div class="floor-body">${rs.map(r => roomLineHtml(p, r, mode)).join("")}</div>`;
+      const sig = rs.map(r => `${Math.round(Number(r.exclusive_m2) || 0)}|${roomSupplyInfo(p, r).supply_pyeong}|${roomUnitEstimate(p, r, mode)}`).join(",");
+      const firstSup = rs.map(r => fmtSupplyMain(p, r)).filter(Boolean)[0] || "";
+      return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${rs.length}|${sig}`, sigLabel: `${rs.length}호 · ${firstSup}` };
+    });
+    const total = rooms.reduce((s, r) => s + (Number(r.exclusive_m2) || 0), 0);
+    const summary = `<div class="floor-summary"><span>${metaTxt} <strong>${fls.length}개 층 · ${rooms.length}호</strong></span><span>전유 합계 <span class="floor-sum-area">${fmtSqm(total)}</span></span></div>`;
+    return `${summary}${buildingFrameHtml(collapseFloorRows(fls))}<div class="floor-source">출처: 국토교통부 건축HUB 건축물대장 전유공용면적(호실) · 같은 구조가 반복되는 중간 층은 생략(⋯)했습니다.</div>`;
+  }
+  if (!rows.length) return `<div class="lp-note">${escapeHtml(rr.errMsg || `${dongName} 층별개요 정보가 없습니다.`)}</div>`;
+  // 호실 전유부를 아직 못 불러온 경우: 기존 층별개요(용도·면적) 표시
   const byFloor = {};
   rows.forEach(r => { const k = r.floor || "-"; (byFloor[k] = byFloor[k] || []).push(r); });
   const fls = Object.keys(byFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
@@ -3921,9 +3925,10 @@ function renderDongFloorsHtml(p, dongName) {
     };
   });
   const total = fls.reduce((s, r) => s + (byFloor[r.floor] || []).reduce((a, b) => a + (Number(b.area) || 0), 0), 0);
-  const summary = `<div class="floor-summary"><span>${escapeHtml(dongName)} <strong>${fls.length}개 층</strong>${meta.main_purps ? ` · ${escapeHtml(meta.main_purps)}` : ""}${meta.grnd_flr ? ` · 지상 ${escapeHtml(String(meta.grnd_flr))}층` : ""}${meta.ugrnd_flr ? ` / 지하 ${escapeHtml(String(meta.ugrnd_flr))}층` : ""}</span><span>층별 면적 합계 <span class="floor-sum-area">${fmtSqm(total)}</span></span></div>`;
-  return `${summary}${buildingFrameHtml(collapseFloorRows(fls))}<div class="floor-source">출처: ${escapeHtml(dd.source || "국토교통부 건축HUB 건축물대장 표제부·층별개요")} · 같은 구조가 반복되는 중간 층은 생략(⋯)했습니다.</div>`;
+  const summary = `<div class="floor-summary"><span>${metaTxt} <strong>${fls.length}개 층</strong></span><span>층별 면적 합계 <span class="floor-sum-area">${fmtSqm(total)}</span></span></div>`;
+  return `${summary}${rr.errMsg ? `<div class="lp-note" style="margin-top:0;">${escapeHtml(rr.errMsg)}</div>` : ""}${buildingFrameHtml(collapseFloorRows(fls))}<div class="floor-source">출처: ${escapeHtml(dd.source || "국토교통부 건축HUB 건축물대장 표제부·층별개요")} · 같은 구조가 반복되는 중간 층은 생략(⋯)했습니다.</div>`;
 }
+
 /* [2026.12.26.5] 상가동 전유부(호실) 지연 조회 — 대형 단지 전체 전유부(7천 행)는 건너뛰고 상가동만 dongNm 필터로 따로 불러온다 */
 const SHOP_EXCL = { data: {}, loading: {}, err: {}, tried: {} };
 function shopDongCandidates(p) {
@@ -4147,8 +4152,9 @@ function renderRentMarketBodyHtml(p) {
   const jTxt = j ? `약 ${fmtEokShort(j.amount)}` : "-";
   const mTxt = m ? `${fmtKoreanWonMan(m.deposit_man)} / 월 ${Number(m.rent_man).toLocaleString()}만원` : "-";
   const ratioTxt = (rm.jeonse_ratio_pct !== null && rm.jeonse_ratio_pct !== undefined) ? `${rm.jeonse_ratio_pct}%` : "-";
-  const scopeTxt = Number(rm.radius) > 0 ? `반경 ${rm.radius}m${rm.expanded ? " (확대)" : ""}` : "이 단지";
-  const meta = `${scopeTxt} · 전·월세 실거래 ${rm.sampleN || 0}건 (전세 ${rm.jeonseN || 0} · 월세 ${rm.monthlyN || 0}) · ${escapeHtml(rm.source || "")} · 기준 ${escapeHtml(rm.basisTime || "")}`;
+  const scopeTxt = Number(rm.radius) > 0 ? `반경 ${rm.radius}m${rm.expanded ? " (확대)" : ""}` : (Number(rm.fallback_tier) === 1 ? "이 단지" : "인근 단지");
+  const refBadge = rm.ref_label ? ` <span class="val-badge" style="margin-left:2px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(rm.ref_label)}</span>` : "";
+  const meta = `${scopeTxt}${refBadge} · 전·월세 실거래 ${rm.sampleN || 0}건 (전세 ${rm.jeonseN || 0} · 월세 ${rm.monthlyN || 0}) · ${escapeHtml(rm.source || "")} · 기준 ${escapeHtml(rm.basisTime || "")}`;
   if (!rm.available) {
     return `<div style="font-size:12px;color:var(--ink-muted);line-height:1.6;word-break:keep-all;">${escapeHtml(rm.note || "주변 전·월세 실거래 표본이 없어 적정 전세·월세를 계산하지 않았습니다.")}</div>`;
   }
@@ -4196,6 +4202,87 @@ function aptRentUnitPrices(p, mode) {
   return out;
 }
 /* [2026.12.26.7] 아파트 건물 탭 적정 시세 — 층 → 호실 선택(전유부 지연 조회·캐시) + 선택한 1호실 시세 강조 */
+/* [2026.12.27.1] 호실 공급평형 — 직방 공식 공급평형(areaInfos → valuation.pyeong_types)이 전용면적과 맞으면 그 값을,
+   없으면 건축물대장 전유부(공급 = 전용 + 주거공용)의 supply_p / supply_pyeong / supply_m2 를 쓴다. */
+function hoLabel(ho) {
+  const s = String(ho == null ? "" : ho).trim();
+  if (!s) return "";
+  return /호$/.test(s) ? s : (s + "호");
+}
+function roomSupplyInfo(p, room) {
+  const ex = Number(room && room.exclusive_m2) || 0;
+  const types = (p && p.valuation && Array.isArray(p.valuation.pyeong_types)) ? p.valuation.pyeong_types : [];
+  if (ex > 0 && types.length) {
+    let best = null, bestD = 99;
+    types.forEach(x => {
+      const a = Number(x && x.area_m2) || 0;
+      if (a <= 0) return;
+      const d = Math.abs(a - ex);
+      if (d <= Math.max(0.6, a * 0.01) && d < bestD) { best = x; bestD = d; }
+    });
+    if (best && Number(best.supply_pyeong) > 0) {
+      return {
+        supply_m2: Number(best.supply_m2) || (Number(best.supply_pyeong) * PYEONG_SQM),
+        supply_p: Number(best.supply_pyeong),
+        supply_pyeong: Math.round(Number(best.supply_pyeong)),
+        source: "직방 공급평형",
+      };
+    }
+  }
+  const supM2 = Number(room && room.supply_m2) || 0;
+  const supP = Number(room && room.supply_p) || (supM2 > 0 ? supM2 / PYEONG_SQM : 0);
+  return { supply_m2: supM2, supply_p: Math.round(supP * 10) / 10, supply_pyeong: Math.round(supP), source: "전유부" };
+}
+function supplyLabelByMode(sup) {
+  if (!sup) return "";
+  if (isPyeongUnit()) return sup.supply_pyeong > 0 ? `공급 ${sup.supply_pyeong}평형` : "";
+  const m2 = Number(sup.supply_m2) > 0 ? Number(sup.supply_m2) : (sup.supply_p > 0 ? sup.supply_p * PYEONG_SQM : 0);
+  return m2 > 0 ? `공급 ${Math.round(m2)}㎡` : "";
+}
+function fmtSupplyMain(p, room) { return supplyLabelByMode(roomSupplyInfo(p, room)); }
+function roomAreaMainLabel(sqm) {
+  // 단독 면적 표시 — 평수 단독 표시는 항상 공급면적 기준(공급 ○○평형), ㎡ 모드는 공급 ○○㎡
+  if (!(Number(sqm) > 0)) return "";
+  return isPyeongUnit() ? `공급 ${Math.round(Number(sqm) / PYEONG_SQM)}평형` : `공급 ${Math.round(Number(sqm))}㎡`;
+}
+/* 호실별 시세 한 줄(평↔㎡ 연동) — 매매·전세·월세 모두 전용면적 × 전용 단가로 계산한다 */
+function roomUnitEstimate(p, room, mode) {
+  const excl = Number(room.exclusive_m2) || 0;
+  const py = excl / PYEONG_SQM;
+  if (!(py > 0)) return `<span style="color:var(--ink-muted);">면적 없음</span>`;
+  const prices = aptRentUnitPrices(p, mode);
+  if (mode === "monthly") {
+    if (!(prices.monthRent > 0)) return `<span style="color:var(--ink-muted);">표본 없음</span>`;
+    return `보증금 ${fmtManShort(py * prices.monthDep)} / 월 ${fmtManCommaNum(py * prices.monthRent)}만원`;
+  }
+  if (!(prices.unit > 0)) return `<span style="color:var(--ink-muted);">표본 없음</span>`;
+  return `${mode === "jeonse" ? "전세 " : ""}약 ${fmtManShort(py * prices.unit)}`;
+}
+function roomLineHtml(p, room, mode) {
+  const supLbl = fmtSupplyMain(p, room);
+  return `<div class="room-line" style="padding:2px 0;border-top:1px dashed var(--border);"><span><strong>${escapeHtml(hoLabel(room.ho))}</strong> <span style="color:var(--ink-muted);">${supLbl ? `<b style="color:var(--ink);">${escapeHtml(supLbl)}</b> · ` : ""}전용 ${fmtSqm(room.exclusive_m2)}</span></span><span style="font-weight:800;color:var(--accent);">${roomUnitEstimate(p, room, mode)}</span></div>`;
+}
+/* 동별 전유부 조회 결과(지연 조회 캐시) — 다동 단지는 동 이름, 단일동 공동주택은 exclusive_parts.rooms 를 바로 쓴다 */
+function unitRoomsFor(p, dongName) {
+  const pnu = (p && (p.pnu || p.storePnu)) || "";
+  if (!pnu) return { rooms: [], loading: false, errMsg: "" };
+  if (!dongName) {
+    const ep = p.exclusiveParts || null;
+    const rooms = (ep && Array.isArray(ep.rooms)) ? ep.rooms : [];
+    return { rooms, loading: false, errMsg: rooms.length ? "" : ((ep && ep.note) || "이 건물의 호실(전유부) 정보가 없습니다.") };
+  }
+  const cacheKey = shopExclCacheKey(p, dongName);
+  let data = SHOP_EXCL.data[cacheKey] || null;
+  let loading = false;
+  if (!data) {
+    data = ensureShopExcl(p, dongName);
+    loading = !SHOP_EXCL.tried[cacheKey];
+  }
+  const rooms = (data && Array.isArray(data.rooms)) ? data.rooms : [];
+  const errMsg = loading ? "호실(전유부) 정보를 불러오는 중…"
+    : (rooms.length ? "" : (SHOP_EXCL.err[cacheKey] || "이 동의 호실(전유부) 정보가 없습니다."));
+  return { rooms, loading, errMsg };
+}
 function aptRoomPickerState(p, dongName) {
   const pnu = (p && (p.pnu || p.storePnu)) || "";
   const key = pnu + "|" + String(dongName || "");
@@ -4204,14 +4291,8 @@ function aptRoomPickerState(p, dongName) {
     appState.aptRoomFloor = "";
     appState.aptRoomHo = "";
   }
-  const cacheKey = shopExclCacheKey(p, dongName);
-  let data = (pnu && dongName) ? (SHOP_EXCL.data[cacheKey] || null) : null;
-  let loading = false;
-  if (pnu && dongName && !data) {
-    data = ensureShopExcl(p, dongName);   // 미조회 동이면 지연 조회 시작(완료 후 사이드바 재렌더)
-    loading = !SHOP_EXCL.tried[cacheKey];
-  }
-  const rooms = (data && Array.isArray(data.rooms)) ? data.rooms : [];
+  const rr = unitRoomsFor(p, dongName);
+  const rooms = rr.rooms;
   const floors = [];
   rooms.forEach(r => { const f = String((r && r.floor) || "").trim(); if (f && floors.indexOf(f) === -1) floors.push(f); });
   floors.sort((a, b) => floorSortRank(b) - floorSortRank(a));
@@ -4221,38 +4302,44 @@ function aptRoomPickerState(p, dongName) {
     : [];
   const selHo = floorRooms.some(r => String(r.ho) === String(appState.aptRoomHo)) ? String(appState.aptRoomHo) : "";
   const selRoom = selHo ? (floorRooms.find(r => String(r.ho) === selHo) || null) : null;
-  const errMsg = (!pnu || !dongName) ? ""
-    : (loading ? "호실(전유부) 정보를 불러오는 중…"
-      : (rooms.length ? "" : (SHOP_EXCL.err[cacheKey] || "이 동의 호실(전유부) 정보가 없습니다.")));
-  return { pnu, key, cacheKey, rooms, floors, selFloor, floorRooms, selHo, selRoom, loading, errMsg };
+  return { pnu, key, rooms, floors, selFloor, floorRooms, selHo, selRoom, loading: rr.loading, errMsg: rr.errMsg };
 }
 function renderAptRoomEstHtml(p, dongName, selRoom) {
   if (!selRoom) return "";
   const excl = Number(selRoom.exclusive_m2) || 0;
-  const sup = Number(selRoom.supply_m2) || 0;
+  const sup = roomSupplyInfo(p, selRoom);
+  const supLbl = supplyLabelByMode(sup);
   const roomPy = excl > 0 ? excl / PYEONG_SQM : 0;
+  const pyMode = isPyeongUnit();
+  const areaTxt = pyMode ? `전용 ${roomPy.toFixed(1)}평` : `전용 ${excl.toFixed(1)}㎡`;
   const curMode = ["sale", "jeonse", "monthly"].indexOf(appState.aptRentTab) >= 0 ? appState.aptRentTab : "sale";
   const saleP = aptRentUnitPrices(p, "sale");
   const jeonseP = aptRentUnitPrices(p, "jeonse");
   const monthlyP = aptRentUnitPrices(p, "monthly");
   const row = (mode, label, valHtml, subHtml) => `<div class="apt-room-est-row${curMode === mode ? " on" : ""}"><span class="are-k">${label}</span><span class="are-v">${valHtml}${subHtml ? `<span class="are-s">${subHtml}</span>` : ""}</span></div>`;
+  /* [2026.12.27.1] 산출식은 실제로 곱한 원천 기준 그대로 — 평 모드는 전용 ○○평 × 전용평당 ○○○만원, ㎡ 모드는 전용 ○○㎡ × ○○○만원/㎡ */
+  const perUnit = (manPerPy) => pyMode
+    ? `전용평당 ${fmtManCommaNum(manPerPy)}만원`
+    : `${fmtManCommaNum(manPerPy / PYEONG_SQM)}만원/㎡`;
   let saleVal = "표본 없음", saleSub = "";
-  if (saleP.unit > 0 && roomPy > 0) { saleVal = `약 ${fmtManShort(roomPy * saleP.unit)}`; saleSub = `${roomPy.toFixed(1)}평 × ${Math.round(saleP.unit).toLocaleString()}만원/평 (추정가)`; }
+  if (saleP.unit > 0 && roomPy > 0) { saleVal = `약 ${fmtManShort(roomPy * saleP.unit)}`; saleSub = `${areaTxt} × ${perUnit(saleP.unit)} (추정가)`; }
   let jeonseVal = "표본 없음", jeonseSub = "";
-  if (jeonseP.unit > 0 && roomPy > 0) { jeonseVal = `보증금 약 ${fmtManShort(roomPy * jeonseP.unit)}`; jeonseSub = `${roomPy.toFixed(1)}평 × ${Math.round(jeonseP.unit).toLocaleString()}만원/평 (전세 실거래)`; }
+  if (jeonseP.unit > 0 && roomPy > 0) { jeonseVal = `보증금 약 ${fmtManShort(roomPy * jeonseP.unit)}`; jeonseSub = `${areaTxt} × ${perUnit(jeonseP.unit)} (전세 실거래)`; }
   let monthlyVal = "표본 없음", monthlySub = "";
   if (monthlyP.monthRent > 0 && roomPy > 0) {
-    monthlyVal = `보증금 ${fmtManShort(roomPy * monthlyP.monthDep)} / 월 ${Math.round(roomPy * monthlyP.monthRent).toLocaleString()}만원`;
-    monthlySub = `${roomPy.toFixed(1)}평 × 월 ${Number(monthlyP.monthRent).toLocaleString()}만원/평 · 보증금 ${Number(monthlyP.monthDep).toLocaleString()}만원/평`;
+    monthlyVal = `보증금 ${fmtManShort(roomPy * monthlyP.monthDep)} / 월 ${fmtManCommaNum(roomPy * monthlyP.monthRent)}만원`;
+    monthlySub = pyMode
+      ? `${areaTxt} × 월 ${fmtManCommaNum(monthlyP.monthRent)}만원/평 · 보증금 ${fmtManCommaNum(monthlyP.monthDep)}만원/평`
+      : `${areaTxt} × 월 ${fmtManCommaNum(monthlyP.monthRent / PYEONG_SQM)}만원/㎡ · 보증금 ${fmtManCommaNum(monthlyP.monthDep / PYEONG_SQM)}만원/㎡`;
   }
-  const head = `<div class="apt-room-est-head">📍 ${escapeHtml(dongName)} ${escapeHtml(String(selRoom.ho))}호 <small>· ${escapeHtml(String(selRoom.floor || ""))} · 전용 ${fmtSqm(excl)}${sup > 0 ? ` · 공급 ${fmtSqm(sup)}` : ""}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · 1호실 기준</small></div>`;
+  const head = `<div class="apt-room-est-head">📍 ${escapeHtml(dongName)} ${escapeHtml(hoLabel(selRoom.ho))} <small>· ${escapeHtml(String(selRoom.floor || ""))}${supLbl ? ` · <b>${escapeHtml(supLbl)}</b>` : ""} · 전용 ${fmtSqm(excl)}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · 1호실 기준</small></div>`;
   return `<div class="apt-room-est" id="aptRoomEst">${head}
     <div class="apt-room-est-grid">
       ${row("sale", "💰 매매(추정가)", saleVal, saleSub)}
       ${row("jeonse", "🔑 전세보증금", jeonseVal, jeonseSub)}
       ${row("monthly", "🔑 월세", monthlyVal, monthlySub)}
     </div>
-    <div class="apt-room-est-note">※ 선택한 1호실의 전용면적 × ${escapeHtml(dongName)} 평당 시세(보는 탭 강조) · 실제 거래가·호가 아님 · 참고용</div>
+    <div class="apt-room-est-note">※ 선택한 1호실의 전용면적 × ${escapeHtml(dongName || "이 건물")} 전용 ${pyMode ? "평당" : "㎡당"} 시세(보는 탭 강조) · 실제 거래가·호가 아님 · 참고용</div>
   </div>`;
 }
 function renderAptRentCrossHtml(p) {
@@ -4262,7 +4349,7 @@ function renderAptRentCrossHtml(p) {
   const areaTxt = (rm && rm.target_area_m2)
     ? (isPyeongUnit() ? `전용 ${(rm.target_area_m2 / PYEONG_SQM).toFixed(1)}평` : `전용 ${Number(rm.target_area_m2).toFixed(1)}㎡`)
     : "";
-  const tabsHtml = `<div class="chip-tabs ul-tabs" id="aptRentTabs" role="tablist" aria-label="아파트 적정 시세 구분">
+  const tabsHtml = `<div class="chip-tabs ul-tabs" id="aptRentTabs" role="tablist" aria-label="공동주택 적정 시세 구분">
     ${["sale", "jeonse", "monthly"].map(k => `<button type="button" role="tab" aria-selected="${mode === k ? "true" : "false"}" class="ul-tab${mode === k ? " active" : ""}" data-aptrent="${k}">${modeLbl[k]}</button>`).join("")}
   </div>`;
   const dd = p.dongData || null;
@@ -4273,47 +4360,63 @@ function renderAptRentCrossHtml(p) {
   const prices = aptRentUnitPrices(p, mode);
   const rp = aptRoomPickerState(p, dongName);
   const floorOpts = `<option value="">층 선택</option>` + rp.floors.map(f => `<option value="${escapeHtml(f)}"${rp.selFloor === f ? " selected" : ""}>${escapeHtml(f)}</option>`).join("");
-  const hoOpts = `<option value="">호실 선택</option>` + rp.floorRooms.map(r => `<option value="${escapeHtml(String(r.ho))}"${rp.selHo === String(r.ho) ? " selected" : ""}>${escapeHtml(String(r.ho))}호${Number(r.exclusive_m2) > 0 ? ` · 전용 ${fmtSqm(r.exclusive_m2)}` : ""}</option>`).join("");
-  const pickerHtml = dongName ? `<div class="apt-room-pick" id="aptRoomPick">
+  const hoOpts = `<option value="">호실 선택</option>` + rp.floorRooms.map(r => `<option value="${escapeHtml(String(r.ho))}"${rp.selHo === String(r.ho) ? " selected" : ""}>${escapeHtml(hoLabel(r.ho))}${Number(r.exclusive_m2) > 0 ? ` · 전용 ${fmtSqm(r.exclusive_m2)}` : ""}</option>`).join("");
+  const pickerHtml = rp.floors.length ? `<div class="apt-room-pick" id="aptRoomPick">
     <span class="arp-lbl">층 → 호실</span>
-    <select id="aptRoomFloorSel" aria-label="층 선택"${rp.floors.length ? "" : " disabled"}>${floorOpts}</select>
+    <select id="aptRoomFloorSel" aria-label="층 선택">${floorOpts}</select>
     <span class="arp-arrow">→</span>
     <select id="aptRoomHoSel" aria-label="호실 선택"${rp.selFloor ? "" : " disabled"}>${hoOpts}</select>
     ${rp.errMsg ? `<div class="arp-msg">${escapeHtml(rp.errMsg)}</div>` : ""}
   </div>${renderAptRoomEstHtml(p, dongName, rp.selRoom)}` : "";
-  const byFloor = {};
-  rows.forEach(r => { const k = r.floor || "-"; (byFloor[k] = byFloor[k] || []).push(r); });
-  const fls = Object.keys(byFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
-    const rs = byFloor[f];
-    const areaM2 = rs.reduce((s2, r) => s2 + (Number(r.area) || 0), 0);
-    const py = areaM2 / PYEONG_SQM;
-    const useTxt = Array.from(new Set(rs.map(r => r.use || "아파트"))).join(" · ");
-    let valHtml = `<span style="color:var(--ink-muted);">표본 없음</span>`;
-    if (mode === "sale" || mode === "jeonse") {
-      if (prices.unit > 0 && py > 0) valHtml = `약 ${fmtManShort(py * prices.unit)}`;
-    } else if (prices.monthRent > 0 && py > 0) {
-      valHtml = `보증금 ${fmtManShort(py * prices.monthDep)} / 월 ${Math.round(py * prices.monthRent).toLocaleString()}만원`;
-    }
-    const kind = bldKindOf(f);
-    const body = `<div class="floor-body">
+  /* [2026.12.27.1] 적정 시세 단면도 — 층 합계 대신 호실별(공급평형 + 매매·전세·월세). 호실 자료가 없을 때만 층별개요 합계로 보완 */
+  let fls = [];
+  if (rp.rooms.length) {
+    const byRoomFloor = {};
+    rp.rooms.forEach(r => { const k = String(r.floor || "층 미상").trim() || "층 미상"; (byRoomFloor[k] = byRoomFloor[k] || []).push(r); });
+    fls = Object.keys(byRoomFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
+      const rs = byRoomFloor[f].slice().sort((a, b) => String(a.ho).localeCompare(String(b.ho), "ko", { numeric: true }));
+      const kind = bldKindOf(f);
+      const body = `<div class="floor-body">${rs.map(r => roomLineHtml(p, r, mode)).join("")}</div>`;
+      const sig = rs.map(r => `${Math.round(Number(r.exclusive_m2) || 0)}|${roomSupplyInfo(p, r).supply_pyeong}|${roomUnitEstimate(p, r, mode)}`).join(",");
+      const firstSup = rs.map(r => fmtSupplyMain(p, r)).filter(Boolean)[0] || "";
+      return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${rs.length}|${sig}`, sigLabel: `${rs.length}호 · ${firstSup}` };
+    });
+  } else {
+    const byFloor = {};
+    rows.forEach(r => { const k = r.floor || "-"; (byFloor[k] = byFloor[k] || []).push(r); });
+    fls = Object.keys(byFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
+      const rs = byFloor[f];
+      const areaM2 = rs.reduce((s2, r) => s2 + (Number(r.area) || 0), 0);
+      const py = areaM2 / PYEONG_SQM;
+      const useTxt = Array.from(new Set(rs.map(r => r.use || "아파트"))).join(" · ");
+      let valHtml = `<span style="color:var(--ink-muted);">표본 없음</span>`;
+      if (mode === "sale" || mode === "jeonse") {
+        if (prices.unit > 0 && py > 0) valHtml = `약 ${fmtManShort(py * prices.unit)}`;
+      } else if (prices.monthRent > 0 && py > 0) {
+        valHtml = `보증금 ${fmtManShort(py * prices.monthDep)} / 월 ${Math.round(py * prices.monthRent).toLocaleString()}만원`;
+      }
+      const kind = bldKindOf(f);
+      const body = `<div class="floor-body">
       <div class="floor-use">${escapeHtml(useTxt)} <span class="floor-area">· ${fmtSqm(areaM2)}</span></div>
       <div class="floor-est" style="display:flex;justify-content:space-between;gap:8px;font-size:11.5px;"><span style="color:var(--ink-muted);">${escapeHtml(mode === "sale" ? "매매 추정(층 전체)" : (mode === "jeonse" ? "전세 추정(층 전체)" : "월세 추정(층 전체)"))}</span><span style="font-weight:800;color:var(--accent);">${valHtml}</span></div>
     </div>`;
-    return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${useTxt}|${Math.round(areaM2)}|${mode}|${valHtml}`, sigLabel: `${useTxt} · ${fmtSqm(areaM2)}` };
-  });
+      return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${useTxt}|${Math.round(areaM2)}|${mode}|${valHtml}`, sigLabel: `${useTxt} · ${fmtSqm(areaM2)}` };
+    });
+  }
   const section = fls.length
     ? buildingFrameHtml(collapseFloorRows(fls))
-    : `<div class="lp-note">${escapeHtml(dongName || "이 단지")} 층별개요 정보가 없어 단면도를 그리지 못했습니다.</div>`;
+    : `<div class="lp-note">${escapeHtml(rp.errMsg || `${dongName || "이 건물"} 호실·층별 자료가 없어 단면도를 그리지 못했습니다.`)}</div>`;
   const unitTxt = (mode === "monthly")
-    ? (prices.monthRent > 0 ? `월 ${prices.monthRent.toLocaleString()}만원/평` : "월세 표본 없음")
-    : (prices.unit > 0 ? `${Math.round(prices.unit).toLocaleString()}만원/평` : "표본 없음");
+    ? (prices.monthRent > 0 ? (isPyeongUnit() ? `전용평당 월 ${fmtManCommaNum(prices.monthRent)}만원` : `전용 ㎡당 월 ${fmtManCommaNum(prices.monthRent / PYEONG_SQM)}만원`) : "월세 표본 없음")
+    : (prices.unit > 0 ? (isPyeongUnit() ? `전용평당 ${fmtManCommaNum(prices.unit)}만원` : `전용 ㎡당 ${fmtManCommaNum(prices.unit / PYEONG_SQM)}만원`) : "표본 없음");
+  const refBadge = (rm && rm.ref_label) ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(rm.ref_label)}</span>` : "";
   return `<div class="info-card" id="rentMarketCard">
-    <h3>적정 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${escapeHtml(areaTxt)} 기준</span>` : ""}</h3>
+    <h3>적정 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${refBadge}${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${escapeHtml(areaTxt)} 기준</span>` : ""}</h3>
     ${tabsHtml}
     ${pickerHtml}
-    <div class="floor-summary"><span>🏢 ${escapeHtml(dongName || "아파트")} 층별 단면도 <strong>${fls.length}개 층</strong></span><span>${escapeHtml(unitTxt)}</span></div>
+    <div class="floor-summary"><span>🏢 ${escapeHtml(dongName || "이 건물")} 호실별 단면도 <strong>${rp.rooms.length ? `${rp.rooms.length}호` : `${fls.length}개 층`}</strong></span><span>${escapeHtml(unitTxt)}</span></div>
     ${section}
-    <div class="floor-source">출처: ${escapeHtml(prices.source || "추정가·전·월세 실거래")} · 층 면적(건축물대장 층별개요) × 평당 시세 = 그 층 전체 세대 합계 참고 추정치입니다.</div>
+    <div class="floor-source">출처: ${escapeHtml(prices.source || "추정가·전·월세 실거래")} · 호실 전용면적(건축물대장 전유부) × 전용 단가 = 호실별 참고 추정치입니다.</div>
     <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);">${renderRentMarketBodyHtml(p)}</div>
   </div>`;
 }
@@ -4516,15 +4619,16 @@ function valuationPyeongList(p) {
 function pyeongStateKey(p) { return (p && (p.pnu || p.jibun || "")) || ""; }
 /* [2026.12.26.6] 평형 칩·표 라벨 — 직방 areaInfos 공식 공급면적 기준 공급평형만 표시(평↔㎡ 연동) */
 function pyeongSupplyLabel(x) {
+  /* [2026.12.27.1] 평수 단독 표시는 항상 공급면적 기준 — 평 모드는 `공급 49평형`, ㎡ 모드는 `공급 162㎡` */
   const supPy = Number(x && x.supply_pyeong);
   const supM2 = Number(x && x.supply_m2);
   if (supPy > 0) {
-    if (isPyeongUnit()) return `${supPy}평`;
-    return supM2 > 0 ? `${Math.round(supM2)}㎡` : `${Math.round(supPy * PYEONG_SQM)}㎡`;
+    if (isPyeongUnit()) return `공급 ${supPy}평형`;
+    return supM2 > 0 ? `공급 ${Math.round(supM2)}㎡` : `공급 ${Math.round(supPy * PYEONG_SQM)}㎡`;
   }
   if (isPyeongUnit()) return String((x && (x.label || `전용 ${x.pyeong_key}평`)) || "");
   const am = Number(x && x.area_m2);
-  return am > 0 ? `${Math.round(am)}㎡` : String((x && x.label) || "");
+  return am > 0 ? `전용 ${Math.round(am)}㎡` : String((x && x.label) || "");
 }
 function activePyeongKey(p) {
   const list = valuationPyeongList(p);
@@ -4600,15 +4704,24 @@ function renderValuationHero(p) {
   }
   const areaTxt = `${isJiga ? "대지 " : ""}${unitWord()} ${unitMan > 0 ? `${unitMan.toLocaleString()}만원` : "-"}`;
   const isUnitHouse = ["연립·다세대", "아파트", "오피스텔"].indexOf(p.propKind || "") >= 0 && Number(use.target_area) > 0;
+  /* [2026.12.27.1] 단독 평수 표시는 공급면적 기준 — 직방 공급평형(선택 평형)→전유부 공급면적 순으로 찾고, 없을 때만 전용으로 표기 */
+  let supplyPyeong = Number(use.supply_pyeong) || 0;
+  let supplyM2 = Number(use.supply_m2) || 0;
+  if (isUnitHouse && !(supplyPyeong > 0) && !(supplyM2 > 0) && p.exclusiveParts && Array.isArray(p.exclusiveParts.rooms)) {
+    const hitRoom = p.exclusiveParts.rooms.find(r => Math.abs((Number(r.exclusive_m2) || 0) - Number(use.target_area)) <= 0.6);
+    if (hitRoom) { const si = roomSupplyInfo(p, hitRoom); supplyPyeong = si.supply_pyeong || 0; supplyM2 = si.supply_m2 || 0; }
+  }
   const basisAreaTxt = isUnitHouse
-    ? (isPyeongUnit() ? `${(Number(use.target_area) / PYEONG_SQM).toFixed(1)}평` : `${Math.round(Number(use.target_area) * 10) / 10}㎡`)
+    ? (supplyPyeong > 0 && isPyeongUnit() ? `공급 ${supplyPyeong}평형`
+      : (supplyM2 > 0 ? `공급 ${Math.round(supplyM2)}㎡`
+        : (isPyeongUnit() ? `전용 ${(Number(use.target_area) / PYEONG_SQM).toFixed(1)}평` : `전용 ${Math.round(Number(use.target_area) * 10) / 10}㎡`)))
     : "";
   const plist = valuationPyeongList(p);
   const curKey = plist.length ? activePyeongKey(p) : null;
   const curHit = plist.length ? (plist.find(x => Number(x.pyeong_key) === Number(curKey)) || null) : null;
   const curLabel = curHit ? pyeongSupplyLabel(curHit) : "";
   const missList = (v && Array.isArray(v.missing_pyeongs)) ? v.missing_pyeongs : ((use && Array.isArray(use.missing_pyeongs)) ? use.missing_pyeongs : []);
-  const missTxt = missList.map(m => (isPyeongUnit() ? `${Number(m.pyeong)}평` : `${Math.round(Number(m.m2 || 0))}㎡`)).filter(Boolean).join(" · ");
+  const missTxt = missList.map(m => (isPyeongUnit() ? `공급 ${Number(m.pyeong)}평형` : `공급 ${Math.round(Number(m.m2 || (Number(m.pyeong) * PYEONG_SQM)))}㎡`)).filter(Boolean).join(" · ");
   const pyeongHtml = plist.length ? `
     <div class="pyeong-chips" id="pyeongChips" role="tablist" aria-label="공급평형 선택">
       ${plist.map(x => `<button type="button" role="tab" aria-selected="${Number(x.pyeong_key) === Number(curKey) ? "true" : "false"}" class="pyeong-chip${Number(x.pyeong_key) === Number(curKey) ? " on" : ""}" data-pyeong="${escapeHtml(String(x.pyeong_key))}">${escapeHtml(pyeongSupplyLabel(x))}</button>`).join("")}
@@ -4647,7 +4760,7 @@ function renderValuationHero(p) {
         <span class="val-hero-amount">약 ${escapeHtml(fmtEokShort(use.est_total))}</span>
         <span class="val-hero-range">범위 ${escapeHtml(fmtEokShort(use.est_low))} ~ ${escapeHtml(fmtEokShort(use.est_high))}</span>
       </div>
-      <div class="val-hero-sub">${escapeHtml(areaTxt)}${isUnitHouse ? ` <span class="val-basis-area">(전용 ${escapeHtml(basisAreaTxt)} · 1세대 기준)</span>` : ""}</div>
+      <div class="val-hero-sub">${escapeHtml(areaTxt)}${isUnitHouse ? ` <span class="val-basis-area">(${escapeHtml(basisAreaTxt)} · 1세대 기준)</span>` : ""}</div>
       ${renderValuationSplit(use)}
     </div>`;
 }
@@ -4661,7 +4774,7 @@ function valInfoHtml(p, useObj, valObj) {
   const vv = valObj || {};
   const badgeTxt = useObj.isPyeong
     ? (Number(useObj.supply_pyeong) > 0
-        ? `공급 ${isPyeongUnit() ? Number(useObj.supply_pyeong) + "평" : Math.round(Number(useObj.supply_m2 || (Number(useObj.supply_pyeong) * PYEONG_SQM))) + "㎡"}`
+        ? `공급 ${isPyeongUnit() ? Number(useObj.supply_pyeong) + "평형" : Math.round(Number(useObj.supply_m2 || (Number(useObj.supply_pyeong) * PYEONG_SQM))) + "㎡"}`
         : (useObj.label || "선택 평형"))
     : fmtUnitWordText(valObj && valObj.ok ? (valObj.badge || "추정가") : (useObj.badge || "단순 평당가 참고"));
   const row = (k, v) => `<div class="vi-row"><span class="vi-k">${k}</span><span class="vi-v">${v}</span></div>`;
@@ -5177,7 +5290,7 @@ function renderSidebar() {
         </div>
       </div>
       ${renderLandPlanSection(p)}
-      ${registryQuickBarHtml(p)}
+      ${isBuildingOnlyRegistry(p) ? "" : registryQuickBarHtml(p)}
     `;
     bindLandPlanEvents();
     bindJigaChartEvents();
@@ -5196,6 +5309,7 @@ function renderSidebar() {
     const hasShopTab = !!(ac && ac.available && (((ac.shop_floors || []).length) || ((ac.stores || []).length) || ((ac.listings || []).length) || ((ac.trades || []).length)));
     const dongParcKey = (p.pnu || p.jibun || "");
     if (appState.bldDongParc !== dongParcKey) { appState.bldDong = ""; appState.bldDongParc = dongParcKey; appState.bldDongScroll = 0; appState.aptRoomKey = ""; appState.aptRoomFloor = ""; appState.aptRoomHo = ""; }
+    /* [2026.12.27.1] 공동주택(아파트·연립·다세대·오피스텔) = 호실별 거래 유형. 적정 시세 단면도·층→호실 선택을 공통 적용 */
     const isCoHouse = ["아파트", "연립·다세대", "오피스텔"].indexOf(p.propKind || "") >= 0;
     const legacyStoreCard = `
       <div class="info-card" id="floorStoreCardOld">
@@ -5209,11 +5323,13 @@ function renderSidebar() {
       if (cur !== "__shop__" && !dongs.some(d => d.name === cur)) cur = dongs[0].name;
       const dongTabBtns = dongs.map(d => `<button type="button" role="tab" aria-selected="${cur === d.name ? "true" : "false"}" class="ul-tab bld-dong-tab${cur === d.name ? " on" : ""}" data-blddong="${escapeHtml(d.name)}">${escapeHtml(d.name)}</button>`).join("") +
         (hasShopTab ? `<button type="button" role="tab" aria-selected="${cur === "__shop__" ? "true" : "false"}" class="ul-tab bld-dong-tab${cur === "__shop__" ? " on" : ""}" data-blddong="__shop__">🏪 상가</button>` : "");
-      /* [2026.12.26.7] ▾ 드롭다운 대신 좌·우 ‹ › 화살표 슬라이드 탭바 */
+      /* [2026.12.27.1] 좌·우 이동 — 둥근 SVG 화살표 버튼 + 양끝 페이드(마스크) */
+      const chevL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 5 8 12 15 19"/></svg>`;
+      const chevR = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 5 16 12 9 19"/></svg>`;
       const tabsHtml = `<div class="bld-dong-tabbar" id="bldDongTabbar">` +
-        `<button type="button" class="bld-dong-nav" id="bldDongPrev" aria-label="이전 동" title="이전 동" style="display:none;" disabled>‹</button>` +
+        `<button type="button" class="bld-dong-nav" id="bldDongPrev" aria-label="이전 동" title="이전 동" style="display:none;" disabled>${chevL}</button>` +
         `<div class="bld-dong-tabs ul-tabs" id="bldDongTabs" role="tablist" aria-label="동별 보기" data-tabcount="${dongs.length + (hasShopTab ? 1 : 0)}">` + dongTabBtns + `</div>` +
-        `<button type="button" class="bld-dong-nav" id="bldDongNext" aria-label="다음 동" title="다음 동" style="display:none;" disabled>›</button>` +
+        `<button type="button" class="bld-dong-nav" id="bldDongNext" aria-label="다음 동" title="다음 동" style="display:none;" disabled>${chevR}</button>` +
         `</div>`;
       floorCard = `<div class="info-card" id="floorStoreCard">
         <h3>동별 현황 · 층별 단면도 ${cur === "__shop__" ? "· 🏪 상가" : `· ${escapeHtml(cur)}`}</h3>
@@ -5229,6 +5345,8 @@ function renderSidebar() {
     } else {
       floorCard = legacyStoreCard;
     }
+    /* [2026.12.27.1] 건물 탭 배치 순서 전 유형 통일: 건물 현황(동·층·호실) → 적정 시세(매매·전세·월세) → 등기부등본 */
+    const showRentCross = isCoHouse && appState.bldDong !== "__shop__";
     body.innerHTML = `
       <div class="info-card">
         <h3>건축물 대장 요약${shopHouseBadgeHtml(p)}</h3>
@@ -5247,10 +5365,9 @@ function renderSidebar() {
         <div style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;margin-top:6px;word-break:keep-all;">※ 건축HUB 건축물대장 API에는 위반건축물 여부 항목이 없어, 지자체 공개자료 연동 전까지는 '확인 불가'로 표시합니다.</div>
       </div>
       ${renderBuildingHistoryCard(p)}
-      ${p.propKind === "아파트" ? "" : renderRentMarketHtml(p)}
       ${floorCard}
-      ${p.propKind === "아파트" ? renderAptRentCrossHtml(p) : ""}
-      ${(p.propKind !== "아파트" && p.propKind !== "토지" && p.floorRent) ? `
+      ${showRentCross ? renderAptRentCrossHtml(p) : ""}
+      ${(!isCoHouse && p.propKind !== "토지" && p.floorRent) ? `
       <div class="info-card" id="floorRentCard">
         <h3>층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span></h3>
         ${renderFloorRentHtml(p)}
@@ -5258,17 +5375,22 @@ function renderSidebar() {
       ${registryQuickBarHtml(p)}
     `;
     body.querySelectorAll("[data-blddong]").forEach(btn => {
-      btn.addEventListener("click", () => { appState.bldDong = btn.dataset.blddong; renderSidebar(); });
+      btn.addEventListener("click", () => {
+        /* [2026.12.27.1] 동 탭 클릭 직전 현재 scrollLeft 를 명시 저장 → 재렌더 후 그 위치를 그대로 복원(맨 끝 탭 클릭 시 처음으로 돌아가던 버그 수정) */
+        const tb = document.getElementById("bldDongTabs");
+        if (tb) appState.bldDongScroll = Number(tb.scrollLeft || 0);
+        appState.bldDong = btn.dataset.blddong;
+        renderSidebar();
+      });
     });
-    /* [2026.12.26.7] 동별 탭바 좌·우 ‹ › 슬라이드 — 스크롤 위치에 따라 노출·비활성 갱신 */
+    /* [2026.12.27.1] 동별 탭바 좌·우 슬라이드 + 스크롤 위치 복원 + 양끝 페이드 */
     (function bindBldDongNav() {
       const tabs = document.getElementById("bldDongTabs");
       const prev = document.getElementById("bldDongPrev");
       const next = document.getElementById("bldDongNext");
       if (!tabs || !prev || !next) return;
-      const saved = Number(appState.bldDongScroll || 0);
-      if (saved > 0) { try { tabs.scrollLeft = saved; } catch (e) {} }
       const maxScroll = () => Math.max(0, Number(tabs.scrollWidth || 0) - Number(tabs.clientWidth || 0));
+      let restoring = true;
       function updateBldDongNav() {
         const max = maxScroll();
         const over = max > 2;
@@ -5279,6 +5401,12 @@ function renderSidebar() {
         next.disabled = !canNext;
         prev.style.display = canPrev ? "inline-flex" : "none";
         next.style.display = canNext ? "inline-flex" : "none";
+        const F = 24;
+        let mask = "";
+        if (canPrev && canNext) mask = `linear-gradient(to right, transparent 0, #000 ${F}px, #000 calc(100% - ${F}px), transparent 100%)`;
+        else if (canPrev) mask = `linear-gradient(to right, transparent 0, #000 ${F}px)`;
+        else if (canNext) mask = `linear-gradient(to right, #000 calc(100% - ${F}px), transparent 100%)`;
+        try { tabs.style.webkitMaskImage = mask; tabs.style.maskImage = mask; } catch (e) {}
       }
       function stepBldDong(dir) {
         const btns = Array.prototype.slice.call(tabs.querySelectorAll("[data-blddong]"));
@@ -5304,13 +5432,31 @@ function renderSidebar() {
         appState.bldDongScroll = Number(tabs.scrollLeft || 0);
         updateBldDongNav();
       }
+      const saved = Number(appState.bldDongScroll || 0);
+      if (saved > 0) { try { tabs.scrollLeft = saved; } catch (e) {} }
+      /* 선택된 탭이 화면 밖이면 보이도록 보정 */
+      const onTab = tabs.querySelector("[data-blddong].on");
+      if (onTab) {
+        try {
+          const l = Number(onTab.offsetLeft || 0);
+          const w = Number(onTab.offsetWidth || 0);
+          const cw = Number(tabs.clientWidth || 0);
+          const sl = Number(tabs.scrollLeft || 0);
+          if (l < sl + 2) tabs.scrollLeft = Math.max(0, l - 6);
+          else if (l + w > sl + cw - 2) tabs.scrollLeft = Math.min(maxScroll(), l + w - cw + 6);
+        } catch (e) {}
+      }
+      appState.bldDongScroll = Number(tabs.scrollLeft || 0);
+      updateBldDongNav();
+      // 복원 직후 브라우저가 보내는 초기 scroll 이벤트가 저장값을 0으로 덮지 않게 잠시 무시
+      setTimeout(() => { restoring = false; updateBldDongNav(); }, 60);
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => updateBldDongNav());
       tabs.addEventListener("scroll", () => {
-        appState.bldDongScroll = Number(tabs.scrollLeft || 0);
+        if (!restoring) appState.bldDongScroll = Number(tabs.scrollLeft || 0);
         updateBldDongNav();
       });
       prev.addEventListener("click", ev => { if (ev && ev.preventDefault) ev.preventDefault(); if (ev && ev.stopPropagation) ev.stopPropagation(); stepBldDong(-1); });
       next.addEventListener("click", ev => { if (ev && ev.preventDefault) ev.preventDefault(); if (ev && ev.stopPropagation) ev.stopPropagation(); stepBldDong(1); });
-      updateBldDongNav();
     })();
     body.querySelectorAll("[data-bldrent]").forEach(btn => {
       btn.addEventListener("click", () => { appState.bldRentTab = btn.dataset.bldrent; renderSidebar(); });
@@ -5318,7 +5464,7 @@ function renderSidebar() {
     body.querySelectorAll("[data-aptrent]").forEach(btn => {
       btn.addEventListener("click", () => { appState.aptRentTab = btn.dataset.aptrent; renderSidebar(); });
     });
-    /* [2026.12.26.7] 아파트 적정 시세 — 층 → 호실 드롭다운 */
+    /* [2026.12.27.1] 공동주택 적정 시세 — 층 → 호실 드롭다운(아파트 다동 · 단일동 공동주택 공통) */
     const aptFloorSel = document.getElementById("aptRoomFloorSel");
     if (aptFloorSel) aptFloorSel.addEventListener("change", () => { appState.aptRoomFloor = aptFloorSel.value || ""; appState.aptRoomHo = ""; renderSidebar(); });
     const aptHoSel = document.getElementById("aptRoomHoSel");
@@ -5619,6 +5765,7 @@ function renderSidebar() {
                     ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;">${idx + 1}</span>`
                     : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size:10px;font-weight:700;flex-shrink:0;">위치 비공개</span>`}
                   <span class="sim-deal-badge ${dtCls(dt)}">${escapeHtml(dt)}</span>
+                  ${it.refLabel ? `<span class="prev-bldg-badge" style="flex-shrink:0;">${escapeHtml(it.refLabel)}</span>` : ""}
                   <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.title)}</span>
                 </span>
                 <span style="font-size:11px;color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.distText)}</span>
@@ -7901,6 +8048,10 @@ function mapRegistryResultHtml(p) {
     <div class="vi-note" style="margin-top:6px;color:var(--amber-ink);">※ 이 분석 결과는 서버에 저장되지 않고, 현재 창을 닫거나 로그아웃하면 사라집니다.</div>
   </div>`;
 }
+/* [2026.12.27.1] 공동주택(아파트·연립·다세대)은 대지권이 등기 대상이라 등기부등본 박스를 건물 탭에만 보여 준다 */
+function isBuildingOnlyRegistry(p) {
+  return ["아파트", "연립·다세대"].indexOf((p && p.propKind) || "") >= 0;
+}
 function registryQuickBarHtml(p) {
   const addr = String((p && (p.jibun || p.road)) || "").trim();
   return `<div class="reg-quick-bar" id="regQuickBar" style="flex-direction:column;align-items:stretch;gap:6px;">
@@ -7916,7 +8067,6 @@ function registryQuickBarHtml(p) {
     <div id="mapRegistryDropZone" class="map-reg-drop">등기부 PDF를 여기로 끌어다 놓아도 돼요 (10MB 이하 · 분석 후 즉시 폐기)</div>
     <div id="mapRegistryHint" class="vi-note"></div>
     <div id="mapRegistryResult">${mapRegistryResultHtml(p)}</div>
-    <div class="vi-note" style="color:var(--amber-ink);">※ 이 분석 결과는 서버에 저장되지 않고, 현재 창을 닫거나 로그아웃하면 사라집니다.</div>
   </div>`;
 }
 function mapRegistrySetHint(txt, color, html) {

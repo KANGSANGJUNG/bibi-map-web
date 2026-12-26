@@ -1626,6 +1626,8 @@ def parcel_trades():
             target_area=(valuation or {}).get("target_area") or 0,
             sale_est=(valuation or {}).get("est_total") or 0,
             building=building, umd=umd,
+            rent_trades=aug.get("rent_trades") or [],
+            danji_id=aug.get("danji_id"),
         )
     return jsonify(
         ok=True,
@@ -2417,7 +2419,96 @@ def _fintate_rent_dots(lat, lng, prop_kind, radius=500):
     return slim
 
 
-def _fintate_rent_similar_items(lat, lng, prop_kind, umd="", target_pnu="", limit=10):
+def _zb_nearby_rent_samples(lat, lng, prop_kind, exclude_id=None, max_danjis=4, radius_m=700, per_limit=30):
+    """[2026.12.27.1] 2순위 전·월세 표본 — 반경 안 인근 동일 유형 단지의 직방 전세·월세 실거래(dealType=rent).
+
+    (예: 사직동 98-6 삼정지성빌라 → 반경 54m 사직리첸스빌 등 직방 인근 단지)
+    돌려주는 것: (samples, used_danjis) — samples 각각은 deposit/area/monthlyRent/deal_ym/deal_day/name/dist_m/lat/lng.
+    """
+    try:
+        lat = float(lat); lng = float(lng)
+    except Exception:
+        return [], []
+    # 직방 on-danjis 는 아파트 단지만 내려온다 — 2순위(인근 동일 유형 단지)는 아파트일 때만 쓴다.
+    if str(prop_kind or "") != "아파트":
+        return [], []
+    items = _zigbang_on_danjis(lat, lng) or []
+    out, used = [], []
+    for it in items:
+        did = it.get("id")
+        if did is None or (exclude_id is not None and str(did) == str(exclude_id)):
+            continue
+        try:
+            d_m = float(it.get("_dist") or 99.0) * 1000.0
+        except Exception:
+            continue
+        if d_m <= 0 or d_m > radius_m:
+            continue
+        rt = str(it.get("real_type") or "아파트").strip()
+        if rt != "아파트":
+            continue
+        try:
+            rts = zigbang_rt_prices(did, "rent", per_limit) or []
+        except Exception:
+            rts = []
+        got = 0
+        for row in rts:
+            if not isinstance(row, dict) or row.get("isCancellation"):
+                continue
+            dtyp = str(row.get("rtDealType") or "").strip().lower()
+            if dtyp not in ("charter", "rent"):
+                continue
+            try:
+                area_t = float(row.get("rtArea") or 0)
+                dep = float(row.get("rtPrice") or 0) * 10000.0
+                rent = (float(row.get("rtPriceRent") or 0) * 10000.0) if dtyp == "rent" else 0.0
+            except Exception:
+                continue
+            if area_t <= 0 or dep <= 0:
+                continue
+            if dtyp == "rent" and rent <= 0:
+                continue
+            ym, day = _zb_date_parts(row.get("rtDealDate") or "")
+            out.append({
+                "deposit": dep, "area": area_t, "monthlyRent": rent if dtyp == "rent" else 0.0,
+                "deal_ym": ym, "deal_day": day, "name": str(it.get("name") or ""),
+                "dist_m": int(round(d_m)), "lat": it.get("lat"), "lng": it.get("lng"),
+            })
+            got += 1
+        if got:
+            used.append({"name": str(it.get("name") or ""), "dist_m": int(round(d_m)), "n": got})
+        if len(used) >= max_danjis:
+            break
+    return out, used
+
+
+def _fintate_rent_dots_similar(lat, lng, prop_kind, radius=500):
+    """[2026.12.27.1] 3순위 전·월세 표본 — 인근 유사 주거 유형(아파트 ↔ 연립·다세대 ↔ 오피스텔) 전·월세 실거래 dots."""
+    sim = {
+        "아파트": ("연립·다세대", "오피스텔"),
+        "연립·다세대": ("아파트", "오피스텔"),
+        "오피스텔": ("아파트", "연립·다세대"),
+    }.get(prop_kind, ())
+    out = []
+    for k in sim:
+        try:
+            dots = _fintate_rent_dots(lat, lng, k, radius) or []
+        except Exception:
+            dots = []
+        for x in dots:
+            try:
+                d = _haversine_m(lat, lng, x["lat"], x["lon"])
+            except Exception:
+                continue
+            if d <= radius:
+                y = dict(x)
+                y["_kind"] = k
+                y["_dist_m"] = round(d, 1)
+                out.append(y)
+    return out
+
+
+def _fintate_rent_similar_items(lat, lng, prop_kind, umd="", target_pnu="", limit=10, danji_id=None):
     """주변 전·월세 실거래 dots → 유사거래 탭용 항목(반경 500m·같은 유형)."""
     if prop_kind not in ("아파트", "연립·다세대", "오피스텔"):
         return []
@@ -2471,10 +2562,109 @@ def _fintate_rent_similar_items(lat, lng, prop_kind, umd="", target_pnu="", limi
             item["unit_man_py"] = int(round(dep_man / (area / PY_SQM)))
         out.append(item)
     out.sort(key=lambda t: (str(t.get("deal_ymd") or ""), -float(t.get("dist_m") or 0)), reverse=True)
-    return out[:limit]
+    if out:
+        return out[:limit]
+    # [2026.12.27.1] 2순위 — 같은 유형 전·월세가 0건이면 인근 동일 유형 단지(직방) 전세·월세 실거래
+    zb_items = _zb_rent_similar_items(lat, lng, prop_kind, exclude_id=danji_id, limit=limit)
+    if zb_items:
+        return zb_items
+    # 3순위 — 그래도 0건이면 인근 유사 주거 유형(아파트 ↔ 연립·다세대 ↔ 오피스텔) 참고 표본
+    sim_dots = _fintate_rent_dots_similar(lat, lng, prop_kind, 500) or []
+    out2 = []
+    seen2 = set()
+    for x in sim_dots:
+        if target_pnu and x["pnu"] == target_pnu:
+            continue
+        mm = re.match(r"(\d{4})-(\d{2})-(\d{2})", x["dealDate"])
+        if not mm:
+            continue
+        dep_man = int(round(x["deposit"] / 10000.0))
+        rent_man = int(round(x["monthlyRent"] / 10000.0))
+        dt = "월세" if rent_man > 0 else "전세"
+        k = (x["pnu"], x["dealDate"], dep_man, rent_man)
+        if k in seen2:
+            continue
+        seen2.add(k)
+        area = float(x["area"])
+        jib = _jibun_from_pnu(x["pnu"])
+        rk = x.get("_kind") or ""
+        item = {
+            "kind": prop_kind,
+            "umd_nm": f"반경 {int(round(float(x.get('_dist_m') or 0)))}m",
+            "jibun": jib,
+            "name": f"{umd} {jib}".strip() or "인근 거래",
+            "area": round(area, 2),
+            "area_label": "전용",
+            "floor": "",
+            "deal_amount": f"{dep_man:,}",
+            "rent_man": rent_man,
+            "deal_ym": f"{mm.group(1)}{mm.group(2)}",
+            "deal_day": mm.group(3),
+            "deal_ymd": x["dealDate"],
+            "deal_type": dt,
+            "source": "핀테이트",
+            "lat": x["lat"], "lng": x["lon"],
+            "dist_m": round(float(x.get("_dist_m") or 0), 1),
+            "f_pnu": x["pnu"],
+            "price_won": float(x["deposit"]),
+            "unit_man_py": 0,
+            "ref_label": f"참고 · 인근 {rk}",
+            "ref_kind": rk,
+        }
+        if dt == "전세" and area > 0 and dep_man > 0:
+            item["unit_man_py"] = int(round(dep_man / (area / PY_SQM)))
+        out2.append(item)
+    out2.sort(key=lambda t: (str(t.get("deal_ymd") or ""), -float(t.get("dist_m") or 0)), reverse=True)
+    return out2[:limit]
 
 
-def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, building=None, umd="", rent_trades=None):
+def _zb_rent_similar_items(lat, lng, prop_kind, exclude_id=None, limit=10):
+    """2순위 유사거래용 — 인근 동일 유형 단지(직방)의 전세·월세 실거래를 유사거래 항목으로 바꾼다."""
+    samples, _used = _zb_nearby_rent_samples(lat, lng, prop_kind, exclude_id=exclude_id, max_danjis=3, radius_m=700, per_limit=30)
+    items = []
+    seen = set()
+    for x in (samples or []):
+        dep_man = int(round(x["deposit"] / 10000.0))
+        rent_man = int(round(x["monthlyRent"] / 10000.0))
+        if dep_man <= 0:
+            continue
+        dt = "월세" if rent_man > 0 else "전세"
+        ym = str(x.get("deal_ym") or "")
+        day = str(x.get("deal_day") or "")
+        key = (x.get("name"), ym, day, dep_man, rent_man, round(float(x["area"]), 1))
+        if key in seen:
+            continue
+        seen.add(key)
+        area = float(x["area"])
+        item = {
+            "kind": prop_kind,
+            "umd_nm": f"반경 {int(x.get('dist_m') or 0)}m",
+            "jibun": "",
+            "name": str(x.get("name") or ""),
+            "area": round(area, 2),
+            "area_label": "전용",
+            "floor": "",
+            "deal_amount": f"{dep_man:,}",
+            "rent_man": rent_man,
+            "deal_ym": ym,
+            "deal_day": day,
+            "deal_ymd": f"{ym}{day}",
+            "deal_type": dt,
+            "source": "직방",
+            "lat": x.get("lat"), "lng": x.get("lng"),
+            "dist_m": float(x.get("dist_m") or 0),
+            "price_won": float(x["deposit"]),
+            "unit_man_py": 0,
+            "ref_label": "참고 · 인근 단지",
+        }
+        if dt == "전세" and area > 0 and dep_man > 0:
+            item["unit_man_py"] = int(round(dep_man / (area / PY_SQM)))
+        items.append(item)
+    items.sort(key=lambda t: (str(t.get("deal_ymd") or ""), -float(t.get("dist_m") or 0)), reverse=True)
+    return items[:limit]
+
+
+def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, building=None, umd="", rent_trades=None, danji_id=None):
     """공동주택(연립·다세대·아파트·오피스텔) 적정 매매·전세·월세 시세 요약.
 
     · 매매 추정가는 valuation.est_total(이미 계산한 값)을 그대로 쓰고,
@@ -2538,7 +2728,57 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
             rent_source = "직방 단지 전세·월세 실거래"
             radius = 0
             zb_used = True
+    # [2026.12.27.1] 전·월세 표본 다단계 fallback — 1순위(동일 단지·건물) 0건일 때만 내려간다.
+    fallback_tier = 1
+    ref_label = ""
+    near_danjis = []
+    if not jeonse and not monthly:
+        # 2순위 — 인근 동일 유형 단지·건물 전·월세 실거래 (직방 인근 단지)
+        zb_near, zb_used_danjis = _zb_nearby_rent_samples(lat, lng, prop_kind, exclude_id=danji_id)
+        if zb_near:
+            jeonse = [{"deposit": x["deposit"], "area": x["area"], "monthlyRent": 0} for x in zb_near if x["monthlyRent"] <= 0]
+            monthly = [{"deposit": x["deposit"], "area": x["area"], "monthlyRent": x["monthlyRent"]} for x in zb_near if x["monthlyRent"] > 0]
+            near_danjis = zb_used_danjis
+            zb_used = True
+            radius = 0
+            fallback_tier = 2
+            ref_label = "참고 · 인근 단지"
+            nm = ", ".join("%s(%dm)" % (u["name"], u["dist_m"]) for u in zb_used_danjis[:3])
+            rent_source = "직방 인근 단지 전세·월세 실거래 · " + nm
+    if not jeonse and not monthly:
+        # 3순위 — 인근 유사 주거 유형(아파트 ↔ 연립·다세대 ↔ 오피스텔) 전·월세 실거래 참고 표본
+        sim_dots = _fintate_rent_dots_similar(lat, lng, prop_kind, 500) or []
+        sim_rad = 500
+        if not sim_dots:
+            try:
+                sim_dots = _fintate_rent_dots_similar(lat, lng, prop_kind, 1000) or []
+            except Exception:
+                sim_dots = []
+            sim_rad = 1000
+        ie = [x for x in sim_dots if x["monthlyRent"] <= 0 and x["deposit"] > 0]
+        mo = [x for x in sim_dots if x["monthlyRent"] > 0]
+        if ie or mo:
+            kinds = []
+            for x in sim_dots:
+                kk = x.get("_kind") or ""
+                if kk and kk not in kinds:
+                    kinds.append(kk)
+            kind_txt = "·".join(kinds)
+            jeonse, monthly = ie, mo
+            fallback_tier = 3
+            radius = sim_rad
+            ref_label = "참고 · 인근 " + kind_txt
+            rent_source = "참고 · 인근 " + kind_txt + " 전·월세 실거래 (핀테이트 제공)"
+            zb_used = True
     kst = time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() + 9 * 3600))
+    if fallback_tier == 2:
+        note_txt = "전월세는 인근 동일 유형 단지(직방 전세·월세 실거래: %s)의 전용면적당 중앙값 × 대상 전용면적 기준의 참고 시세입니다. " % ", ".join(u["name"] for u in near_danjis[:3])
+    elif fallback_tier == 3:
+        note_txt = "전월세는 같은 유형 전·월세 실거래가 없어 %s 전·월세 실거래를 참고 표본으로 사용한 참고 시세입니다. " % ref_label.replace("참고 · ", "")
+    elif radius == 0:
+        note_txt = "전월세는 이 단지 직방 전세·월세 실거래의 전용면적당 중앙값 × 대상 전용면적 기준입니다. "
+    else:
+        note_txt = "전월세는 반경 %dm 안 전월세 실거래의 전용면적당 중앙값 × 대상 전용면적 기준입니다. " % radius
     out = {
         "available": bool(jeonse or monthly),
         "prop_kind": prop_kind,
@@ -2549,13 +2789,14 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
         "sampleN": (len(jeonse) + len(monthly)) if zb_used else len(pairs),
         "jeonseN": len(jeonse),
         "monthlyN": len(monthly),
+        "fallback_tier": fallback_tier,
+        "ref_label": ref_label,
+        "near_danjis": near_danjis,
         "target_area_m2": round(area, 2) if area > 0 else None,
         "target_area_pyeong": round(area / PY_SQM, 1) if area > 0 else None,
         "sale_est": int(sale_est) if sale_est else None,
         "note": (
-            ("전월세는 이 단지 직방 전세·월세 실거래의 전용면적당 중앙값 × 대상 전용면적 기준입니다. "
-             if radius == 0 else
-             "전월세는 반경 %dm 안 전월세 실거래의 전용면적당 중앙값 × 대상 전용면적 기준입니다. " % radius) +
+            note_txt +
             "층·향·건물 상태·보증금 비율에 따라 달라지는 참고 시세입니다."
         ),
     }
@@ -3213,7 +3454,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     rent_sim = []
     if prop_kind in ("아파트", "연립·다세대", "오피스텔") and lat is not None and lng is not None:
         try:
-            rent_sim = _fintate_rent_similar_items(lat, lng, prop_kind, umd=umd, target_pnu=pnu, limit=10) or []
+            rent_sim = _fintate_rent_similar_items(lat, lng, prop_kind, umd=umd, target_pnu=pnu, limit=10, danji_id=danji_id) or []
         except Exception:
             rent_sim = []
     if rent_sim:
@@ -3325,6 +3566,13 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         sim_src.append("핀테이트 실시간 주변거래(반경 500m)")
     if sim_has_rent:
         sim_src.append("국토교통부 전·월세 실거래(핀테이트·반경 500m)")
+    rent_ref_labels = []
+    for t in similar:
+        rl = t.get("ref_label")
+        if rl and rl not in rent_ref_labels:
+            rent_ref_labels.append(rl)
+    if rent_ref_labels:
+        sim_src.append(" + ".join(rent_ref_labels) + " 전·월세")
     if base_sim:
         sim_src.append("국토교통부 실거래가")
     similar_meta = {
@@ -3342,7 +3590,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
             similar_meta["note"] = f"콘마켓 공개 API 기준 · 국토부 {kind_txt} 실거래 일부 누락 가능"
     if sim_has_rent:
         base_note = similar_meta.get("note") or f"핀테이트 공개 API 기준(반경 500m) · 국토부 {prop_kind} 실거래"
-        similar_meta["note"] = base_note + " + 국토부 전·월세 실거래"
+        similar_meta["note"] = base_note + " + 전·월세 실거래" + ((" (" + " · ".join(rent_ref_labels) + ")") if rent_ref_labels else "")
 
     return {
         "prop_kind": prop_kind,
@@ -3357,6 +3605,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "apt_full_trades": apt_full_trades,
         "apt_area_types": apt_area_types,
         "rent_trades": live_rent_exact,
+        "danji_id": danji_id,
     }
 
 
@@ -7685,8 +7934,34 @@ def _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page_no, dong_nm=N
     return [it for it in items if isinstance(it, dict)], total, code
 
 
+# [2026.12.27.1] 공급면적 = 전용 + 주거공용(계단·복도·벽체·승강기 등).
+# 지하주차장·기계실·경비실·주민공동시설 같은 기타공용(부대시설·복리시설)은 공급면적에서 뺀다.
+# (예: 사직동 1041 104동 2103호 전용 124.74 + 주거공용 38.49 = 163.22㎡ → 49평형, 502호 112.79 + 37.55 = 150.34㎡ → 45평형)
+EXPOS_COMMON_EXCLUDE_WORDS = (
+    "지하주차장", "주차장", "기계실", "전기실", "발전기실", "경비실", "관리사무실", "방재실",
+    "MDF", "경로당", "보육시설", "주민공동시설", "택배", "도서관", "펌프", "휀룸", "물탱크",
+    "정화조", "계량기", "조경", "어린이집", "노인정", "상가", "주차",
+)
+EXPOS_COMMON_INCLUDE_WORDS = ("계단", "복도", "벽체", "홀", "승강기", "엘리베이터", "E.V")
+
+
+def _expos_is_residential_common(excl_use, part_use, etc_purps):
+    """공용 행 하나가 주거공용(공급면적에 포함)인지 판별한다."""
+    u = str(part_use or "").strip()
+    e = str(etc_purps or "").strip()
+    ex = str(excl_use or "").strip()
+    if any(k in e for k in EXPOS_COMMON_EXCLUDE_WORDS):
+        return False
+    if any(k in e for k in EXPOS_COMMON_INCLUDE_WORDS):
+        return True
+    # 용도 구분이 전유와 같은 공용(예: mainPurpsCdNm '아파트' 공용 = 계단·복도·벽체)
+    if ex and u and u == ex:
+        return True
+    return False
+
+
 def _expos_build_rooms(rows_all, max_rooms=None):
-    """전유공용면적 API 행 목록 → 호실별 명세(전유·공용·공급면적·층·용도) 목록."""
+    """전유공용면적 API 행 목록 → 호실별 명세(전유·주거공용·기타공용·공급면적·공급평형·층·용도) 목록."""
     rooms, dong_order = {}, []
     for it in rows_all:
         dong = str(it.get("dongNm") or "").strip()
@@ -7705,11 +7980,16 @@ def _expos_build_rooms(rows_all, max_rooms=None):
         if r is None:
             r = {
                 "dong": dong, "ho": ho, "floor": "",
-                "exclusive_m2": 0.0, "common_m2": 0.0, "use": "",
+                "exclusive_m2": 0.0, "common_m2": 0.0, "use": "", "_common_parts": [],
             }
             rooms[k] = r
         if is_common:
             r["common_m2"] += area
+            r["_common_parts"].append((
+                str(it.get("mainPurpsCdNm") or it.get("mainPurps") or "").strip(),
+                str(it.get("etcPurps") or "").strip(),
+                area,
+            ))
         else:
             r["exclusive_m2"] += area
             # 전유 행에서만 층을 읽는다(공용 행의 flrNoNm은 '계단실·엘리베이터' 같은 공용부분 이름)
@@ -7730,10 +8010,31 @@ def _expos_build_rooms(rows_all, max_rooms=None):
     rlist = []
     for r in rooms.values():
         ex = round(r["exclusive_m2"], 2)
-        cm = round(r["common_m2"], 2)
+        cm_all = round(r["common_m2"], 2)
+        res_c = 0.0
+        oth_c = 0.0
+        for (p_use, p_etc, p_area) in (r.get("_common_parts") or []):
+            if _expos_is_residential_common(r.get("use") or "", p_use, p_etc):
+                res_c += p_area
+            else:
+                oth_c += p_area
+        res_c = round(res_c, 2)
+        oth_c = round(oth_c, 2)
+        if res_c > 0:
+            common_use = res_c
+            common_other = oth_c
+            supply = round(ex + res_c, 2)
+        else:
+            # 주거공용 행을 못 가릴 때(예: 상가·업무용)는 기존처럼 전 공용을 합산한다
+            common_use = cm_all
+            common_other = 0.0
+            supply = round(ex + cm_all, 2)
         rlist.append({
             "dong": r["dong"], "floor": r["floor"], "ho": r["ho"],
-            "exclusive_m2": ex, "common_m2": cm, "supply_m2": round(ex + cm, 2),
+            "exclusive_m2": ex, "common_m2": common_use, "other_common_m2": common_other,
+            "supply_m2": supply,
+            "supply_p": round(supply / PY_SQM, 1),
+            "supply_pyeong": int(round(supply / PY_SQM)),
             "use": r["use"],
         })
     rlist.sort(key=lambda x: (_dong_key(x["dong"]), _flr_rank(x["floor"]), x["ho"]))
@@ -7761,7 +8062,7 @@ def _exclusive_parts_info(pnu):
     if not key:
         out["note"] = "공공데이터포털 인증키가 없어 호실 명세(전유부)를 조회하지 못했습니다."
         return out
-    ck = "expos:" + pnu
+    ck = "expos:v2:" + pnu
     hit = _cache_read(ck, EXPOS_TTL_SEC)
     if hit is not None:
         return hit
@@ -7809,7 +8110,7 @@ def _exclusive_parts_info(pnu):
     out["room_count"] = room_count
     out["truncated"] = truncated
     out["note"] = (
-        "건축물대장 전유부 기준 호실별 전용·공용면적입니다."
+        "건축물대장 전유부 기준 호실별 전용·주거공용·공급면적입니다(공급 = 전용 + 주거공용, 지하주차장 등 기타공용 제외)."
         + (f" (호실 {room_count}개 중 {EXPOS_MAX_ROOMS}개까지 표시)" if truncated else "")
     )
     _cache_write(ck, out)
@@ -7844,7 +8145,7 @@ def _exclusive_dong_info(pnu, dong):
     if not key:
         out["note"] = "공공데이터포털 인증키가 없어 호실 명세(전유부)를 조회하지 못했습니다."
         return out
-    ck = "expos_dong:" + pnu + ":" + dnorm
+    ck = "expos_dong:v2:" + pnu + ":" + dnorm
     hit = _cache_read(ck, EXPOS_DONG_TTL_SEC)
     if hit is not None:
         return hit
@@ -7883,7 +8184,7 @@ def _exclusive_dong_info(pnu, dong):
     out["room_count"] = room_count
     out["truncated"] = truncated
     out["note"] = (
-        "건축물대장 전유부 기준 %s동 호실별 전용·공용면적입니다." % dnorm
+        "건축물대장 전유부 기준 %s동 호실별 전용·주거공용·공급면적입니다(공급 = 전용 + 주거공용, 지하주차장 등 기타공용 제외)." % dnorm
         + (f" (호실 {room_count}개 중 {len(rlist)}개까지 표시)" if truncated else "")
     )
     _cache_write(ck, out)
@@ -9042,6 +9343,70 @@ def exclusive_dong():
     return jsonify(res)
 
 
+def _biz_no_checksum_ok(bno):
+    """국세청 사업자등록번호 체크섬(10자리) — 가중치 [1,3,7,1,3,7,1,3,5] + 9번째 자리×5 보정."""
+    digits = re.sub(r"\D", "", str(bno or ""))
+    if len(digits) != 10:
+        return False
+    w = (1, 3, 7, 1, 3, 7, 1, 3, 5)
+    s = sum(int(digits[i]) * w[i] for i in range(9))
+    s += (int(digits[8]) * 5) // 10
+    check = (10 - (s % 10)) % 10
+    return check == int(digits[9])
+
+
+@app.get("/api/biz_status")
+def biz_status():
+    """[2026.12.27.1] 사업자등록번호 국세청 상태조회(선택) — DATA_GO_KR_KEY로 odcloud nts-businessman/status 호출.
+
+    키 미신청·미승인·쿼터초과(403/404 등)여도 UI가 깨지지 않게 ok=False + 형식 검증 결과만 돌려준다.
+    """
+    bno = re.sub(r"\D", "", str(request.args.get("bno") or ""))
+    if len(bno) != 10:
+        return jsonify(ok=False, bno=bno, format_ok=False, error="사업자등록번호는 10자리 숫자여야 합니다."), 400
+    fmt_ok = _biz_no_checksum_ok(bno)
+    out = {
+        "ok": False, "bno": bno, "format_ok": fmt_ok,
+        "status": "", "status_text": "", "tax_type": "", "fallback": True,
+        "note": "형식 검증만 완료 (국세청 API 미연동)",
+    }
+    if not fmt_ok:
+        out["note"] = "번호 확인 필요 (체크섬 불일치)"
+        return jsonify(out)
+    key = os.environ.get("DATA_GO_KR_KEY") or os.environ.get("PUBLIC_DATA_KEY") or ""
+    if not key:
+        return jsonify(out)
+    try:
+        r = requests.post(
+            "https://api.odcloud.kr/api/nts-businessman/v1/status",
+            params={"serviceKey": key, "returnType": "JSON"},
+            json={"b_no": [bno]},
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            timeout=4.0,
+        )
+        if r.status_code != 200:
+            out["api_status"] = r.status_code
+            return jsonify(out)
+        j = r.json() if r.text.strip().startswith("{") else {}
+        rows = ((j.get("data") or []) if isinstance(j, dict) else [])
+        row = rows[0] if rows and isinstance(rows[0], dict) else None
+        if not row:
+            out["api_status"] = 200
+            return jsonify(out)
+        bst = str(row.get("b_stt") or "").strip()
+        out["status"] = bst
+        out["status_text"] = bst or ("등록되지 않음" if row.get("b_stt_cd") == "" else "")
+        out["tax_type"] = str(row.get("tax_type") or "").strip()
+        out["end_dt"] = str(row.get("end_dt") or "").strip()
+        out["ok"] = True
+        out["fallback"] = False
+        out["note"] = "국세청 사업자 상태 조회 완료"
+    except Exception as e:
+        out["api_status"] = "error"
+        out["api_error"] = str(e)[:80]
+    return jsonify(out)
+
+
 def _feasibility_exclusion(prop_kind, building):
     """사업성 분석 제외 대상 안내 — 아파트 단지·준공 10년 이하 신축 건물(2026.12.26.5)."""
     if (prop_kind or "") == "아파트":
@@ -9189,6 +9554,7 @@ def lookup():
         sale_est=(valuation or {}).get("est_total") or 0,
         building=building, umd=umd,
         rent_trades=aug.get("rent_trades") or [],
+        danji_id=aug.get("danji_id"),
     )
     # 아파트 단지 필지에 상가 정보(입점 업체·대장 상가 층·주변 상가 매물)가 있으면 분리 표시용으로 함께 내려보낸다.
     apt_commercial = None
