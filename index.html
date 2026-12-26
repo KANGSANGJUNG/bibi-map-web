@@ -4251,7 +4251,8 @@ function fmtAreaDual(m2) {
 function fmtUnitPriceByMode(use) {
   if (!use) return "-";
   if (isPyeongUnit()) return Number(use.unit_man_py) > 0 ? `${Number(use.unit_man_py).toLocaleString()}만원/평` : "-";
-  return Number(use.est_unit_sqm) > 0 ? `${Number(use.est_unit_sqm).toLocaleString()}만원/㎡` : "-";
+  if (Number(use.est_unit_sqm) > 0) return `${Math.round(Number(use.est_unit_sqm) / 10000).toLocaleString()}만원/㎡`;
+  return Number(use.unit_man_py) > 0 ? `${Math.round(Number(use.unit_man_py) / PYEONG_SQM).toLocaleString()}만원/㎡` : "-";
 }
 
 function renderValuationHero(p) {
@@ -4298,7 +4299,7 @@ function renderValuationHero(p) {
       <tbody>${plist.map(x => {
         const unitTxt = isPyeongUnit()
           ? (Number(x.unit_man_py) > 0 ? Number(x.unit_man_py).toLocaleString() : "-")
-          : (Number(x.est_unit_sqm) > 0 ? Number(x.est_unit_sqm).toLocaleString() : "-");
+          : (Number(x.est_unit_sqm) > 0 ? Math.round(Number(x.est_unit_sqm) / 10000).toLocaleString() : (Number(x.unit_man_py) > 0 ? Math.round(Number(x.unit_man_py) / PYEONG_SQM).toLocaleString() : "-"));
         return `<tr class="${Number(x.pyeong_key) === Number(curKey) ? "on" : ""}" data-pyeong-row="${escapeHtml(String(x.pyeong_key))}">
           <td>${escapeHtml(x.label || "")}</td>
           <td>${escapeHtml(isPyeongUnit() ? (Number(x.area_m2) / PYEONG_SQM).toFixed(1) + "평" : Number(x.area_m2).toFixed(1) + "㎡")}</td>
@@ -4398,7 +4399,7 @@ function valInfoHtml(p, useObj, valObj) {
     if (isJiga) {
       return `<div class="vi-row"><span class="vi-k">${escapeHtml(c.label || "사례")} · ${escapeHtml(fmtValYm(c.deal_ym))}</span><span class="vi-v">${escapeHtml(fmtEokShort(c.comp_total))}${c.ratio ? ` · ${Number(c.ratio).toFixed(2)}배` : ""}</span></div>`;
     }
-    return `<div class="vi-row"><span class="vi-k">${escapeHtml(c.label || "사례")}${c.floor ? ` · ${escapeHtml(c.floor)}층` : ""} · ${escapeHtml(fmtValYm(c.deal_ym))}</span><span class="vi-v">${escapeHtml(fmtEokShort(c.comp_total))}${Number(c.unit_man_py) > 0 ? ` · ${escapeHtml(isPyeongUnit() ? Number(c.unit_man_py).toLocaleString() + "만원/평" : Number(c.comp_unit_sqm || 0).toLocaleString() + "만원/㎡")}` : ""}</span></div>`;
+    return `<div class="vi-row"><span class="vi-k">${escapeHtml(c.label || "사례")}${c.floor ? ` · ${escapeHtml(c.floor)}층` : ""} · ${escapeHtml(fmtValYm(c.deal_ym))}</span><span class="vi-v">${escapeHtml(fmtEokShort(c.comp_total))}${Number(c.unit_man_py) > 0 ? ` · ${escapeHtml(isPyeongUnit() ? Number(c.unit_man_py).toLocaleString() + "만원/평" : Math.round(Number(c.unit_man_py) / PYEONG_SQM).toLocaleString() + "만원/㎡")}` : ""}</span></div>`;
   }).join("");
   const compCard = compRows ? card(`비교사례 <span class="vi-note" style="font-weight:600;">${comps.length}건 중 ${Math.min(8, comps.length)}건</span>`, compRows) : "";
   return top + card("🧮 산식 (면적 × 단가)", calcHtml) + card("📚 기준 출처", srcRows) + card("📌 별도 항목", extraHtml) + compCard;
