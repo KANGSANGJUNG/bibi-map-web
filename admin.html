@@ -1,15 +1,40 @@
 <!doctype html>
-<html lang="ko" data-theme="dark">
+<html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>비비 매물관리 · 관리자 콘솔</title>
+<script>
+(function () {
+  try {
+    var s = localStorage.getItem("bibi_theme_v1") || "";
+    var osDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    var t = (s === "dark" || s === "light") ? s : (osDark ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", t);
+  } catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
+})();
+</script>
 <style>
   :root {
     --bg: #0b1120; --panel: #111827; --card: #172033; --border: #263248;
     --ink: #f1f5f9; --muted: #94a3b8; --accent: #2563eb; --accent-hover: #1d4ed8;
     --green: #10b981; --amber: #f59e0b; --red: #ef4444; --gray: #64748b;
+    --heading: #fcd34d; --accent-text: #60a5fa;
   }
+  html[data-theme="light"] {
+    --bg: #eef2f7; --panel: #ffffff; --card: #f8fafc; --border: #cbd5e1;
+    --ink: #0f172a; --muted: #475569; --accent: #2563eb; --accent-hover: #1d4ed8;
+    --green: #047857; --amber: #b45309; --red: #b91c1c; --gray: #475569;
+    --heading: #8A5A00; --accent-text: #1d4ed8;
+  }
+  html[data-theme="light"] .brand { color: var(--heading); }
+  html[data-theme="light"] .st-pending { background: rgba(245,158,11,.16); color: #92400e; }
+  html[data-theme="light"] .st-active { background: rgba(16,185,129,.14); color: #065f46; }
+  html[data-theme="light"] .st-suspended { background: rgba(239,68,68,.12); color: #991b1b; }
+  html[data-theme="light"] .role-admin { color: #6d28d9; }
+  html[data-theme="light"] .badge-admin { background: #6d28d9; }
+  html[data-theme="light"] .btn { box-shadow: 0 1px 2px rgba(15,23,42,.06); }
+  html[data-theme="light"] .kpi { box-shadow: 0 2px 8px rgba(15,23,42,.06); }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0; min-height: 100%;
@@ -20,7 +45,7 @@
     display: flex; align-items: center; gap: 10px; padding: 12px 18px;
     background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap;
   }
-  .brand { font-weight: 900; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .brand { font-weight: 900; font-size: 16px; display: flex; align-items: center; gap: 8px; color: var(--heading); }
   .badge-admin { background: #7c3aed; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 6px; font-weight: 800; }
   .spacer { flex: 1; }
   .btn {
@@ -41,12 +66,22 @@
   }
   .kpi-label { font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
   .kpi-val { font-size: 26px; font-weight: 900; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  /* 밑줄 탭 (앱 전체 공통 탭 디자인) */
+  .tabs { display: flex; gap: 2px; margin-bottom: 14px; flex-wrap: wrap; align-items: flex-end; border-bottom: 1px solid var(--border); }
   .tab {
-    padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
-    background: var(--card); color: var(--muted); font-weight: 800; font-size: 12.5px; cursor: pointer;
+    padding: 9px 14px 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px;
+    background: transparent; color: var(--muted); font-weight: 800; font-size: 13px; cursor: pointer; white-space: nowrap;
+    transition: color .15s, border-color .15s;
   }
-  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tab:hover { color: var(--ink); }
+  .tab.active { background: transparent; border-bottom-color: var(--accent); color: var(--accent-text); }
+  /* 필터 칩(탭 아님) — 둥근 칩 그대로 유지 */
+  .tabs .filter-chips { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding-bottom: 5px; }
+  .filter-chip {
+    padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--card); color: var(--muted); font-weight: 800; font-size: 11.5px; cursor: pointer;
+  }
+  .filter-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .panel {
     background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
   }
@@ -83,6 +118,7 @@
     <span class="badge-admin">관리자</span>
   </div>
   <div class="spacer"></div>
+  <button type="button" class="btn" id="btnThemeToggle" data-no-i18n="1" aria-label="다크·라이트 전환" title="다크 · 라이트 모드 전환">☀️ 밝게</button>
   <button type="button" class="btn" id="btnRefresh">🔄 새로고침</button>
   <button type="button" class="btn" id="btnClose">닫기</button>
 </header>
@@ -422,13 +458,13 @@ function render() {
       <div class="kpi"><div class="kpi-label">전체 등록 매물</div><div class="kpi-val" style="color:#60a5fa;">${s.total_listings || 0}</div></div>
     </div>
 
-    <div class="tabs">
-      <button type="button" class="tab ${ST.tab === "users" ? "active" : ""}" onclick="switchTab('users')">👥 중개사 계정 관리</button>
-      <button type="button" class="tab ${ST.tab === "listings" ? "active" : ""}" onclick="switchTab('listings')">📋 전체 매물 현황</button>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="${ST.tab === "users"}" class="tab ${ST.tab === "users" ? "active" : ""}" onclick="switchTab('users')">👥 중개사 계정 관리</button>
+      <button type="button" role="tab" aria-selected="${ST.tab === "listings"}" class="tab ${ST.tab === "listings" ? "active" : ""}" onclick="switchTab('listings')">📋 전체 매물 현황</button>
       ${ST.tab === "users" ? `
-        <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">
+        <div class="filter-chips" id="adminStatusFilters">
           ${[["all","전체"],["pending","승인 대기"],["active","활성"],["suspended","정지"]].map(([k,l]) =>
-            `<button type="button" class="tab ${ST.filter === k ? "active" : ""}" onclick="ST.filter='${k}';render();">${l}</button>`
+            `<button type="button" class="filter-chip ${ST.filter === k ? "active" : ""}" data-afilter="${k}" onclick="ST.filter='${k}';render();">${l}</button>`
           ).join("")}
         </div>
       ` : ""}
@@ -448,6 +484,52 @@ async function switchTab(tab) {
   }
   render();
 }
+
+/* ── 다크/라이트 테마 실시간 연동 (매물관리·매물분석과 BroadcastChannel "bibi_sync" 공유) ── */
+const ADMIN_THEME_KEY = "bibi_theme_v1";
+let _adminThemeBC = null;
+try { _adminThemeBC = new BroadcastChannel("bibi_sync"); } catch (e) {}
+function adminThemeLabel(theme) {
+  const base = theme === "dark" ? "🌙 어둡게" : "☀️ 밝게";
+  try { if (window.BibiI18n && typeof window.BibiI18n.t === "function") return window.BibiI18n.t(base); } catch (e) {}
+  return base;
+}
+function applyAdminTheme(theme) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  const btn = document.getElementById("btnThemeToggle");
+  if (btn) {
+    btn.textContent = adminThemeLabel(next);
+    btn.setAttribute("aria-pressed", String(next === "dark"));
+  }
+}
+function toggleAdminTheme() {
+  const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  const next = cur === "dark" ? "light" : "dark";
+  try { localStorage.setItem(ADMIN_THEME_KEY, next); } catch (e) {}
+  applyAdminTheme(next);
+  if (_adminThemeBC) { try { _adminThemeBC.postMessage({ type: "theme", theme: next }); } catch (e) {} }
+}
+(function initAdminTheme() {
+  let saved = "";
+  try { saved = localStorage.getItem(ADMIN_THEME_KEY) || ""; } catch (e) {}
+  const osDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  applyAdminTheme((saved === "light" || saved === "dark") ? saved : (osDark ? "dark" : "light"));
+})();
+document.getElementById("btnThemeToggle").addEventListener("click", toggleAdminTheme);
+if (_adminThemeBC) {
+  _adminThemeBC.addEventListener("message", ev => {
+    const msg = ev && ev.data ? ev.data : {};
+    if (msg.type === "theme" && msg.theme) {
+      try { localStorage.setItem(ADMIN_THEME_KEY, msg.theme); } catch (e) {}
+      applyAdminTheme(msg.theme);
+    }
+  });
+}
+window.addEventListener("bibi:langchange", () => {
+  const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  applyAdminTheme(cur);
+});
 
 document.getElementById("btnRefresh").addEventListener("click", loadOverview);
 document.getElementById("btnClose").addEventListener("click", () => {

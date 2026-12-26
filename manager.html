@@ -49,7 +49,7 @@
     --border: #cbd5e1;
     --ink: #0f172a;
     --muted: #475569;
-    --heading: #0f172a;
+    --heading: #8A5A00;
     --accent: #2563eb;
     --accent-hover: #1d4ed8;
     --accent-text: #1d4ed8;
@@ -144,6 +144,16 @@
     background: var(--card); color: var(--muted); font-size: 11.5px; font-weight: 700; cursor: pointer;
   }
   .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  /* 앱 전체 공통 밑줄 탭 (탭 역할 전환기 전용 · 필터 칩 .chip 과 구분) */
+  .ul-tabs { display: flex; gap: 2px; flex-wrap: nowrap; align-items: flex-end; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+  .ul-tabs::-webkit-scrollbar { display: none; }
+  .ul-tab {
+    flex: 0 0 auto; padding: 9px 12px 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px;
+    background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    transition: color .15s, border-color .15s;
+  }
+  .ul-tab:hover { color: var(--ink); }
+  .ul-tab.active, .ul-tab[aria-selected="true"] { background: transparent; color: var(--accent-text); border-bottom-color: var(--accent-text); font-weight: 800; }
   .stats-line { font-size: 11.5px; color: var(--muted); padding: 0 2px; display: flex; justify-content: space-between; }
   .list { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
   .card {
@@ -248,7 +258,8 @@
   .acct-item { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; }
   .acct-k { font-size: 11px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
   .acct-v { font-size: 13px; color: var(--ink); font-weight: 800; word-break: break-all; }
-  .legal-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .legal-tabs { display: flex; gap: 2px; flex-wrap: nowrap; align-items: flex-end; overflow-x: auto; scrollbar-width: none; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .legal-tabs::-webkit-scrollbar { display: none; }
   .modal-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
   .modal-foot {
     padding: 12px 18px; border-top: 1px solid var(--border);
@@ -266,7 +277,8 @@
   .field-hint { font-size: 11px; color: var(--muted); }
   .addr-row { display: flex; gap: 6px; }
   .addr-row input { flex: 1; }
-  .ad-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .ad-tabs { display: flex; gap: 2px; margin-bottom: 10px; flex-wrap: nowrap; align-items: flex-end; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); }
+  .ad-tabs::-webkit-scrollbar { display: none; }
   .ad-box {
     width: 100%; min-height: 290px; padding: 12px; border-radius: 10px;
     border: 1px solid var(--border); background: var(--bg); color: var(--ink);
@@ -279,12 +291,16 @@
   .check-ok { color: var(--green); font-weight: 700; }
   .check-warn { color: var(--amber); font-weight: 700; }
   .toast {
-    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
-    background: #0f172a; color: #fff; border: 1px solid #334155; padding: 9px 16px;
-    border-radius: 999px; font-size: 12.5px; font-weight: 700; z-index: 200;
-    opacity: 0; pointer-events: none; transition: opacity .2s;
+    position: fixed; top: 14px; left: 50%; transform: translate(-50%, -10px);
+    background: #0f172a; color: #fff; border: 1px solid #334155; padding: 10px 18px;
+    border-radius: 999px; font-size: 13px; font-weight: 800; z-index: 100000;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+    max-width: calc(100vw - 24px); text-align: center; line-height: 1.4;
+    box-shadow: 0 10px 28px rgba(0,0,0,.38);
   }
-  .toast.show { opacity: 1; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  /* 드래그 앤 드롭 업로드 하이라이트 */
+  .drop-hot { outline: 2px dashed var(--accent, #2563eb); outline-offset: 3px; border-radius: 10px; background: var(--accent-soft, rgba(37,99,235,.08)); }
   .auth-overlay {
     position: fixed; inset: 0; background: rgba(2,6,23,.86); backdrop-filter: blur(8px);
     display: none; align-items: center; justify-content: center; padding: 18px; z-index: 300;
@@ -303,7 +319,7 @@
   .btn-social-off { opacity: .52; }
   .auth-divider { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); margin: 14px 0; }
   .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-  .auth-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .auth-tabs { display: flex; gap: 2px; margin-bottom: 12px; align-items: flex-end; border-bottom: 1px solid var(--border); }
   .auth-err { background: rgba(239,68,68,.15); border: 1px solid rgba(239,68,68,.4); color: #fca5a5; border-radius: 8px; padding: 8px 10px; font-size: 12px; margin-bottom: 10px; display: none; }
   .auth-err.show { display: block; }
   .img-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 6px; }
@@ -473,7 +489,7 @@
   .upd-lines.latest-scroll { max-height: 22vh; overflow-y: auto; padding-right: 6px; }
   .upd-prev-box { flex: 1 1 auto; min-height: 0; max-height: 44vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 4px 0 0; margin-top: 8px; border-top: 1px dashed var(--border); }
   .upd-prev-box:empty { display: none; }
-  .upd-more-btn { display: inline-flex; align-items: center; justify-content: center; margin-top: 8px; min-height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--accent-text); font-size: 11.5px; font-weight: 800; cursor: pointer; }
+  .upd-more-btn { display: inline-flex; align-self: center; align-items: center; justify-content: center; margin-top: 8px; min-height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--accent-text); font-size: 11.5px; font-weight: 800; cursor: pointer; }
   .upd-more-btn:hover { background: var(--card-hover); }
   /* 헤더 다크/라이트 전환 (면적단위 옆 슬림 캡슐) */
   .theme-pill { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px dashed var(--border); background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 800; white-space: nowrap; cursor: pointer; flex: 0 0 auto; transition: background .15s, color .15s, border-color .15s; }
@@ -639,7 +655,8 @@
   .pw-msg { font-size: 11.5px; margin-top: 4px; font-weight: 700; display: none; }
   .pw-msg.err { display: block; color: #f87171; }
   .pw-msg.ok { display: block; color: #34d399; }
-  .legal-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .legal-tabs { display: flex; gap: 2px; flex-wrap: nowrap; align-items: flex-end; overflow-x: auto; scrollbar-width: none; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .legal-tabs::-webkit-scrollbar { display: none; }
   .modal-tabs {
     display: flex; gap: 0; border-bottom: 1px solid var(--border);
     margin: -4px -18px 14px; padding: 0 18px;
@@ -754,7 +771,7 @@
       <div class="top-spacer"></div>
       <span class="user-pill" id="userBadge" style="display:none;"></span>
       <button type="button" class="unit-toggle" id="btnUnitToggle" data-no-i18n="1" aria-label="면적 단위 변경" title="면적 단위 변경">평</button>
-      <button type="button" class="theme-pill" id="btnThemeToggle" data-no-i18n="1" aria-label="다크·라이트 전환" title="다크 · 라이트 모드 전환">🌙 다크</button>
+      <button type="button" class="theme-pill" id="btnThemeToggle" data-no-i18n="1" aria-label="다크·라이트 전환" title="다크 · 라이트 모드 전환">🌙 어둡게</button>
       <button type="button" class="vm-switch" id="viewModeSwitch" role="switch" aria-checked="false" aria-label="PC 버전 전환" title="폰 / PC 보기 전환">
         <span class="vm-lbl vm-lbl-m">폰</span>
         <span class="vm-track"><span class="vm-thumb"></span></span>
@@ -941,11 +958,16 @@
             <span class="form-section-sub" id="unitSectionSub">매매 전체 기준</span>
           </div>
           <div class="field full" id="unitHoSelectWrap" style="display:none;">
-            <label>호실 선택 (건축물대장 전유부 · 전용/공용면적 자동 입력)</label>
-            <select id="fUnitHoSelect">
-              <option value="">호실을 선택하세요</option>
-            </select>
-            <div class="field-hint" id="unitHoHint">공동주택·오피스텔 호실 목록입니다. 선택하면 호수·전용면적·공급면적·층수가 자동으로 채워집니다.</div>
+            <label>층 · 호실 선택 (건축물대장 전유부 · 전용/공용면적 자동 입력)</label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <select id="fUnitFloorSelect" aria-label="층 선택">
+                <option value="">층을 선택하세요</option>
+              </select>
+              <select id="fUnitHoSelect" aria-label="호실 선택">
+                <option value="">호실을 선택하세요</option>
+              </select>
+            </div>
+            <div class="field-hint" id="unitHoHint">층을 먼저 고르면 해당 층의 호실만 표시됩니다. 호실을 고르면 층·호수·전용면적·공급면적이 자동으로 채워집니다.</div>
           </div>
           <div class="field full" id="floorSelectWrap" style="display:none;">
             <label>층 / 호실 선택 (동일 지번 복수 임대 물건)</label>
@@ -957,6 +979,12 @@
           <div class="field" id="floorInputWrap" style="display:none;">
             <label>해당 층 / 호실</label>
             <input id="fFloor" placeholder="예: 1층 / 201호">
+          </div>
+          <div class="field full" id="unitRegistryOpenWrap" style="margin-top:-4px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span class="field-hint" id="unitRegistryOpenHint" style="margin:0;">선택한 주소·동·층·호실을 자동으로 복사해 인터넷등기소 열람을 엽니다.</span>
+              <button type="button" class="btn btn-sm btn-ico" id="btnRegistryOpen">등기부 열람 ↗</button>
+            </div>
           </div>
           <div class="field">
             <label id="lblAreaEx">전용면적 (㎡)</label>
@@ -1054,13 +1082,12 @@
           <label>📄 등기부등본 <span style="color:var(--muted);font-weight:500;">인터넷등기소 열람 · PDF 자동 분석</span></label>
           <div id="registrySummaryBox"></div>
           <div class="reg-actions">
-            <button type="button" class="btn btn-sm btn-ico" id="btnRegistryOpen">등기부 열람 ↗</button>
             <label class="btn btn-sm btn-ico" id="btnRegistryUpload" style="cursor:pointer;margin:0;">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
               등기부 PDF 올리기
               <input type="file" id="registryPdfInput" accept="application/pdf,.pdf" style="display:none;">
             </label>
-            <span id="registryHint" style="font-size:11px;color:var(--muted);">PDF 10MB 이하 · 올리면 자동 분석</span>
+            <span id="registryHint" style="font-size:11px;color:var(--muted);">PDF 10MB 이하 · 올리면 자동 분석 · 여기로 파일을 끌어다 놓아도 돼요</span>
           </div>
         </div>
         <div class="field full" id="listingRoadviewSection" style="display:none;margin-top:4px;">
@@ -1137,22 +1164,22 @@
 </div>
 
 <!-- 법정 서식 (확인·설명서 4종 · 거래계약서) 모달 -->
-<div class="modal-bg" id="legalModal">
+<div class="modal-bg" id="legalModal" style="z-index:250;">
   <div class="modal" style="max-width:780px;">
     <div class="modal-head">
       <h3 id="legalTitle">📄 확인·설명서 (4종) · 거래계약서</h3>
       <button type="button" class="btn btn-sm" data-close="legalModal">닫기</button>
     </div>
     <div class="modal-body">
-      <div class="legal-tabs no-print" id="legalTabs" style="display:none;">
-        <button type="button" class="chip active" data-ltab="disc_1">[Ⅰ] 주거용</button>
-        <button type="button" class="chip" data-ltab="disc_2">[Ⅱ] 비주거·상가</button>
-        <button type="button" class="chip" data-ltab="disc_3">[Ⅲ] 토지</button>
-        <button type="button" class="chip" data-ltab="disc_4">[Ⅳ] 공장·입목·재단</button>
-        <button type="button" class="chip" data-ltab="contract">거래계약서</button>
+      <div class="legal-tabs ul-tabs no-print" id="legalTabs" role="tablist" style="display:none;">
+        <button type="button" role="tab" class="ul-tab active" data-ltab="disc_1">[Ⅰ] 주거용</button>
+        <button type="button" role="tab" class="ul-tab" data-ltab="disc_2">[Ⅱ] 비주거·상가</button>
+        <button type="button" role="tab" class="ul-tab" data-ltab="disc_3">[Ⅲ] 토지</button>
+        <button type="button" role="tab" class="ul-tab" data-ltab="disc_4">[Ⅳ] 공장·입목·재단</button>
+        <button type="button" role="tab" class="ul-tab" data-ltab="contract">거래계약서</button>
       </div>
       <div id="legalTypeBadge" class="no-print" style="margin-bottom:8px;font-size:12px;font-weight:700;color:var(--accent-text);"></div>
-      <div id="legalSubTabs" class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px;"></div>
+      <div id="legalSubTabs" class="no-print ul-tabs" role="tablist" style="display:flex;gap:2px;flex-wrap:nowrap;margin:8px 0 10px;"></div>
       <div id="legalFormBody" class="legal-grid"></div>
       <div id="legalPrintArea" style="display:none;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:18px 20px;box-shadow:0 4px 16px rgba(0,0,0,.18);line-height:1.45;"></div>
     </div>
@@ -1184,7 +1211,7 @@
 </div>
 
 <!-- 광고 문구 자동 생성 모달 -->
-<div class="modal-bg" id="adModal">
+<div class="modal-bg" id="adModal" style="z-index:250;">
   <div class="modal">
     <div class="modal-head">
       <h3>📝 광고 문구 자동 생성</h3>
@@ -1192,10 +1219,10 @@
     </div>
     <div class="modal-body">
       <div class="check-box" id="adCheckBox"></div>
-      <div class="ad-tabs">
-        <button type="button" class="chip active" data-adtab="blog">네이버 블로그</button>
-        <button type="button" class="chip" data-adtab="youtube">유튜브 쇼츠 대본</button>
-        <button type="button" class="chip" data-adtab="sns">당근 · SNS 요약</button>
+      <div class="ad-tabs ul-tabs" role="tablist">
+        <button type="button" role="tab" class="ul-tab active" data-adtab="blog">네이버 블로그</button>
+        <button type="button" role="tab" class="ul-tab" data-adtab="youtube">유튜브 쇼츠 대본</button>
+        <button type="button" role="tab" class="ul-tab" data-adtab="sns">당근 · SNS 요약</button>
       </div>
       <textarea class="ad-box" id="adText" readonly></textarea>
       <div class="field-hint" style="margin-top:6px;">
@@ -1203,7 +1230,6 @@
       </div>
     </div>
     <div class="modal-foot">
-      <a class="btn" id="adBibiLink" target="_blank" rel="noopener">🗺️ 비비맵 분석 ↗</a>
       <button type="button" class="btn btn-primary" id="btnCopyAd">📋 원클릭 복사</button>
     </div>
   </div>
@@ -1364,9 +1390,9 @@
         <a class="btn btn-google" id="oauthGoogle" href="api/auth/oauth/google"><span class="oauth-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.83z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.88-3c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.1-6.7-4.93H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.32a7.2 7.2 0 0 1 0-4.64V6.58H1.3a12 12 0 0 0 0 10.84l4-3.1z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.3 6.58l4 3.1C6.24 6.85 8.88 4.75 12 4.75z"/></svg></span>구글로 계속하기</a>
       </div>
       <div class="auth-divider">또는 이메일로 시작</div>
-      <div class="auth-tabs">
-        <button type="button" class="chip active" id="tabLogin">로그인</button>
-        <button type="button" class="chip" id="tabRegister">회원가입</button>
+      <div class="auth-tabs ul-tabs" role="tablist">
+        <button type="button" role="tab" class="ul-tab active" id="tabLogin">로그인</button>
+        <button type="button" role="tab" class="ul-tab" id="tabRegister">회원가입</button>
       </div>
       <form id="authForm" style="display:grid;gap:9px;">
         <div class="field" id="fRegNameWrap" style="display:none;">
@@ -1565,7 +1591,7 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => el.classList.remove("show"), 2200);
+  toast._t = setTimeout(() => el.classList.remove("show"), 3500);
 }
 
 /* ── 비비맵 공용 커스텀 다이얼로그 (기본 alert/confirm/prompt 대체) ──
@@ -2642,9 +2668,32 @@ async function copyTextToClipboardMgr(text) {
   return ok;
 }
 
+function buildIrosSearchText(address) {
+  const base = String(address || "").trim();
+  if (!base) return "";
+  // 선택한 호실(전유부)이 있으면 `주소 + 동 + 호실`(호실 번호에 층이 포함)로 검색어를 조립한다.
+  // 예: 부산 동래구 사직동 1041 101동 1502호
+  let extra = "";
+  try {
+    const selHo = document.getElementById("fUnitHoSelect");
+    const r = (selHo && selHo.value !== "" && _lastExclusiveRooms[Number(selHo.value)]) || null;
+    if (r) {
+      const dong = String(r.dong || "").trim();
+      const ho = String(r.ho || "").trim();
+      const fl = String(r.floor || "").trim();
+      extra = ho ? [dong, `${ho}호`].filter(Boolean).join(" ") : [dong, fl].filter(Boolean).join(" ");
+    } else {
+      const ff = document.getElementById("fFloor");
+      const txt = ff ? String(ff.value || "").trim() : "";
+      if (txt) extra = txt;
+    }
+  } catch (e) {}
+  return extra ? `${base} ${extra}`.trim() : base;
+}
 async function openIrosFromManager(addr) {
-  const ok = await copyTextToClipboardMgr(addr);
-  toast(ok ? "주소가 복사됐어요! 인터넷등기소에서 붙여넣기 하세요" : "인터넷등기소에서 주소를 직접 입력해 주세요");
+  const search = buildIrosSearchText(addr);
+  const ok = await copyTextToClipboardMgr(search);
+  toast(ok ? `검색어가 복사됐어요: ${search}` : "인터넷등기소에서 주소를 직접 입력해 주세요");
   try { window.open("https://www.iros.go.kr/", "_blank", "noopener"); }
   catch (e) { window.location.href = "https://www.iros.go.kr/"; }
 }
@@ -2788,10 +2837,7 @@ async function applyRegistryToLegal(it) {
   toast("확인·설명서 권리관계에 반영했어요! 📄 서식을 열어 확인해 보세요.");
 }
 
-document.addEventListener("change", async e => {
-  if (!e.target || e.target.id !== "registryPdfInput") return;
-  const f = (e.target.files || [])[0];
-  e.target.value = "";
+async function uploadRegistryPdfFile(f) {
   const lid = Number(document.getElementById("fId").value || 0);
   if (!lid || !f) return;
   const hint = document.getElementById("registryHint");
@@ -2838,7 +2884,7 @@ document.addEventListener("change", async e => {
     // 완료·실패와 상관없이 버튼과 기본 안내 문구를 원복
     if (upInput) upInput.disabled = false;
     if (upBtn) { upBtn.style.pointerEvents = ""; upBtn.style.opacity = ""; }
-    if (hint) { hint.style.color = ""; hint.style.fontWeight = ""; hint.textContent = "PDF 10MB 이하 · 올리면 자동 분석"; }
+    if (hint) { hint.style.color = ""; hint.style.fontWeight = ""; hint.textContent = "PDF 10MB 이하 · 올리면 자동 분석 · 여기로 파일을 끌어다 놓아도 돼요"; }
   }
   if (!r || !r.ok) {
     const em = (r && r.error) || "등기부 업로드 실패";
@@ -2851,6 +2897,13 @@ document.addEventListener("change", async e => {
   if (it) renderRegistrySection(it, isLegalLocked(it));
   const reg = r.registry || {};
   toast(reg.parsed ? "등기부등본을 분석했어요!" : ((reg.warnings && reg.warnings[0]) || "등기부 PDF를 저장했어요."));
+}
+document.addEventListener("change", async e => {
+  if (!e.target || e.target.id !== "registryPdfInput") return;
+  const f = (e.target.files || [])[0];
+  e.target.value = "";
+  if (!f) return;
+  await uploadRegistryPdfFile(f);
 });
 
 /* placeholder 포커스 즉시 100% 숨김 (input·textarea 공통) — blur 시 복원, i18n 번역과도 충돌 없음 */
@@ -3133,6 +3186,37 @@ function openModal(id) {
   // 이전 logoutUser() 등에서 남은 인라인 display:none 을 안전하게 초기화
   if (el.style) el.style.display = "";
   el.classList.add("open");
+  if (DIRTY_GUARD_MODALS[id]) clearModalDirty(id);
+}
+
+/* ── 미저장 변경 감지 (매물 등록·상세 / 법정서식 / 설정) ──
+   내용을 고치고 저장하지 않은 채 닫기·×·ESC·바깥 클릭하면 bibiConfirm으로 확인한다. */
+const DIRTY_GUARD_MODALS = { formModal: true, legalModal: true, settingsModal: true };
+const _modalDirty = { formModal: false, legalModal: false, settingsModal: false };
+function markModalDirty(id) {
+  if (DIRTY_GUARD_MODALS[id]) _modalDirty[id] = true;
+}
+function clearModalDirty(id) { _modalDirty[id] = false; }
+function isModalDirty(id) { return !!_modalDirty[id]; }
+function _markDirtyFromEvent(e) {
+  const t = e && e.target;
+  const m = t && t.closest ? t.closest(".modal-bg.open") : null;
+  if (m && DIRTY_GUARD_MODALS[m.id]) markModalDirty(m.id);
+}
+document.addEventListener("input", _markDirtyFromEvent, true);
+document.addEventListener("change", _markDirtyFromEvent, true);
+async function requestCloseModal(id) {
+  if (DIRTY_GUARD_MODALS[id] && isModalDirty(id)) {
+    let ok = false;
+    try {
+      ok = await bibiConfirm("저장하지 않은 변경 내용이 있어요. 그래도 닫을까요?", {
+        title: "저장하지 않은 변경", okText: "저장 안 하고 닫기", cancelText: "계속 편집", danger: true
+      });
+    } catch (e) { ok = false; }
+    if (!ok) return;
+    clearModalDirty(id);
+  }
+  closeModal(id);
 }
 function closeModal(id) {
   if (id === "roadviewModal") {
@@ -3432,10 +3516,8 @@ function renderListingPhotos(it, locked) {
   }
 }
 
-document.addEventListener("change", async e => {
-  if (!e.target || e.target.id !== "listingPhotoInput") return;
-  const files = Array.from(e.target.files || []);
-  e.target.value = "";
+async function uploadListingPhotosFiles(files) {
+  files = Array.from(files || []);
   const lid = Number(document.getElementById("fId").value || 0);
   if (!lid || !files.length) return;
   const hint = document.getElementById("listingPhotoHint");
@@ -3453,7 +3535,68 @@ document.addEventListener("change", async e => {
   if (refreshed) renderListingPhotos(refreshed, isLegalLocked(refreshed));
   if (hint) hint.textContent = "장당 8MB 이하, 최대 12장";
   if (okCount > 0) toast(`사진 ${okCount}장을 올렸어요!`);
+}
+document.addEventListener("change", async e => {
+  if (!e.target || e.target.id !== "listingPhotoInput") return;
+  const files = Array.from(e.target.files || []);
+  e.target.value = "";
+  if (!files.length) return;
+  await uploadListingPhotosFiles(files);
 });
+
+/* ── 드래그 앤 드롭 업로드 (등기부 PDF · 물건 사진) ──
+   마우스로 파일을 끌어다 놓으면 점선 하이라이트 → 드롭 즉시 자동 업로드 */
+(function initManagerDropZones() {
+  function hasFiles(ev) {
+    try {
+      const dt = ev && ev.dataTransfer;
+      if (!dt) return false;
+      const types = dt.types ? Array.prototype.slice.call(dt.types) : [];
+      return types.indexOf("Files") !== -1 || (dt.files && dt.files.length > 0);
+    } catch (e) { return false; }
+  }
+  function bindZone(zoneEl, onDropFiles) {
+    if (!zoneEl) return;
+    let depth = 0;
+    zoneEl.addEventListener("dragenter", ev => {
+      if (!hasFiles(ev)) return;
+      ev.preventDefault();
+      depth += 1;
+      zoneEl.classList.add("drop-hot");
+    });
+    zoneEl.addEventListener("dragover", ev => {
+      if (!hasFiles(ev)) return;
+      ev.preventDefault();
+      try { ev.dataTransfer.dropEffect = "copy"; } catch (e) {}
+      zoneEl.classList.add("drop-hot");
+    });
+    zoneEl.addEventListener("dragleave", ev => {
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) zoneEl.classList.remove("drop-hot");
+    });
+    zoneEl.addEventListener("drop", ev => {
+      if (!hasFiles(ev)) return;
+      ev.preventDefault();
+      depth = 0;
+      zoneEl.classList.remove("drop-hot");
+      const files = Array.prototype.slice.call((ev.dataTransfer && ev.dataTransfer.files) || []);
+      if (files.length) onDropFiles(files);
+    });
+  }
+  bindZone(document.getElementById("listingRegistrySection"), async files => {
+    const f = files.find(x => /pdf/i.test(x.type || "") || /\.pdf$/i.test(x.name || "")) || files[0];
+    if (!f) return;
+    if (!/\.pdf$/i.test(f.name || "") && f.type !== "application/pdf") { toast("PDF 파일만 올릴 수 있어요. 인터넷등기소에서 받은 등기부등본 PDF를 놓아 주세요."); return; }
+    if (!Number(document.getElementById("fId").value || 0)) { toast("매물을 먼저 저장한 뒤 등기부 PDF를 올려 주세요."); return; }
+    await uploadRegistryPdfFile(f);
+  });
+  bindZone(document.getElementById("listingPhotoSection"), async files => {
+    const imgs = files.filter(x => /^image\//.test(x.type || "") || /\.(png|jpe?g|webp|gif)$/i.test(x.name || ""));
+    if (!imgs.length) { toast("사진 파일(jpg·png 등)만 올릴 수 있어요."); return; }
+    if (!Number(document.getElementById("fId").value || 0)) { toast("매물을 먼저 저장한 뒤 사진을 올려 주세요."); return; }
+    await uploadListingPhotosFiles(imgs);
+  });
+})();
 
 function openEditModal(id) {
   const it = STATE.listings.find(x => x.id === id);
@@ -3496,11 +3639,12 @@ function openEditModal(id) {
   if (mu) mu.checked = Boolean(md.unknown);
   document.getElementById("btnDelete").style.display = locked ? "none" : "inline-flex";
   const adBtn = document.getElementById("btnOpenAdFromEdit");
-  if (adBtn) { adBtn.style.display = "inline-flex"; adBtn.onclick = () => { closeModal("formModal"); openAdModal(it.id); }; }
+  // 자식 모달(광고문구·법정서식·거래계약서)은 뒤의 매물 상세 창을 닫지 않고 위에 겹쳐 띄운다.
+  if (adBtn) { adBtn.style.display = "inline-flex"; adBtn.onclick = () => { openAdModal(it.id); }; }
   const discBtn = document.getElementById("btnOpenDiscFromEdit");
-  if (discBtn) { discBtn.style.display = "inline-flex"; discBtn.onclick = () => { closeModal("formModal"); openLegalModal(it.id, "disc"); }; }
+  if (discBtn) { discBtn.style.display = "inline-flex"; discBtn.onclick = () => { openLegalModal(it.id, "disc"); }; }
   const ctBtn = document.getElementById("btnOpenContractFromEdit");
-  if (ctBtn) { ctBtn.style.display = "inline-flex"; ctBtn.onclick = () => { closeModal("formModal"); openLegalModal(it.id, "contract"); }; }
+  if (ctBtn) { ctBtn.style.display = "inline-flex"; ctBtn.onclick = () => { openLegalModal(it.id, "contract"); }; }
   const doneBtn = document.getElementById("btnMarkDealDone");
   if (doneBtn) {
     doneBtn.style.display = it.status === "계약진행" ? "inline-flex" : "none";
@@ -3541,27 +3685,106 @@ function openEditModal(id) {
 }
 
 let _lastExclusiveRooms = [];
+let _unitFloorKeys = [];
+function unitRoomFloorKey(r) {
+  const f = String((r && r.floor) || "").trim();
+  return f || "층 미상";
+}
+function unitFloorRank(f) {
+  const s = String(f || "").trim().toUpperCase();
+  let m;
+  if ((m = s.match(/^B\s*(\d+)/)) || (m = s.match(/^지\s*하?\s*(\d+)/))) return -parseInt(m[1], 10);
+  if ((m = s.match(/^(\d+)\s*층?$/))) return parseInt(m[1], 10);
+  if ((m = s.match(/(\d+)/))) return parseInt(m[1], 10);
+  return -9999;
+}
+/* 전유부 rooms → 층 드롭다운 → 해당 층 호실만 필터 → 호실 선택 시 층·호수·면적 자동 입력 */
 function populateUnitHoSelect(ep, propKind) {
   const wrap = document.getElementById("unitHoSelectWrap");
+  const flSel = document.getElementById("fUnitFloorSelect");
   const sel = document.getElementById("fUnitHoSelect");
-  if (!wrap || !sel) return;
+  if (!wrap || !flSel || !sel) return;
   _lastExclusiveRooms = (ep && Array.isArray(ep.rooms)) ? ep.rooms : [];
   if (!_lastExclusiveRooms.length) {
     wrap.style.display = "none";
+    _unitFloorKeys = [];
+    flSel.innerHTML = `<option value="">층을 선택하세요</option>`;
     sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
+    sel.disabled = true;
     return;
   }
-  const opts = [`<option value="">호실을 선택하세요 (총 ${_lastExclusiveRooms.length}호)</option>`];
-  _lastExclusiveRooms.forEach((r, i) => {
-    const lbl = `${r.dong ? r.dong + " " : ""}${r.floor || ""} ${r.ho}호 · 전용 ${Number(r.exclusive_m2 || 0).toFixed(1)}㎡`;
-    opts.push(`<option value="${i}">${esc(lbl)}</option>`);
+  const dongs = [];
+  _lastExclusiveRooms.forEach(r => { const d = String(r.dong || "").trim(); if (d && dongs.indexOf(d) === -1) dongs.push(d); });
+  const multiDong = dongs.length > 1;
+  const floors = [];
+  _lastExclusiveRooms.forEach(r => {
+    const f = unitRoomFloorKey(r);
+    const key = (multiDong && r.dong ? String(r.dong).trim() + "|" : "") + f;
+    if (floors.indexOf(key) === -1) floors.push(key);
   });
-  sel.innerHTML = opts.join("");
+  const floorLabelOf = key => {
+    const parts = String(key).split("|");
+    return parts.length > 1 ? `${parts[0]} ${parts[1]}` : parts[0];
+  };
+  floors.sort((a, b) => unitFloorRank(floorLabelOf(b)) - unitFloorRank(floorLabelOf(a)));
+  _unitFloorKeys = floors;
+  flSel.innerHTML = `<option value="">층을 선택하세요 (${floors.length}개 층 · ${_lastExclusiveRooms.length}호)</option>` +
+    floors.map((key, i) => `<option value="${i}">${esc(floorLabelOf(key))}</option>`).join("");
+  sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
+  sel.disabled = true;
   wrap.style.display = "";
+  // 이미 층·호실이 입력되어 있으면 해당 선택으로 맞춰 둔다
+  try {
+    const cur = String(document.getElementById("fFloor").value || "").trim();
+    if (cur) {
+      const hit = _lastExclusiveRooms.findIndex(r => `${unitRoomFloorKey(r)} ${r.ho}호` === cur || `${r.ho}호` === cur);
+      if (hit >= 0) {
+        const r0 = _lastExclusiveRooms[hit];
+        const key0 = (multiDong && r0.dong ? String(r0.dong).trim() + "|" : "") + unitRoomFloorKey(r0);
+        const fi = _unitFloorKeys.indexOf(key0);
+        if (fi >= 0) { flSel.value = String(fi); flSel.dispatchEvent(new Event("change")); sel.value = String(hit); }
+      }
+    }
+  } catch (e) {}
 }
-(function bindUnitHoSelect() {
+function fillUnitHoOptions(floorKey) {
   const sel = document.getElementById("fUnitHoSelect");
   if (!sel) return;
+  const multiDong = _lastExclusiveRooms.some(r => r.dong) && _lastExclusiveRooms.some(r => r.dong) && (() => {
+    const ds = []; _lastExclusiveRooms.forEach(r => { const d = String(r.dong || "").trim(); if (d && ds.indexOf(d) === -1) ds.push(d); }); return ds.length > 1;
+  })();
+  const rooms = [];
+  _lastExclusiveRooms.forEach((r, i) => {
+    const f = unitRoomFloorKey(r);
+    const key = (multiDong && r.dong ? String(r.dong).trim() + "|" : "") + f;
+    if (key === floorKey) rooms.push({ r, i });
+  });
+  if (!rooms.length) {
+    sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
+    sel.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  sel.innerHTML = `<option value="">호실을 선택하세요 (${rooms.length}호)</option>` + rooms.map(({ r, i }) => {
+    const lbl = `${r.dong && multiDong ? r.dong + " " : ""}${r.ho}호 · 전용 ${Number(r.exclusive_m2 || 0).toFixed(1)}㎡`;
+    return `<option value="${i}">${esc(lbl)}</option>`;
+  }).join("");
+}
+(function bindUnitHoSelect() {
+  const flSel = document.getElementById("fUnitFloorSelect");
+  const sel = document.getElementById("fUnitHoSelect");
+  if (!sel) return;
+  if (flSel) {
+    flSel.addEventListener("change", () => {
+      const key = _unitFloorKeys[Number(flSel.value)];
+      if (!key) {
+        sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
+        sel.disabled = true;
+        return;
+      }
+      fillUnitHoOptions(key);
+    });
+  }
   sel.addEventListener("change", () => {
     const r = _lastExclusiveRooms[Number(sel.value)];
     if (!r) return;
@@ -3903,7 +4126,6 @@ function renderAdModal() {
     : `<span class="check-ok">✅ 공인중개사법 표시·광고 주요 필수 항목이 모두 들어가 있어요!</span>`;
 
   document.getElementById("adText").value = buildAdContent(it, STATE.adTab);
-  document.getElementById("adBibiLink").href = bibiUrl(it.address);
 }
 
 function openAdModal(id) {
@@ -3928,6 +4150,29 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.26.6", date: "2026-12-26", title: "대기 메모 21건 — 테마·밑줄 탭·공급평형·전월세 실거래·등기부 즉시 분석", items: [
+    "관리자 화면 다크/라이트 테마 실시간 연동 + 헤더 전환 버튼",
+    "테마 버튼 문구를 현재 상태 표시(☀️ 밝게 / 🌙 어둡게)로 통일 + 4개 국어 반영",
+    "앱 전체 탭 전환 UI를 깔끔한 밑줄 탭으로 통일 (건물 동별 탭 ▾ 드롭다운 포함)",
+    "아파트 동일 단지 비교사례 '위치 비공개' 수정 — 동일 단지 · 사직동 1041 · 15층 / 같은 좌표 핀 묶음(동일 단지 N건 · ×N)",
+    "추정가 산정 기준 팝업 — 조회 기간(최근 24개월 · 3건 미만 시 최신 20건) 명시 + 맨 밑 중복 비교사례 리스트 삭제",
+    "아파트 건물 탭 — 적정 매매·전세·월세 시세를 동별 현황 아래 단면도([매매 | 전세 | 월세])로 이동",
+    "매물 등록/상세 창 — 동은 그대로, 층 → 호실 드롭다운 2개로 분리(해당 층 호실만 필터·면적 자동 입력)",
+    "업데이트 이력 — '이전 이력 더 보기' 버튼을 스크롤 박스 바깥 아래로 이동",
+    "미저장 변경 시 닫기 확인 모달 — 매물 등록·상세 / 법정서식 / 설정 (계속 편집 / 저장 안 하고 닫기)",
+    "아파트 평형별 추정가 칩 — 직방 공급면적 기준 공급평형만 표시 + 평↔㎡ 연동 + 표본 없음 안내",
+    "등기부 열람 ↗ 버튼을 층·호실 선택 영역 맨 아래로 이동 + 주소·동·층·호실 자동 조립·복사",
+    "매물분석(/map)에서도 등기부 PDF 즉시 분석 — 서버 저장 0바이트, 탭 안(sessionStorage) 임시 기억 + 주의사항 안내",
+    "라이트 모드 제목·강조색을 딥 브론즈 골드로 대비 강화",
+    "아파트 실거래에 직방 전세·월세 실거래 연동 — 전체·매매·전세·월세 필터로 구분",
+    "/map?addr=... 진입 시 기본 사직동 98-8 선표시 제거 — 바로 '⏳ 불러오는 중…' 로딩",
+    "평↔㎡ 단위 변경 시 펼쳐 둔 비교사례·아코디언 상태 유지",
+    "등기부 PDF·물건 사진 드래그 앤 드롭 업로드 (점선 하이라이트 → 드롭 즉시 업로드)",
+    "매물 상세에서 광고문구·확인·설명서·거래계약서를 열어도 뒤 매물 상세 창 유지",
+    "광고 문구 자동 생성 창의 '비비맵 분석' 버튼 삭제",
+    "설정 창 저장 후 창 유지 — 저장 완료 토스트만 표시",
+    "완료·안내 토스트를 화면 상단 중앙 + 모달 위(z-index 최상위)로 이동, 3.5초 표시",
+  ] },
   { ver: "2026.12.26.5", date: "2026-12-26", title: "업데이트 이력 아코디언·평형 전체 확대·상가동 호실·OCR 복구", items: [
     "등기부 한글 OCR 복구 — 서버 파이썬 런타임을 3.12로 고정해 OCR 패키지 설치·동작 확인",
     "업데이트 이력 — 한 버전을 열면 다른 열린 버전은 자동으로 닫히는 단일 열림 아코디언",
@@ -4056,9 +4301,9 @@ function renderUpdateHistory() {
   });
   const restPrev = Math.max(0, prevTotal - UPD_PREV_STEP);
   // 이전 버전은 전용 스크롤 박스(#updPrevBox) 안에만 넣어, 펼쳐도 모달 창 크기·전체 스크롤이 변하지 않는다.
-  box.innerHTML = latestHtml + `<div class="upd-prev-box" id="updPrevBox">` + prevHtml.join("") +
-    (restPrev > 0 ? `<button type="button" class="upd-more-btn" id="updPrevMore" data-upd-prev-more="1">이전 이력 더 보기 (${restPrev}개 남음)</button>` : "") +
-    `</div>`;
+  // `이전 이력 더 보기` 버튼은 스크롤 박스 안이 아니라 바로 아래(바깥)에 고정 배치한다.
+  box.innerHTML = latestHtml + `<div class="upd-prev-box" id="updPrevBox">` + prevHtml.join("") + `</div>` +
+    (restPrev > 0 ? `<button type="button" class="upd-more-btn" id="updPrevMore" data-upd-prev-more="1">이전 이력 더 보기 (${restPrev}개 남음)</button>` : "");
   // 단일 열림 아코디언 — 한 버전을 펼치면 다른 열려 있던 버전은 자동으로 닫는다.
   const items = box.querySelectorAll("details.upd-item");
   if (items && typeof items.forEach === "function") {
@@ -4258,7 +4503,7 @@ async function saveSettings() {
   if (!res.ok) { toast(res.error || "저장 실패"); return; }
   STATE.settings = res.settings;
   if (res.user) { STATE.user = res.user; renderUserHeader(); }
-  closeModal("settingsModal");
+  clearModalDirty("settingsModal");
   toast("내 정보·사무소 정보를 저장했어요!");
 }
 
@@ -5076,7 +5321,7 @@ function renderLegalModal() {
     subBar.innerHTML = secs.map((s, i) => {
       const shortLbl = s.sec.replace(/\s*\(.*?\)\s*/g, "").slice(0, 24);
       const active = i === _legalSubIdx;
-      return `<button type="button" data-lsub="${i}" style="font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid ${active ? "var(--accent,#2563eb)" : "var(--border)"};background:${active ? "var(--accent,#2563eb)" : "var(--bg-soft)"};color:${active ? "#fff" : "var(--text)"};font-weight:${active ? "700" : "500"};cursor:pointer;">${esc(shortLbl)}</button>`;
+      return `<button type="button" role="tab" aria-selected="${active ? "true" : "false"}" class="ul-tab${active ? " active" : ""}" data-lsub="${i}" style="font-size:11.5px;padding:7px 10px 6px;">${esc(shortLbl)}</button>`;
     }).join("");
     subBar.querySelectorAll("[data-lsub]").forEach(btn => {
       btn.addEventListener("click", () => { _legalSubIdx = Number(btn.dataset.lsub); renderLegalModal(); });
@@ -5128,6 +5373,7 @@ async function saveLegalModal() {
   if (!res.ok) { toast(res.error || "저장 실패"); return; }
   await loadData();
   _legalItem = STATE.listings.find(x => x.id === _legalItem.id) || _legalItem;
+  clearModalDirty("legalModal");
   toast("서식 내용과 현재 양식 보관본을 저장했어요!");
 }
 
@@ -5190,16 +5436,31 @@ document.querySelectorAll("#statusChips .chip").forEach(b => {
     }
   });
 });
-document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => closeModal(b.dataset.close)));
+document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => requestCloseModal(b.dataset.close)));
 
-/* ESC: 로드뷰 창이 열려 있으면 창만 닫고(로드뷰 모드 유지), 창이 없고 로드뷰 모드만 켜져 있으면 모드를 해제한다. */
+/* 보호 대상 모달 3개: 바깥(배경) 클릭으로도 안전하게 닫기(미저장 변경 시 확인) */
+["formModal", "legalModal", "settingsModal"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("click", ev => { if (ev.target === el) requestCloseModal(id); });
+});
+
+/* ESC: 로드뷰 창이 열려 있으면 창만 닫고(로드뷰 모드 유지), 열린 모달이 있으면 가장 위 모달을 닫는다(미저장 변경 시 확인). */
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   const dlg = document.getElementById("bibiDialogBg");
   if (dlg && dlg.classList.contains("open")) return;
   const rv = document.getElementById("roadviewModal");
   if (rv && rv.classList.contains("open")) { e.preventDefault(); closeModal("roadviewModal"); return; }
-  if (document.querySelector(".modal-bg.open")) return;
+  const openIds = ["deleteConfirmModal", "cancelContractModal", "adModal", "legalModal", "formModal", "settingsModal"];
+  for (let i = 0; i < openIds.length; i++) {
+    const m = document.getElementById(openIds[i]);
+    if (m && m.classList.contains("open")) {
+      e.preventDefault();
+      if (DIRTY_GUARD_MODALS[openIds[i]]) requestCloseModal(openIds[i]);
+      else closeModal(openIds[i]);
+      return;
+    }
+  }
   if (STATE._roadviewOn) { e.preventDefault(); toggleManagerRoadview(false); }
 });
 
@@ -5352,12 +5613,22 @@ document.querySelectorAll("[data-mtab-btn]").forEach(b => {
     }
   });
 });
+/* 테마 버튼 문구 — 현재 상태 표시(평↔㎡ 버튼과 동일) · 4개 국어 반영 */
+function mgrThemeLabel(theme) {
+  const base = theme === "dark" ? "🌙 어둡게" : "☀️ 밝게";
+  try { if (window.BibiI18n && typeof window.BibiI18n.t === "function") return window.BibiI18n.t(base); } catch (e) {}
+  return base;
+}
 function syncMgrThemeButtons(theme) {
   const tb = document.getElementById("btnTheme");
-  if (tb) tb.textContent = theme === "dark" ? "☀️ 라이트 모드로 전환" : "🌙 다크 모드로 전환";
+  if (tb) tb.textContent = theme === "dark" ? "☀️ 밝게" : "🌙 어둡게";
   const hb = document.getElementById("btnThemeToggle");
-  if (hb) { hb.textContent = theme === "dark" ? "☀️ 라이트" : "🌙 다크"; hb.setAttribute("aria-pressed", String(theme === "dark")); }
+  if (hb) { hb.textContent = mgrThemeLabel(theme); hb.setAttribute("aria-pressed", String(theme === "dark")); }
 }
+window.addEventListener("bibi:langchange", () => {
+  const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  syncMgrThemeButtons(cur);
+});
 function toggleMgrTheme() {
   const html = document.documentElement;
   const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";

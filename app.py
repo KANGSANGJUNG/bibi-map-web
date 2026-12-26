@@ -1958,6 +1958,28 @@ def _zb_trade_item(rt, danji, kind: str = "아파트"):
             item["unit_man_py"] = int(rt["pynPrice"])
     except Exception:
         pass
+    # [2026.12.26.6] 직방 전세·월세 실거래(dealType=rent 응답: rtDealType charter=전세 / rent=월세)
+    dtyp = str(rt.get("rtDealType") or "sales").strip().lower()
+    if dtyp in ("charter", "rent"):
+        item["deal_type"] = "전세" if dtyp == "charter" else "월세"
+        if dtyp == "rent":
+            try:
+                item["rent_man"] = int(rt.get("rtPriceRent") or 0)
+            except Exception:
+                pass
+    # 직방 areaInfos(공급면적·공급평형) — 평형별 칩을 공급평형 기준으로 표시하는 데 쓴다
+    try:
+        ai = rt.get("areaInfos") or []
+        if isinstance(ai, list) and ai and isinstance(ai[0], dict):
+            a0 = ai[0]
+            if a0.get("m2") not in (None, ""):
+                item["supply_m2_raw"] = str(a0.get("m2"))
+            if a0.get("p") not in (None, ""):
+                item["supply_p_raw"] = str(a0.get("p"))
+    except Exception:
+        pass
+    if rt.get("roomTypeId") not in (None, ""):
+        item["room_type_id"] = str(rt.get("roomTypeId"))
     return item
 
 
@@ -2452,12 +2474,13 @@ def _fintate_rent_similar_items(lat, lng, prop_kind, umd="", target_pnu="", limi
     return out[:limit]
 
 
-def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, building=None, umd=""):
+def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, building=None, umd="", rent_trades=None):
     """공동주택(연립·다세대·아파트·오피스텔) 적정 매매·전세·월세 시세 요약.
 
     · 매매 추정가는 valuation.est_total(이미 계산한 값)을 그대로 쓰고,
       전세·월세는 주변 국토부 전·월세 실거래(핀테이트 dots, dealKind=RENT)의 전용면적당 중앙값에
       대상 전용면적을 곱해 계산한다(허위 생성 없음 — 표본 없으면 unavailable).
+    · [2026.12.26.6] 핀테이트 전·월세 표본이 없으면(아파트) 직방 단지 전세·월세 실거래(rent_trades)로 보완한다.
     """
     if prop_kind not in ("연립·다세대", "아파트", "오피스텔"):
         return None
@@ -2490,11 +2513,34 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
             break
     jeonse = [x for _, x in pairs if x["monthlyRent"] <= 0 and x["deposit"] > 0]
     monthly = [x for _, x in pairs if x["monthlyRent"] > 0]
+    rent_source = "국토교통부 전·월세 실거래가 (핀테이트 제공)"
+    if not jeonse and not monthly and rent_trades:
+        # 직방 단지 전세·월세 실거래(rt-prices?dealType=rent) 보완 — 전용면적당 보증금·월세
+        zb_j, zb_m = [], []
+        for t in rent_trades:
+            try:
+                dtype = str(t.get("deal_type") or "")
+                area_t = float(t.get("area") or 0)
+                dep = _man_from_amount(t.get("deal_amount")) * 10000.0
+                if area_t <= 0 or dep <= 0:
+                    continue
+                if dtype == "전세":
+                    zb_j.append({"deposit": dep, "area": area_t, "monthlyRent": 0})
+                elif dtype == "월세":
+                    rent_won = float(t.get("rent_man") or 0) * 10000.0
+                    if rent_won > 0:
+                        zb_m.append({"deposit": dep, "area": area_t, "monthlyRent": rent_won})
+            except Exception:
+                continue
+        if zb_j or zb_m:
+            jeonse, monthly = zb_j, zb_m
+            rent_source = "직방 단지 전세·월세 실거래"
+            radius = 0
     kst = time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() + 9 * 3600))
     out = {
         "available": bool(jeonse or monthly),
         "prop_kind": prop_kind,
-        "source": "국토교통부 전·월세 실거래가 (핀테이트 제공)",
+        "source": rent_source,
         "radius": radius,
         "expanded": radius != 500,
         "basisTime": kst,
@@ -2505,8 +2551,10 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
         "target_area_pyeong": round(area / PY_SQM, 1) if area > 0 else None,
         "sale_est": int(sale_est) if sale_est else None,
         "note": (
-            "전월세는 반경 %dm 안 전월세 실거래의 전용면적당 중앙값 × 대상 전용면적 기준입니다. "
-            "층·향·건물 상태·보증금 비율에 따라 달라지는 참고 시세입니다." % radius
+            ("전월세는 이 단지 직방 전세·월세 실거래의 전용면적당 중앙값 × 대상 전용면적 기준입니다. "
+             if radius == 0 else
+             "전월세는 반경 %dm 안 전월세 실거래의 전용면적당 중앙값 × 대상 전용면적 기준입니다. " % radius) +
+            "층·향·건물 상태·보증금 비율에 따라 달라지는 참고 시세입니다."
         ),
     }
     if jeonse and area > 0:
@@ -2860,6 +2908,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         live_meta["danji_id"] = danji_id
         live_meta["danji_name"] = (danji or {}).get("name") or ""
     live_exact = []
+    live_rent_exact = []
     if danji_id and prop_kind in ("", "아파트"):
         if not prop_kind:
             prop_kind = "아파트"
@@ -2870,6 +2919,16 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
             for rt in rts
             if rt.get("rtDealType", "sales") == "sales" and not rt.get("isCancellation")
         ]
+        # [2026.12.26.6] 직방 전세·월세 실거래(dealType=rent) — 실거래/매물 탭 전체·매매·전세·월세 필터용
+        try:
+            rts_rent = zigbang_rt_prices(danji_id, "rent", 30) or []
+            live_rent_exact = [
+                _zb_trade_item(rt, danji or {})
+                for rt in rts_rent
+                if str(rt.get("rtDealType") or "").strip().lower() in ("charter", "rent") and not rt.get("isCancellation")
+            ]
+        except Exception:
+            live_rent_exact = []
 
     # 2) 유형을 알 수 없을 때 토지이음 지목으로 추정
     if not prop_kind:
@@ -3074,7 +3133,13 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
 
     # 4) 정확 거래(이 필지)
     if prop_kind == "아파트":
-        exact = _merge_exact_trades(live_exact, local_exact, prop_kind)
+        exact_sales = _merge_exact_trades(live_exact, local_exact, prop_kind)
+        if live_rent_exact:
+            # 전세·월세는 추정가 표본에서 자동 제외(prep)되고, 매매 최신 20건 자리를 빼앗지 않도록 뒤에 붙인다
+            rent_exact = _merge_exact_trades(live_rent_exact, [], prop_kind, limit=30)
+            exact = list(exact_sales) + list(rent_exact)
+        else:
+            exact = exact_sales
     elif prop_kind in ("상업·업무", "토지", "단독주택", "공장·창고", "연립·다세대", "오피스텔"):
         local_k = [t for t in local_exact if (t.get("kind") or "") == prop_kind]
         if fintate_exact:
@@ -3201,6 +3266,8 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         note_parts.append("국토교통부 실거래가공개시스템 신고 기준 · 해제(취소) 거래 제외")
     if any(t.get("source") == "직방" for t in exact):
         note_parts.append("직방 실시간 조회 · 조회 시점에 따라 달라질 수 있음")
+    if any(str(t.get("deal_type") or "") in ("전세", "월세") for t in exact):
+        note_parts.append("직방 단지 전세·월세 실거래 포함(전체·매매·전세·월세 필터로 구분)")
     if any(t.get("source") == "핀테이트" for t in exact):
         note_parts.append("국토교통부 실거래가 원본을 핀테이트가 필지 특성(면적·지목·용도지역 등)으로 매칭")
     if any(t.get("source") == "콘마켓" for t in exact):
@@ -3287,6 +3354,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "cm_rows": cm_similar,
         "apt_full_trades": apt_full_trades,
         "apt_area_types": apt_area_types,
+        "rent_trades": live_rent_exact,
     }
 
 
@@ -3699,8 +3767,13 @@ def _simple_pyeong_fallback(prop_kind: str, similar_trades, target_area: float, 
     }
 
 
-def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트"):
-    """아파트 / 연립·다세대 / 오피스텔: 동일 단지·필지(없으면 인근) 최근 실거래 평당 단가 중앙값 × 최근 거래 면적."""
+def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트", target_coord=None):
+    """아파트 / 연립·다세대 / 오피스텔: 동일 단지·필지(없으면 인근) 최근 실거래 평당 단가 중앙값 × 최근 거래 면적.
+
+    [2026.12.26.6] 비교사례 comp 에 name·jibun·floor·scope·same_complex·lat·lng 를 채운다.
+    · 동일 단지(same_complex) 거래는 대상 단지 좌표(target_coord)를 써서 지도에 `동일 단지 N건` 배지 1개로 묶는다.
+    · 인근 단지 거래는 거래에 좌표가 있으면 그 좌표(없으면 번호 핀 없음)를 쓴다.
+    """
     def prep(t):
         # 유사거래에 합친 전·월세 항목(deal_type=전세/월세)은 매매 추정가 표본이 될 수 없다.
         if str(t.get("deal_type") or "") in ("전세", "월세"):
@@ -3749,6 +3822,16 @@ def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트"):
     q1 = _pct(vals, 0.25)
     q3 = _pct(vals, 0.75)
     ref_py = ref_area / PY_SQM
+    scope = ("동일 단지" if prop_kind == "아파트" else "동일 필지") if src == "exact" else ("인근 단지" if prop_kind == "아파트" else "인근 유사")
+    same_complex = (src == "exact")
+
+    def _fnum(v):
+        try:
+            f = float(v)
+            return f if math.isfinite(f) and f != 0 else None
+        except Exception:
+            return None
+
     comps = []
     for x in kept:
         t = x["t"]
@@ -3756,8 +3839,22 @@ def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트"):
         m = re.match(r"^반경\s*([\d.]+)\s*(km|m)", str(t.get("umd_nm") or ""))
         if m:
             dist = round(float(m.group(1)) * (1000 if m.group(2) == "km" else 1))
+        umd_nm = str(t.get("umd_nm") or "").strip()
+        jibun_raw = str(t.get("jibun") or "").strip()
+        jibun_txt = ""
+        if jibun_raw and not umd_nm.startswith("반경"):
+            jibun_txt = (umd_nm + " " + jibun_raw).strip() if umd_nm else jibun_raw
+        lat_v, lng_v = _fnum(t.get("lat")), _fnum(t.get("lng"))
+        if same_complex and target_coord and target_coord[0] and target_coord[1]:
+            lat_v, lng_v = float(target_coord[0]), float(target_coord[1])
         comps.append({
             "label": t.get("name") or (t.get("umd_nm") or "거래"),
+            "name": str(t.get("name") or ""),
+            "jibun": jibun_txt,
+            "scope": scope,
+            "same_complex": bool(same_complex),
+            "lat": lat_v,
+            "lng": lng_v,
             "pnu": "",
             "deal_ym": x["ym"],
             "deal_ymd": "",
@@ -3771,7 +3868,6 @@ def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트"):
             "unit_man_py": round(x["unit"], 1),
             "source": t.get("source") or "실거래",
         })
-    scope = ("동일 단지" if prop_kind == "아파트" else "동일 필지") if src == "exact" else ("인근 단지" if prop_kind == "아파트" else "인근 유사")
     area_note = "" if len(band) >= 3 else " (동일 면적대 3건 미만 → 최근 거래 전체)"
     method_key = "apt_recent_median" if prop_kind == "아파트" else "unit_recent_median"
     return {
@@ -4226,22 +4322,27 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                 "target_lat": target_lat, "target_lng": target_lng}
 
     if prop_kind in ("아파트", "연립·다세대", "오피스텔"):
-        apt = _apt_valuation(exact_trades, similar_trades, prop_kind=prop_kind)
+        tcoord = (target_lat, target_lng) if (target_lat and target_lng) else None
+        apt = _apt_valuation(exact_trades, similar_trades, prop_kind=prop_kind, target_coord=tcoord)
         if apt:
             apt["target_lat"] = target_lat
             apt["target_lng"] = target_lng
             apt["shop_house"] = None
             # 다평형 공동주택(아파트 등): 전용면적 그룹(평형)별 추정가 요약 — 평형 선택 칩·산정 기준 팝업 연동용
+            missing_pts = []
             try:
-                pts = _apt_pyeong_types(exact_trades, similar_trades, prop_kind=prop_kind,
-                                        full_trades=apt_full_trades, area_types=apt_area_types)
+                pts, missing_pts = _apt_pyeong_types(exact_trades, similar_trades, prop_kind=prop_kind,
+                                                     full_trades=apt_full_trades, area_types=apt_area_types,
+                                                     target_coord=tcoord)
             except Exception:
-                pts = []
+                pts, missing_pts = [], []
             if len(pts) >= 2:
                 apt["pyeong_types"] = pts
                 tarea = float(apt.get("target_area") or 0)
                 best = min(pts, key=lambda x: abs(float(x.get("area_m2") or 0) - tarea))
                 apt["pyeong_default"] = best.get("pyeong_key")
+            if missing_pts:
+                apt["missing_pyeongs"] = missing_pts
             if apt_area_types:
                 apt["area_type_count"] = len(apt_area_types)
             return apt
@@ -7945,12 +8046,14 @@ def _apt_area_clusters(areas):
     return clusters
 
 
-def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_trades=None, area_types=None):
+def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_trades=None, area_types=None, target_coord=None):
     """아파트(·다평형 공동주택) 전용면적 그룹(평형)별 추정가 — 각 그룹의 최근 실거래 중앙값으로 계산.
 
     [2026.12.26.5] 최근 20건(exact_trades)에 갇히지 않는다:
     · full_trades = 핀테이트 필지거래(전체 기간) + 국토부 실거래(10년) + 직방 단지 실거래(전체 평형)를 합친 목록
     · 전용면적이 비슷한(±1㎡ 또는 ±2%) 거래를 한 평형으로 묶어, 단지에 실제로 존재하는 모든 평형을 노출한다.
+    [2026.12.26.6] 직방 areaInfos 공식 공급면적 기준으로 각 그룹의 대표 `공급평형`(supply_pyeong·supply_m2)을
+    뽑고, 실거래 표본이 없는 분양 평형은 missing_pyeongs 로 따로 돌려준다. 결과는 (result, missing) 튜플.
     """
     def prep(t):
         if str(t.get("deal_type") or "") in ("전세", "월세"):
@@ -8013,6 +8116,34 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_
         x = prep(t)
         if x:
             sims.append(x)
+    traded_ids = set(str(x["t"].get("room_type_id")) for x in ex if x["t"].get("room_type_id"))
+
+    def _supply_of(g):
+        """그룹(전용면적 평형) 거래들의 직방 areaInfos 공급면적 → 대표 공급평형(다수결 평형, 그 평형의 최소 ㎡)."""
+        pairs = []
+        for x in g:
+            tt = x["t"]
+            rp = str(tt.get("supply_p_raw") or "").strip()
+            rm = str(tt.get("supply_m2_raw") or "").strip()
+            if not rp or not rm:
+                continue
+            mp = re.match(r"\s*([\d.]+)", rp)
+            mm = re.match(r"\s*([\d.]+)", rm)
+            if not mp or not mm:
+                continue
+            try:
+                pairs.append((int(round(float(mp.group(1)))), float(mm.group(1))))
+            except Exception:
+                continue
+        if not pairs:
+            return None, None
+        cnt = {}
+        for pv, _mv in pairs:
+            cnt[pv] = cnt.get(pv, 0) + 1
+        sup_p = sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+        m2s = [mv for pv, mv in pairs if pv == sup_p]
+        return sup_p, (min(m2s) if m2s else None)
+
     out = []
     for ci in sorted(groups.keys()):
         g = groups[ci]
@@ -8020,7 +8151,7 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_
         med_area = _pct(areas, 0.5)
         g_trades = [x["t"] for x in g]
         sim_same = [x["t"] for x in sims if abs(x["area"] - med_area) <= max(1.0, med_area * 0.07)]
-        val = _apt_valuation(g_trades, sim_same, prop_kind=prop_kind)
+        val = _apt_valuation(g_trades, sim_same, prop_kind=prop_kind, target_coord=target_coord)
         if not val:
             continue
         v = dict(val)
@@ -8028,7 +8159,10 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_
         key = int(round(med_area / PY_SQM))
         v["pyeong_key"] = key
         v["pyeong"] = round(med_area / PY_SQM, 1)
-        v["label"] = "전용 %d평" % key
+        sup_p, sup_m2 = _supply_of(g)
+        v["supply_pyeong"] = sup_p
+        v["supply_m2"] = sup_m2
+        v["label"] = ("공급 %d평" % sup_p) if sup_p else ("전용 %d평" % key)
         v["area_m2"] = round(med_area, 2)
         v["period"] = period
         v["trade_count"] = len(g_trades)
@@ -8044,7 +8178,27 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_
         # 직방 단지 평형 목록(areaInfos) 기준 전체 평형 유형 수 — 응답 메타로 함께 내려준다.
         for v in result:
             v["complex_area_type_count"] = len(area_types)
-    return result
+    # [2026.12.26.6] 분양 평형(areaInfos) 중 실거래 표본이 없는 평형 (예: 18평·21평 → `표본 없음: 18평 · 21평`)
+    missing = []
+    if isinstance(area_types, dict) and traded_ids:
+        for rid, infos in area_types.items():
+            if str(rid) in traded_ids:
+                continue
+            for inf in (infos or []):
+                try:
+                    inf = inf or {}
+                    pm = re.match(r"\s*([\d.]+)", str(inf.get("p") or ""))
+                    mm = re.match(r"\s*([\d.]+)", str(inf.get("m2") or ""))
+                    if not pm:
+                        continue
+                    pv = int(round(float(pm.group(1))))
+                    mv = float(mm.group(1)) if mm else 0.0
+                    if pv > 0 and all(z["pyeong"] != pv for z in missing):
+                        missing.append({"room_type_id": str(rid), "pyeong": pv, "m2": mv})
+                except Exception:
+                    continue
+        missing.sort(key=lambda z: z["pyeong"])
+    return result, missing
 
 
 def _median_unit_from_dots(dots):
@@ -9022,6 +9176,7 @@ def lookup():
         target_area=(valuation or {}).get("target_area") or 0,
         sale_est=(valuation or {}).get("est_total") or 0,
         building=building, umd=umd,
+        rent_trades=aug.get("rent_trades") or [],
     )
     # 아파트 단지 필지에 상가 정보(입점 업체·대장 상가 층·주변 상가 매물)가 있으면 분리 표시용으로 함께 내려보낸다.
     apt_commercial = None
@@ -10929,6 +11084,155 @@ def manager_registry_pdf_status(lid: int, job_id: str):
                 same_listing = int(job.get("lid") or 0) == int(lid)
                 same_user = str(job.get("user_id")) == str(u["id"]) or u["role"] == "admin"
                 if not (same_listing and same_user):
+                    job = None
+            payload = _registry_job_public(job) if job is not None else None
+        if payload is None:
+            return jsonify(ok=False, error="분석 작업을 찾을 수 없습니다(만료됐을 수 있어요)."), 404
+        return jsonify(payload)
+    except Exception as exc:
+        return jsonify(ok=False, error="상태 확인 중 오류: " + str(exc)[:160]), 500
+    finally:
+        _close_db(conn)
+
+
+# ── [2026.12.26.6] 매물분석(/map) 등기부 PDF 즉시 분석 — DB·Storage 영구 저장 0바이트 ────────
+#    매물 등록 전 권리관계 검토용. 중개사 로그인 세션(_require_active_user)이 있어야 하며,
+#    분석 결과는 메모리 임시 작업표(_REGISTRY_JOBS, TTL 10분)로만 돌려주고 아무것도 저장하지 않는다.
+def _registry_analyze_ephemeral(raw, filename, progress_cb=None):
+    """등기부 PDF 텍스트/OCR 추출 → 파싱만 수행(요약 dict 반환). DB·Storage 쓰기 없음."""
+    text, extract_mode = _pdf_extract_text_auto(raw, progress_cb=progress_cb)
+    parsed = parse_registry_text(text) if text and len(text.strip()) >= 20 else None
+    warnings = list(parsed.get("warnings") or []) if parsed else []
+    if parsed:
+        summary = dict(parsed)
+    else:
+        summary = {
+            "owner": {}, "owners": [], "cautions": [], "mortgages": [], "max_claim_total": 0,
+            "other_rights": [], "viewed_at": "", "property_kind": "확인 안 됨", "address": "",
+            "text_chars": len((text or "").strip()),
+        }
+        warnings.append("PDF에서 글자를 읽지 못했습니다(스캔 이미지 PDF이고 OCR로도 글자를 읽지 못했어요). 원본 PDF 보기만 가능합니다.")
+    if extract_mode == "ocr":
+        warnings.append("글자가 아닌 이미지(조각) PDF라 한글 OCR로 읽었습니다. 숫자·이름이 일부 틀릴 수 있으니 원본과 대조해 주세요.")
+    ocr_err_txt = (_PDF_LAST_OCR_ERR or "")[:160]
+    if ocr_err_txt and extract_mode != "ocr":
+        warnings.append("OCR 진단: " + ocr_err_txt)
+    summary["ocr_error"] = ocr_err_txt
+    summary["extract_mode"] = extract_mode
+    summary["parsed"] = bool(parsed)
+    summary["uploaded_at"] = _now_iso()
+    summary["file_name"] = str(filename or "registry.pdf")[:120]
+    summary["file_size"] = len(raw)
+    summary["warnings"] = warnings
+    summary["ephemeral"] = True
+    return summary
+
+
+def _registry_run_ephemeral_job(job_id, raw, filename):
+    """백그라운드 스레드: 매물분석 등기부 즉시 분석(저장 없음). 진행 상태만 _REGISTRY_JOBS에 기록."""
+    with _REGISTRY_JOBS_LOCK:
+        job = _REGISTRY_JOBS.get(job_id)
+        if not job:
+            return
+        job["status"] = "running"
+        job["message"] = "등기부 분석 중…"
+        job["updated_ts"] = time.time()
+
+    def _progress(done, total):
+        with _REGISTRY_JOBS_LOCK:
+            j = _REGISTRY_JOBS.get(job_id)
+            if not j:
+                return
+            if total and int(total) > 0:
+                j["total_pages"] = int(total)
+            j["done_pages"] = int(done)
+            j["updated_ts"] = time.time()
+
+    try:
+        summary = _registry_analyze_ephemeral(raw, filename, progress_cb=_progress)
+        with _REGISTRY_JOBS_LOCK:
+            j = _REGISTRY_JOBS.get(job_id)
+            if j:
+                j["status"] = "done"
+                j["message"] = "등기부 분석 완료"
+                j["result"] = {"ok": True, "registry": summary, "stored_new": False, "ephemeral": True}
+                if int(j.get("total_pages") or 0) > 0:
+                    j["done_pages"] = int(j.get("total_pages") or 0)
+                j["updated_ts"] = time.time()
+    except Exception as exc:
+        try:
+            app.logger.warning("map registry pdf ephemeral job failed: %s", str(exc)[:200])
+        except Exception:
+            pass
+        with _REGISTRY_JOBS_LOCK:
+            j = _REGISTRY_JOBS.get(job_id)
+            if j:
+                j["status"] = "error"
+                j["error"] = ("등기부 분석 중 오류: " + str(exc))[:280]
+                j["message"] = ""
+                j["updated_ts"] = time.time()
+
+
+@app.post("/api/registry-pdf/analyze")
+def map_registry_pdf_analyze():
+    """매물분석(/map) 등기부 PDF 즉시 분석 — 중개사 로그인 필요, 결과는 저장하지 않고 임시 작업으로만 반환."""
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        f = request.files.get("file")
+        if not f:
+            return jsonify(ok=False, code="NO_FILE", error="업로드할 등기부 PDF 파일이 없습니다."), 400
+        raw = f.read()
+        if not raw:
+            return jsonify(ok=False, code="EMPTY", error="빈 파일입니다."), 400
+        if len(raw) > REGISTRY_PDF_MAX_BYTES:
+            return jsonify(ok=False, code="TOO_BIG", error="등기부 PDF는 10MB 이하만 업로드할 수 있습니다."), 400
+        if not raw.lstrip()[:5].startswith(b"%PDF"):
+            return jsonify(ok=False, code="NOT_PDF", error="PDF 파일만 올릴 수 있습니다. 인터넷등기소에서 받은 등기부등본 PDF를 선택해 주세요."), 400
+        fname = str(f.filename or "registry.pdf")[:120]
+        now = time.time()
+        job_id = _reg_uuid.uuid4().hex
+        with _REGISTRY_JOBS_LOCK:
+            _registry_job_cleanup_locked(now)
+            _REGISTRY_JOBS[job_id] = {
+                "job_id": job_id,
+                "lid": 0,
+                "user_id": u["id"],
+                "ephemeral": True,
+                "status": "queued",
+                "done_pages": 0,
+                "total_pages": 0,
+                "message": "등기부 분석 준비 중…",
+                "result": None,
+                "error": "",
+                "created_ts": now,
+                "updated_ts": now,
+            }
+        th = _reg_threading.Thread(target=_registry_run_ephemeral_job, args=(job_id, raw, fname), daemon=True)
+        th.start()
+        return jsonify(ok=True, pending=True, job_id=job_id, status="queued", done_pages=0, total_pages=0, message="등기부 분석 준비 중…"), 202
+    except Exception as exc:
+        return jsonify(ok=False, error=f"등기부 분석 중 오류: {exc}"), 500
+    finally:
+        _close_db(conn)
+
+
+@app.get("/api/registry-pdf/status/<job_id>")
+def map_registry_pdf_status(job_id: str):
+    """매물분석 등기부 즉시 분석 진행 상태 — 같은 사용자의 임시 작업만 반환(TTL 10분, 저장 없음)."""
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        now = time.time()
+        with _REGISTRY_JOBS_LOCK:
+            _registry_job_cleanup_locked(now)
+            job = _REGISTRY_JOBS.get(str(job_id or ""))
+            if job is not None:
+                if not job.get("ephemeral") or str(job.get("user_id")) != str(u["id"]):
                     job = None
             payload = _registry_job_public(job) if job is not None else None
         if payload is None:
