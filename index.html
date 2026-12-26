@@ -910,6 +910,17 @@ button:active { transform: scale(0.98); }
   .cm-header, .toolbar {
     flex: 0 0 auto;
   }
+  /* 상단 📋 매물관리 · 평/㎡ 버튼을 아래 지도 왼쪽 끝선(좌측 패널 폭 + 6px splitter)에 수직 정렬 */
+  .cm-header {
+    display: grid;
+    grid-template-columns: calc(var(--sidebar-w, 390px) + 6px - 14px) auto;
+    justify-content: start;
+    column-gap: 0;
+  }
+  .cm-header-tools {
+    grid-column: 2;
+    justify-self: start;
+  }
   .toolbar { position: relative; top: auto; }
   .workspace {
     flex: 1 1 0;
@@ -1139,6 +1150,19 @@ button:active { transform: scale(0.98); }
 .lp-lead { font-size: 12px; line-height: 1.7; color: var(--ink); white-space: pre-wrap; margin-top: 6px; word-break: break-word; }
 .lp-details { margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 8px 10px; }
 .lp-details summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--accent); min-height: 32px; display: flex; align-items: center; }
+/* 조례 조문 보기 — 항·호·목 들여쓰기와 개정 이력 표시 */
+.lp-ordinance { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.lp-ordinance:first-of-type { margin-top: 4px; }
+.lp-ordinance-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; font-size: 12.5px; font-weight: 800; color: var(--ink); margin-bottom: 5px; word-break: keep-all; }
+.lp-ordinance-title small { font-size: 11px; font-weight: 600; color: var(--ink-muted); }
+.lp-ordinance-text { margin-bottom: 6px; padding: 5px 8px; border-radius: 7px; background: var(--accent-soft); }
+.ord-fmt { display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.72; color: var(--ink); }
+.ord-fmt .ord-line { display: block; word-break: keep-all; overflow-wrap: anywhere; }
+.ord-fmt .ord-lv0 { padding-left: 1.35em; text-indent: -1.35em; }
+.ord-fmt .ord-lv1 { padding-left: 2.5em; text-indent: -1.15em; }
+.ord-fmt .ord-lv2 { padding-left: 3.65em; text-indent: -1.15em; }
+.ord-fmt .ord-line.ord-clause { color: var(--ink-muted); }
+.ord-fmt .ord-hist { font-size: 10px; font-weight: 500; color: var(--ink-muted); opacity: .72; margin-left: 3px; white-space: normal; }
 .lp-hl-row { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 12px; line-height: 1.55; word-break: keep-all; }
 .lp-hl-row strong { color: var(--amber-ink); }
 .lp-hl-row span { color: var(--ink-muted); font-size: 11px; }
@@ -1171,6 +1195,70 @@ button:active { transform: scale(0.98); }
   font-weight: 800;
   color: var(--ink-muted);
 }
+
+/* 등기부 열람 바로가기 (토지·건물 탭 상단) */
+.reg-quick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 7px 8px 7px 11px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.reg-quick-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.reg-quick-label small { font-size: 10.5px; font-weight: 600; color: var(--ink-muted); }
+.reg-open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.reg-open-btn:hover { background: var(--accent); color: #fff; }
+.reg-open-btn:active { transform: scale(0.97); }
+
+/* 토스트 알림 */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  background: #0f172a;
+  color: #fff;
+  border: 1px solid #334155;
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  z-index: 300;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s;
+}
+.toast.show { opacity: 1; }
 
 .kv-grid {
   display: grid;
@@ -1270,38 +1358,203 @@ button:active { transform: scale(0.98); }
   line-height: 1.5;
 }
 
-/* 건물 단면도 SVG 배경 (층별현황 · 층별 적정 보증금·월세·권리금 추정) */
-.info-card.has-floor-bg {
+/* 건물 층별 단면도 — 배경 SVG 대신 각 층 행(grid)이 그대로 단면도의 한 칸.
+   행 높이가 내용만큼 늘어나므로 폭·줄바꿈과 무관하게 층선과 내용이 1:1로 맞는다. */
+.bld-section {
+  --bld-line: #94a3b8;
+  --bld-wall: #e9eff8;
+  --bld-col: #b9c9df;
+  --bld-win: #ffffff;
+  --bld-win-line: #6b9be0;
+  --bld-ground: #475569;
+  --bld-earth: #ece3d5;
+  --bld-door: #cbd5e1;
+  --bld-roof: #b6c4d6;
   position: relative;
-  overflow: hidden;
-  isolation: isolate;
+  margin-top: 6px;
 }
-.floor-bg-inner { position: relative; z-index: 1; }
-.floor-bg-svg {
+html[data-theme="dark"] .bld-section {
+  --bld-line: #4b5c74;
+  --bld-wall: #1c2a3e;
+  --bld-col: #33465f;
+  --bld-win: #0f1a2b;
+  --bld-win-line: #5b8ed6;
+  --bld-ground: #64748b;
+  --bld-earth: #241f18;
+  --bld-door: #334155;
+  --bld-roof: #3b4c63;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bld-section {
+    --bld-line: #4b5c74;
+    --bld-wall: #1c2a3e;
+    --bld-col: #33465f;
+    --bld-win: #0f1a2b;
+    --bld-win-line: #5b8ed6;
+    --bld-ground: #64748b;
+    --bld-earth: #241f18;
+    --bld-door: #334155;
+    --bld-roof: #3b4c63;
+  }
+}
+.bld-roof {
+  position: relative;
+  height: 30px;
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  padding: 0 10px;
+}
+.bld-roof::after {
+  content: "";
   position: absolute;
   left: 0;
+  right: 0;
   bottom: 0;
-  width: 100%;
-  height: auto;
-  max-height: 100%;
-  z-index: 0;
-  pointer-events: none;
-  color: var(--accent);
-  opacity: 0.12;
+  height: 5px;
+  background: var(--bld-roof);
+  border-radius: 3px 3px 0 0;
 }
-html[data-theme="dark"] .floor-bg-svg { color: #93c5fd; opacity: 0.15; }
-.floor-bg-svg .bld-slab,
-.floor-bg-svg .bld-col,
-.floor-bg-svg .bld-ground,
-.floor-bg-svg .bld-roof { fill: currentColor; }
-.floor-bg-svg .bld-u { fill: currentColor; opacity: 0.22; }
-.floor-bg-svg .bld-g { fill: currentColor; opacity: 0.34; }
-.floor-bg-svg .bld-b { fill: currentColor; opacity: 0.14; }
-.floor-bg-svg .bld-win,
-.floor-bg-svg .bld-door { fill: var(--surface-alt); stroke: currentColor; stroke-width: 1.4; }
-.floor-bg-svg .bld-win1 { stroke-width: 1.8; }
-.floor-bg-svg .bld-earth { fill: currentColor; opacity: 0.10; }
-.floor-bg-svg .bld-tank { fill: currentColor; opacity: 0.30; }
+.bld-roof-stair {
+  width: 34px;
+  height: 18px;
+  margin-left: 10px;
+  background: var(--bld-wall);
+  border: 2px solid var(--bld-line);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+.bld-roof-tank {
+  width: 20px;
+  height: 12px;
+  border-radius: 5px 5px 1px 1px;
+  background: var(--bld-col);
+}
+.bld-roof-rail {
+  flex: 1;
+  height: 8px;
+  margin-left: 4px;
+  border: 2px solid var(--bld-line);
+  border-bottom: 0;
+  border-radius: 2px 2px 0 0;
+  opacity: .5;
+}
+.bld-roof-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  padding-bottom: 7px;
+  white-space: nowrap;
+}
+.bld-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: stretch;
+  background: var(--bld-wall);
+  border-left: 2px solid var(--bld-line);
+  border-right: 2px solid var(--bld-line);
+  border-top: 2px solid var(--bld-line);
+}
+.bld-row.bld-kind-base { background: var(--bld-earth); }
+.bld-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 8px;
+  border-right: 2px solid var(--bld-line);
+  overflow: hidden;
+}
+.bld-cell::before,
+.bld-cell::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--bld-col);
+  opacity: .75;
+}
+.bld-cell::before { left: 0; }
+.bld-cell::after { right: 0; }
+.bld-winrow {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  position: relative;
+  z-index: 1;
+}
+.bld-winrow i {
+  display: block;
+  width: 11px;
+  height: 15px;
+  border: 1.5px solid var(--bld-win-line);
+  border-radius: 2px;
+  background: var(--bld-win);
+}
+.bld-row.bld-kind-ground .bld-winrow i { width: 14px; height: 22px; }
+.bld-row.bld-kind-ground .bld-winrow i.bld-door {
+  width: 11px;
+  height: 24px;
+  background: var(--bld-door);
+  border-color: var(--bld-line);
+}
+.bld-row.bld-kind-base .bld-winrow i { width: 10px; height: 6px; border-width: 1.2px; }
+.bld-floor-tag {
+  position: relative;
+  z-index: 1;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--accent);
+  text-align: center;
+  word-break: keep-all;
+}
+.bld-floor-tag small {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.bld-content { min-width: 0; padding: 8px 9px 8px 10px; }
+.bld-content > .floor-body { padding: 0; }
+.bld-ground {
+  position: relative;
+  height: 18px;
+  border-top: 3px solid var(--bld-ground);
+}
+.bld-ground::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 18px;
+  background: repeating-linear-gradient(135deg, var(--bld-ground) 0 2px, transparent 2px 9px);
+  opacity: .3;
+}
+.bld-ground span {
+  position: absolute;
+  right: 6px;
+  top: 3px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--surface-alt);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.bld-foundation {
+  height: 9px;
+  border: 2px solid var(--bld-line);
+  border-top: 0;
+  border-radius: 0 0 5px 5px;
+  background: repeating-linear-gradient(90deg, var(--bld-col) 0 3px, transparent 3px 9px);
+  opacity: .85;
+}
 
 /* 층별 적정 보증금·월세·권리금 추정 */
 .fr-meta {
@@ -1323,7 +1576,7 @@ html[data-theme="dark"] .floor-bg-svg { color: #93c5fd; opacity: 0.15; }
   line-height: 1.5;
   word-break: keep-all;
 }
-.fr-row { border-top: 1px solid var(--border); padding: 10px 0 4px; }
+.fr-row { border-top: 0; padding: 8px 9px 7px 10px; }
 .fr-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .fr-floor { font-size: 13px; font-weight: 800; color: var(--accent); }
 .fr-floor small { font-weight: 600; color: var(--ink-muted); font-size: 11px; margin-left: 3px; }
@@ -1999,7 +2252,7 @@ html[data-view-mode="pc"] .modal-card,
   position: absolute;
   width: 40px;
   height: 50px;
-  transform: translate(-50%, -100%);
+  transform: translate(-27.5%, -94%);
   display: block;
   padding: 0;
   pointer-events: auto;
@@ -2009,8 +2262,8 @@ html[data-view-mode="pc"] .modal-card,
 
 .map-pin-ring {
   position: absolute;
-  left: 50%;
-  top: 15px;
+  left: 58%;
+  top: 31%;
   width: 34px;
   height: 34px;
   margin-left: -17px;
@@ -2184,6 +2437,18 @@ html[data-view-mode="pc"] .modal-card,
   border-color: var(--accent);
 }
 
+.kakao-rv-btn {
+  min-height: 34px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.kakao-rv-btn.on {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
 @media (max-width: 860px) {
   .kakao-toolbar {
     left: 8px; right: auto; bottom: 54px; z-index: 9;
@@ -2191,6 +2456,7 @@ html[data-view-mode="pc"] .modal-card,
   }
   .kakao-seg-btn { min-height: 32px; padding: 0 9px; font-size: 11.5px; }
   .kakao-district-btn { min-height: 32px; padding: 0 9px; font-size: 11.5px; }
+  .kakao-rv-btn { min-height: 32px; padding: 0 9px; font-size: 11.5px; }
   .map-float-links {
     left: auto; right: 8px; bottom: 10px; z-index: 8;
     justify-content: flex-end; gap: 6px;
@@ -2246,8 +2512,8 @@ html[data-view-mode="pc"] .modal-card,
 
 .kakao-active-pin .kap-ring {
   position: absolute;
-  left: 50%;
-  top: 15px;
+  left: 58%;
+  top: 31%;
   width: 34px;
   height: 34px;
   margin-left: -17px;
@@ -2404,6 +2670,7 @@ html[data-view-mode="pc"] .modal-card,
             <button type="button" class="kakao-seg-btn" data-kakao-type="SKYVIEW" aria-pressed="false">🛰️ 위성</button>
           </div>
           <button type="button" class="ctrl-btn kakao-district-btn" id="btnKakaoDistrict" aria-pressed="false" title="지적도 겹쳐 보기">▦ 지적도</button>
+          <button type="button" class="ctrl-btn kakao-rv-btn" id="btnKakaoRoadview" aria-pressed="false" title="로드뷰 도로선 보기 — 켜고 지도를 클릭하면 주변 거리뷰가 열립니다">🛣️ 로드뷰</button>
         </div>
         <div class="map-float-links" aria-label="외부 부동산 지도 바로가기">
           <a class="map-float-link naver" id="btnNaverLandOpen" target="_blank" rel="noopener" href="https://new.land.naver.com/search?sk=%EB%B6%80%EC%82%B0%EA%B4%91%EC%97%AD%EC%8B%9C%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%8F%99%2098-8">↗ 네이버 부동산</a>
@@ -2483,6 +2750,8 @@ html[data-view-mode="pc"] .modal-card,
   <a href="https://map.naver.com/p/search/%EB%B6%80%EC%82%B0%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%8F%99%20%EC%82%AC%EC%A7%81%EC%82%BC%EC%9D%B5%EC%95%84%ED%8C%8C%ED%8A%B8">m6</a>
   <a href="https://map.naver.com/p/search/%EB%B6%80%EC%82%B0%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%8F%99%20411-1">m7</a>
 </div>
+
+<div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
 <script>
@@ -3262,69 +3531,43 @@ function floorSortRank(raw) {
   return -9999;
 }
 
-/* 건물 단면도 SVG 배경 — 층 목록(지하·1층·기준층·옥상)에 맞춰 자동으로 그린다.
-   투명도는 CSS(.floor-bg-svg)에서 조절하므로 글자 위에 얹어도 가독성을 해치지 않는다. */
-function buildingSectionSvg(labels) {
-  const seen = {};
-  const ranks = [];
-  (labels || []).forEach(l => {
-    const r = floorSortRank(l);
-    if (r === -9999 || r >= 10000 || seen[r]) return;
-    seen[r] = 1;
-    ranks.push(r);
-  });
-  if (!ranks.length) ranks.push(1);
-  ranks.sort((a, b) => b - a);
-  const hasBase = ranks.some(r => r < 0);
-  const hasGround = ranks.some(r => r >= 1);
-  const roofH = 34, fh = 40, topPad = 14, botPad = 12;
-  const W = 420, bx = 76, bw = 268, col = 5;
-  const H = topPad + roofH + ranks.length * fh + (hasBase ? 0 : 20) + botPad;
-  const parts = [];
-  let y = topPad;
-  // 옥상: 계단실(옥탑) + 물탱크 + 파라펫
-  parts.push(`<rect class="bld-roof" x="${bx + 16}" y="${y + 8}" width="54" height="${roofH - 8}" rx="3"/>`);
-  parts.push(`<rect class="bld-tank" x="${bx + 198}" y="${y + 14}" width="36" height="${roofH - 14}" rx="7"/>`);
-  parts.push(`<rect class="bld-slab" x="${bx - 6}" y="${y + roofH - 7}" width="${bw + 12}" height="7" rx="2"/>`);
-  y += roofH;
-  const groundY = topPad + roofH + ranks.filter(r => r >= 1).length * fh;
-  ranks.forEach(r => {
-    const cls = r < 0 ? "bld-b" : (r === 1 ? "bld-g" : "bld-u");
-    parts.push(`<rect class="${cls}" x="${bx}" y="${y}" width="${bw}" height="${fh}"/>`);
-    parts.push(`<rect class="bld-col" x="${bx}" y="${y}" width="${col}" height="${fh}"/>`);
-    parts.push(`<rect class="bld-col" x="${bx + bw - col}" y="${y}" width="${col}" height="${fh}"/>`);
-    parts.push(`<rect class="bld-col" x="${bx + bw / 2 - col / 2}" y="${y}" width="${col}" height="${fh}"/>`);
-    if (r === 1) {
-      // 1층: 큰 쇼윈도 + 출입문
-      parts.push(`<rect class="bld-win bld-win1" x="${bx + 16}" y="${y + 7}" width="86" height="${fh - 18}" rx="2"/>`);
-      parts.push(`<rect class="bld-win bld-win1" x="${bx + 112}" y="${y + 7}" width="86" height="${fh - 18}" rx="2"/>`);
-      parts.push(`<rect class="bld-door" x="${bx + 208}" y="${y + 4}" width="42" height="${fh - 10}" rx="2"/>`);
-    } else if (r < 0) {
-      // 지하: 높은 위치의 작은 창
-      for (let i = 0; i < 4; i++) parts.push(`<rect class="bld-win" x="${bx + 20 + i * 60}" y="${y + 13}" width="34" height="14" rx="2"/>`);
-    } else {
-      // 기준층: 창문 반복
-      for (let i = 0; i < 5; i++) parts.push(`<rect class="bld-win" x="${bx + 14 + i * 50}" y="${y + 9}" width="30" height="20" rx="2"/>`);
-    }
-    parts.push(`<rect class="bld-slab" x="${bx - 5}" y="${y + fh - 3}" width="${bw + 10}" height="3"/>`);
-    y += fh;
-  });
-  if (hasGround) {
-    parts.push(`<rect class="bld-ground" x="0" y="${groundY - 1.5}" width="${W}" height="3"/>`);
-    if (hasBase) {
-      const eh = Math.max(0, H - groundY - 1.5);
-      parts.push(`<rect class="bld-earth" x="0" y="${groundY + 1.5}" width="${bx}" height="${eh}"/>`);
-      parts.push(`<rect class="bld-earth" x="${bx + bw}" y="${groundY + 1.5}" width="${W - bx - bw}" height="${eh}"/>`);
-    }
-  }
-  return `<svg class="floor-bg-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">${parts.join("")}</svg>`;
+/* 건물 단면도 — 각 층 행이 곧 단면도의 한 층 칸.
+   배경 SVG를 따로 깔지 않고 행(grid) 자체에 외벽·슬래브·창문을 그려
+   화면 폭이나 줄바꿈이 달라져도 층선과 내용이 100% 일치한다. */
+function bldKindOf(label) {
+  const r = floorSortRank(label);
+  if (r === 1) return "ground";
+  if (r < 0 && r > -9999) return "base";
+  return "upper";
 }
 
-function floorStoreBgLabels(p) {
-  const out = [];
-  (p.floorRows || []).forEach(f => out.push(f.flrNoNm || `${f.flrGb === "지하" ? "지하 " : ""}${f.flrNo || ""}층`));
-  (p.stores || []).forEach(s => { if (s && s.floor != null && String(s.floor).trim()) out.push(storeFloorLabel(s.floor)); });
-  return out;
+function bldRowHtml(kind, floorLabel, subLabel, contentHtml) {
+  const wins = kind === "ground"
+    ? `<span class="bld-winrow" aria-hidden="true"><i></i><i></i><i></i><i class="bld-door"></i></span>`
+    : kind === "base"
+      ? `<span class="bld-winrow" aria-hidden="true"><i></i><i></i><i></i></span>`
+      : `<span class="bld-winrow" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
+  return `<div class="bld-row bld-kind-${kind}">` +
+    `<div class="bld-cell">${wins}<span class="bld-floor-tag">${escapeHtml(floorLabel)}${subLabel ? `<small>${escapeHtml(subLabel)}</small>` : ""}</span></div>` +
+    `<div class="bld-content">${contentHtml}</div>` +
+    `</div>`;
+}
+
+function buildingFrameHtml(rows) {
+  if (!rows || !rows.length) return "";
+  const parts = [];
+  parts.push(`<div class="bld-roof" aria-hidden="true"><span class="bld-roof-stair"></span><span class="bld-roof-tank"></span><span class="bld-roof-rail"></span><span class="bld-roof-label">옥상 · 파라펫</span></div>`);
+  let groundDone = false;
+  rows.forEach(r => {
+    if (!groundDone && r.kind === "base") {
+      parts.push(`<div class="bld-ground" aria-hidden="true"><span>지면</span></div>`);
+      groundDone = true;
+    }
+    parts.push(r.html);
+  });
+  if (!groundDone) parts.push(`<div class="bld-ground" aria-hidden="true"><span>지면</span></div>`);
+  parts.push(`<div class="bld-foundation" aria-hidden="true"></div>`);
+  return `<div class="bld-section">${parts.join("")}</div>`;
 }
 
 function renderFloorStoreHtml(p) {
@@ -3354,17 +3597,16 @@ function renderFloorStoreHtml(p) {
       g.items.push(s);
     });
     groups.sort((a, b) => floorSortRank(b.label) - floorSortRank(a.label));
-    const rows = groups.map(g => `
-      <div class="floor-row">
-        <div class="floor-tag">${escapeHtml(g.label)}</div>
-        <div class="floor-body">
-          ${g.items.map(s => `<div class="floor-store">${storeLineHtml(s)}</div>`).join("")}
-        </div>
-      </div>
-    `).join("");
+    const rows = groups.map(g => {
+      const kind = bldKindOf(g.label);
+      return {
+        kind,
+        html: bldRowHtml(kind, g.label, "", `<div class="floor-body">${g.items.map(s => `<div class="floor-store">${storeLineHtml(s)}</div>`).join("")}</div>`)
+      };
+    });
     return `
       <div class="floor-summary"><span>건축물대장 층별현황 정보 없음 · 상가정보 <strong>${stores.length}곳</strong></span></div>
-      ${rows}${note}
+      ${buildingFrameHtml(rows)}${note}
     `;
   }
 
@@ -3399,10 +3641,9 @@ function renderFloorStoreHtml(p) {
     </div>
   `;
 
-  const rows = groups.map(g => `
-    <div class="floor-row">
-      <div class="floor-tag">${escapeHtml(g.label)}</div>
-      <div class="floor-body">
+  const rows = groups.map(g => {
+    const kind = bldKindOf(g.label || g.key);
+    const body = `
         ${g.entries.map(f => `
           <div class="floor-use">${escapeHtml(f.mainPurps || "용도 미상")} <span class="floor-area">· ${fmtSqm(f.area)}</span></div>
           ${(f.etcPurps || f.strct) ? `<div class="floor-meta">${escapeHtml([f.etcPurps, f.strct].filter(Boolean).join(" · "))}</div>` : ""}
@@ -3411,10 +3652,9 @@ function renderFloorStoreHtml(p) {
           ${g.stores.length
             ? g.stores.map(s => `<div class="floor-store">${storeLineHtml(s)}</div>`).join("")
             : `<div class="floor-none">등록 업체 없음</div>`}
-        </div>
-      </div>
-    </div>
-  `).join("");
+        </div>`;
+    return { kind, html: bldRowHtml(kind, g.label, "", `<div class="floor-body">${body}</div>`) };
+  });
 
   const extra = unmatched.length ? `
     <div class="floor-extra">
@@ -3428,7 +3668,7 @@ function renderFloorStoreHtml(p) {
     </div>
   ` : "";
 
-  return summary + rows + extra + note;
+  return summary + buildingFrameHtml(rows) + extra + note;
 }
 
 function frFmtMan(v) {
@@ -3521,17 +3761,20 @@ function renderFloorRentHtml(p) {
     const estBlock = r.noSample
       ? `${ownHere}<div class="fr-none">인근 해당 층 표본 없음</div>`
       : `${ownHere}${ownHere ? `<div class="fr-none" style="padding-top:5px;">주변 호가 추정(참고)</div>` : ""}<div class="fr-nums">${cells.join("")}</div>${premLine}`;
-    return `<div class="fr-row">
+    const flLabel = r.label || r.floor || r.flrNoNm || r.flrNo || "";
+    const flSub = (r.ledgerLabels && r.ledgerLabels !== flLabel) ? r.ledgerLabels : "";
+    const kind = bldKindOf(flLabel || r.floor || r.label);
+    const content = `<div class="fr-row">
       <div class="fr-head">
-        <span class="fr-floor">${escapeHtml(r.label || r.floor)}${r.ledgerLabels && r.ledgerLabels !== (r.label || r.floor) ? `<small>${escapeHtml(r.ledgerLabels)}</small>` : ""}</span>
         ${areaTxt ? `<span class="fr-area">${escapeHtml(areaTxt)}</span>` : ""}
         <span class="${sampleCls}">${escapeHtml(sampleTxt)}</span>
       </div>
       ${estBlock}
     </div>`;
-  }).join("");
+    return { kind, html: bldRowHtml(kind, flLabel, flSub, content) };
+  });
 
-  return `${meta}${landNote}${rowsHtml}<div class="fr-caveat">${escapeHtml(fmtUnitWordText(fr.caveat || ""))}<br>${escapeHtml(fmtUnitWordText(fr.note || ""))}</div>`;
+  return `${meta}${landNote}${buildingFrameHtml(rowsHtml)}<div class="fr-caveat">${escapeHtml(fmtUnitWordText(fr.caveat || ""))}<br>${escapeHtml(fmtUnitWordText(fr.note || ""))}</div>`;
 }
 
 function fmtEokShort(won) {
@@ -3945,6 +4188,7 @@ function renderSidebar() {
     }
   } else if (appState.dtab === "land") {
     body.innerHTML = `
+      ${registryQuickBarHtml(p)}
       <div class="info-card">
         <h3>토지 가격</h3>
         <div class="kv-grid">
@@ -3974,6 +4218,7 @@ function renderSidebar() {
     bindJigaChartEvents();
   } else if (appState.dtab === "building") {
     body.innerHTML = `
+      ${registryQuickBarHtml(p)}
       <div class="info-card">
         <h3>건축물 대장 요약</h3>
         ${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}
@@ -3988,21 +4233,15 @@ function renderSidebar() {
         ${p.buildingSource ? `<div class="lp-note" style="margin-top:6px;"><strong style="color:var(--ink);">자료 출처</strong> ${escapeHtml(p.buildingSource)}${p.buildingSourceNote ? ` — ${escapeHtml(p.buildingSourceNote)}` : ""}</div>` : ""}
         <div style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;margin-top:6px;word-break:keep-all;">※ 건축HUB 건축물대장 API에는 위반건축물 여부 항목이 없어, 지자체 공개자료 연동 전까지는 '확인 불가'로 표시합니다.</div>
       </div>
-      <div class="info-card has-floor-bg" id="floorStoreCard">
-        ${buildingSectionSvg(floorStoreBgLabels(p))}
-        <div class="floor-bg-inner">
-          <h3>층별현황 · 입점 업체${(p.stores && p.stores.length) ? ` <span style="font-weight:700;color:var(--accent);">${p.stores.length}곳</span>` : ""}</h3>
-          ${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}
-          ${renderFloorStoreHtml(p)}
-        </div>
+      <div class="info-card" id="floorStoreCard">
+        <h3>층별현황 · 입점 업체${(p.stores && p.stores.length) ? ` <span style="font-weight:700;color:var(--accent);">${p.stores.length}곳</span>` : ""}</h3>
+        ${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}
+        ${renderFloorStoreHtml(p)}
       </div>
       ${(p.propKind !== "아파트" && p.floorRent) ? `
-      <div class="info-card has-floor-bg" id="floorRentCard">
-        ${buildingSectionSvg((Array.isArray(p.floorRent.rows) ? p.floorRent.rows : []).map(r => r.label || r.floor || r.flrNoNm || r.flrNo))}
-        <div class="floor-bg-inner">
-          <h3>층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span></h3>
-          ${renderFloorRentHtml(p)}
-        </div>
+      <div class="info-card" id="floorRentCard">
+        <h3>층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span></h3>
+        ${renderFloorRentHtml(p)}
       </div>` : ""}
     `;
   } else if (appState.dtab === "deals") {
@@ -4396,8 +4635,16 @@ function renderLandPlanCards(p, d) {
       </div>
       <details class="lp-details">
         <summary>조례 조문 보기 · ${escapeHtml(lim.bcr.article || "")} 건폐율 / ${escapeHtml(lim.far.article || "")} 용적률</summary>
-        <div class="lp-note"><strong style="color:var(--ink);">${escapeHtml(lim.bcr.text || "")}${lim.bcr.note ? ` (${escapeHtml(lim.bcr.note)})` : ""}</strong>${lim.bcr.lead ? `<div class="lp-lead">${escapeHtml(lim.bcr.lead)}</div>` : ""}</div>
-        <div class="lp-note" style="margin-top:8px;"><strong style="color:var(--ink);">${escapeHtml(lim.far.text || "")}${lim.far.note ? ` (${escapeHtml(lim.far.note)})` : ""}</strong>${lim.far.lead ? `<div class="lp-lead">${escapeHtml(lim.far.lead)}</div>` : ""}</div>
+        <div class="lp-ordinance">
+          <div class="lp-ordinance-title">건폐율 · ${escapeHtml(lim.bcr.article || "")}${lim.bcr.title ? ` <small>${escapeHtml(lim.bcr.title)}</small>` : ""}${lim.bcr.pct ? ` <span style="color:var(--accent);">→ ${escapeHtml(String(lim.bcr.pct))}%</span>` : ""}</div>
+          ${lim.bcr.text ? `<div class="lp-ordinance-text">${formatOrdinanceText(lim.bcr.text + (lim.bcr.note ? ` (${lim.bcr.note})` : ""))}</div>` : ""}
+          ${lim.bcr.lead ? formatOrdinanceText(lim.bcr.lead) : ""}
+        </div>
+        <div class="lp-ordinance">
+          <div class="lp-ordinance-title">용적률 · ${escapeHtml(lim.far.article || "")}${lim.far.title ? ` <small>${escapeHtml(lim.far.title)}</small>` : ""}${lim.far.pct ? ` <span style="color:var(--accent);">→ ${escapeHtml(String(lim.far.pct))}%</span>` : ""}</div>
+          ${lim.far.text ? `<div class="lp-ordinance-text">${formatOrdinanceText(lim.far.text + (lim.far.note ? ` (${lim.far.note})` : ""))}</div>` : ""}
+          ${lim.far.lead ? formatOrdinanceText(lim.far.lead) : ""}
+        </div>
       </details>`;
   } else {
     limitInner = `
@@ -4475,6 +4722,44 @@ function formatOrdText(text) {
     t = t.replace(/([.다])\s+(\d{1,3}\.\s)(?=[가-힣「(])/g, "$1\n$2");
   }
   return t;
+}
+
+/* 조례 조문 포매팅 — 항(①) · 호(1.) · 목(가.) · 단서(다만,)를 줄바꿈·들여쓰기하고
+   <개정 …>/<신설 …>/[전문개정 …] 이력은 작고 연한 글씨로 분리해 법령집처럼 읽기 쉽게 만든다. */
+function formatOrdinanceText(raw) {
+  let t = String(raw == null ? "" : raw).replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").trim();
+  if (!t) return "";
+  const hists = [];
+  t = t.replace(/<([^<>\n]{0,50}(?:개정|신설|제정|삭제)[^<>\n]{0,50})>|\[([^\[\]\n]{0,50}(?:전문개정|개정|신설)[^\[\]\n]{0,50})\]/g, (m) => {
+    hists.push(m);
+    return "\uE000" + (hists.length - 1) + "\uE001";
+  });
+  // 항(① ② ③ …) 앞 줄바꿈
+  t = t.replace(/\s*([①-⑳㉑-㉟])/g, "\n$1");
+  // 호(1. 2. 3. …) 앞 줄바꿈 — 날짜·소수점(2024.1.1, 3.5)은 건드리지 않는다
+  t = t.replace(/([.。)]|\s|^)(\d{1,3})\.\s*(?=[가-힣「(‘“"'])/g, "$1\n$2. ");
+  // 앞말에 공백 없이 붙어 나온 호(…이하2. / …한다3.)도 분리
+  t = t.replace(/(이하|이상|초과|미만|따름|한다|아니한다|제외한다|한정한다|포함한다|정한다|따른다|본다|말한다|있다|없다|된다|이다|아니하다|의한다)(\d{1,3})\.\s*(?=[가-힣「(‘“"'])/g, "$1\n$2. ");
+  // 목(가. 나. 다. …) 앞 줄바꿈 — 앞말에 붙어 나온 경우(이하나. / 한다.가.)도 분리
+  t = t.replace(/(이하|따름|한다|아니한다|제외한다|한정한다|포함한다|정한다|따른다|본다|말한다|있다|없다|된다|이다|아니하다|의한다)([가-하])\.\s*(?=[가-힣「(‘“"'])/g, "$1\n$2. ");
+  t = t.replace(/([.。)]|\s|^)([가-하])\.\s*(?=[가-힣「(‘“"'])/g, "$1\n$2. ");
+  // 단서(다만, / 단,) 앞 줄바꿈
+  t = t.replace(/\s*(다만,|단,)\s*/g, "\n$1 ");
+  const escWithHist = (s) => escapeHtml(s).replace(/\uE000(\d+)\uE001/g, (m, i) => {
+    const h = hists[Number(i)] || "";
+    return `<span class="ord-hist">${escapeHtml(h)}</span>`;
+  });
+  const lines = t.split("\n").map(s => s.replace(/[ \t]+/g, " ").trim()).filter(Boolean);
+  if (!lines.length) return "";
+  return `<div class="ord-fmt">` + lines.map(ln => {
+    let lv = 0;
+    let cls = "ord-lv0";
+    if (/^[①-⑳㉑-㉟]/.test(ln)) { lv = 0; cls = "ord-lv0"; }
+    else if (/^\d{1,3}\.\s*/.test(ln)) { lv = 1; cls = "ord-lv1"; }
+    else if (/^[가-하]\.\s*/.test(ln)) { lv = 2; cls = "ord-lv2"; }
+    else if (/^(다만,|단,)/.test(ln)) { lv = 1; cls = "ord-lv1 ord-clause"; }
+    return `<span class="ord-line ${cls}">${escWithHist(ln)}</span>`;
+  }).join("") + `</div>`;
 }
 
 function ensureOrdinance(o, jo, key) {
@@ -5861,6 +6146,10 @@ function closeInfoModal() {
     return;
   }
   appState.feasibilityModalPnu = null;
+  if (appState.roadviewModalOpen) {
+    appState.roadviewModalOpen = false;
+    if (kakaoState.roadviewOn) toggleKakaoRoadview(false, true);
+  }
   document.getElementById("infoModal").classList.remove("open");
 }
 
@@ -5911,6 +6200,78 @@ function showExtUrlModal(url, label) {
     });
   }
 }
+
+function showBibiToast(msg) {
+  let el = document.getElementById("toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "toast";
+    el.id = "toast";
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(showBibiToast._t);
+  showBibiToast._t = setTimeout(() => el.classList.remove("show"), 2800);
+}
+
+function copyTextFallback(text) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "readonly");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    ta.style.top = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    const ok = document.execCommand && document.execCommand("copy");
+    document.body.removeChild(ta);
+    return Boolean(ok);
+  } catch (e) {
+    return false;
+  }
+}
+
+async function openIrosWithAddress(addr) {
+  const clean = String(addr || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+  let ok = false;
+  try {
+    if (clean && navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(clean);
+      ok = true;
+    }
+  } catch (e) {
+    ok = false;
+  }
+  if (!ok && clean) ok = copyTextFallback(clean);
+  showBibiToast(ok
+    ? "주소가 복사됐어요! 인터넷등기소에서 붙여넣기 하세요"
+    : "인터넷등기소에서 주소를 직접 입력해 주세요");
+  try {
+    window.open("https://www.iros.go.kr/", "_blank", "noopener");
+  } catch (e) {
+    window.location.href = "https://www.iros.go.kr/";
+  }
+}
+
+function registryQuickBarHtml(p) {
+  const addr = String((p && (p.jibun || p.road)) || "").trim();
+  return `<div class="reg-quick-bar">
+    <span class="reg-quick-label">📄 등기부등본 <small>인터넷등기소 열람</small></span>
+    <button type="button" class="reg-open-btn" data-registry-open title="${escapeHtml(addr)} 주소를 복사하고 인터넷등기소 열기">등기부 열람 ↗</button>
+  </div>`;
+}
+
+document.addEventListener("click", (e) => {
+  const btn = e.target && e.target.closest ? e.target.closest("[data-registry-open]") : null;
+  if (!btn) return;
+  e.preventDefault();
+  const p = activeParcel();
+  openIrosWithAddress(p && (p.jibun || p.road) || "");
+});
 
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-ext-url]");
@@ -5982,6 +6343,7 @@ const kakaoState = {
   geocoder: null,
   mapType: "ROADMAP",
   districtOn: false,
+  roadviewOn: false,
   overlays: [],
   activePin: null,
   activePinKey: "",
@@ -6021,7 +6383,8 @@ function updateZoomLabel() {
   el.textContent = `확대 ${Math.round(appState.zoom)}`;
 }
 
-const ACTIVE_PIN_SVG = `<svg viewBox="0 0 36 46" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path d="M18 1.6C9.6 1.6 2.8 8.4 2.8 16.8c0 10.9 15.2 27.6 15.2 27.6s15.2-16.7 15.2-27.6C33.2 8.4 26.4 1.6 18 1.6z" fill="#DC2626" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/><circle cx="18" cy="16.8" r="6" fill="#ffffff"/></svg>`;
+/* 현재 필지 압정 핀 (📌📍 모양) — 붉은 둥근 핀 머리 + 하이라이트 + 은색 바늘이 기울어져 핀 끝이 필지 좌표에 닿는다 */
+const ACTIVE_PIN_SVG = `<svg viewBox="0 0 40 50" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><line x1="21.5" y1="27.5" x2="11.5" y2="46.5" stroke="#64748B" stroke-width="4.4" stroke-linecap="round"/><line x1="21.5" y1="27.5" x2="11.5" y2="46.5" stroke="#E2E8F0" stroke-width="2.2" stroke-linecap="round"/><circle cx="11.2" cy="47" r="1.7" fill="#475569"/><rect x="14.8" y="21.6" width="10" height="8.4" rx="2.6" fill="#991B1B" transform="rotate(-26 19.8 25.8)"/><circle cx="23.5" cy="15.5" r="12.2" fill="#B91C1C" stroke="#FFFFFF" stroke-width="2.4"/><circle cx="22.8" cy="14.9" r="10.2" fill="#E03131"/><ellipse cx="18.6" cy="10.2" rx="4.4" ry="2.9" fill="#FFFFFF" opacity="0.6" transform="rotate(-32 18.6 10.2)"/></svg>`;
 
 function renderMapPins(W, H, topLeftX, topLeftY) {
   const layer = document.getElementById("pinLayer");
@@ -6087,9 +6450,9 @@ function renderJibunLabels(W, H, topLeftX, topLeftY) {
     const aw = latLngToWorldPx(Number(active.lat), Number(active.lng), z);
     const ax = aw.x - topLeftX;
     const ay = aw.y - topLeftY;
-    if (ax > -80 && ay > -80 && ax < W + 80 && ay < H + 80) {
+        if (ax > -80 && ay > -80 && ax < W + 80 && ay < H + 80) {
       const lw = Math.max(76, aShort.length * 7 + 54);
-      placed.push({ x0: ax - lw / 2, x1: ax + lw / 2, y0: ay - 26, y1: ay + 34 });
+      placed.push({ x0: ax - 14, x1: ax + 46, y0: ay - 52, y1: ay + 34 });
     }
   }
   const cx = W / 2;
@@ -6496,6 +6859,7 @@ function setupKakaoMap() {
     : null;
   kakaoState.mapType = "ROADMAP";
   kakaoState.districtOn = false;
+  kakaoState.roadviewOn = false;
   kakaoState.overlays = [];
   kakaoState.activePin = null;
   kakaoState.activePinKey = "";
@@ -6523,6 +6887,11 @@ function setupKakaoMap() {
     if (!ll) return;
     const clickLat = ll.getLat();
     const clickLng = ll.getLng();
+    // 로드뷰 모드: 도로선 오버레이 위에서 클릭한 위치의 실시간 거리뷰를 연다.
+    if (kakaoState.roadviewOn) {
+      openKakaoRoadviewModal(clickLat, clickLng);
+      return;
+    }
     if (!kakaoState.geocoder) return;
     kakaoState.geocoder.coord2Address(clickLng, clickLat, (result, status) => {
       if (status !== kakao.maps.services.Status.OK || !result || !result.length) return;
@@ -6602,6 +6971,11 @@ function syncKakaoToolbar() {
     dbtn.classList.toggle("on", kakaoState.districtOn);
     dbtn.setAttribute("aria-pressed", kakaoState.districtOn ? "true" : "false");
   }
+  const rvbtn = document.getElementById("btnKakaoRoadview");
+  if (rvbtn) {
+    rvbtn.classList.toggle("on", !!kakaoState.roadviewOn);
+    rvbtn.setAttribute("aria-pressed", kakaoState.roadviewOn ? "true" : "false");
+  }
 }
 
 function setKakaoMapType(type) {
@@ -6618,7 +6992,64 @@ function setKakaoMapType(type) {
   if (kakaoState.districtOn) {
     try { map.addOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT); } catch (e) {}
   }
+  if (kakaoState.roadviewOn) {
+    try { map.addOverlayMapTypeId(kakao.maps.MapTypeId.ROADVIEW); } catch (e) {}
+  }
   syncKakaoToolbar();
+}
+
+function toggleKakaoRoadview(force, silent) {
+  const map = kakaoState.map;
+  if (!map) return;
+  const next = typeof force === "boolean" ? force : !kakaoState.roadviewOn;
+  try {
+    if (next) map.addOverlayMapTypeId(kakao.maps.MapTypeId.ROADVIEW);
+    else map.removeOverlayMapTypeId(kakao.maps.MapTypeId.ROADVIEW);
+  } catch (e) {
+    if (!silent) showBibiToast("로드뷰 도로선을 표시할 수 없어요");
+    return;
+  }
+  kakaoState.roadviewOn = next;
+  syncKakaoToolbar();
+  if (!silent) showBibiToast(next ? "로드뷰 모드 — 지도에서 위치를 클릭해 주세요" : "로드뷰 모드를 껐습니다");
+}
+
+/* 카카오 실시간 로드뷰 — 약관상 캡처·저장하지 않고 위젯으로만 표시한다. */
+function renderKakaoRoadviewInto(box, msgEl, lat, lng) {
+  if (!box) return;
+  if (!(window.kakao && kakao.maps && typeof kakao.maps.Roadview === "function" && typeof kakao.maps.RoadviewClient === "function")) {
+    if (msgEl) msgEl.textContent = "카카오 지도를 불러온 뒤 로드뷰를 볼 수 있어요.";
+    return;
+  }
+  try {
+    const pos = new kakao.maps.LatLng(Number(lat), Number(lng));
+    const client = new kakao.maps.RoadviewClient();
+    box.innerHTML = "";
+    const rv = new kakao.maps.Roadview(box);
+    client.getNearestPanoId(pos, 120, (panoId) => {
+      if (!panoId) {
+        box.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;min-height:180px;color:var(--ink-muted);font-size:12.5px;font-weight:700;">이 위치 주변 로드뷰가 없어요</div>`;
+        if (msgEl) msgEl.textContent = "이 위치 주변 로드뷰가 없어요";
+        return;
+      }
+      try { rv.setPanoId(panoId, pos); } catch (e) {}
+      if (msgEl) msgEl.textContent = "";
+    });
+  } catch (e) {
+    if (msgEl) msgEl.textContent = "이 위치 주변 로드뷰를 불러오지 못했어요.";
+  }
+}
+
+function openKakaoRoadviewModal(lat, lng) {
+  appState.roadviewModalOpen = true;
+  openModal("🛣️ 거리뷰",
+    `<div id="rvBox" style="width:100%;height:320px;min-height:220px;border-radius:10px;overflow:hidden;background:#0f172a;"></div>` +
+    `<div id="rvMsg" style="font-size:12px;color:var(--ink-muted);margin-top:8px;min-height:18px;">가장 가까운 로드뷰를 불러오는 중…</div>` +
+    `<div style="font-size:10.5px;color:var(--ink-muted);margin-top:4px;">※ 카카오 실시간 로드뷰 · 화면 캡처·저장 없음</div>`
+  );
+  setTimeout(() => {
+    renderKakaoRoadviewInto(document.getElementById("rvBox"), document.getElementById("rvMsg"), lat, lng);
+  }, 60);
 }
 
 function toggleKakaoDistrict(force) {
@@ -6966,8 +7397,8 @@ function renderKakaoActivePin(p) {
   const overlay = new kakao.maps.CustomOverlay({
     position: pos,
     content: el,
-    xAnchor: 0.5,
-    yAnchor: 1,
+    xAnchor: 0.275,
+    yAnchor: 0.94,
     zIndex: 5,
     clickable: false,
   });
@@ -7050,6 +7481,8 @@ function bindKakaoEvents() {
   });
   const dbtn = document.getElementById("btnKakaoDistrict");
   if (dbtn) dbtn.addEventListener("click", () => toggleKakaoDistrict());
+  const rvbtn = document.getElementById("btnKakaoRoadview");
+  if (rvbtn) rvbtn.addEventListener("click", () => toggleKakaoRoadview());
 
   window.addEventListener("resize", () => {
     if (kakaoState.active && kakaoState.map) {
@@ -7962,6 +8395,33 @@ function applyViewMode(mode, save = true) {
     });
   }
 })();
+/* placeholder 포커스 즉시 100% 숨김 (input·textarea 공통) — blur 시 복원, i18n 번역과도 충돌 없음 */
+(function initBibiPlaceholderHide() {
+  document.addEventListener("focusin", (e) => {
+    const el = e.target;
+    if (!el || (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")) return;
+    if (el.dataset && el.dataset.phActive === "1") return;
+    const cur = el.getAttribute("placeholder");
+    if (cur == null) return;
+    try {
+      el.dataset.phSaved = cur;
+      el.dataset.phActive = "1";
+    } catch (_) {}
+    el.setAttribute("placeholder", "");
+    try { el.placeholder = ""; } catch (_) {}
+  });
+  document.addEventListener("focusout", (e) => {
+    const el = e.target;
+    if (!el || (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")) return;
+    if (!el.dataset || el.dataset.phActive !== "1") return;
+    const saved = el.dataset.phSaved || "";
+    delete el.dataset.phActive;
+    el.dataset.phSaved = "";
+    el.setAttribute("placeholder", saved);
+    try { el.placeholder = saved; } catch (_) {}
+  });
+})();
+
 const _initAddrParam = (new URLSearchParams(window.location.search).get("addr") || "").trim();
 const _initAddr = _initAddrParam || "부산광역시 동래구 사직동 98-8";
 document.getElementById("searchInput").value = _initAddr;

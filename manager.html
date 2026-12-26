@@ -378,6 +378,28 @@
     padding: 6px 10px; cursor: pointer; white-space: nowrap;
   }
   .map-seg button.active { background: #2563eb; color: #fff; }
+  .map-seg button.rv-on { background: #0ea5e9; color: #fff; }
+  /* 📄 등기부등본 섹션 · 🛣️ 로드뷰 */
+  .registry-card { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; background: var(--card); margin-top: 4px; }
+  .registry-card + .registry-card { margin-top: 7px; }
+  .registry-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+  .reg-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; border: 1px solid var(--border); background: var(--card); color: var(--ink); }
+  .reg-chip.warn { border-color: #ef4444; background: rgba(239,68,68,.16); color: #fca5a5; }
+  html[data-theme="light"] .reg-chip.warn { color: #b91c1c; }
+  .reg-chip.ok { border-color: #10b981; background: rgba(16,185,129,.14); color: #6ee7b7; }
+  html[data-theme="light"] .reg-chip.ok { color: #047857; }
+  .reg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .reg-k { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+  .reg-v { font-size: 12.5px; font-weight: 800; color: var(--ink); word-break: keep-all; margin-top: 1px; }
+  .reg-v.warn { color: #f87171; }
+  html[data-theme="light"] .reg-v.warn { color: #b91c1c; }
+  .reg-list { margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--border); font-size: 11.5px; line-height: 1.55; color: var(--ink); word-break: keep-all; }
+  .reg-list b { color: var(--accent-text); }
+  .reg-note { font-size: 10.5px; color: var(--muted); line-height: 1.5; margin-top: 6px; word-break: keep-all; }
+  .reg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 7px; }
+  .reg-link { color: var(--accent-text); font-size: 11.5px; font-weight: 700; text-decoration: underline; }
+  .roadview-box { width: 100%; height: 230px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #0f172a; }
+  .roadview-msg { font-size: 11.5px; color: var(--muted); margin-top: 5px; min-height: 16px; }
   .map-ext-btns { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .map-ext-btns a {
     display: inline-flex; align-items: center; gap: 6px;
@@ -406,18 +428,23 @@
     backdrop-filter: blur(6px); height: 34px; box-sizing: border-box; align-items: center;
   }
   }
+  /* 면적 단위 토글 — index.html(매물분석) .unit-toggle과 완전히 동일한 모양 */
   .unit-toggle {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 40px; height: 30px; padding: 0 11px;
-    border: 1px solid var(--accent); border-radius: 999px;
-    background: var(--card); color: var(--accent-text, var(--accent));
+    border-radius: 999px;
+    border: 1px solid var(--accent);
+    background: var(--card);
+    color: var(--accent);
     font-size: 11.5px; font-weight: 800; letter-spacing: .01em;
     white-space: nowrap; cursor: pointer; flex: 0 0 auto;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-    transition: background .15s, color .15s, border-color .15s, transform .1s;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
   }
   .unit-toggle:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .unit-toggle:active { transform: scale(.97); }
+  .unit-toggle:active { transform: scale(0.97); }
+  html[data-theme="dark"] .unit-toggle { border-color: var(--accent-text); color: var(--accent-text); }
+  html[data-theme="dark"] .unit-toggle:hover { background: var(--accent-text); border-color: var(--accent-text); color: #fff; }
   .view-mode-seg { display: none; }
   html.is-mobile-device .view-mode-seg { display: inline-flex; }
   .vm-switch {
@@ -716,6 +743,7 @@
             <button type="button" class="active" data-maptype="road">🗺️ 일반</button>
             <button type="button" data-maptype="sky">🛰️ 위성</button>
             <button type="button" data-maptype="cadastral">▦ 지적도</button>
+            <button type="button" id="btnManagerRoadview" aria-pressed="false" title="로드뷰 도로선 보기 — 켜고 지도를 클릭하면 주변 거리뷰가 열립니다">🛣️ 로드뷰</button>
           </div>
         </div>
         <div class="map-ext-btns">
@@ -930,6 +958,22 @@
             <span id="listingPhotoHint" style="font-size:11px;color:var(--muted);">장당 8MB 이하, 최대 12장</span>
           </div>
         </div>
+        <div class="field full" id="listingRegistrySection" style="display:none;margin-top:4px;">
+          <label>📄 등기부등본 <span style="color:var(--muted);font-weight:500;">인터넷등기소 열람 · PDF 자동 분석</span></label>
+          <div id="registrySummaryBox"></div>
+          <div class="reg-actions">
+            <button type="button" class="btn btn-sm" id="btnRegistryOpen">등기부 열람 ↗</button>
+            <label class="btn btn-sm" id="btnRegistryUpload" style="cursor:pointer;margin:0;">+ 등기부 PDF 올리기
+              <input type="file" id="registryPdfInput" accept="application/pdf,.pdf" style="display:none;">
+            </label>
+            <span id="registryHint" style="font-size:11px;color:var(--muted);">PDF 10MB 이하 · 올리면 자동 분석</span>
+          </div>
+        </div>
+        <div class="field full" id="listingRoadviewSection" style="display:none;margin-top:4px;">
+          <label>🛣️ 외관 로드뷰 <span style="color:var(--muted);font-weight:500;">카카오 실시간 · 캡처·저장 없음</span></label>
+          <div class="roadview-box" id="listingRoadviewBox"></div>
+          <div class="roadview-msg" id="listingRoadviewMsg"></div>
+        </div>
         <div class="field full" id="listingLockBanner" style="display:none;background:rgba(100,116,139,.12);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:12px;font-weight:700;color:var(--heading);">
           🔒 계약진행·거래완료된 매물입니다. 수정·삭제할 수 없습니다. (확인·설명서 / 거래계약서는 당시 보관본으로 열람 가능)
         </div>
@@ -988,6 +1032,21 @@
       <button type="button" class="btn" id="btnPreviewLegal">👁️ 미리보기</button>
       <button type="button" class="btn" id="btnPrintLegal" style="display:none;">🖨️ 인쇄 / PDF</button>
       <button type="button" class="btn btn-primary" id="btnSaveLegal">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 카카오 실시간 거리뷰 모달 (지도 클릭) -->
+<div class="modal-bg" id="roadviewModal" style="z-index:275;">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-head">
+      <h3 id="roadviewTitle">🛣️ 거리뷰</h3>
+      <button type="button" class="btn btn-sm" data-close="roadviewModal">닫기</button>
+    </div>
+    <div class="modal-body" style="padding:12px;">
+      <div class="roadview-box" id="roadviewModalBox" style="height:300px;"></div>
+      <div class="roadview-msg" id="roadviewModalMsg"></div>
+      <div style="font-size:10.5px;color:var(--muted);margin-top:4px;">※ 카카오 실시간 로드뷰 · 화면 캡처·저장 없음</div>
     </div>
   </div>
 </div>
@@ -1944,6 +2003,7 @@ async function initKakaoMap() {
         kakao.maps.event.addListener(STATE.map, "click", async mouseEvent => {
           if (Date.now() < _suppressMapClickUntil) return;
           const ll = mouseEvent.latLng;
+          if (STATE._roadviewOn) { openRoadviewModal(ll.getLat(), ll.getLng()); return; }
           try {
             const d = await fetch(`api/quick_parcel?lat=${ll.getLat()}&lng=${ll.getLng()}`).then(r => r.json());
             if (!d || !d.ok || !d.address) return;
@@ -1986,6 +2046,317 @@ async function initKakaoMap() {
     document.getElementById("mapFallback").style.display = "flex";
   }
 }
+
+/* ── 🛣️ 카카오 실시간 로드뷰 (약관상 캡처·저장 없이 위젯으로만 표시) ── */
+function renderRoadviewInto(box, msgEl, lat, lng) {
+  if (!box) return;
+  if (!(window.kakao && kakao.maps && typeof kakao.maps.Roadview === "function" && typeof kakao.maps.RoadviewClient === "function")) {
+    if (msgEl) msgEl.textContent = "카카오 지도를 불러온 뒤 로드뷰를 볼 수 있어요.";
+    return;
+  }
+  try {
+    const pos = new kakao.maps.LatLng(Number(lat), Number(lng));
+    const client = new kakao.maps.RoadviewClient();
+    box.innerHTML = "";
+    const rv = new kakao.maps.Roadview(box);
+    client.getNearestPanoId(pos, 120, (panoId) => {
+      if (!panoId) {
+        box.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1;font-size:12.5px;font-weight:700;">이 위치 주변 로드뷰가 없어요</div>`;
+        if (msgEl) msgEl.textContent = "이 위치 주변 로드뷰가 없어요";
+        return;
+      }
+      try { rv.setPanoId(panoId, pos); } catch (e) {}
+      if (msgEl) msgEl.textContent = "";
+    });
+  } catch (e) {
+    if (msgEl) msgEl.textContent = "이 위치 주변 로드뷰를 불러오지 못했어요.";
+  }
+}
+
+function renderListingRoadview(it, locked) {
+  const sec = document.getElementById("listingRoadviewSection");
+  const box = document.getElementById("listingRoadviewBox");
+  const msg = document.getElementById("listingRoadviewMsg");
+  if (!sec || !box) return;
+  const lat = Number(it && it.lat), lng = Number(it && it.lng);
+  if (!it || !it.id || !Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+    sec.style.display = "none";
+    box.innerHTML = "";
+    return;
+  }
+  sec.style.display = "block";
+  box.innerHTML = "";
+  if (msg) msg.textContent = "외관 로드뷰를 불러오는 중…";
+  setTimeout(() => renderRoadviewInto(box, msg, lat, lng), 80);
+}
+
+function toggleManagerRoadview(force, silent) {
+  if (!STATE.map || !window.kakao) return;
+  const next = typeof force === "boolean" ? force : !STATE._roadviewOn;
+  try {
+    if (next) STATE.map.addOverlayMapTypeId(kakao.maps.MapTypeId.ROADVIEW);
+    else STATE.map.removeOverlayMapTypeId(kakao.maps.MapTypeId.ROADVIEW);
+  } catch (e) {
+    if (!silent) toast("로드뷰 도로선을 표시할 수 없어요");
+    return;
+  }
+  STATE._roadviewOn = next;
+  const btn = document.getElementById("btnManagerRoadview");
+  if (btn) {
+    btn.classList.toggle("rv-on", next);
+    btn.setAttribute("aria-pressed", next ? "true" : "false");
+  }
+  if (!silent) toast(next ? "로드뷰 모드 — 지도에서 위치를 클릭해 주세요" : "로드뷰 모드를 껐습니다");
+}
+
+function openRoadviewModal(lat, lng, label) {
+  openModal("roadviewModal");
+  document.getElementById("roadviewTitle").textContent = "🛣️ 거리뷰" + (label ? ` · ${label}` : "");
+  const box = document.getElementById("roadviewModalBox");
+  const msg = document.getElementById("roadviewModalMsg");
+  if (box) box.innerHTML = "";
+  if (msg) msg.textContent = "가장 가까운 로드뷰를 불러오는 중…";
+  setTimeout(() => renderRoadviewInto(box, msg, lat, lng), 80);
+}
+
+/* ── 📄 등기부등본 (PDF 업로드 → 자동 분석 → 확인·설명서 권리관계 반영) ── */
+function regWon(v) {
+  const n = Math.round(Number(v) || 0);
+  if (n <= 0) return "0원";
+  const comma = x => String(x).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const eok = Math.floor(n / 100000000);
+  const man = Math.round((n % 100000000) / 10000);
+  const parts = [];
+  if (eok) parts.push(`${eok}억`);
+  if (man) parts.push(`${comma(man)}만`);
+  if (!parts.length) return `${comma(n)}원`;
+  return parts.join(" ") + "원";
+}
+
+async function copyTextToClipboardMgr(text) {
+  const clean = String(text || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+  let ok = false;
+  try {
+    if (clean && navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(clean);
+      ok = true;
+    }
+  } catch (e) { ok = false; }
+  if (!ok && clean) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = clean;
+      ta.setAttribute("readonly", "readonly");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      ok = document.execCommand && document.execCommand("copy");
+      document.body.removeChild(ta);
+    } catch (e) { ok = false; }
+  }
+  return ok;
+}
+
+async function openIrosFromManager(addr) {
+  const ok = await copyTextToClipboardMgr(addr);
+  toast(ok ? "주소가 복사됐어요! 인터넷등기소에서 붙여넣기 하세요" : "인터넷등기소에서 주소를 직접 입력해 주세요");
+  try { window.open("https://www.iros.go.kr/", "_blank", "noopener"); }
+  catch (e) { window.location.href = "https://www.iros.go.kr/"; }
+}
+
+function buildRegistryLegalFields(reg) {
+  const owner = reg.owner || {};
+  const owners = Array.isArray(reg.owners) ? reg.owners : [];
+  const cautions = (reg.cautions || []).filter(c => !c.cancelled);
+  const mortgages = (reg.mortgages || []).filter(m => !m.cancelled);
+  const others = (reg.other_rights || []).filter(o => !o.cancelled);
+  let ownerTxt = owner.name
+    ? `소유자 ${owner.name}${owner.changed_at ? ` (소유권 변동일 ${owner.changed_at})` : ""}`
+    : "";
+  if (owners.length > 1) ownerTxt += `${ownerTxt ? " · " : ""}공유자 ${owners.length}명`;
+  if (reg.viewed_at) ownerTxt += `${ownerTxt ? " · " : ""}등기부 열람일 ${reg.viewed_at}`;
+  if (reg.property_kind && reg.property_kind !== "확인 안 됨") ownerTxt = `[${reg.property_kind}] ${ownerTxt}`.trim();
+  let otherTxt = mortgages.map(m => `${m.rank ? m.rank + "순위 " : ""}근저당권${m.creditor ? `(${m.creditor})` : ""} 채권최고액 ${regWon(m.max_claim)}`).join(" / ");
+  if (mortgages.length) otherTxt += ` · 합계 ${regWon(reg.max_claim_total)}`;
+  if (others.length) otherTxt += `${otherTxt ? " / " : ""}` + others.map(o => `${o.type || "기타"}${o.rank ? ` ${o.rank}순위` : ""}`).join(" / ");
+  if (cautions.length) otherTxt += `${otherTxt ? " / " : ""}` + cautions.map(c => `[주의] ${c.type}${c.rank ? ` ${c.rank}순위` : ""}`).join(", ");
+  if (!otherTxt) otherTxt = "소유권 외의 권리사항 없음(등기부등본 기준)";
+  const trustHit = cautions.find(c => c.type === "신탁");
+  const jointMort = mortgages.filter(m => m.joint);
+  const detailLines = [];
+  detailLines.push(`■ 소유자: ${owners.length ? owners.map(o => `${o.name}${o.share ? ` (지분 ${o.share})` : ""}`).join(", ") : "확인 안 됨"}`);
+  if (mortgages.length) detailLines.push(...mortgages.map(m => `■ 근저당권 ${m.rank ? m.rank + "순위 " : ""}: ${m.creditor || "채권자 미상"} · 채권최고액 ${regWon(m.max_claim)}${m.date ? ` · ${m.date}` : ""}`));
+  if (cautions.length) detailLines.push(...cautions.map(c => `■ 주의 권리(${c.type}) ${c.rank ? c.rank + "순위 " : ""}: ${c.date || ""}`));
+  if (others.length) detailLines.push(...others.map(o => `■ ${o.type} ${o.rank ? o.rank + "순위 " : ""}: ${o.detail || ""}`));
+  if (reg.viewed_at) detailLines.push(`■ 열람일시: ${reg.viewed_at}`);
+  return {
+    owner_rights: ownerTxt,
+    other_rights: otherTxt,
+    trust: trustHit ? `신탁등기 있음 — ${trustHit.detail || "수탁자 확인"}` : "해당 없음(등기부등본 기준)",
+    joint_mort: jointMort.length ? `${jointMort.map(m => regWon(m.max_claim)).join(", ")} (공동담보)` : "해당 없음(등기부등본 기준)",
+    reg_detail: detailLines.join("\n"),
+  };
+}
+
+function renderRegistrySection(it, locked) {
+  const sec = document.getElementById("listingRegistrySection");
+  const box = document.getElementById("registrySummaryBox");
+  const upWrap = document.getElementById("btnRegistryUpload");
+  const hint = document.getElementById("registryHint");
+  if (!sec || !box) return;
+  if (!it || !it.id) { sec.style.display = "none"; return; }
+  sec.style.display = "block";
+  if (upWrap) upWrap.style.display = locked ? "none" : "inline-flex";
+  if (hint) hint.style.display = locked ? "none" : "";
+  const openBtn = document.getElementById("btnRegistryOpen");
+  if (openBtn) openBtn.onclick = () => openIrosFromManager(it.address || "");
+  const ex = parseExtra(it);
+  const reg = ex.registry && typeof ex.registry === "object" ? ex.registry : null;
+  if (!reg) {
+    box.innerHTML = `<div class="registry-card"><div class="reg-note" style="margin-top:0;">올려 둔 등기부등본이 없습니다. 인터넷등기소에서 받은 PDF를 올리면 소유자·근저당·주의 권리를 자동으로 정리해 드려요.</div></div>`;
+    return;
+  }
+  const cautions = (reg.cautions || []).filter(c => !c.cancelled);
+  const mortgages = (reg.mortgages || []).filter(m => !m.cancelled);
+  const others = (reg.other_rights || []).filter(o => !o.cancelled);
+  const owner = reg.owner || {};
+  const chips = [];
+  if (reg.property_kind && reg.property_kind !== "확인 안 됨") chips.push(`<span class="reg-chip">${esc(reg.property_kind)}</span>`);
+  if (cautions.length) {
+    const seen = {};
+    cautions.forEach(c => { if (!seen[c.type]) { seen[c.type] = 1; chips.push(`<span class="reg-chip warn">⚠ ${esc(c.type)}</span>`); } });
+  } else if (reg.parsed) {
+    chips.push(`<span class="reg-chip ok">✓ 주의 권리 없음</span>`);
+  }
+  if (reg.viewed_at) chips.push(`<span class="reg-chip">열람 ${esc(reg.viewed_at)}</span>`);
+  else chips.push(`<span class="reg-chip warn">열람일 미확인</span>`);
+  const ownerLine = owner.name ? esc(owner.name) : "확인 안 됨";
+  const ownerSub = owner.changed_at ? `소유권 변동일 ${esc(owner.changed_at)}` : "";
+  const total = regWon(reg.max_claim_total || 0);
+  const mortList = mortgages.length
+    ? `<div class="reg-list">${mortgages.map(m => `<div><b>${m.rank ? esc(m.rank) + "순위 " : ""}근저당권</b> · ${esc(m.creditor || "채권자 미상")} · 채권최고액 ${regWon(m.max_claim)}${m.date ? ` <span style="color:var(--muted);">(${esc(m.date)})</span>` : ""}</div>`).join("")}</div>`
+    : "";
+  const warnList = cautions.length
+    ? `<div class="reg-list">${cautions.map(c => `<div><b style="color:#f87171;">⚠ ${esc(c.type)}</b>${c.rank ? ` ${esc(c.rank)}순위` : ""}${c.date ? ` · ${esc(c.date)}` : ""}<br><span style="font-size:10.5px;color:var(--muted);">${esc((c.detail || "").slice(0, 100))}</span></div>`).join("")}</div>`
+    : "";
+  const otherList = others.length
+    ? `<div class="reg-list">${others.map(o => `<div><b>${esc(o.type)}</b>${o.rank ? ` ${esc(o.rank)}순위` : ""}${o.date ? ` · ${esc(o.date)}` : ""}</div>`).join("")}</div>`
+    : "";
+  const warnNote = (reg.warnings || []).length
+    ? `<div class="reg-note" style="color:var(--amber);">※ ${(reg.warnings || []).map(esc).join(" ")}</div>` : "";
+  const fileLine = reg.file_url
+    ? `<a class="reg-link" href="${esc(reg.file_url)}" target="_blank" rel="noopener">원본 PDF 보기 ↗</a>`
+    : "";
+  const nameLine = reg.file_name ? `<span style="font-size:10.5px;color:var(--muted);">${esc(reg.file_name)}</span>` : "";
+  const actions = locked ? "" : `
+    <div class="reg-actions" style="margin-top:2px;">
+      <button type="button" class="btn btn-sm btn-primary" id="btnRegistryApplyLegal">📄 확인·설명서 권리관계 반영</button>
+      <button type="button" class="btn btn-sm" id="btnRegistryDelete">등기부 삭제</button>
+    </div>`;
+  box.innerHTML = `
+    <div class="registry-card">
+      <div class="registry-chips">${chips.join("")}</div>
+      <div class="reg-grid">
+        <div><div class="reg-k">소유자 (갑구)</div><div class="reg-v">${ownerLine}</div><div class="reg-k">${ownerSub}</div></div>
+        <div><div class="reg-k">근저당 채권최고액 합계 (을구)</div><div class="reg-v">${total}</div><div class="reg-k">${mortgages.length}건</div></div>
+      </div>
+      ${mortList}${warnList}${otherList}
+      ${fileLine ? `<div class="reg-list" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${fileLine}${nameLine}</div>` : (nameLine ? `<div class="reg-note">${nameLine}</div>` : "")}
+      ${warnNote}
+      ${actions}
+    </div>`;
+  const applyBtn = box.querySelector("#btnRegistryApplyLegal");
+  if (applyBtn) applyBtn.addEventListener("click", () => applyRegistryToLegal(it));
+  const delBtn = box.querySelector("#btnRegistryDelete");
+  if (delBtn) delBtn.addEventListener("click", async () => {
+    if (!confirm("이 매물의 등기부등본 분석·원본 PDF를 삭제할까요?")) return;
+    const r = await fetch(`api/manager/listings/${it.id}/registry-pdf`, { method: "DELETE" }).then(x => x.json()).catch(() => ({ ok: false }));
+    if (!r.ok) { toast(r.error || "삭제 실패"); return; }
+    await loadData();
+    const refreshed = STATE.listings.find(x => x.id === it.id);
+    if (refreshed) renderRegistrySection(refreshed, isLegalLocked(refreshed));
+    toast("등기부등본을 삭제했어요.");
+  });
+}
+
+async function applyRegistryToLegal(it) {
+  if (!it || !it.id) return;
+  const ex = parseExtra(it);
+  const reg = ex.registry || null;
+  if (!reg) { toast("먼저 등기부 PDF를 올려 주세요."); return; }
+  const fields = buildRegistryLegalFields(reg);
+  if (!ex.legal || typeof ex.legal !== "object") ex.legal = {};
+  ["disc_1", "disc_2", "disc_3", "disc_4"].forEach(tab => {
+    if (!ex.legal[tab] || typeof ex.legal[tab] !== "object") ex.legal[tab] = {};
+    Object.keys(fields).forEach(k => {
+      if (k === "reg_detail" && tab !== "disc_4") return;
+      if (fields[k]) ex.legal[tab][k] = fields[k];
+    });
+  });
+  const res = await fetch(`api/manager/listings/${it.id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ extra_json: ex }),
+  }).then(r => r.json()).catch(() => ({ ok: false }));
+  if (!res.ok) { toast(res.error || "반영 실패"); return; }
+  await loadData();
+  toast("확인·설명서 권리관계에 반영했어요! 📄 서식을 열어 확인해 보세요.");
+}
+
+document.addEventListener("change", async e => {
+  if (!e.target || e.target.id !== "registryPdfInput") return;
+  const f = (e.target.files || [])[0];
+  e.target.value = "";
+  const lid = Number(document.getElementById("fId").value || 0);
+  if (!lid || !f) return;
+  const hint = document.getElementById("registryHint");
+  if (f.size > 10 * 1024 * 1024) { toast("등기부 PDF는 10MB 이하만 올릴 수 있어요."); return; }
+  if (hint) hint.textContent = "등기부 분석 중…";
+  const fd = new FormData();
+  fd.append("file", f);
+  const r = await fetch(`api/manager/listings/${lid}/registry-pdf`, { method: "POST", body: fd }).then(x => x.json()).catch(() => ({ ok: false }));
+  if (hint) hint.textContent = "PDF 10MB 이하 · 올리면 자동 분석";
+  if (!r || !r.ok) { toast((r && r.error) || "등기부 업로드 실패"); return; }
+  await loadData();
+  const it = STATE.listings.find(x => x.id === lid);
+  if (it) renderRegistrySection(it, isLegalLocked(it));
+  const reg = r.registry || {};
+  toast(reg.parsed ? "등기부등본을 분석했어요!" : ((reg.warnings && reg.warnings[0]) || "등기부 PDF를 저장했어요."));
+});
+
+/* placeholder 포커스 즉시 100% 숨김 (input·textarea 공통) — blur 시 복원, i18n 번역과도 충돌 없음 */
+(function initMgrPlaceholderHide() {
+  document.addEventListener("focusin", (e) => {
+    const el = e.target;
+    if (!el || (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")) return;
+    if (el.dataset && el.dataset.phActive === "1") return;
+    const cur = el.getAttribute("placeholder");
+    if (cur == null) return;
+    try {
+      el.dataset.phSaved = cur;
+      el.dataset.phActive = "1";
+    } catch (_) {}
+    el.setAttribute("placeholder", "");
+    try { el.placeholder = ""; } catch (_) {}
+  });
+  document.addEventListener("focusout", (e) => {
+    const el = e.target;
+    if (!el || (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")) return;
+    if (!el.dataset || el.dataset.phActive !== "1") return;
+    const saved = el.dataset.phSaved || "";
+    delete el.dataset.phActive;
+    el.dataset.phSaved = "";
+    el.setAttribute("placeholder", saved);
+    try { el.placeholder = saved; } catch (_) {}
+  });
+})();
+
+(function bindManagerRoadviewBtn() {
+  const btn = document.getElementById("btnManagerRoadview");
+  if (btn) btn.addEventListener("click", () => toggleManagerRoadview());
+})();
 
 function renderUserHeader() {
   const badge = document.getElementById("userBadge");
@@ -2206,7 +2577,10 @@ async function loadData() {
 }
 
 function openModal(id) { document.getElementById(id).classList.add("open"); }
-function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+function closeModal(id) {
+  if (id === "roadviewModal" && STATE._roadviewOn) toggleManagerRoadview(false, true);
+  document.getElementById(id).classList.remove("open");
+}
 
 function sqmToInputVal(sqm) {
   const n = Number(sqm || 0);
@@ -2404,6 +2778,8 @@ function openAddModal(prefillAddr = "") {
   setOfficialReadonly(false);
   setListingFormLocked(false);
   renderListingPhotos(null, false);
+  renderRegistrySection(null, false);
+  renderListingRoadview(null, false);
   const gh = document.getElementById("geoHint");
   gh.style.display = "none";
   gh.textContent = "";
@@ -2563,6 +2939,8 @@ function openEditModal(id) {
   setOfficialReadonly(false);
   setListingFormLocked(locked);
   renderListingPhotos(it, locked);
+  renderRegistrySection(it, locked);
+  renderListingRoadview(it, locked);
   renderExistingOnParcel(it.address);
   _lastLookupFloorRows = [];
   syncDealUnitVisibility();
@@ -3114,6 +3492,7 @@ document.querySelectorAll("[data-maptype]").forEach(btn => {
       btn.setAttribute("aria-pressed", STATE._districtOn ? "true" : "false");
       return;
     }
+    if (STATE._roadviewOn) { try { STATE.map.addOverlayMapTypeId(kakao.maps.MapTypeId.ROADVIEW); } catch (e) {} }
     document.querySelectorAll("[data-maptype]").forEach(x => {
       const on = x === btn;
       x.classList.toggle("active", on);
