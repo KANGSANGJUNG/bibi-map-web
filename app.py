@@ -570,6 +570,142 @@ def _fintate_building_note(detail):
     return FINTATE_BUILDING_NOTE
 
 
+# ---------------------------------------------------------------------------
+# 건축 인허가 이력(건축물대장 대수선·증축·개축·용도변경) — 국토교통부 건축HUB 건축인허가 정보
+#   · 공공데이터포털 '건축HUB_건축인허가정보 서비스'(건축인허가 기본개요·대수선 등)의 공개 자료를
+#     공개 MCP 서버(mcp.gomdori.app/archhub, data.go.kr 실측값 그대로)로 조회해 필지별 연혁을 파싱한다.
+#   · 응답에 없는 항목은 만들어 내지 않는다(조회 실패 시 ok=False, 이력 없음은 events=[]).
+#   · 과호출 방지를 위해 7일 캐시한다.
+# ---------------------------------------------------------------------------
+ARCHHUB_MCP_URL = "https://mcp.gomdori.app/archhub"
+PERMIT_HISTORY_TTL = 7 * 86400
+PERMIT_HISTORY_SOURCE = "건축HUB 건축인허가 (공공데이터포털 data.go.kr)"
+PERMIT_HISTORY_NOTE = "건축HUB 인허가·철거멸실·가설건축물 대장 기준 — 등재 지연·누락 가능. 건축물대장 열람으로 대조해 확정하세요."
+PERMIT_ALTER_TYPES = ("증축", "개축", "대수선", "용도변경", "재축", "이전")
+PERMIT_REMODEL_TYPES = ("증축", "개축", "대수선", "용도변경")
+
+
+def _parse_permit_history_text(txt):
+    """archhub parcel_history 응답 텍스트 → 이벤트 목록."""
+    events = []
+    cur = None
+    for raw in str(txt or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("■"):
+            body = line.lstrip("■ ").strip()
+            m = re.match(r"(\d{4}-\d{2}-\d{2})\s*(\S+)\s*[—\-]\s*(.*)$", body)
+            if not m:
+                cur = None
+                continue
+            tail = m.group(3).strip()
+            name = ""
+            if " — " in tail:
+                tail, name = tail.split(" — ", 1)
+                name = name.strip()
+            parts = [p.strip() for p in tail.split("·") if p.strip()]
+            gubun = parts[0] if parts and len(parts[0]) <= 8 and not parts[0].startswith("(") else ""
+            if parts and parts[0].startswith("("):
+                gubun = ""
+            use = parts[1] if gubun and len(parts) > 1 else (parts[0] if not gubun and parts else "")
+            area_txt = ""
+            for p in parts:
+                if p.startswith("연면적") or "존치만료" in p:
+                    area_txt = (area_txt + " · " + p).strip(" · ") if area_txt else p
+            cur = {
+                "date": m.group(1), "kind": m.group(2), "gubun": gubun,
+                "use": use, "area_text": area_txt, "name": name, "progress": "",
+            }
+            events.append(cur)
+        elif cur is not None and (line.startswith("착공") or line.startswith("사용승인") or "사용승인" in line):
+            cur["progress"] = line
+    return events
+
+
+def _permit_history_cached(pnu):
+    """PNU → 건축 인허가 이력(대수선·증축·개축·용도변경 포함). 조회 실패는 None(캐시 안 함)."""
+    if not (isinstance(pnu, str) and re.fullmatch(r"\d{19}", pnu or "")):
+        return None
+    key = f"permit_hist3:{pnu}"
+    hit = _cache_read(key, PERMIT_HISTORY_TTL)
+    if hit is not None:
+        return hit or None
+    sg, bd = pnu[:5], pnu[5:10]
+    try:
+        bun = str(int(pnu[11:15]))
+        ji = str(int(pnu[15:19]))
+    except Exception:
+        return None
+    payload = {
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "parcel_history", "arguments": {"sigungu_code": sg, "bdong_code": bd, "bun": bun, "ji": ji}},
+    }
+    try:
+        r = requests.post(
+            ARCHHUB_MCP_URL, json=payload,
+            headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream"},
+            timeout=4.0,
+        )
+        if r.status_code != 200:
+            return None
+        r.encoding = "utf-8"
+        msg = None
+        buf = []
+        for line in r.text.splitlines():
+            line = line.rstrip("\r")
+            if line.startswith("data:"):
+                buf.append(line[5:].strip())
+            elif not line.strip() and buf:
+                try:
+                    msg = json.loads("\n".join(buf))
+                except Exception:
+                    msg = None
+                buf = []
+                if msg is not None:
+                    break
+        if msg is None and buf:
+            try:
+                msg = json.loads("\n".join(buf))
+            except Exception:
+                msg = None
+        if not isinstance(msg, dict) or "result" not in msg:
+            return None
+        res = msg.get("result") or {}
+        content = res.get("content") or []
+        txt = ""
+        for c in content:
+            if isinstance(c, dict) and c.get("type") == "text":
+                txt = c.get("text") or ""
+                break
+        if not txt:
+            txt = ((res.get("structuredContent") or {}).get("result")) or ""
+        if not txt:
+            return None
+    except Exception:
+        return None
+    if "NOT_FOUND" in txt or "필지 연혁 없음" in txt:
+        out = {
+            "ok": True, "source": PERMIT_HISTORY_SOURCE, "events": [], "alterations": [],
+            "remodel": False, "badge": "", "note": "건축HUB 건축인허가 대장에서 이 필지의 인허가 이력을 찾지 못했습니다(등재 누락 가능). " + PERMIT_HISTORY_NOTE,
+        }
+        _cache_write(key, out)
+        return out
+    events = _parse_permit_history_text(txt)
+    alters = [e for e in events if e.get("gubun") in PERMIT_ALTER_TYPES]
+    remodels = [e for e in alters if e.get("gubun") in PERMIT_REMODEL_TYPES]
+    badge = ""
+    if remodels:
+        latest = sorted(remodels, key=lambda e: e.get("date") or "")[-1]
+        badge = f"리모델링({latest['gubun']} {str(latest.get('date') or '')[:7]})"
+    out = {
+        "ok": True, "source": PERMIT_HISTORY_SOURCE, "events": events, "alterations": alters,
+        "remodel": bool(remodels), "badge": badge, "note": PERMIT_HISTORY_NOTE,
+    }
+    _cache_write(key, out)
+    return out
+
+
 CM_BUILDING_URL = "https://www.conmarket.net/api/recommendations/lots/current-building"
 CM_BUILDING_TTL = 24 * 3600
 CM_BUILDING_SOURCE = "콘마켓 건축물 요약 (공적 대장과 차이 가능)"
@@ -850,6 +986,45 @@ def _kakao_address_candidates(query: str, limit: int = 5):
             "category": d.get("address_type") or "",
         })
     return out
+
+
+def _kakao_reverse_jibun(lat, lng):
+    """좌표 → 지번 주소·PNU 역지오코딩(Kakao Local coord2address). 키가 없으면 None."""
+    if not KAKAO_REST_API_KEY:
+        return None
+    try:
+        r = requests.get(
+            "https://dapi.kakao.com/v2/local/geo/coord2address.json",
+            params={"x": lng, "y": lat, "input_coord": "WGS84"},
+            headers={"Authorization": f"KakaoAK {KAKAO_REST_API_KEY}"},
+            timeout=5,
+        )
+        if r.status_code != 200:
+            return None
+        docs = r.json().get("documents") or []
+    except Exception:
+        return None
+    for d in docs:
+        addr = d.get("address") or {}
+        jibun = (addr.get("address_name") or "").strip()
+        if not jibun:
+            continue
+        bcode = str(addr.get("b_code") or "").strip()
+        pnu = ""
+        m = re.search(r"(?:동|읍|면|리)\s*(산)?\s*(\d{1,4})(?:-(\d{1,4}))?", jibun)
+        if bcode.isdigit() and len(bcode) == 10 and m:
+            bun = m.group(2).zfill(4)
+            ji = (m.group(3) or "0").zfill(4)
+            gbn = "2" if m.group(1) else "1"
+            pnu = f"{bcode}{gbn}{bun}{ji}"
+        road = ((d.get("road_address") or {}).get("address_name") or "").strip()
+        return {"jibun": jibun, "road": road, "pnu": pnu, "source": "Kakao Map"}
+    return None
+
+
+def _is_road_name_address(text):
+    """'서울 마포구 와우산로7길 18'처럼 도로명(로·길 + 번호) 주소인지."""
+    return bool(re.search(r"[가-힣0-9]+(?:로|길)\s*\d{1,5}(?:-\d{1,5})?", text or ""))
 
 
 def _kakao_keyword_candidates(query: str, limit: int = 5):
@@ -2098,6 +2273,7 @@ def _fintate_nearby_dots(lat, lng, prop_kind, radius=FINTATE_NEARBY_RADIUS_M):
             "pnu": pnu,
             "lat": x.get("lat"), "lon": x.get("lon"),
             "structureType": x.get("structureType") or "",
+            "pnuSource": x.get("pnuSource") or "",
             "dealDate": d[:10], "dealAmount": float(x.get("dealAmount") or 0),
             "area": float(x.get("area") or 0), "landArea": float(x.get("landArea") or 0),
             "buildingUse": x.get("buildingUse") or "", "useLabel": x.get("useLabel") or "",
@@ -2118,7 +2294,9 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu=""):
     if prop_kind not in FINTATE_NEARBY_TYPE:
         return []
     out = []
-    for x in _fintate_nearby_dots(lat, lng, prop_kind):
+    dots = _fintate_nearby_dots(lat, lng, prop_kind)
+    multi_cands = []
+    for x in dots:
         pnu = x.get("pnu") or ""
         if target_pnu and pnu == target_pnu:
             continue
@@ -2135,6 +2313,14 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu=""):
         b_area = float(x.get("area") or 0)
         if won <= 0:
             continue
+        if prop_kind == "토지" and b_area > 0 and land_area > 0 and b_area < land_area * 0.9:
+            # 지목 도로 등 특수 필지의 저가 지분거래(거래면적 < 대지면적) 이상치 제외
+            continue
+        try:
+            if int(x.get("dealCount") or 0) > 1:
+                multi_cands.append((dist, pnu, x.get("lat"), x.get("lon")))
+        except Exception:
+            pass
         jibun = _jibun_from_pnu(pnu)
         same_dong = bool(target_pnu) and len(target_pnu) == 19 and pnu[:10] == target_pnu[:10]
         if prop_kind == "상업·업무":
@@ -2172,6 +2358,83 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu=""):
         if area > 0:
             item["unit_man_py"] = int(round((won / 10000) / (area / PY_SQM)))
         out.append(item)
+    # dots 는 필지마다 최신 거래 1건만 주므로, 거리가 가까운 다거래 필지는 필지 전체 거래(최근 7년)를 붙여
+    # 누락된 최근 거래(예: 사직동 107-22 주변 사직동 58-22의 2023·2021년 거래)까지 비교사례에 반영한다.
+    multi_cands.sort(key=lambda t: t[0])
+    pick = []
+    seen_m = set()
+    for dist, pnu, dlat, dlon in multi_cands:
+        if pnu in seen_m:
+            continue
+        seen_m.add(pnu)
+        pick.append((dist, pnu, dlat, dlon))
+        if len(pick) >= 30:
+            break
+    if pick:
+        have = {(t.get("f_pnu"), t.get("deal_ymd"), int(round(float(t.get("price_won") or 0)))) for t in out}
+        try:
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                rows_map = dict(zip([p[1] for p in pick], ex.map(lambda p: _fintate_parcel_trades(p[1]), pick)))
+        except Exception:
+            rows_map = {}
+        min_ymd = f"{time.localtime().tm_year - 7:04d}-01-01"
+        for dist, pnu, dlat, dlon in pick:
+            for row in rows_map.get(pnu) or []:
+                if row.get("canceledAt"):
+                    continue
+                if FINTATE_KIND_BY_TYPE.get(row.get("propertyType") or "") != prop_kind:
+                    continue
+                dd = str(row.get("dealDate") or "")[:10]
+                m2 = re.match(r"(\d{4})-(\d{2})-(\d{2})", dd)
+                if not m2 or dd < min_ymd:
+                    continue
+                w2 = float(row.get("dealAmount") or 0)
+                if w2 <= 0:
+                    continue
+                la = float(row.get("ledgerSiteArea") or row.get("platArea") or 0)
+                ba = float(row.get("exclusiveArea") or row.get("dealArea") or row.get("totalArea") or 0)
+                if (pnu, dd, int(round(w2))) in have:
+                    continue
+                if prop_kind == "상업·업무":
+                    a2 = ba
+                    e2 = la if la > 0 else ba
+                elif prop_kind == "토지":
+                    da = float(row.get("dealArea") or 0)
+                    if da > 0 and la > 0 and da < la * 0.9:
+                        continue
+                    e2 = la if la > 0 else ba
+                    a2 = e2
+                else:
+                    e2 = la if la > 0 else ba
+                    a2 = e2
+                if e2 <= 0:
+                    continue
+                jibun2 = _jibun_from_pnu(pnu)
+                same_dong2 = bool(target_pnu) and len(target_pnu) == 19 and pnu[:10] == target_pnu[:10]
+                name2 = f"{umd} {jibun2}".strip() if (same_dong2 and umd) else (f"인근 지번 {jibun2}" if jibun2 else "인근 필지")
+                it2 = {
+                    "kind": prop_kind,
+                    "lat": dlat, "lng": dlon,
+                    "umd_nm": f"반경 {int(round(dist))}m",
+                    "jibun": "",
+                    "name": name2,
+                    "area": a2,
+                    "floor": "" if row.get("floorNo") in (None, "") else str(row.get("floorNo")),
+                    "deal_amount": f"{int(round(w2 / 10000)):,}",
+                    "deal_ym": f"{m2.group(1)}{m2.group(2)}",
+                    "deal_day": m2.group(3),
+                    "deal_ymd": dd,
+                    "source": "핀테이트",
+                    "f_pnu": pnu,
+                    "cm_pnu": "", "cm_pid": "",
+                    "price_won": w2, "price_py_won": 0.0,
+                    "land_extent": e2,
+                    "dist_m": round(dist, 1),
+                }
+                if a2 > 0:
+                    it2["unit_man_py"] = int(round((w2 / 10000) / (a2 / PY_SQM)))
+                out.append(it2)
+                have.add((pnu, dd, int(round(w2))))
     out.sort(key=lambda t: (float(t.get("dist_m") or 0), str(t.get("deal_ymd") or "")))
     return out
 
@@ -3241,7 +3504,7 @@ def _comp_bld_est_at_year(detail, deal_year, unit_won_m2):
             continue
         useful_life, _ = _useful_life_years(b.get("structure") or "")
         age = max(0, (int(deal_year) if deal_year else yr) - yr)
-        remain_ratio = max(0.10, round(1.0 - (age / float(useful_life)) * 0.90, 4))
+        remain_ratio = max(0.20, round(1.0 - (age / float(useful_life)) * 0.90, 4))
         total_bld += int(round(area * unit_won_m2 * remain_ratio))
     return total_bld
 
@@ -3270,7 +3533,7 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
     strct_raw = building.get("strct") or ""
     useful_life, strct_label = _useful_life_years(strct_raw)
     age = max(0, int(now_year) - bld_year)
-    remain_ratio = max(0.10, round(1.0 - (age / float(useful_life)) * 0.90, 4))
+    remain_ratio = max(0.20, round(1.0 - (age / float(useful_life)) * 0.90, 4))
     replacement_new = int(round(tot_area * unit_won_m2))
     bld_est = int(round(replacement_new * remain_ratio))
 
@@ -3411,8 +3674,8 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
     strct_raw = building.get("strct") or ""
     useful_life, strct_label = _useful_life_years(strct_raw)
     age = max(0, int(now_year) - bld_year)
-    # 정액법 감가 (내용연수 경과 시 최소 잔존가치 10% 유지)
-    remain_ratio = max(0.10, round(1.0 - (age / float(useful_life)) * 0.90, 4))
+    # 정액법 감가 (내용연수 경과 시 최소 잔존가치 20% 유지 — 전국 백테스트 반영)
+    remain_ratio = max(0.20, round(1.0 - (age / float(useful_life)) * 0.90, 4))
     unit_won_m2 = int((BUILD_COST_REF.get("official") or {}).get("won_per_m2") or 1920997)
     unit_man_py = int((BUILD_COST_REF.get("official") or {}).get("man_per_pyeong") or 635)
     replacement_new = int(round(tot_area * unit_won_m2))
@@ -3604,12 +3867,31 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
 
     records = []
     probed = 0
+    self_excluded = 0
+    target_jibun_key = _jibun_key(extract_jibun((land or {}).get("loc") or (found or {}).get("address") or "") or "")
 
     ratio_lo = _ratio_floor(prop_kind, land)
 
+    def _is_target_self(c):
+        """자기거래 누수(LOO) 차단: pnu 일치, 또는 거래 25m 이내이면서 같은 동·지번."""
+        p = str(c.get("pnu") or "")
+        if target_pnu and p == str(target_pnu):
+            return True
+        try:
+            dist = float(c.get("dist_m") or 0)
+        except Exception:
+            dist = 0.0
+        if dist <= 25 and target_jibun_key:
+            lbl = c.get("label") or c.get("name") or ""
+            jk = _jibun_key(extract_jibun(lbl) or "")
+            um = extract_umd(lbl)
+            if jk == target_jibun_key and (not um or not target_umd or um == target_umd):
+                return True
+        return False
+
     def _probe(n):
         """최신 거래부터 n번째 후보까지 주소·PNU를 확인하고 연도별 공시지가로 배수·급지·가중치를 계산한다."""
-        nonlocal probed
+        nonlocal probed, self_excluded
         n = min(len(cands), n)
         if n <= probed:
             return
@@ -3620,9 +3902,15 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                 list(ex.map(_resolve, batch))
         except Exception:
             pass
-        resolved = [c for c in batch if c.get("pnu")]
-        for c in resolved:
+        all_resolved = [c for c in batch if c.get("pnu")]
+        for c in all_resolved:
             _label_from_pnu(c)
+        resolved = []
+        for c in all_resolved:
+            if _is_target_self(c):
+                self_excluded += 1
+            else:
+                resolved.append(c)
         jiga_map = {}
         if resolved:
             try:
@@ -3655,12 +3943,20 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                     now_jiga = rows[-1]["won"] if rows else None
                     grade = (now_jiga / target_jiga) if now_jiga else None
                     grade_basis = "최신연도"
+                area_sim = 1.0
+                try:
+                    comp_area = float(c.get("land_extent") or 0)
+                    if target_area > 0 and comp_area > 0:
+                        area_sim = 1.0 / (1.0 + abs(math.log(target_area / comp_area)))
+                except Exception:
+                    area_sim = 1.0
                 rec.update({
                     "ratio": ratio,
                     "ratio_out": ratio < ratio_lo or ratio > VAL_RATIO_HI,
                     "special": ext < VAL_MIN_AREA_M2 or price < VAL_MIN_PRICE_WON,
                     "grade": grade, "grade_basis": grade_basis,
-                    "weight": 0.5 ** (rec["age"] / VAL_HALF_LIFE_YEARS),
+                    "weight": (0.5 ** (rec["age"] / VAL_HALF_LIFE_YEARS)) * area_sim,
+                    "area_sim": round(area_sim, 3),
                 })
             records.append(rec)
 
@@ -3796,9 +4092,19 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
     common_txt = (
         f"최근 {int(VAL_RECENT_YEARS)}년 거래를 우선하고(3건 미만이면 {int(VAL_WIDEN_YEARS)}년→전체로 확장), "
         f"오래된 거래일수록 가중치를 낮춰(반감기 {VAL_HALF_LIFE_YEARS:g}년) 가중 중앙값을 씁니다. "
+        f"대상과 대지면적이 비슷한 사례에 가중치를 더 주고(1/(1+|ln(면적비)|)), "
+        f"대상 필지 자신의 거래(자기거래)는 비교사례에서 제외합니다. "
         f"{grade_txt}. 배수 {ratio_lo:g}~{VAL_RATIO_HI:g} 밖 이상치와 "
         f"{VAL_MIN_AREA_M2:g}㎡ 미만·{int(VAL_MIN_PRICE_WON / 10000):,}만원 미만 특수거래는 제외합니다."
     )
+    if prop_kind == "토지":
+        jm_t = str((land or {}).get("jimok") or "").strip()
+        if jm_t in ("도로", "구거", "하천", "제방", "철도용지", "수도용지", "유지", "공원", "광장", "묘지", "사적지"):
+            common_txt += (
+                f" 이 토지는 지목이 '{jm_t}'이라 일반 대지보다 공시지가 대비 시장 배수가 낮게 형성될 수 있어 "
+                f"주의가 필요합니다(참고)."
+            )
+        common_txt += " 거래면적이 대지면적에 못 미치는 지분거래(거래면적 < 대지면적 90%)는 제외합니다."
     if window_txt != "최근 7년":
         common_txt += f" (최근 {int(VAL_RECENT_YEARS)}년 표본 부족 → {window_txt} 기준)"
     bld_year = 0
@@ -3869,8 +4175,9 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             "basis": "거래연도 공시지가 ÷ 대상 같은 연도 공시지가",
             "applied": not sel["relaxed"], "relaxed": sel["relaxed"],
         },
-        "weight_rule": f"0.5^(경과연수/{VAL_HALF_LIFE_YEARS:g}년) 가중 중앙값",
+        "weight_rule": f"0.5^(경과연수/{VAL_HALF_LIFE_YEARS:g}년) × 1/(1+|ln(대상면적/사례면적)|) 가중 중앙값",
         "candidate_count": probed,
+        "self_excluded_count": self_excluded,
         "dropped_count": sel["drop_ratio"] + sel["drop_special"],
         "ratio_outlier_count": sel["drop_ratio"],
         "special_excluded_count": sel["drop_special"],
@@ -6193,10 +6500,20 @@ def lookup():
     places = run_maps_lookup(q)
     if not places:
         return jsonify(ok=False, error="해당 주소의 좌표를 찾지 못했습니다."), 404
-    found = places[0]
+    found = dict(places[0])
+    # 도로명 주소(로·길) 조회이거나 지번/PNU가 비면, 좌표로 역지오코딩해 지번 주소 + PNU를 먼저 확보한다.
+    road_like = _is_road_name_address(q) or _is_road_name_address(found.get("address") or "")
+    if road_like or not extract_jibun(found.get("address") or ""):
+        rev = _kakao_reverse_jibun(found.get("lat"), found.get("lng"))
+        if rev and rev.get("jibun"):
+            found["road_address"] = rev.get("road") or (found.get("address") if road_like else "")
+            found["address"] = rev["jibun"]
+            if rev.get("pnu"):
+                found["pnu"] = rev["pnu"]
+    places = [found] + [p for p in places[1:]]
     land = fetch_eum_land(found["address"], q)
     building = find_building(q, found["address"])
-    pnu_guess = (land or {}).get("pnu") or pnu_from_query(found.get("address") or "") or pnu_from_query(q) or ""
+    pnu_guess = (found.get("pnu") or "") or (land or {}).get("pnu") or pnu_from_query(found.get("address") or "") or pnu_from_query(q) or ""
     building_source = "국토교통부 건축HUB 건축물대장 색인" if building else ""
     building_source_note = ""
     cm_bld = None
@@ -6218,10 +6535,10 @@ def lookup():
             building = _cm_building_to_fields(cm_bld, pnu_guess, q, found.get("address") or "")
             building_source = CM_BUILDING_SOURCE
             building_source_note = CM_BUILDING_NOTE
-    umd = extract_umd(q) or extract_umd(found["address"]) or (extract_umd(building.get("plat_plc") or "") if building else "") or "사직동"
+    umd = extract_umd(found["address"]) or extract_umd(q) or extract_umd(found["address"]) or (extract_umd(building.get("plat_plc") or "") if building else "") or "사직동"
     if ("경산" in (found["address"] or "")) or ("경산" in q):
         umd = "경산평산동"
-    jkey = extract_jibun(q) or extract_jibun(found["address"])
+    jkey = extract_jibun(found["address"]) or extract_jibun(q)
     names = [
         (building.get("bld_nm") if building else ""),
         found.get("name") or "",
@@ -6266,12 +6583,19 @@ def lookup():
             floor_source = CM_BUILDING_SOURCE
             floor_fetched = ""
     floor_rent = compute_floor_rent(found["lat"], found["lng"], prop_kind, floors=floors, building=building)
+    building_history = None
+    if len(store_pnu) == 19:
+        try:
+            building_history = _permit_history_cached(store_pnu)
+        except Exception:
+            building_history = None
     return jsonify(
         ok=True,
         place=found,
         places=places,
         land=land,
         building=building,
+        building_history=building_history,
         building_source=building_source,
         building_source_note=building_source_note,
         prop_kind=prop_kind,
