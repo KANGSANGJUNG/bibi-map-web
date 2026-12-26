@@ -7389,6 +7389,592 @@ def manager_delete_listing(lid: int):
         _close_db(conn)
 
 
+# ─────────────────────────────────────────────────────────────
+# 📄 매물 등기부등본 PDF 자동 분석 (인터넷등기소 등기사항증명서 PDF)
+# ─────────────────────────────────────────────────────────────
+REGISTRY_PDF_MAX_BYTES = 10 * 1024 * 1024
+
+REG_CAUTION_PATTERNS = [
+    ("가압류", r"가압류"),
+    ("가처분", r"가처분"),
+    ("경매", r"경매"),
+    ("신탁", r"신탁"),
+    ("예고등기", r"예고등기"),
+    ("소유권이전청구권", r"소유권이전청구권"),
+    ("가등기", r"가등기"),
+    ("압류", r"압류"),
+    ("등기명령", r"등기명령"),
+]
+
+REG_OTHER_RIGHT_TYPES = ["전세권", "임차권", "지상권", "지역권", "분묘기지권", "법정지상권", "유치권"]
+
+
+def _pdf_extract_text_naive(raw: bytes) -> str:
+    """pypdf·fitz가 모두 없을 때 쓰는 최소 순수 파이썬 PDF 텍스트 추출기(FlateDecode + ToUnicode CMap)."""
+    import zlib
+    chunks = []
+    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S):
+        data = m.group(1)
+        try:
+            data = zlib.decompress(data)
+        except Exception:
+            pass
+        chunks.append(data)
+    cmap = {}
+    code_bytes = 0
+    for data in chunks:
+        try:
+            txt = data.decode("latin-1", "ignore")
+        except Exception:
+            continue
+        if "beginbfchar" not in txt and "beginbfrange" not in txt:
+            continue
+        for blk in re.findall(r"beginbfchar(.*?)endbfchar", txt, re.S):
+            for a, b in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>", blk):
+                try:
+                    cmap[int(a, 16)] = bytes.fromhex(b).decode("utf-16-be", "ignore")
+                    code_bytes = max(code_bytes, len(a) // 2)
+                except Exception:
+                    pass
+        for blk in re.findall(r"beginbfrange(.*?)endbfrange", txt, re.S):
+            for lo, hi, dst in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>", blk):
+                try:
+                    a, b, d0 = int(lo, 16), int(hi, 16), int(dst, 16)
+                    code_bytes = max(code_bytes, len(lo) // 2)
+                    for k in range(a, min(b, a + 512) + 1):
+                        cmap[k] = chr(d0 + (k - a))
+                except Exception:
+                    pass
+    code_bytes = code_bytes or 2
+
+    def decode_hex(hx: str) -> str:
+        hx = re.sub(r"[^0-9A-Fa-f]", "", hx)
+        if not hx:
+            return ""
+        if len(hx) % 2:
+            hx += "0"
+        if cmap:
+            step = code_bytes * 2
+            out = []
+            for i in range(0, len(hx) - step + 1, step):
+                code = int(hx[i:i + step], 16)
+                out.append(cmap.get(code, ""))
+            joined = "".join(out)
+            if joined:
+                return joined
+        try:
+            b = bytes.fromhex(hx)
+            if b.startswith(b"\xfe\xff"):
+                return b[2:].decode("utf-16-be", "ignore")
+            if len(b) % 2 == 0 and b and b[0] == 0:
+                return b.decode("utf-16-be", "ignore")
+            return b.decode("utf-8", "ignore")
+        except Exception:
+            return ""
+
+    def decode_lit(s: str) -> str:
+        esc = {"n": "\n", "r": "", "t": " ", "b": "", "f": "", "(": "(", ")": ")", "\\": "\\"}
+        return re.sub(r"\\([nrtbf()\\])", lambda mm: esc.get(mm.group(1), mm.group(1)), s)
+
+    pieces = []
+    for data in chunks:
+        try:
+            txt = data.decode("latin-1", "ignore")
+        except Exception:
+            continue
+        if "Tj" not in txt and "TJ" not in txt:
+            continue
+        for m in re.finditer(r"(\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>)\s*Tj|\[(.*?)\]\s*TJ", txt, re.S):
+            if m.group(1):
+                tok = m.group(1)
+                if tok.startswith("<"):
+                    pieces.append(decode_hex(tok))
+                else:
+                    pieces.append(decode_lit(tok[1:-1]))
+            else:
+                arr = m.group(2) or ""
+                buf = []
+                for tm in re.finditer(r"\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>", arr):
+                    tok = tm.group(0)
+                    if tok.startswith("<"):
+                        buf.append(decode_hex(tok))
+                    else:
+                        buf.append(decode_lit(tok[1:-1]))
+                pieces.append("".join(buf))
+    text = "".join(pieces).replace("\x00", "")
+    return re.sub(r"[ \t]+", " ", text).strip()
+
+
+def _pdf_extract_text(raw: bytes) -> str:
+    """등기부 PDF에서 글자를 뽑는다. pypdf → pymupdf(fitz) → 최소 순수 파이썬 폴백 순서."""
+    errors = []
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(io.BytesIO(raw))
+        parts = []
+        for pg in reader.pages[:20]:
+            try:
+                parts.append(pg.extract_text() or "")
+            except Exception as e:
+                errors.append(f"pypdf page: {e}")
+        text = "\n".join(parts).strip()
+        if text:
+            return text
+    except Exception as e:
+        errors.append(f"pypdf: {e}")
+    try:
+        import fitz  # PyMuPDF
+        doc = fitz.open(stream=raw, filetype="pdf")
+        parts = []
+        for i in range(min(doc.page_count, 20)):
+            parts.append(doc.load_page(i).get_text() or "")
+        doc.close()
+        text = "\n".join(parts).strip()
+        if text:
+            return text
+    except Exception as e:
+        errors.append(f"fitz: {e}")
+    try:
+        text = _pdf_extract_text_naive(raw)
+        if text:
+            return text
+    except Exception as e:
+        errors.append(f"naive: {e}")
+    if errors:
+        try:
+            app.logger.warning("registry pdf text extraction failed: %s", "; ".join(errors)[:300])
+        except Exception:
+            pass
+    return ""
+
+
+def _reg_dates(text):
+    out = []
+    if not text:
+        return out
+    for m in re.finditer(r"((?:19|20)\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:\s*(\d{1,2})\s*(?::|시)\s*(\d{1,2})\s*분?)?", text):
+        y, mo, d, hh, mm = m.groups()
+        iso = f"{int(y):04d}-{int(mo):02d}-{int(d):02d}"
+        if hh and mm:
+            iso += f" {int(hh):02d}:{int(mm):02d}"
+        out.append((m.start(), iso))
+    for m in re.finditer(r"(?<!\d)((?:19|20)\d{2})[.\-/]\s*(\d{1,2})[.\-/]\s*(\d{1,2})(?!\d)(?:\s+(\d{1,2}):(\d{2}))?", text):
+        y, mo, d, hh, mm = m.groups()
+        if any(abs(p - m.start()) < 3 for p, _ in out):
+            continue
+        iso = f"{int(y):04d}-{int(mo):02d}-{int(d):02d}"
+        if hh and mm:
+            iso += f" {int(hh):02d}:{int(mm):02d}"
+        out.append((m.start(), iso))
+    out.sort()
+    return out
+
+
+def _reg_split_sections(text):
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in (text or "").replace("\r", "\n").split("\n")]
+    idx = {}
+    for i, ln in enumerate(lines):
+        if not ln or len(ln) > 45:
+            continue
+        compact = re.sub(r"\s+", "", ln)
+        if "gap" not in idx and "갑구" in compact and ("소유권" in compact or compact.strip("【】[]()").startswith("갑구")):
+            idx["gap"] = i
+        if "eul" not in idx and "을구" in compact and ("소유권" in compact or "권리" in compact or compact.strip("【】[]()").startswith("을구")):
+            idx["eul"] = i
+    out = {"gap": "", "eul": "", "all": "\n".join(lines), "found": False}
+    if not idx:
+        return out
+    out["found"] = True
+    order = sorted((v, k) for k, v in idx.items())
+    for pos, (i, k) in enumerate(order):
+        end = order[pos + 1][0] if pos + 1 < len(order) else len(lines)
+        out[k] = "\n".join(lines[i + 1:end])
+    return out
+
+
+def _reg_entries(block):
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in (block or "").split("\n")]
+    lines = [ln for ln in lines if ln]
+    entries = []
+    cur = None
+    for ln in lines:
+        if re.match(r"^순위\s*번호", ln):
+            continue
+        if re.match(r"^(?:열람|발급)\s*일시", ln):
+            if cur:
+                entries.append(cur)
+            cur = None
+            continue
+        m = re.match(r"^(\d{1,3})\s+(?=\S)", ln)
+        if m:
+            if cur:
+                entries.append(cur)
+            cur = {"rank": m.group(1), "text": ln[m.end():].strip()}
+        else:
+            if cur is not None:
+                cur["text"] += "\n" + ln
+            else:
+                entries.append({"rank": "", "text": ln})
+    if cur:
+        entries.append(cur)
+    return entries
+
+
+def _reg_clean_name(s):
+    s = str(s or "")
+    s = re.split(r"\s{2,}|\n|채무자|채권최고액|공동담보|단독|지분|주소|순위", s)[0]
+    s = re.sub(r"[(){}\[\]]", " ", s)
+    s = re.sub(r"[:：]", " ", s)
+    s = re.sub(r"\s+", " ", s).strip(" ,·-")
+    return s[:40]
+
+
+def _reg_is_cancel_entry(e):
+    t = (e.get("text") or "").strip()
+    return bool(re.match(r"^(?:등기)?말소(?:\s|$)", t))
+
+
+def _reg_purpose(e):
+    t = (e.get("text") or "").strip()
+    return t.split(" ", 1)[0] if t else ""
+
+
+def _reg_mark_cancelled(entries):
+    cancelled_ranks = set()
+    for i, e in enumerate(entries):
+        t = e.get("text") or ""
+        if _reg_is_cancel_entry(e):
+            ref = re.search(r"(\d{1,3})\s*번", t)
+            if ref:
+                cancelled_ranks.add(ref.group(1))
+            else:
+                j = i - 1
+                while j >= 0 and _reg_is_cancel_entry(entries[j]):
+                    j -= 1
+                if j >= 0 and entries[j].get("rank"):
+                    cancelled_ranks.add(entries[j]["rank"])
+    for e in entries:
+        e["cancelled"] = bool(e.get("rank")) and e.get("rank") in cancelled_ranks
+    return entries
+
+
+def _reg_parse_owners(block):
+    owners = []
+    for e in _reg_entries(block):
+        txt = e.get("text") or ""
+        if "소유자" not in txt and "공유자" not in txt:
+            continue
+        m = re.search(r"(?:공유자|소유자)\s*[:：]?\s*([^\n(（]{1,40})", txt)
+        if not m:
+            continue
+        name = _reg_clean_name(m.group(1))
+        if not name or name in ("및", "기타사항", "미상"):
+            continue
+        ds = _reg_dates(txt)
+        share = ""
+        ms = re.search(r"지분\s*([0-9]+\s*/\s*[0-9]+)", txt)
+        if ms:
+            share = re.sub(r"\s+", "", ms.group(1))
+        owners.append({
+            "name": name,
+            "changed_at": ds[0][1][:10] if ds else "",
+            "share": share,
+            "rank": e.get("rank") or "",
+            "is_share": "공유자" in txt,
+        })
+    return owners
+
+
+def _reg_collect_cautions(entries):
+    out = []
+    seen = set()
+    for e in entries:
+        if _reg_is_cancel_entry(e):
+            continue
+        t = e.get("text") or ""
+        hits = [typ for typ, pat in REG_CAUTION_PATTERNS if re.search(pat, t)]
+        if "가압류" in hits and "압류" in hits:
+            hits.remove("압류")
+        if "가등기" in hits and "소유권이전청구권" in hits:
+            hits.remove("가등기")
+        if not hits:
+            continue
+        ds = _reg_dates(t)
+        for typ in hits:
+            key = (typ, e.get("rank") or "", t[:60])
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({
+                "type": typ,
+                "rank": e.get("rank") or "",
+                "date": ds[0][1][:10] if ds else "",
+                "detail": re.sub(r"\s+", " ", t)[:140],
+                "cancelled": bool(e.get("cancelled")),
+            })
+    return out
+
+
+def _reg_collect_mortgages(entries):
+    out = []
+    for e in entries:
+        if _reg_is_cancel_entry(e):
+            continue
+        t = e.get("text") or ""
+        if "근저당권" not in t and "저당권" not in t:
+            continue
+        mc = re.search(r"채권최고액\s*(?:금)?\s*([\d,]+)\s*원", t) or re.search(r"금\s*([\d,]{3,})\s*원", t)
+        amt = 0
+        amt_txt = ""
+        if mc:
+            digits = re.sub(r"\D", "", mc.group(1))
+            amt = int(digits) if digits else 0
+            amt_txt = re.sub(r"\s+", " ", mc.group(0)).strip()
+        creditor = ""
+        mcr = re.search(r"채권자\s*[:：]?\s*([^\n]{1,60})", t)
+        if mcr:
+            creditor = _reg_clean_name(mcr.group(1))
+        ds = _reg_dates(t)
+        out.append({
+            "rank": e.get("rank") or "",
+            "creditor": creditor,
+            "max_claim": amt,
+            "max_claim_text": amt_txt,
+            "date": ds[0][1][:10] if ds else "",
+            "joint": "공동담보" in t,
+            "detail": re.sub(r"\s+", " ", t)[:160],
+            "cancelled": bool(e.get("cancelled")),
+        })
+    return out
+
+
+def _reg_collect_other_rights(entries):
+    out = []
+    for e in entries:
+        if _reg_is_cancel_entry(e):
+            continue
+        t = e.get("text") or ""
+        for typ in REG_OTHER_RIGHT_TYPES:
+            if typ in t:
+                ds = _reg_dates(t)
+                out.append({
+                    "type": typ,
+                    "rank": e.get("rank") or "",
+                    "date": ds[0][1][:10] if ds else "",
+                    "detail": re.sub(r"\s+", " ", t)[:140],
+                    "cancelled": bool(e.get("cancelled")),
+                })
+                break
+    return out
+
+
+def _reg_viewed_at(t):
+    for m in re.finditer(r"(?:열람|발급)\s*일시", t):
+        seg = t[m.start(): m.start() + 140]
+        ds = _reg_dates(seg)
+        if ds:
+            return ds[0][1]
+    for m in re.finditer(r"열람\s*(?:일|일자)\s*[:：]?\s*([^\n]{6,30})", t):
+        ds = _reg_dates(m.group(1))
+        if ds:
+            return ds[0][1]
+    return ""
+
+
+def _reg_property_kind(t):
+    head = t[:1500]
+    has_b = bool(re.search(r"[\[【]\s*건물\s*[\]】]|건물의\s*표시|건물등기|집합건물", head))
+    has_l = bool(re.search(r"[\[【]\s*토지\s*[\]】]|토지의\s*표시|토지등기", head))
+    if has_b and has_l:
+        return "건물·토지"
+    if has_b:
+        return "건물"
+    if has_l:
+        return "토지"
+    top = t[:300]
+    if "건물" in top:
+        return "건물"
+    if "토지" in top:
+        return "토지"
+    return "확인 안 됨"
+
+
+def _reg_address(t):
+    head = t[:6000]
+    region_re = re.compile(
+        r"((?:서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시|경기도|강원특별자치도|강원도|충청북도|충청남도|전북특별자치도|전라북도|전라남도|경상북도|경상남도|제주특별자치도|제주도)[^\n]{2,60})"
+    )
+    m = re.search(r"(?:소재지\s*(?:\(도로명주소\))?|도로명주소)\s*[:：]?\s*([^\n]{4,80})", head)
+    if m:
+        a = re.sub(r"\s+", " ", m.group(1)).strip(" ,")
+        rm = region_re.search(a)
+        if rm:
+            return re.sub(r"\s+", " ", rm.group(1)).strip()[:80]
+    m2 = region_re.search(head)
+    if m2:
+        return re.sub(r"\s+", " ", m2.group(1)).strip()[:80]
+    return ""
+
+
+def parse_registry_text(text: str) -> dict:
+    """등기사항증명서 텍스트 → 갑구(소유자·주의 권리)·을구(근저당·전세권 등)·열람일 요약."""
+    t = (text or "").replace("\r", "\n")
+    t = re.sub(r"[ \t]+", " ", t)
+    sec = _reg_split_sections(t)
+    warnings = []
+    if sec["found"]:
+        gap_entries = _reg_mark_cancelled(_reg_entries(sec["gap"])) if sec["gap"] else []
+        eul_entries = _reg_mark_cancelled(_reg_entries(sec["eul"])) if sec["eul"] else []
+        if not sec["gap"]:
+            warnings.append("갑구(소유권) 구분을 찾지 못했습니다.")
+        if not sec["eul"]:
+            warnings.append("을구(소유권 외의 권리) 구분을 찾지 못했습니다.")
+    else:
+        gap_entries = []
+        eul_entries = []
+        warnings.append("갑구·을구 구분을 찾지 못해 전체 본문에서 권리를 추출했습니다.")
+    owners = _reg_parse_owners(sec["gap"]) if sec["gap"] else _reg_parse_owners(t)
+    if not owners:
+        warnings.append("소유자(갑구)를 찾지 못했습니다.")
+    cautions = _reg_collect_cautions(gap_entries)
+    mortgages = _reg_collect_mortgages(eul_entries)
+    others = _reg_collect_other_rights(eul_entries)
+    if not sec["found"]:
+        cautions = _reg_collect_cautions(_reg_entries(t))
+        mortgages = _reg_collect_mortgages(_reg_entries(t))
+        others = _reg_collect_other_rights(_reg_entries(t))
+    total = sum(int(m.get("max_claim") or 0) for m in mortgages if not m.get("cancelled"))
+    owner = owners[-1] if owners else {}
+    return {
+        "owner": owner,
+        "owners": owners,
+        "cautions": cautions,
+        "mortgages": mortgages,
+        "max_claim_total": total,
+        "other_rights": others,
+        "viewed_at": _reg_viewed_at(t),
+        "property_kind": _reg_property_kind(t),
+        "address": _reg_address(t),
+        "text_chars": len(t.strip()),
+        "warnings": warnings,
+    }
+
+
+def _registry_ex_from_row(old):
+    raw_ex = old["extra_json"] if hasattr(old, "keys") and "extra_json" in old.keys() else (
+        old.get("extra_json") if isinstance(old, dict) else "{}"
+    )
+    try:
+        return json.loads(raw_ex) if isinstance(raw_ex, str) and raw_ex.strip() else (raw_ex if isinstance(raw_ex, dict) else {})
+    except Exception:
+        return {}
+
+
+@app.post("/api/manager/listings/<int:lid>/registry-pdf")
+def manager_upload_registry_pdf(lid: int):
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        old = supabase_store.get_listing(lid) if supabase_store.is_enabled() else conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        if not old:
+            return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
+        if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
+            return jsonify(ok=False, error="본인 매물에만 등기부를 올릴 수 있습니다."), 403
+        if str(old["status"] or "").strip() in ("계약진행", "거래완료"):
+            return jsonify(ok=False, error="계약진행·거래완료된 매물은 등기부를 변경할 수 없습니다."), 403
+        f = request.files.get("file")
+        if not f:
+            return jsonify(ok=False, error="업로드할 등기부 PDF 파일이 없습니다."), 400
+        raw = f.read()
+        if not raw:
+            return jsonify(ok=False, error="빈 파일입니다."), 400
+        if len(raw) > REGISTRY_PDF_MAX_BYTES:
+            return jsonify(ok=False, error="등기부 PDF는 10MB 이하만 업로드할 수 있습니다."), 400
+        if not raw.lstrip()[:5].startswith(b"%PDF"):
+            return jsonify(ok=False, error="PDF 파일만 올릴 수 있습니다. 인터넷등기소에서 받은 등기부등본 PDF를 선택해 주세요."), 400
+        ex = _registry_ex_from_row(old)
+        prev = ex.get("registry") if isinstance(ex.get("registry"), dict) else {}
+        text = _pdf_extract_text(raw)
+        parsed = parse_registry_text(text) if text and len(text.strip()) >= 20 else None
+        warnings = list(parsed.get("warnings") or []) if parsed else []
+        if parsed:
+            summary = dict(parsed)
+        else:
+            summary = {
+                "owner": {}, "owners": [], "cautions": [], "mortgages": [], "max_claim_total": 0,
+                "other_rights": [], "viewed_at": "", "property_kind": "확인 안 됨", "address": "",
+                "text_chars": len((text or "").strip()),
+            }
+            warnings.append("PDF에서 글자를 읽지 못했습니다(스캔 이미지 PDF일 수 있어요). 원본 PDF 보기만 가능합니다.")
+        summary["parsed"] = bool(parsed)
+        summary["uploaded_at"] = _now_iso()
+        summary["file_name"] = str(f.filename or "registry.pdf")[:120]
+        summary["file_size"] = len(raw)
+        summary["file_url"] = prev.get("file_url") or ""
+        summary["file_path"] = prev.get("file_path") or ""
+        if not summary.get("file_name"):
+            summary["file_name"] = prev.get("file_name") or ""
+        stored_new = False
+        if supabase_store.is_enabled():
+            try:
+                up = supabase_store.upload_listing_registry(lid, raw)
+                summary["file_url"] = up.get("url") or ""
+                summary["file_path"] = up.get("path") or ""
+                stored_new = True
+                if prev.get("file_path") and prev.get("file_path") != summary["file_path"]:
+                    supabase_store.delete_listing_registry(prev.get("file_path"))
+            except Exception as e:
+                warnings.append(f"원본 PDF 저장소 업로드 실패(요약은 저장됨): {str(e)[:120]}")
+        else:
+            warnings.append("로컬 저장 모드에서는 원본 PDF 보관을 지원하지 않아 요약만 저장했습니다.")
+        summary["warnings"] = warnings
+        ex["registry"] = summary
+        ex_str = json.dumps(ex, ensure_ascii=False)
+        if supabase_store.is_enabled():
+            updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _now_iso()})
+            return jsonify(ok=True, registry=summary, stored_new=stored_new, listing=updated)
+        conn.execute("UPDATE listings SET extra_json=?, updated_at=? WHERE id=?", (ex_str, _now_iso(), lid))
+        conn.commit()
+        row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        return jsonify(ok=True, registry=summary, stored_new=stored_new, listing=_row_to_listing(row))
+    except Exception as exc:
+        return jsonify(ok=False, error=f"등기부 분석 중 오류: {exc}"), 500
+    finally:
+        _close_db(conn)
+
+
+@app.delete("/api/manager/listings/<int:lid>/registry-pdf")
+def manager_delete_registry_pdf(lid: int):
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        old = supabase_store.get_listing(lid) if supabase_store.is_enabled() else conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        if not old:
+            return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
+        if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
+            return jsonify(ok=False, error="본인 매물만 수정할 수 있습니다."), 403
+        if str(old["status"] or "").strip() in ("계약진행", "거래완료"):
+            return jsonify(ok=False, error="계약진행·거래완료된 매물은 등기부를 삭제할 수 없습니다."), 403
+        ex = _registry_ex_from_row(old)
+        prev = ex.pop("registry", None)
+        if supabase_store.is_enabled() and isinstance(prev, dict) and prev.get("file_path"):
+            supabase_store.delete_listing_registry(prev.get("file_path"))
+        ex_str = json.dumps(ex, ensure_ascii=False)
+        if supabase_store.is_enabled():
+            updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _now_iso()})
+            return jsonify(ok=True, registry=None, listing=updated)
+        conn.execute("UPDATE listings SET extra_json=?, updated_at=? WHERE id=?", (ex_str, _now_iso(), lid))
+        conn.commit()
+        row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        return jsonify(ok=True, registry=None, listing=_row_to_listing(row))
+    finally:
+        _close_db(conn)
+
+
 @app.post("/api/manager/listings/<int:lid>/photos")
 def manager_upload_listing_photo(lid: int):
     conn = _get_listings_db()

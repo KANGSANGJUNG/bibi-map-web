@@ -144,6 +144,37 @@ def delete_listing_photo(obj_path: str):
         pass
 
 
+def upload_listing_registry(listing_id: int, raw_bytes: bytes):
+    """등기부등본 원본 PDF를 listing-photos 버킷의 registry/ 접두사 아래 저장한다."""
+    url, _ = _cfg()
+    ensure_listing_photo_bucket()
+    obj_path = f"registry/{int(listing_id)}/{int(time.time())}-{secrets.token_hex(6)}.pdf"
+    r = requests.post(
+        f"{url}/storage/v1/object/{PHOTO_BUCKET}/{obj_path}",
+        headers={**_storage_headers("application/pdf"), "x-upsert": "true"},
+        data=raw_bytes,
+        timeout=30,
+    )
+    if r.status_code not in (200, 201):
+        raise RuntimeError(f"등기부 PDF 업로드 실패: {r.status_code} {r.text[:200]}")
+    public_url = f"{url}/storage/v1/object/public/{PHOTO_BUCKET}/{obj_path}"
+    return {"url": public_url, "path": obj_path}
+
+
+def delete_listing_registry(obj_path: str):
+    if not obj_path:
+        return
+    url, _ = _cfg()
+    try:
+        requests.delete(
+            f"{url}/storage/v1/object/{PHOTO_BUCKET}/{obj_path.lstrip('/')}",
+            headers=_storage_headers(),
+            timeout=15,
+        )
+    except Exception:
+        pass
+
+
 def public_user(row) -> dict:
     if not row:
         return None
