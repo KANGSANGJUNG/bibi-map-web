@@ -313,6 +313,17 @@ document.getElementById("btnClose").addEventListener("click", () => {
   try { window.close(); } catch (e) {}
   setTimeout(() => { location.href = "manager"; }, 220);
 });
+
+// 매물관리에서 로그아웃하면 열려 있는 관리자 탭은 즉시 닫고, 닫기가 막히면 로그인 화면(/)으로 이동
+try {
+  const _authBC = new BroadcastChannel("bibi_auth");
+  _authBC.addEventListener("message", ev => {
+    if (ev && ev.data && ev.data.type === "logout") {
+      try { window.close(); } catch (e) {}
+      setTimeout(() => { location.href = "/"; }, 240);
+    }
+  });
+} catch (e) {}
 loadOverview();
 </script>
 </body>
