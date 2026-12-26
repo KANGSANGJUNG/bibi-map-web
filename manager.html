@@ -442,8 +442,10 @@
   }
   .unit-toggle:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
   .unit-toggle:active { transform: scale(0.97); }
-  html[data-theme="dark"] .unit-toggle { border-color: var(--accent-text); color: var(--accent-text); }
+  html[data-theme="dark"] .unit-toggle { background: #171e28; border-color: var(--accent-text); color: var(--accent-text); }
   html[data-theme="dark"] .unit-toggle:hover { background: var(--accent-text); border-color: var(--accent-text); color: #fff; }
+  html[data-theme="light"] .unit-toggle { background: #ffffff; border-color: var(--accent); color: var(--accent); }
+  html[data-theme="light"] .unit-toggle:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
   .view-mode-seg { display: none; }
   html.is-mobile-device .view-mode-seg { display: inline-flex; }
   .vm-switch {
