@@ -127,7 +127,7 @@
     background: rgba(245,158,11,.12); border-bottom: 1px solid rgba(245,158,11,.35);
     color: var(--ink); font-size: 12px; padding: 6px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0;
   }
-  .workspace { flex: 1; display: grid; grid-template-columns: 420px 1fr; min-height: 0; }
+  .workspace { flex: 1; display: grid; grid-template-columns: var(--mg-sidebar-w, 420px) 6px minmax(0, 1fr); min-height: 0; }
   .sidebar {
     background: var(--panel); border-right: 1px solid var(--border);
     display: flex; flex-direction: column; min-height: 0;
@@ -362,6 +362,24 @@
   [data-theme="light"] .map-legend {
     background: rgba(255,255,255,.93); border-color: #cbd5e1; color: #0f172a; box-shadow: 0 2px 8px rgba(15,23,42,.10);
   }
+  /* 좌측 매물 목록 ↔ 지도 사이 너비 드래그 조절 핸들 (PC 전용, 모바일 폭에서는 숨김) */
+  .sidebar-splitter { display: none; }
+  @media (min-width: 861px) {
+    .sidebar-splitter {
+      display: block; position: relative; width: 6px; min-height: 0; cursor: col-resize;
+      background: transparent; touch-action: none; outline: none;
+    }
+    .sidebar-splitter::before {
+      content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px;
+      background: var(--border); transition: background .15s ease;
+    }
+    .sidebar-splitter:hover::before,
+    .sidebar-splitter:focus-visible::before,
+    .sidebar-splitter.dragging::before { background: var(--accent); }
+    .sidebar-splitter:hover,
+    .sidebar-splitter.dragging { background: var(--accent-soft, rgba(37,99,235,.10)); }
+    body.mgr-sidebar-resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+  }
   .map-ctrl-bottom {
     position: absolute; left: 10px; right: 10px; bottom: 14px; z-index: 13;
     display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
@@ -379,6 +397,14 @@
   }
   .map-seg button.active { background: #2563eb; color: #fff; }
   .map-seg button.rv-on { background: #0ea5e9; color: #fff; }
+  /* 라이트 모드 지도 하단 버튼바(.map-seg) — 흰 반투명 배경·진한 글씨로 라이트 테마와 맞춤 */
+  [data-theme="light"] .map-seg {
+    background: rgba(255,255,255,.93); border-color: #cbd5e1; box-shadow: 0 2px 8px rgba(15,23,42,.10);
+  }
+  [data-theme="light"] .map-seg button { color: #0f172a; }
+  [data-theme="light"] .map-seg button:hover { background: rgba(15,23,42,.06); }
+  [data-theme="light"] .map-seg button.active { background: #2563eb; color: #fff; }
+  [data-theme="light"] .map-seg button.rv-on { background: #0ea5e9; color: #fff; }
   /* 📄 등기부등본 섹션 · 🛣️ 로드뷰 */
   .registry-card { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; background: var(--card); margin-top: 4px; }
   .registry-card + .registry-card { margin-top: 7px; }
@@ -405,11 +431,19 @@
   .rv-icon-btn svg { display: block; width: 17px; height: 17px; }
   .map-rv-cursor, .map-rv-cursor * { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><circle cx='16' cy='16' r='13' fill='%232563eb' stroke='white' stroke-width='2'/><path d='M9 19c3-4 11-4 14 0' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/><path d='M6 11h20' stroke='white' stroke-width='2.2' stroke-linecap='round'/><circle cx='16' cy='12' r='2.3' fill='white'/></svg>") 16 16, pointer !important; }
   .modal.rv-modal { width: 540px; max-width: 96vw; height: 430px; max-height: 92vh; resize: both; overflow: hidden; display: flex; flex-direction: column; }
-  .modal.rv-modal.rv-max { width: min(96vw, 1280px); height: 92vh; max-width: none; }
+  .modal.rv-modal.rv-max { width: 98vw !important; height: 96vh !important; max-width: none !important; max-height: none !important; }
   .modal.rv-modal .modal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
   .modal.rv-modal .roadview-box { flex: 1; height: auto; min-height: 150px; }
   .rv-cone { width: 72px; height: 72px; pointer-events: none; transform-origin: 50% 50%; }
   .rv-cone svg { display: block; width: 100%; height: 100%; }
+  /* 등록창 로드뷰 미니맵(매물 빨간 핀 + 실시간 시야각 부채꼴) */
+  .rv-mini-wrap { position: relative; }
+  .rv-mini { position: absolute; right: 10px; top: 10px; width: 148px; height: 148px; border-radius: 12px; overflow: hidden; border: 2px solid rgba(255,255,255,.92); box-shadow: 0 6px 18px rgba(2,6,23,.45); background: #e2e8f0; z-index: 5; }
+  .rv-mini-cam { width: 14px; height: 14px; border-radius: 999px; background: #2563eb; border: 2px solid #fff; box-shadow: 0 0 0 3px rgba(37,99,235,.35); }
+  .rv-mini-cone { width: 56px; height: 56px; pointer-events: none; transform-origin: 50% 50%; }
+  .rv-mini-cone svg { display: block; width: 100%; height: 100%; }
+  .rv-mini-pin { width: 16px; height: 16px; border-radius: 50% 50% 50% 0; background: #dc2626; border: 2px solid #fff; transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(2,6,23,.4); }
+  .rv-mini-label { position: absolute; left: 6px; bottom: 6px; padding: 2px 6px; border-radius: 6px; background: rgba(15,23,42,.72); color: #fff; font-size: 9.5px; font-weight: 700; pointer-events: none; }
   /* 업로드/삭제 아이콘 버튼 */
   .btn-ico { display: inline-flex; align-items: center; gap: 5px; }
   .btn-ico svg { width: 14px; height: 14px; flex-shrink: 0; }
@@ -747,6 +781,8 @@
       </div>
     </aside>
 
+    <div class="sidebar-splitter" id="mgrSidebarSplitter" role="separator" aria-orientation="vertical" aria-label="좌측 매물 목록 너비 조절" aria-valuemin="300" aria-valuemax="640" aria-valuenow="420" tabindex="0" title="드래그해서 목록·지도 너비 조절"></div>
+
     <section class="map-pane">
       <div class="map-ctrl-top">
         <div class="map-search-wrap">
@@ -774,7 +810,7 @@
             <button type="button" class="active" data-maptype="road">🗺️ 일반</button>
             <button type="button" data-maptype="sky">🛰️ 위성</button>
             <button type="button" data-maptype="cadastral">▦ 지적도</button>
-            <button type="button" id="btnManagerRoadview" class="rv-icon-btn" aria-pressed="false" aria-label="로드뷰" title="로드뷰"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.2c-3 0-5.4 1.6-5.4 3.6 0 2 2.4 3.6 5.4 3.6s5.4-1.6 5.4-3.6"/><path d="M15.6 9.2 17.4 12l2.1-2.3"/><circle cx="12" cy="10.8" r="1.1" fill="currentColor" stroke="none"/></svg></button>
+            <button type="button" id="btnManagerRoadview" class="rv-icon-btn" aria-pressed="false" aria-label="로드뷰" title="로드뷰"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="11" fill="#2563eb"/><path d="M8.4 8.6 9.3 7h5.4l.9 1.6H17a1.6 1.6 0 0 1 1.6 1.6v5.4A1.6 1.6 0 0 1 17 15.6H7a1.6 1.6 0 0 1-1.6-1.6V10.2A1.6 1.6 0 0 1 7 8.6h1.4z" fill="#ffffff"/><circle cx="12" cy="12" r="2.7" fill="#2563eb"/><circle cx="12" cy="12" r="1.2" fill="#ffffff"/></svg></button>
           </div>
         </div>
         <div class="map-ext-btns">
@@ -1005,7 +1041,10 @@
         </div>
         <div class="field full" id="listingRoadviewSection" style="display:none;margin-top:4px;">
           <label>🛣️ 외관 로드뷰 <span style="color:var(--muted);font-weight:500;">카카오 실시간 · 캡처·저장 없음</span></label>
-          <div class="roadview-box" id="listingRoadviewBox"></div>
+          <div class="rv-mini-wrap">
+            <div class="roadview-box" id="listingRoadviewBox"></div>
+            <div class="rv-mini" id="listingRoadviewMini" style="display:none;" aria-label="매물 위치 미니맵 · 시야각"></div>
+          </div>
           <div class="roadview-msg" id="listingRoadviewMsg"></div>
         </div>
         <div class="field full" id="listingLockBanner" style="display:none;background:rgba(100,116,139,.12);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:12px;font-weight:700;color:var(--heading);">
@@ -1512,22 +1551,62 @@ function toast(msg) {
 }
 
 /* ── 비비맵 공용 커스텀 다이얼로그 (기본 alert/confirm/prompt 대체) ──
-   Promise 기반 · ESC/배경 클릭 취소 · 다크/라이트 테마 대응 */
+   Promise 기반 · ESC/배경 클릭 취소 · 다크/라이트 테마 대응
+   디자인: 상단 원형 SVG 아이콘 배지 · blur 배경 · 팝인 애니메이션 · 2등분 버튼 */
+function _bibiDialogCss() {
+  if (document.getElementById("bibiDialogCss")) return;
+  var st = document.createElement("style");
+  st.id = "bibiDialogCss";
+  st.textContent =
+    "@keyframes bibiDlgIn{from{opacity:0;transform:translateY(6px) scale(.95)}to{opacity:1;transform:none}}"
+    + "@keyframes bibiDlgBgIn{from{opacity:0}to{opacity:1}}"
+    + "#bibiDialogBg{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font-family:inherit;}"
+    + "#bibiDialogBg.open{display:flex;animation:bibiDlgBgIn 160ms ease-out;}"
+    + "#bibiDialogCard{width:100%;max-width:372px;box-sizing:border-box;background:var(--card,var(--surface,#ffffff));color:var(--ink,#0f172a);border:1px solid var(--border,#e2e8f0);border-radius:18px;box-shadow:0 24px 64px rgba(2,6,23,.42),0 2px 8px rgba(2,6,23,.18);padding:24px 22px 18px;text-align:center;animation:bibiDlgIn 160ms cubic-bezier(.2,.8,.2,1);}"
+    + "#bibiDialogIcon{width:54px;height:54px;border-radius:999px;margin:0 auto 13px;display:flex;align-items:center;justify-content:center;}"
+    + "#bibiDialogIcon svg{width:27px;height:27px;display:block;}"
+    + "#bibiDialogIcon.alert{background:rgba(37,99,235,.14);color:#2563eb;}"
+    + "#bibiDialogIcon.confirm{background:rgba(37,99,235,.14);color:#2563eb;}"
+    + "#bibiDialogIcon.danger{background:rgba(220,38,38,.13);color:#dc2626;}"
+    + "#bibiDialogIcon.prompt{background:rgba(13,148,136,.14);color:#0d9488;}"
+    + "#bibiDialogTitle{font-size:17px;font-weight:900;letter-spacing:-.01em;line-height:1.35;margin:0 0 5px;color:var(--ink,#0f172a);}"
+    + "#bibiDialogMsg{font-size:13.5px;line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;}"
+    + "#bibiDialogInputWrap{margin-top:13px;text-align:left;}"
+    + "#bibiDialogInput{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:11px;border:1.5px solid var(--border,#cbd5e1);background:var(--surface-sub,var(--bg,#fff));color:var(--ink,#0f172a);font-size:14px;outline:none;font-family:inherit;}"
+    + "#bibiDialogInput:focus{border-color:var(--accent,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.18);}"
+    + "#bibiDialogBtns{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:19px;}"
+    + "#bibiDialogBtns.single{grid-template-columns:1fr;}"
+    + ".bibi-dlg-btn{min-height:44px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
+    + ".bibi-dlg-btn:active{transform:scale(.97);}"
+    + "#bibiDialogCancel{border:1.5px solid var(--border,#cbd5e1);background:transparent;color:var(--ink,#0f172a);}"
+    + "#bibiDialogCancel:hover{background:var(--surface-alt,var(--surface-sub,rgba(148,163,184,.12)));}"
+    + "#bibiDialogOk{border:0;background:var(--accent,#2563eb);color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.28);}"
+    + "#bibiDialogOk:hover{filter:brightness(1.06);}"
+    + "#bibiDialogOk.danger{background:#dc2626;box-shadow:0 6px 16px rgba(220,38,38,.28);}";
+  document.head.appendChild(st);
+}
+var BIBI_DLG_ICONS = {
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M12 11v5.2"/><circle cx="12" cy="7.8" r=".95" fill="currentColor" stroke="none"/></svg>',
+  confirm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.9 2.4c-.8.4-1.22.9-1.22 1.8"/><circle cx="12" cy="16.5" r=".95" fill="currentColor" stroke="none"/></svg>',
+  danger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 2.6 17.2A1.9 1.9 0 0 0 4.3 20h15.4a1.9 1.9 0 0 0 1.7-2.8L13.7 3.9a1.9 1.9 0 0 0-3.4 0z"/><path d="M12 9.2v4.4"/><circle cx="12" cy="16.5" r=".95" fill="currentColor" stroke="none"/></svg>',
+  prompt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4.2L19.6 8.6a2.1 2.1 0 0 0-3-3L5.2 17 4 20z"/><path d="M14.8 7.2l3 3"/></svg>'
+};
 function _bibiDialogEl() {
   var bg = document.getElementById("bibiDialogBg");
   if (bg) return bg;
+  try { _bibiDialogCss(); } catch (e) {}
   bg = document.createElement("div");
   bg.id = "bibiDialogBg";
   bg.setAttribute("role", "dialog");
   bg.setAttribute("aria-modal", "true");
-  bg.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);";
-  bg.innerHTML = '<div id="bibiDialogCard" style="width:100%;max-width:360px;background:var(--card,var(--surface,#ffffff));color:var(--ink,#0f172a);border:1px solid var(--border,#e2e8f0);border-radius:16px;box-shadow:0 20px 50px rgba(2,6,23,.35);overflow:hidden;font-family:inherit;">'
-    + '<div id="bibiDialogTitle" style="padding:16px 18px 2px;font-size:15px;font-weight:800;"></div>'
-    + '<div id="bibiDialogMsg" style="padding:6px 18px 4px;font-size:13px;line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;"></div>'
-    + '<div id="bibiDialogInputWrap" style="display:none;padding:10px 18px 0;"><input id="bibiDialogInput" type="text" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:var(--surface,var(--card,#ffffff));color:var(--ink,#0f172a);font-size:14px;outline:none;"></div>'
-    + '<div style="display:flex;gap:8px;justify-content:flex-end;padding:14px 18px 16px;">'
-    + '<button type="button" id="bibiDialogCancel" style="min-height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:transparent;color:var(--ink,#0f172a);font-size:13px;font-weight:700;cursor:pointer;">취소</button>'
-    + '<button type="button" id="bibiDialogOk" style="min-height:36px;padding:0 16px;border-radius:10px;border:0;background:var(--accent,#2563eb);color:#fff;font-size:13px;font-weight:800;cursor:pointer;">확인</button>'
+  bg.innerHTML = '<div id="bibiDialogCard" role="document">'
+    + '<div id="bibiDialogIcon" class="alert">' + BIBI_DLG_ICONS.alert + '</div>'
+    + '<div id="bibiDialogTitle"></div>'
+    + '<div id="bibiDialogMsg"></div>'
+    + '<div id="bibiDialogInputWrap" style="display:none;"><input id="bibiDialogInput" type="text" autocomplete="off"></div>'
+    + '<div id="bibiDialogBtns">'
+    + '<button type="button" id="bibiDialogCancel" class="bibi-dlg-btn">취소</button>'
+    + '<button type="button" id="bibiDialogOk" class="bibi-dlg-btn">확인</button>'
     + '</div></div>';
   document.body.appendChild(bg);
   return bg;
@@ -1536,20 +1615,29 @@ function _bibiDialog(opts) {
   opts = opts || {};
   return new Promise(function (resolve) {
     var bg = _bibiDialogEl();
+    var iconEl = document.getElementById("bibiDialogIcon");
     var tEl = document.getElementById("bibiDialogTitle");
     var mEl = document.getElementById("bibiDialogMsg");
     var iWrap = document.getElementById("bibiDialogInputWrap");
     var iEl = document.getElementById("bibiDialogInput");
     var okBtn = document.getElementById("bibiDialogOk");
     var cancelBtn = document.getElementById("bibiDialogCancel");
+    var btnsEl = document.getElementById("bibiDialogBtns");
     var kind = opts.kind || "alert";
+    var isDanger = !!opts.danger;
+    var iconKey = isDanger ? "danger" : (kind === "confirm" ? "confirm" : (kind === "prompt" ? "prompt" : "alert"));
+    if (iconEl) {
+      iconEl.className = iconKey;
+      iconEl.innerHTML = BIBI_DLG_ICONS[iconKey] || BIBI_DLG_ICONS.alert;
+    }
     tEl.textContent = opts.title || "비비맵";
     mEl.textContent = opts.message || "";
     mEl.style.display = opts.message ? "block" : "none";
     okBtn.textContent = opts.okText || "확인";
-    okBtn.style.background = opts.danger ? "#dc2626" : "var(--accent,#2563eb)";
+    okBtn.className = "bibi-dlg-btn" + (isDanger ? " danger" : "");
     cancelBtn.style.display = kind === "alert" ? "none" : "inline-flex";
     cancelBtn.textContent = opts.cancelText || "취소";
+    if (btnsEl) btnsEl.className = kind === "alert" ? "single" : "";
     if (kind === "prompt") {
       iWrap.style.display = "block";
       iEl.value = opts.defaultValue || "";
@@ -1557,10 +1645,12 @@ function _bibiDialog(opts) {
     } else {
       iWrap.style.display = "none";
     }
+    bg.classList.add("open");
     bg.style.display = "flex";
     var prevKey = bg._bibiKey;
     if (prevKey) { try { document.removeEventListener("keydown", prevKey); } catch (e) {} }
     function close(val) {
+      bg.classList.remove("open");
       bg.style.display = "none";
       try { document.removeEventListener("keydown", onKey); } catch (e) {}
       bg._bibiKey = null;
@@ -1587,7 +1677,10 @@ function _bibiDialog(opts) {
     };
     okBtn.onclick = function () { close(kind === "alert" ? true : (kind === "prompt" ? iEl.value : true)); };
     cancelBtn.onclick = function () { close(kind === "prompt" ? null : false); };
-    try { if (kind !== "alert" && cancelBtn.focus) cancelBtn.focus(); } catch (e) {}
+    try {
+      if (kind === "prompt") iEl.focus();
+      else if (kind !== "alert") cancelBtn.focus();
+    } catch (e) {}
   });
 }
 function bibiAlert(message, opts) {
@@ -2241,11 +2334,94 @@ function rotateManagerRoadviewCone(pan) {
   if (c && c.el) { try { c.el.style.transform = `rotate(${Number(pan) || 0}deg)`; } catch (e) {} }
 }
 
+/* 도로(로드뷰 위치) → 매물 좌표 방위각. 카카오 로드뷰 pan 기준(북=0°, 시계방향)과 같다. */
+function _mgrBearingDeg(lat1, lng1, lat2, lng2) {
+  const toRad = d => d * Math.PI / 180;
+  const p1 = toRad(Number(lat1)), p2 = toRad(Number(lat2)), dl = toRad(Number(lng2) - Number(lng1));
+  const y = Math.sin(dl) * Math.cos(p2);
+  const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  const deg = Math.atan2(y, x) * 180 / Math.PI;
+  return Math.round((deg + 360) % 360 * 10) / 10;
+}
+
+function clearListingMinimap() {
+  try {
+    [STATE._miniCone, STATE._miniCam, STATE._miniPin].forEach(o => {
+      if (o && o.overlay && typeof o.overlay.setMap === "function") o.overlay.setMap(null);
+    });
+  } catch (e) {}
+  STATE._miniCone = null; STATE._miniCam = null; STATE._miniPin = null;
+  STATE._miniMap = null;
+  const mini = document.getElementById("listingRoadviewMini");
+  if (mini) { mini.style.display = "none"; mini.innerHTML = ""; }
+}
+
+/* 등록창 로드뷰 위에 작은 카카오 미니맵 — 매물 빨간 핀 + 카메라 시야각 부채꼴 */
+function ensureListingMinimap(targetLat, targetLng) {
+  const mini = document.getElementById("listingRoadviewMini");
+  if (!mini || !(window.kakao && kakao.maps && typeof kakao.maps.Map === "function")) return null;
+  clearListingMinimap();
+  try {
+    const map = new kakao.maps.Map(mini, { center: new kakao.maps.LatLng(Number(targetLat), Number(targetLng)), level: 3 });
+    try { map.setDraggable(false); map.setZoomable(false); } catch (e) {}
+    const pinEl = document.createElement("div");
+    pinEl.className = "rv-mini-pin";
+    const pin = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(Number(targetLat), Number(targetLng)),
+      content: pinEl, xAnchor: 0.5, yAnchor: 0.95, zIndex: 4, clickable: false,
+    });
+    pin.setMap(map);
+    const camEl = document.createElement("div");
+    camEl.className = "rv-mini-cam";
+    const cam = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(Number(targetLat), Number(targetLng)),
+      content: camEl, xAnchor: 0.5, yAnchor: 0.5, zIndex: 5, clickable: false,
+    });
+    const coneEl = document.createElement("div");
+    coneEl.className = "rv-mini-cone";
+    coneEl.innerHTML = `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M36 36 L20 10 A30 30 0 0 1 52 10 Z" fill="rgba(37,99,235,.38)" stroke="#2563eb" stroke-width="2.5"/><circle cx="36" cy="36" r="5.5" fill="#2563eb" stroke="#ffffff" stroke-width="2"/></svg>`;
+    const cone = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(Number(targetLat), Number(targetLng)),
+      content: coneEl, xAnchor: 0.5, yAnchor: 0.5, zIndex: 6, clickable: false,
+    });
+    const lbl = document.createElement("div");
+    lbl.className = "rv-mini-label";
+    lbl.textContent = "매물 핀 · 시야각";
+    mini.appendChild(lbl);
+    mini.style.display = "block";
+    STATE._miniMap = map;
+    STATE._miniPin = { overlay: pin };
+    STATE._miniCam = { overlay: cam, el: camEl };
+    STATE._miniCone = { overlay: cone, el: coneEl };
+    return map;
+  } catch (e) {
+    mini.style.display = "none";
+    return null;
+  }
+}
+
+function updateListingMinimap(rv) {
+  try {
+    if (!rv || !STATE._miniMap) return;
+    const p = typeof rv.getPosition === "function" ? rv.getPosition() : null;
+    if (!p) return;
+    const vp = typeof rv.getViewpoint === "function" ? rv.getViewpoint() : null;
+    const pan = (vp && vp.pan !== undefined && vp.pan !== null) ? Number(vp.pan) : 0;
+    if (STATE._miniCam) { STATE._miniCam.overlay.setPosition(p); STATE._miniCam.overlay.setMap(STATE._miniMap); }
+    if (STATE._miniCone) {
+      STATE._miniCone.overlay.setPosition(p);
+      STATE._miniCone.overlay.setMap(STATE._miniMap);
+      if (STATE._miniCone.el) STATE._miniCone.el.style.transform = `rotate(${pan}deg)`;
+    }
+  } catch (e) {}
+}
+
 function relayoutManagerRoadview() {
   try { if (STATE._roadview && typeof STATE._roadview.relayout === "function") STATE._roadview.relayout(); } catch (e) {}
 }
 
-function renderRoadviewInto(box, msgEl, lat, lng) {
+function renderRoadviewInto(box, msgEl, lat, lng, opts) {
+  opts = opts || {};
   if (!box) return;
   if (!(window.kakao && kakao.maps && typeof kakao.maps.Roadview === "function" && typeof kakao.maps.RoadviewClient === "function")) {
     if (msgEl) msgEl.textContent = "카카오 지도를 불러온 뒤 로드뷰를 볼 수 있어요.";
@@ -2257,6 +2433,19 @@ function renderRoadviewInto(box, msgEl, lat, lng) {
     box.innerHTML = "";
     const rv = new kakao.maps.Roadview(box);
     STATE._roadview = rv;
+    const aimTarget = (opts.targetLat != null && opts.targetLng != null && isFinite(Number(opts.targetLat)) && isFinite(Number(opts.targetLng)))
+      ? { lat: Number(opts.targetLat), lng: Number(opts.targetLng) } : null;
+    let aimed = false;
+    const aimAtTarget = () => {
+      if (!aimTarget) return false;
+      try {
+        const p = (typeof rv.getPosition === "function") ? rv.getPosition() : null;
+        if (!p) return false;
+        const bearing = _mgrBearingDeg(p.getLat(), p.getLng(), aimTarget.lat, aimTarget.lng);
+        rv.setViewpoint({ pan: bearing, tilt: 0, zoom: 0 });
+        return true;
+      } catch (e) { return false; }
+    };
     if (!rv.__bibiBound && kakao.maps.event && kakao.maps.event.addListener) {
       rv.__bibiBound = true;
       kakao.maps.event.addListener(rv, "viewpoint_changed", () => {
@@ -2268,6 +2457,8 @@ function renderRoadviewInto(box, msgEl, lat, lng) {
           const p = typeof rv.getPosition === "function" ? rv.getPosition() : null;
           if (p && STATE._rvCone && STATE._rvCone.overlay) STATE._rvCone.overlay.setPosition(p);
         } catch (e) {}
+        updateListingMinimap(rv);
+        if (!aimed && aimTarget) aimed = aimAtTarget();
       });
     }
     client.getNearestPanoId(pos, 120, (panoId) => {
@@ -2278,6 +2469,10 @@ function renderRoadviewInto(box, msgEl, lat, lng) {
       }
       try { rv.setPanoId(panoId, pos); } catch (e) {}
       if (msgEl) msgEl.textContent = "";
+      if (aimTarget) {
+        // setPanoId 직후엔 위치가 아직 없을 수 있어 첫 viewpoint_changed 에서 자동 회전, 안 오면 320ms 뒤 재시도
+        setTimeout(() => { if (!aimed) aimed = aimAtTarget(); updateListingMinimap(rv); }, 320);
+      }
     });
   } catch (e) {
     if (msgEl) msgEl.textContent = "이 위치 주변 로드뷰를 불러오지 못했어요.";
@@ -2293,12 +2488,17 @@ function renderListingRoadview(it, locked) {
   if (!it || !it.id || !Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
     sec.style.display = "none";
     box.innerHTML = "";
+    clearListingMinimap();
     return;
   }
   sec.style.display = "block";
   box.innerHTML = "";
-  if (msg) msg.textContent = "외관 로드뷰를 불러오는 중…";
-  setTimeout(() => renderRoadviewInto(box, msg, lat, lng), 80);
+  clearListingMinimap();
+  // 등록창 로드뷰: 도로(로드뷰 위치) → 매물 좌표 방위각으로 처음부터 매물을 바라보게 자동 회전 + 미니맵(매물 핀·시야각 부채꼴)
+  const mini = ensureListingMinimap(lat, lng);
+  if (mini) { setTimeout(() => { try { mini.relayout(); } catch (e) {} }, 140); }
+  if (msg) msg.textContent = "매물 정면 로드뷰를 불러오는 중…";
+  setTimeout(() => renderRoadviewInto(box, msg, lat, lng, { targetLat: lat, targetLng: lng, minimap: true }), 80);
 }
 
 function toggleManagerRoadview(force, silent) {
@@ -2327,7 +2527,7 @@ function openRoadviewModal(lat, lng, label) {
   openModal("roadviewModal");
   document.getElementById("roadviewTitle").textContent = "🛣️ 로드뷰" + (label ? ` · ${label}` : "");
   const card = document.getElementById("roadviewModalCard");
-  if (card) card.classList.remove("rv-max");
+  if (card) { card.classList.remove("rv-max"); card.style.width = ""; card.style.height = ""; }
   const mx = document.getElementById("btnRoadviewMax");
   if (mx) mx.textContent = "⤢ 최대화";
   ensureManagerRoadviewCone(lat, lng);
@@ -2343,10 +2543,14 @@ if (_btnRoadviewMax) {
   _btnRoadviewMax.addEventListener("click", () => {
     const card = document.getElementById("roadviewModalCard");
     if (!card) return;
+    // 사용자가 크기조절(resize:both)로 드래그한 인라인 width/height 가 .rv-max CSS를 덮지 않도록 초기화
+    card.style.width = "";
+    card.style.height = "";
     const on = card.classList.toggle("rv-max");
     _btnRoadviewMax.textContent = on ? "⤡ 원래 크기" : "⤢ 최대화";
     setTimeout(relayoutManagerRoadview, 70);
     setTimeout(relayoutManagerRoadview, 280);
+    setTimeout(relayoutManagerRoadview, 460);
   });
 }
 try {
@@ -2850,10 +3054,11 @@ function openModal(id) {
 }
 function closeModal(id) {
   if (id === "roadviewModal") {
-    if (STATE._roadviewOn) toggleManagerRoadview(false, true);
+    // 로드뷰 창을 닿아도 로드뷰 모드는 그대로 유지 — 연속으로 다른 지점을 클릭할 수 있다.
+    // (모드는 로드뷰 버튼을 다시 누르거나 ESC 로 해제)
     clearManagerRoadviewCone();
     const card = document.getElementById("roadviewModalCard");
-    if (card) card.classList.remove("rv-max");
+    if (card) { card.classList.remove("rv-max"); card.style.width = ""; card.style.height = ""; }
     const mx = document.getElementById("btnRoadviewMax");
     if (mx) mx.textContent = "⤢ 최대화";
   }
@@ -3600,6 +3805,22 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.26.3", date: "2026-12-26", title: "매물분석·매물관리 14건 개선", items: [
+    "매물관리 좌측 목록 ↓ 지도 사이 너비 드래그 조절(PC) + 위치 저장·복원",
+    "아파트 실거래·매물에 전세·월세 추가 + 동·거래유형 필터",
+    "직방에서 가져온 매물 카드에 '직방 ↗' 바로가기 링크",
+    "토지 탭 '토지 가격'을 '거래 · 공시가격'으로 정리 — 아파트·연립·오피스텔은 공시지가·기준 총액 중심 표시",
+    "아파트 단지에 상가 정보가 있으면 [🏠 아파트] | [🏪 단지 내 상가] 조건부 분리 스위치",
+    "단독·다가구·상가주택도 직방 원룸·빌라 임대 매물 연동 (원룸·빌라 / 상가 구분 배지)",
+    "상가주택 보조 배지 + 층별 용도 면적 비율로 상가·주택 신축단가 분리 계산(추정가 산정 기준 반영)",
+    "로드뷰 창 '최대화' 버그 수정 — 크기조절 인라인 스타일 초기화, 98vw×96vh 전체 최대화",
+    "매물관리 라이트 모드 지도 하단 버튼바(.map-seg) 테마 수정",
+    "로드뷰 아이콘을 직관적인 파란 원 카메라 SVG로 교체, 로드뷰 창을 닫아도 로드뷰 모드 유지(ESC로 해제)",
+    "매물 등록창 로드뷰 매물 정면 자동 회전 + 미니맵(매물 빨간 핀·시야각 부채꼴)",
+    "현재 필지 압정 핀 바늘을 회색 금속으로 복구 (머리만 빨강)",
+    "공용 alert·confirm·prompt 모달 디자인 전면 리뉴얼(아이콘 배지·블러·팝인 애니메이션·2등분 버튼)",
+    "실거래/매물 탭도 유사거래처럼 거래유형 배지·필터(전체·매매·전세·월세) 통일",
+  ] },
   { ver: "2026.12.26.2", date: "2026-12-26", title: "매물관리·매물분석 17건 개선", items: [
     "계약진행 매물에 '계약 해지(광고중 복귀)' 버튼 — 해지 사유 입력 후 광고중 복귀, 이력 메모 기록",
     "모든 화면의 기본 alert·confirm·prompt를 비비맵 커스텀 모달로 교체 (ESC·배경 클릭 취소)",
@@ -4772,6 +4993,119 @@ document.querySelectorAll("#statusChips .chip").forEach(b => {
   });
 });
 document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => closeModal(b.dataset.close)));
+
+/* ESC: 로드뷰 창이 열려 있으면 창만 닫고(로드뷰 모드 유지), 창이 없고 로드뷰 모드만 켜져 있으면 모드를 해제한다. */
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const dlg = document.getElementById("bibiDialogBg");
+  if (dlg && dlg.classList.contains("open")) return;
+  const rv = document.getElementById("roadviewModal");
+  if (rv && rv.classList.contains("open")) { e.preventDefault(); closeModal("roadviewModal"); return; }
+  if (document.querySelector(".modal-bg.open")) return;
+  if (STATE._roadviewOn) { e.preventDefault(); toggleManagerRoadview(false); }
+});
+
+/* ── 좌측 매물 목록·지도 사이 경계 드래그(데스크톱) — index.html 매물분석 스플리터와 같은 UX ── */
+const MGR_SIDEBAR_W_KEY = "bibi_mgr_sidebar_w_v1";
+const MGR_SIDEBAR_W_MIN = 300;
+const MGR_SIDEBAR_W_MAX = 640;
+const MGR_SIDEBAR_W_DEFAULT = 420;
+
+function clampMgrSidebarWidth(w) {
+  const n = Number(w);
+  if (!Number.isFinite(n)) return MGR_SIDEBAR_W_DEFAULT;
+  return Math.max(MGR_SIDEBAR_W_MIN, Math.min(MGR_SIDEBAR_W_MAX, Math.round(n)));
+}
+
+function currentMgrSidebarWidth() {
+  const cs = getComputedStyle(document.documentElement).getPropertyValue("--mg-sidebar-w");
+  const n = parseFloat(cs);
+  if (Number.isFinite(n)) return clampMgrSidebarWidth(n);
+  const sb = document.querySelector(".sidebar");
+  if (sb) {
+    const w = sb.getBoundingClientRect().width;
+    if (w > 0) return clampMgrSidebarWidth(w);
+  }
+  return MGR_SIDEBAR_W_DEFAULT;
+}
+
+function relayoutManagerAfterSidebarResize() {
+  try { if (STATE.map && typeof STATE.map.relayout === "function") STATE.map.relayout(); } catch (e) {}
+}
+
+function applyMgrSidebarWidth(w, doRelayout) {
+  const px = clampMgrSidebarWidth(w);
+  document.documentElement.style.setProperty("--mg-sidebar-w", px + "px");
+  const sp = document.getElementById("mgrSidebarSplitter");
+  if (sp) sp.setAttribute("aria-valuenow", String(px));
+  if (doRelayout) relayoutManagerAfterSidebarResize();
+  return px;
+}
+
+function initManagerSidebarSplitter() {
+  let saved = MGR_SIDEBAR_W_DEFAULT;
+  try {
+    const v = window.localStorage.getItem(MGR_SIDEBAR_W_KEY);
+    if (v) saved = Number(v);
+  } catch (e) {}
+  applyMgrSidebarWidth(saved, false);
+  const sp = document.getElementById("mgrSidebarSplitter");
+  if (!sp) return;
+  const isDesktop = () => !window.matchMedia || window.matchMedia("(min-width: 861px)").matches;
+  let drag = null;
+  let raf = 0;
+  const scheduleRelayout = () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => { raf = 0; relayoutManagerAfterSidebarResize(); });
+  };
+  const onMove = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.width = applyMgrSidebarWidth(drag.startW + (e.clientX - drag.startX), false);
+    scheduleRelayout();
+  };
+  const onEnd = e => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const done = drag;
+    drag = null;
+    sp.classList.remove("dragging");
+    document.body.classList.remove("mgr-sidebar-resizing");
+    try { sp.releasePointerCapture(done.id); } catch (err) {}
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onEnd);
+    window.removeEventListener("pointercancel", onEnd);
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    const finalW = clampMgrSidebarWidth(done.width);
+    try { window.localStorage.setItem(MGR_SIDEBAR_W_KEY, String(finalW)); } catch (err) {}
+    relayoutManagerAfterSidebarResize();
+  };
+  sp.addEventListener("pointerdown", e => {
+    if (!isDesktop()) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    const startW = currentMgrSidebarWidth();
+    drag = { id: e.pointerId, startX: e.clientX, startW: startW, width: startW };
+    try { sp.setPointerCapture(e.pointerId); } catch (err) {}
+    sp.classList.add("dragging");
+    document.body.classList.add("mgr-sidebar-resizing");
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+  });
+  sp.addEventListener("keydown", e => {
+    if (!isDesktop()) return;
+    const cur = currentMgrSidebarWidth();
+    let next = null;
+    if (e.key === "ArrowLeft") next = cur - 16;
+    else if (e.key === "ArrowRight") next = cur + 16;
+    else if (e.key === "Home") next = MGR_SIDEBAR_W_MIN;
+    else if (e.key === "End") next = MGR_SIDEBAR_W_MAX;
+    if (next === null) return;
+    e.preventDefault();
+    const w = applyMgrSidebarWidth(next, true);
+    try { window.localStorage.setItem(MGR_SIDEBAR_W_KEY, String(w)); } catch (err) {}
+  });
+}
+initManagerSidebarSplitter();
 document.querySelectorAll("[data-adtab]").forEach(b => {
   b.addEventListener("click", () => {
     STATE.adTab = b.dataset.adtab;

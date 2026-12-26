@@ -1601,19 +1601,21 @@ def parcel_trades():
     prop_kind = aug["prop_kind"]
     similar = aug["similar_trades"]
     similar_meta = aug["similar_meta"]
+    fl = floors_for_pnu(pnu) if len(pnu) == 19 else []
+    shop_house = _shop_house_info(prop_kind, building, fl)
     valuation = compute_valuation(
         None, None, building, prop_kind, aug["exact_trades"], similar,
-        cm_rows=aug.get("cm_rows"), target_pnu=pnu,
+        cm_rows=aug.get("cm_rows"), target_pnu=pnu, floors=fl, shop_house=shop_house,
     )
     if lat is not None and lng is not None:
         if prop_kind in ("아파트", "") and danji_items is None:
             danji_items = _zigbang_on_danjis(lat, lng)
         listings, listing_meta = build_listings(
-            lat, lng, prop_kind, jkey, building, danji_items or [], umd, danji=aug.get("danji"), target_pnu=pnu
+            lat, lng, prop_kind, jkey, building, danji_items or [], umd, danji=aug.get("danji"), target_pnu=pnu,
+            floors=fl, shop_house=shop_house,
         )
     floor_rent = None
     if lat is not None and lng is not None:
-        fl = floors_for_pnu(pnu) if len(pnu) == 19 else []
         floor_rent = compute_floor_rent(lat, lng, prop_kind, floors=fl, building=building)
     rent_market = None
     if lat is not None and lng is not None:
@@ -1634,6 +1636,7 @@ def parcel_trades():
         listings=listings,
         listing_meta=listing_meta,
         valuation=valuation,
+        shop_house=shop_house,
         floor_rent=floor_rent,
         rent_market=rent_market,
         building=building,
@@ -3713,6 +3716,117 @@ def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트"):
     }
 
 
+# ── 상가주택(상업·업무 건물 중 주거+상가 혼합) 판별 · 층별 신축단가 분리 ─────────────
+#   · 단가 출처: 한국부동산원 「2025년도 건물신축단가표 용도별 평균값」(국토교통부 시달, 2025-11 발간)
+#     - 근린생활시설 1,920,997원/㎡ (≈635.0만원/평) — 기존 BUILD_COST_REF.official 과 동일
+#     - 다가구 주택 2,079,879원/㎡ (≈687.6만원/평) — 용도별 평균값 표의 주택(다가구 주택) 단가
+SHOP_HOUSE_COM_UNIT = {"label": "근린생활시설", "won_per_m2": 1920997, "man_per_pyeong": 635.0}
+SHOP_HOUSE_RES_UNIT = {"label": "다가구 주택", "won_per_m2": 2079879, "man_per_pyeong": 687.6}
+SHOP_HOUSE_RES_RE = re.compile(r"(단독주택|다가구|공동주택|아파트|연립주택|다세대|다중주택|주거용)")
+SHOP_HOUSE_COM_RE = re.compile(
+    r"(근린생활시설|근린생활|판매시설|판매|업무시설|소매점|상가|점포|학원|교습소|음식점|미용|사무소|도소매|휴게)"
+)
+SHOP_HOUSE_ETC_RE = re.compile(
+    r"(주차장|계단실|복도|화장실|기계실|전기실|발전기실|창고|부대시설|관리사무소|경비실|승강기|엘리베이터|보일러|펌프|MDF|방재실|피난|옥탑|물탱크|E\.V|계량기|휀룸|주민공동시설|보육시설|작은도서관|경로당|택배)"
+)
+
+
+def _classify_floor_use(f):
+    """건축물대장 층별현황 행 → 'residential'(주택) / 'commercial'(상가) / 'other' / ''."""
+    main = str((f or {}).get("mainPurps") or "")
+    etc = str((f or {}).get("etcPurps") or "")
+    txt = f"{main} {etc}".strip()
+    if not txt:
+        return ""
+    if SHOP_HOUSE_ETC_RE.search(txt):
+        return "other"
+    if SHOP_HOUSE_COM_RE.search(txt):
+        return "commercial"
+    if SHOP_HOUSE_RES_RE.search(txt):
+        return "residential"
+    return "other"
+
+
+def _shop_house_info(prop_kind, building, floors):
+    """상업·업무 건물의 층별 용도에 주거와 상가가 함께 있으면 '상가주택' 구성·단가 분리 정보를 반환한다."""
+    if prop_kind != "상업·업무" or not building or not floors:
+        return None
+    res_m2 = com_m2 = oth_m2 = 0.0
+    res_floors, com_floors = [], []
+    for f in floors:
+        try:
+            area = float((f or {}).get("area") or 0)
+        except Exception:
+            area = 0.0
+        if area <= 0:
+            continue
+        cls = _classify_floor_use(f)
+        lbl = str((f or {}).get("flrNoNm") or "")
+        if cls == "residential":
+            res_m2 += area
+            if lbl and lbl not in res_floors:
+                res_floors.append(lbl)
+        elif cls == "commercial":
+            com_m2 += area
+            if lbl and lbl not in com_floors:
+                com_floors.append(lbl)
+        else:
+            oth_m2 += area
+    if res_m2 <= 0 or com_m2 <= 0:
+        return None
+    tot = res_m2 + com_m2 + oth_m2
+    res_share = res_m2 / (res_m2 + com_m2)
+    res_alloc = res_m2 + oth_m2 * res_share
+    com_alloc = com_m2 + oth_m2 * (1.0 - res_share)
+    return {
+        "is_shop_house": True,
+        "badge": "상가주택",
+        "residential_area_m2": round(res_m2, 1),
+        "commercial_area_m2": round(com_m2, 1),
+        "other_area_m2": round(oth_m2, 1),
+        "residential_area_alloc_m2": round(res_alloc, 1),
+        "commercial_area_alloc_m2": round(com_alloc, 1),
+        "total_area_m2": round(tot, 1),
+        "residential_pct": round(res_alloc / tot * 100.0, 1) if tot > 0 else 0.0,
+        "commercial_pct": round(com_alloc / tot * 100.0, 1) if tot > 0 else 0.0,
+        "residential_floors": res_floors,
+        "commercial_floors": com_floors,
+        "residential_unit": dict(SHOP_HOUSE_RES_UNIT),
+        "commercial_unit": dict(SHOP_HOUSE_COM_UNIT),
+        "source": "건축물대장 층별현황(주용도·기타용도) 면적 기준 · 한국부동산원 2025년도 건물신축단가표 용도별 평균값",
+    }
+
+
+def _shop_house_cost_split(shop_house, tot_area):
+    """상가주택 층별 용도 면적으로 신축비를 분리 계산: 상가×근생 단가 + 주택×주택 단가 (기타 면적은 비율 배분)."""
+    if not (shop_house and shop_house.get("is_shop_house")):
+        return None
+    com_a = float(shop_house.get("commercial_area_alloc_m2") or shop_house.get("commercial_area_m2") or 0)
+    res_a = float(shop_house.get("residential_area_alloc_m2") or shop_house.get("residential_area_m2") or 0)
+    if com_a <= 0 or res_a <= 0:
+        return None
+    com_cost = int(round(com_a * SHOP_HOUSE_COM_UNIT["won_per_m2"]))
+    res_cost = int(round(res_a * SHOP_HOUSE_RES_UNIT["won_per_m2"]))
+    return {
+        "commercial_area_m2": round(com_a, 1),
+        "commercial_unit_won_m2": SHOP_HOUSE_COM_UNIT["won_per_m2"],
+        "commercial_unit_man_py": SHOP_HOUSE_COM_UNIT["man_per_pyeong"],
+        "commercial_unit_label": SHOP_HOUSE_COM_UNIT["label"],
+        "commercial_cost_new": com_cost,
+        "residential_area_m2": round(res_a, 1),
+        "residential_unit_won_m2": SHOP_HOUSE_RES_UNIT["won_per_m2"],
+        "residential_unit_man_py": SHOP_HOUSE_RES_UNIT["man_per_pyeong"],
+        "residential_unit_label": SHOP_HOUSE_RES_UNIT["label"],
+        "residential_cost_new": res_cost,
+        "total_cost_new": com_cost + res_cost,
+        "total_area_m2": round(float(tot_area or 0), 1),
+        "residential_floors": shop_house.get("residential_floors") or [],
+        "commercial_floors": shop_house.get("commercial_floors") or [],
+        "other_area_m2": shop_house.get("other_area_m2") or 0,
+        "note": "층별 용도 면적 비율로 상가 면적 × 근린생활시설 단가 / 주택 면적 × 다가구 주택 단가를 분리 적용",
+    }
+
+
 def _useful_life_years(strct_text):
     """구조별 통상 내용연수(년) — 원가법 정액 감가 참고치."""
     s = str(strct_text or "")
@@ -3754,7 +3868,7 @@ def _comp_bld_est_at_year(detail, deal_year, unit_won_m2):
     return total_bld
 
 
-def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind, building, now_year):
+def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind, building, now_year, shop_house=None):
     """적산법(독립 토지 추정 + 건물 원가법 합산):
     비교사례 각각의 (매매가 − 거래 당시 감가 건물가) ÷ 거래연도 공시지가 총액으로 순수 토지 배수를 구하고,
     대상 토지 추정치(대상 공시지가 총액 × 순수 토지 배수 중앙값) + 대상 건물 추정치(원가법)로 합산한다.
@@ -3779,7 +3893,11 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
     useful_life, strct_label = _useful_life_years(strct_raw)
     age = max(0, int(now_year) - bld_year)
     remain_ratio = max(0.20, round(1.0 - (age / float(useful_life)) * 0.90, 4))
-    replacement_new = int(round(tot_area * unit_won_m2))
+    cost_split = _shop_house_cost_split(shop_house, tot_area)
+    if cost_split:
+        replacement_new = int(cost_split["total_cost_new"])
+    else:
+        replacement_new = int(round(tot_area * unit_won_m2))
     bld_est = int(round(replacement_new * remain_ratio))
 
     # 비교사례의 핀테이트 건축물대장을 병렬 조회(캐시 우선, 없으면 3초 타임아웃)
@@ -3844,7 +3962,12 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
     bld_share = round((bld_est / float(total_est)) * 100.0, 1) if total_est > 0 else 0.0
     land_share = round(max(0.0, 100.0 - bld_share), 1)
     unit_note = "한국부동산원 2025 건물신축단가표(근린생활시설 평균 635만원/평)"
-    if prop_kind != "상업·업무":
+    if cost_split:
+        unit_note = (
+            "한국부동산원 2025 건물신축단가표 — 상가(근린생활시설) 635만원/평 · "
+            "주택(다가구 주택) 687.6만원/평, 층별 용도 면적 비율로 분리 계산"
+        )
+    elif prop_kind != "상업·업무":
         unit_note += f" · {prop_kind} 참고 적용"
 
     return {
@@ -3876,16 +3999,23 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
         "bld_new_cost": replacement_new,
         "bld_unit_won_m2": unit_won_m2,
         "bld_unit_man_py": unit_man_py,
+        "bld_cost_split": cost_split,
         "bld_exceeds_total": False,
         "unit_source": unit_note,
         "note": (
             f"적산법(토지 독립 추정 + 건물 원가법 합산): 비교사례 {len(land_pairs)}건에서 거래 당시 건물가를 뺀 "
             f"순수 토지 배수 중앙값({land_med:.2f}배)으로 토지를 따로 구하고, 대상 건물 원가법 추정치를 합산했습니다."
+            + (
+                f" 건물값은 층별 용도 면적 비율로 상가 {cost_split['commercial_area_m2']:,.1f}㎡ × 근린생활시설 "
+                f"{cost_split['commercial_unit_man_py']:g}만원/평 + 주택 {cost_split['residential_area_m2']:,.1f}㎡ × "
+                f"다가구 주택 {cost_split['residential_unit_man_py']:g}만원/평으로 나눠 계산했습니다(상가주택)."
+                if cost_split else ""
+            )
         ),
     }
 
 
-def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_year):
+def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_year, shop_house=None):
     """비교 추정 총액을 토지 추정치 / 건물 추정치(원가법 감가 반영)로 분리 (참고용)."""
     if not est_total or est_total <= 0 or not target_jiga or not target_area or target_area <= 0:
         return None
@@ -3923,7 +4053,11 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
     remain_ratio = max(0.20, round(1.0 - (age / float(useful_life)) * 0.90, 4))
     unit_won_m2 = int((BUILD_COST_REF.get("official") or {}).get("won_per_m2") or 1920997)
     unit_man_py = int((BUILD_COST_REF.get("official") or {}).get("man_per_pyeong") or 635)
-    replacement_new = int(round(tot_area * unit_won_m2))
+    cost_split = _shop_house_cost_split(shop_house, tot_area)
+    if cost_split:
+        replacement_new = int(cost_split["total_cost_new"])
+    else:
+        replacement_new = int(round(tot_area * unit_won_m2))
     bld_est = int(round(replacement_new * remain_ratio))
     raw_land_est = int(round(est_total - bld_est))
     exceed = bld_est > est_total
@@ -3931,7 +4065,12 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
     bld_share = round(min(100.0, (bld_est / float(est_total)) * 100.0), 1)
     land_share = round(max(0.0, 100.0 - bld_share), 1)
     unit_note = "한국부동산원 2025 건물신축단가표(근린생활시설 평균 635만원/평)"
-    if prop_kind != "상업·업무":
+    if cost_split:
+        unit_note = (
+            "한국부동산원 2025 건물신축단가표 — 상가(근린생활시설) 635만원/평 · "
+            "주택(다가구 주택) 687.6만원/평, 층별 용도 면적 비율로 분리 계산"
+        )
+    elif prop_kind != "상업·업무":
         unit_note += f" · {prop_kind} 참고 적용"
     return {
         "ok": True,
@@ -3956,6 +4095,7 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
         "bld_new_cost": replacement_new,
         "bld_unit_won_m2": unit_won_m2,
         "bld_unit_man_py": unit_man_py,
+        "bld_cost_split": cost_split,
         "bld_exceeds_total": exceed,
         "unit_source": unit_note,
         "note": (
@@ -3966,7 +4106,7 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
     }
 
 
-def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None):
+def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None, floors=None, shop_house=None):
     """매물 추정가 (참고 추정치). 100% 실제 자료만 사용.
 
     - 상업·업무 / 토지 / 단독주택: 공시지가 배수 비교 (거래 당시 공시지가 대비 매매가 배수)
@@ -3975,7 +4115,11 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         · 최근 7년 우선(부족하면 10년 → 전체), 오래된 거래는 가중치를 낮춤(반감기 5년)
         · 공시지가 급지가 대상의 0.5~2.0배를 벗어난 사례·이상치·특수거래는 제외
     - 아파트: 최근 실거래 평당가 중앙값 × 최근 거래 면적
+    - 상가주택(상업·업무 건물 중 주거+상가 혼합): 적산법 건물값을 층별 용도 면적 비율로
+      상가 면적 × 근린생활시설 단가 / 주택 면적 × 다가구 주택 단가로 나눠 계산
     """
+    if shop_house is None and floors:
+        shop_house = _shop_house_info(prop_kind, building, floors)
     disclaimer = "감정평가액이 아닌 참고용 추정치입니다 (건물 상태·접도·임대수익·용적률 미반영)."
     # 비교사례 지도용 대상 필지 좌표 (계산에는 쓰지 않는 표시용 필드)
     def _opt_coord(v):
@@ -3999,10 +4143,11 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         if apt:
             apt["target_lat"] = target_lat
             apt["target_lng"] = target_lng
+            apt["shop_house"] = None
             return apt
         method_key = "apt_recent_median" if prop_kind == "아파트" else "unit_recent_median"
         return {"ok": False, "method": method_key, "badge": "추정가 산정 보류", "reason": f"최근 {prop_kind} 실거래(면적·금액) 자료가 부족해 추정가를 계산하지 않았습니다.", "disclaimer": disclaimer,
-                "target_lat": target_lat, "target_lng": target_lng}
+                "target_lat": target_lat, "target_lng": target_lng, "shop_house": None}
 
     # ---- 공시지가 배수 비교 (상업·업무 · 토지) ----
     target_jiga = None
@@ -4031,7 +4176,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             "ok": False, "method": "jiga_ratio", "badge": "추정가 산정 보류",
             "reason": "대상 필지의 개별공시지가 또는 대지면적을 확인하지 못해 추정가를 계산하지 않았습니다.",
             "disclaimer": disclaimer,
-            "target_lat": target_lat, "target_lng": target_lng,
+            "target_lat": target_lat, "target_lng": target_lng, "shop_house": shop_house or None,
         }
 
     bcode = ""
@@ -4270,7 +4415,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             "candidate_count": probed, "no_jiga_count": no_jiga,
             "target_jiga": target_jiga, "target_jiga_ym": target_jiga_ym, "target_area": round(target_area, 1),
             "disclaimer": disclaimer,
-            "target_lat": target_lat, "target_lng": target_lng,
+            "target_lat": target_lat, "target_lng": target_lng, "shop_house": shop_house or None,
         }
         fb = _simple_pyeong_fallback(prop_kind, similar_trades, target_area, building)
         if fb:
@@ -4375,7 +4520,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             + common_txt + " 콘마켓 평당가는 건물면적 기준이라 참고로만 표시합니다."
         )
     legacy_est_total = est_total
-    summation = _compute_summation_valuation(sel["kept"], target_jiga, target_area, prop_kind, building, now_tm.tm_year)
+    summation = _compute_summation_valuation(sel["kept"], target_jiga, target_area, prop_kind, building, now_tm.tm_year, shop_house=shop_house)
     if summation:
         summation["legacy_ratio_total"] = int(legacy_est_total)
         summation["legacy_ratio_median"] = round(med, 2)
@@ -4389,7 +4534,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         method_lbl = "적산법 (토지 배수 + 건물 원가법)"
         note = summation["note"] + " " + common_txt
     else:
-        split = _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_tm.tm_year)
+        split = _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_tm.tm_year, shop_house=shop_house)
         badge_txt = f"공시지가 배수 비교 ({med:.2f}배 · {window_txt} {len(comps)}건)"
         method_lbl = "공시지가 배수 비교"
     return {
@@ -4397,6 +4542,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         "method": "jiga_ratio",
         "badge": badge_txt,
         "method_label": method_lbl,
+        "shop_house": shop_house or None,
         "est_total": est_total,
         "est_low": est_low,
         "est_high": est_high,
@@ -4477,12 +4623,17 @@ def _find_zigbang_danji(items, lat, lng, jkey, building):
     return None
 
 
-def _zigbang_danji_listings(did, limit: int = 20):
+# 직방 아파트 단지 매물 카탈로그 거래유형 (tranTypeIn 값 → 표시명)
+ZB_DANJI_TRAN_TYPES = (("trade", "매매"), ("charter", "전세"), ("rental", "월세"))
+
+
+def _zigbang_danji_listings_one(did, tran_type, limit: int = 12):
+    """직방 단지 매물 카탈로그(item-catalogs) — 거래유형 1종(매매 trade · 전세 charter · 월세 rental) 조회 (5분 캐시)."""
     def _do():
         try:
             r = requests.get(
                 f"https://apis.zigbang.com/apt/danjis/{did}/item-catalogs",
-                params={"tranTypeIn": "trade", "offset": 0, "limit": max(1, min(20, limit))},
+                params={"tranTypeIn": tran_type, "offset": 0, "limit": max(1, min(20, limit))},
                 headers=_zb_headers(True),
                 timeout=5,
             )
@@ -4491,7 +4642,38 @@ def _zigbang_danji_listings(did, limit: int = 20):
         except Exception:
             pass
         return None
-    return _zb_cached(("danji_cat", did, limit), 300, _do)
+    return _zb_cached(("danji_cat", did, tran_type, limit), 300, _do)
+
+
+def _zigbang_danji_listings(did, limit: int = 12):
+    """직방 단지 매물을 매매(trade)·전세(charter)·월세(rental) 3종 모두 조회해 통합 반환.
+
+    반환: {"list": [item, ...각 item['tranType'] 포함], "totalCount": 합계,
+           "counts": {"매매": n, "전세": n, "월세": n}, "byTran": {tran: total}} · 전부 실패면 None
+    """
+    merged, counts, by_tran = [], {}, {}
+    any_ok = False
+    for tran, label in ZB_DANJI_TRAN_TYPES:
+        data = _zigbang_danji_listings_one(did, tran, limit)
+        if not isinstance(data, dict):
+            continue
+        any_ok = True
+        lst = data.get("list") or []
+        total = int(data.get("totalCount") or len(lst))
+        by_tran[tran] = total
+        counts[label] = total
+        for it in lst:
+            row = dict(it)
+            row.setdefault("tranType", tran)
+            merged.append(row)
+    if not any_ok:
+        return None
+    return {
+        "list": merged,
+        "totalCount": sum(int(v) for v in counts.values()),
+        "counts": counts,
+        "byTran": by_tran,
+    }
 
 
 def _haversine_m(lat1, lng1, lat2, lng2):
@@ -4617,30 +4799,42 @@ def _zigbang_house_detail(iid):
     return _zb_cached(("zb_house_detail", iid), 600, _do)
 
 
-def _map_house_listing(it, label="빌라 매물"):
+ZB_HOUSE_URL_SEG = {"villas": "villa", "onerooms": "oneroom", "officetels": "officetel"}
+
+
+def _map_house_listing(it, label="빌라 매물", kind_key=None, badge=None):
     price = it.get("price") or {}
     res = it.get("residence") or {}
     addr = it.get("address") or {}
+    if not kind_key:
+        kind_key = "villas" if "빌라" in label else ("officetels" if "오피스텔" in label else "onerooms")
+    seg = ZB_HOUSE_URL_SEG.get(kind_key, "villa")
+    iid = it.get("id")
+    if badge is None:
+        badge = "오피스텔" if kind_key == "officetels" else "원룸·빌라"
     return {
         "title": it.get("title") or "",
         "name": (addr.get("jibunAddress") or "").strip() or ((addr.get("addressOrigin") or {}).get("localText") or ""),
         "kind": label,
+        "badge": badge,
         "tradeType": it.get("salesType") or "",
         "amount": int(price.get("deposit") or 0),
         "rent": int(price.get("rent") or 0),
         "areaM2": float(res.get("sizeM2") or 0) or 0,
         "supplyM2": float(res.get("sizeContractM2") or 0) or 0,
         "floor": str(res.get("floor") or ""),
-        "dong": str(addr.get("dong") or ""),
+        "dong": "",
+        "unitNo": str(addr.get("dong") or ""),
         "agentCount": 0,
         "source": "직방",
         "dateText": "직방 실시간",
         "pnu": str(addr.get("pnu") or ""),
+        "url": (f"https://www.zigbang.com/home/{seg}/items/{iid}" if iid else ""),
     }
 
 
 def _zigbang_house_listings(lat, lng, prop_kind, target_pnu="", umd="", radius=300):
-    """연립·다세대(빌라·원룸)·오피스텔 실시간 매물을 직방 house API에서 가져온다.
+    """연립·다세대(빌라·원룸)·단독주택(원룸·빌라)·오피스텔 실시간 매물을 직방 house API에서 가져온다.
 
     반환: (items, meta) 또는 None(대상 유형 아님).
     · 같은 PNU(같은 건물) 매물을 앞에 두고 scope='exact', 없으면 인근(반경) scope='nearby'.
@@ -4648,11 +4842,13 @@ def _zigbang_house_listings(lat, lng, prop_kind, target_pnu="", umd="", radius=3
     """
     kind_keys = {
         "연립·다세대": ["villas", "onerooms"],
+        "단독주택": ["villas", "onerooms"],
         "오피스텔": ["officetels"],
     }.get(prop_kind)
     if not kind_keys:
         return None
     labels = {"villas": "빌라 매물", "onerooms": "원룸 매물", "officetels": "오피스텔 매물"}
+    badges = {"villas": "원룸·빌라", "onerooms": "원룸·빌라", "officetels": "오피스텔"}
     used_radius = radius
     for rad in (radius, max(radius * 2, 700)):
         used_radius = rad
@@ -4683,7 +4879,7 @@ def _zigbang_house_listings(lat, lng, prop_kind, target_pnu="", umd="", radius=3
                 continue
             addr = det.get("address") or {}
             pnu = str(addr.get("pnu") or "")
-            row = _map_house_listing(det, labels[k])
+            row = _map_house_listing(det, labels[k], kind_key=k, badge=badges.get(k))
             if target_pnu and pnu == str(target_pnu):
                 exact_items.append(row)
             else:
@@ -4704,10 +4900,10 @@ def _zigbang_house_listings(lat, lng, prop_kind, target_pnu="", umd="", radius=3
         return items, {
             "available": True,
             "scope": "nearby",
-            "label": f"{umd or '인근'} 빌라·원룸·오피스텔 매물 (직방 · 반경 {used_radius}m)",
+            "label": f"{umd or '인근'} {'원룸·빌라' if prop_kind == '단독주택' else '빌라·원룸·오피스텔'} 매물 (직방 · 반경 {used_radius}m)",
             "source": "직방",
             "total": len(cands),
-            "note": "이 필지에 직접 등록된 매물이 아니라 주변 반경의 직방 실시간 매물입니다. 정확한 필지 매물은 네이버 부동산·콘마켓에서도 확인하세요.",
+            "note": "이 필지에 직접 등록된 매물이 아니라 주변 반경의 직방 실시간 임대 매물입니다. 정확한 필지 매물은 네이버 부동산·콘마켓에서도 확인하세요.",
         }
     return [], {
         "available": False,
@@ -4719,13 +4915,28 @@ def _zigbang_house_listings(lat, lng, prop_kind, target_pnu="", umd="", radius=3
     }
 
 
-def _map_danji_listing(it, dname):
+def _zb_item_url_from_list(it, did=None):
+    """직방 아파트 카탈로그 항목의 itemIdList → 개별 매물 상세 URL (없으면 단지 페이지)."""
+    ids = it.get("itemIdList") or []
+    iid = None
+    if isinstance(ids, list) and ids:
+        first = ids[0] or {}
+        iid = first.get("itemId") if isinstance(first, dict) else first
+    if iid:
+        return f"https://www.zigbang.com/home/apt/items/{iid}"
+    if did:
+        return f"https://www.zigbang.com/home/apt/danjis/{did}"
+    return ""
+
+
+def _map_danji_listing(it, dname, did=None):
     rt = it.get("roomTypeTitle") or {}
     tran = it.get("tranType") or "trade"
     return {
         "title": it.get("itemTitle") or "",
         "name": it.get("areaDanjiName") or dname or "",
         "kind": "아파트 매물",
+        "badge": "아파트",
         "tradeType": "매매" if tran == "trade" else ("전세" if tran == "charter" else "월세"),
         "amount": int(it.get("depositMin") or 0),
         "rent": int(it.get("rentMin") or 0),
@@ -4737,15 +4948,18 @@ def _map_danji_listing(it, dname):
         "agentCount": int(it.get("itemCount") or 0),
         "source": "직방",
         "dateText": "직방 실시간",
+        "url": _zb_item_url_from_list(it, did),
     }
 
 
 def _map_store_listing(it):
     amount = int(it.get("매매금액") or it.get("보증금액") or 0)
+    iid = it.get("item_id")
     return {
         "title": it.get("title") or "",
         "name": it.get("local3") or "",
         "kind": "상가 매물",
+        "badge": "상가",
         "tradeType": it.get("sales_title") or it.get("sales_type") or "",
         "amount": amount,
         "rent": int(it.get("월세금액") or 0),
@@ -4755,6 +4969,7 @@ def _map_store_listing(it):
         "biz": it.get("업종") or "",
         "source": "직방",
         "dateText": "직방 실시간",
+        "url": (f"https://www.zigbang.com/home/store/items/{iid}" if iid else ""),
     }
 
 
@@ -5187,7 +5402,76 @@ def compute_floor_rent(lat, lng, prop_kind, floors=None, building=None):
     }
 
 
-def build_listings(lat, lng, prop_kind, jkey, building, danji_items, umd, danji=None, target_pnu=""):
+def _apt_commercial_info(lat, lng, stores, floors):
+    """아파트 단지 필지에 상가 정보(입점 업체·대장 상가 층·주변 상가 매물)가 있으면 분리 표시용으로 모은다.
+
+    · stores: 소상공인시장진흥공단 상가(상권)정보 입점 업체(같은 PNU)
+    · shop_floors: 건축물대장 층별현황 중 상가(근린생활시설·판매시설 등) 층 면적
+    · listings: 직방 상가·점포 매물 중 반경 300m 안 참고 매물
+    · 셋 다 없으면 None (index 에서 스위치를 숨김)
+    """
+    if lat is None or lng is None:
+        return None
+    store_list = []
+    for s in (stores or []):
+        store_list.append({
+            "name": s.get("bizesNm") or "",
+            "category": s.get("category") or "",
+            "floor": s.get("floor") or "",
+            "ho": s.get("ho") or "",
+            "road": s.get("rdnmAdr") or "",
+        })
+    shop_floors, shop_area = [], 0.0
+    for f in (floors or []):
+        if _classify_floor_use(f) != "commercial":
+            continue
+        try:
+            area = float(f.get("area") or 0)
+        except Exception:
+            area = 0.0
+        shop_floors.append({
+            "floor": f.get("flrNoNm") or "",
+            "use": f.get("etcPurps") or f.get("mainPurps") or "",
+            "area": round(area, 1),
+        })
+        shop_area += area
+    listings = []
+    raw = _zigbang_store_listings(lat, lng, radius=300) or []
+    raw = sorted(raw, key=lambda x: (x.get("_dist_m") if x.get("_dist_m") is not None else 99999))
+    for it in raw:
+        d = it.get("_dist_m")
+        if d is None or d > 300:
+            continue
+        row = _map_store_listing(it)
+        row["dist_m"] = round(float(d), 1)
+        listings.append(row)
+    listings = listings[:6]
+    if not (store_list or shop_floors or listings):
+        return None
+    listing_meta = {
+        "available": bool(listings),
+        "scope": "nearby",
+        "label": "단지 인근 상가 매물 참고 (직방 · 반경 300m)",
+        "source": "직방",
+        "total": len(listings),
+        "note": (
+            "단지 안 상가 매물이 아니라 반경 300m 안의 직방 상가 매물입니다. 실제 단지 내 상가 매물은 네이버 부동산·콘마켓에서도 확인하세요."
+            if listings else "반경 300m 안에 직방에 등록된 상가 매물이 없습니다."
+        ),
+    }
+    return {
+        "available": True,
+        "stores": store_list,
+        "shop_floors": shop_floors,
+        "shop_area_m2": round(shop_area, 1),
+        "listings": listings,
+        "listing_meta": listing_meta,
+        "stores_source": "소상공인시장진흥공단 상가(상권)정보",
+        "floors_source": "건축물대장 층별현황",
+    }
+
+
+def build_listings(lat, lng, prop_kind, jkey, building, danji_items, umd, danji=None, target_pnu="", floors=None, shop_house=None):
     """직방에서 실제 등록 매물을 가져온다. 지번이 맞는 단지·주변만, 없으면 빈 목록."""
     if prop_kind == "아파트" and (danji or danji_items):
         if not danji:
@@ -5196,25 +5480,28 @@ def build_listings(lat, lng, prop_kind, jkey, building, danji_items, umd, danji=
             data = _zigbang_danji_listings(danji["id"])
             if data:
                 raw_list = data.get("list") or []
-                items = [_map_danji_listing(it, danji["name"]) for it in raw_list[:12]]
+                items = [_map_danji_listing(it, danji["name"], did=danji["id"]) for it in raw_list]
                 total = int(data.get("totalCount") or len(raw_list))
+                counts = data.get("counts") or {}
                 return items, {
                     "available": bool(items),
                     "scope": "exact",
-                    "label": f"{danji['name']} 단지 매매 매물 (직방 · 실시간)",
+                    "label": f"{danji['name']} 단지 매매·전세·월세 매물 (직방 · 실시간)",
                     "source": "직방",
                     "total": total,
-                    "note": "직방에 현재 등록된 실제 매매 매물입니다. 조회 시점에 따라 달라집니다.",
+                    "counts": counts,
+                    "danji_url": f"https://www.zigbang.com/home/apt/danjis/{danji['id']}",
+                    "note": "직방에 현재 등록된 실제 매매·전세·월세 매물입니다. 조회 시점에 따라 달라집니다.",
                 }
             return [], {
                 "available": False,
                 "scope": "exact",
-                "label": f"{danji['name']} 단지 매매 매물 (직방 · 실시간)",
+                "label": f"{danji['name']} 단지 매매·전세·월세 매물 (직방 · 실시간)",
                 "source": "직방",
                 "total": 0,
-                "note": "이 단지에 현재 직방 매매 매물이 등록되어 있지 않습니다.",
+                "note": "이 단지에 현재 직방 매물이 등록되어 있지 않습니다.",
             }
-    elif prop_kind in ("연립·다세대", "오피스텔"):
+    elif prop_kind in ("연립·다세대", "오피스텔", "단독주택"):
         # 직방 house API: 빌라(villas)·원룸(onerooms)·오피스텔(officetels) 실시간 매물
         res = _zigbang_house_listings(lat, lng, prop_kind, target_pnu=target_pnu, umd=umd)
         if res:
@@ -5233,13 +5520,45 @@ def build_listings(lat, lng, prop_kind, jkey, building, danji_items, umd, danji=
     elif prop_kind == "상업·업무":
         radius = 700
         raw_list = _zigbang_store_listings(lat, lng, radius=radius)
+        store_items = []
         if raw_list:
             raw_list = sorted(
                 raw_list,
                 key=lambda x: 0 if (x.get("sales_title") == "매매" or (x.get("매매금액") or 0) > 0) else 1,
             )
-            items = [_map_store_listing(it) for it in raw_list[:10]]
-            return items, {
+            store_items = [_map_store_listing(it) for it in raw_list[:10]]
+        if shop_house and shop_house.get("is_shop_house"):
+            # 상가주택: 상가 매물에 더해 직방 원룸·빌라(주거) 임대 매물도 함께 조회해 구분 배지로 보여 준다
+            hres = _zigbang_house_listings(lat, lng, "단독주택", target_pnu=target_pnu, umd=umd)
+            house_items = (hres[0] if hres else []) or []
+            house_meta = (hres[1] if hres else None) or {}
+            items = house_items + store_items
+            if items:
+                house_exact = house_meta.get("scope") == "exact"
+                note_parts = []
+                if house_items:
+                    note_parts.append(
+                        (f"이 필지에 등록된 직방 주거(원룸·빌라) 임대 매물 {len(house_items)}건" if house_exact
+                         else f"반경 300m 안 직방 주거(원룸·빌라) 임대 매물 {len(house_items)}건(주변 참고)")
+                    )
+                else:
+                    note_parts.append("반경 300m 안에 직방 주거(원룸·빌라) 임대 매물이 없습니다")
+                if store_items:
+                    note_parts.append(f"인근 상가 매물 {len(store_items)}건(반경 {radius}m · 참고)")
+                else:
+                    note_parts.append("상가 매물은 확인되지 않았습니다")
+                return items, {
+                    "available": True,
+                    "scope": "exact" if house_exact else "nearby",
+                    "label": f"{umd} 상가주택 임대·상가 매물 (직방 · 실시간)",
+                    "source": "직방",
+                    "total": len(items),
+                    "badges": ["원룸·빌라", "상가"],
+                    "house_scope": house_meta.get("scope") or "",
+                    "note": ", ".join(note_parts) + ". 조회 시점에 따라 달라집니다.",
+                }
+        if store_items:
+            return store_items, {
                 "available": True,
                 "scope": "nearby",
                 "label": f"{umd} 인근 상가 매물 참고 (직방 · 반경 {radius}m)",
@@ -7145,20 +7464,6 @@ def lookup():
     prop_kind = aug["prop_kind"]
     if prop_kind in ("아파트", "") and danji_items is None:
         danji_items = _zigbang_on_danjis(found["lat"], found["lng"])
-    listings, listing_meta = build_listings(
-        found["lat"], found["lng"], prop_kind, jkey, building, danji_items or [], umd, danji=aug.get("danji"), target_pnu=store_pnu
-    )
-    valuation = compute_valuation(
-        found, land, building, prop_kind, aug["exact_trades"], aug["similar_trades"],
-        cm_rows=aug.get("cm_rows"), target_pnu=store_pnu,
-    )
-    rent_market = compute_rent_market(
-        found["lat"], found["lng"], prop_kind,
-        target_area=(valuation or {}).get("target_area") or 0,
-        sale_est=(valuation or {}).get("est_total") or 0,
-        building=building, umd=umd,
-    )
-
     stores = stores_for_pnu(store_pnu) if len(store_pnu) == 19 else []
     floor_data = _floor_payload()
     floors = floors_for_pnu(store_pnu) if len(store_pnu) == 19 else []
@@ -7174,6 +7479,29 @@ def lookup():
         if floors:
             floor_source = CM_BUILDING_SOURCE
             floor_fetched = ""
+    # 상가주택(상업·업무 + 층별 주거·상가 혼합) 판별 — 추정가 건물값 분리 계산·보조 배지에 사용
+    shop_house = _shop_house_info(prop_kind, building, floors)
+    listings, listing_meta = build_listings(
+        found["lat"], found["lng"], prop_kind, jkey, building, danji_items or [], umd, danji=aug.get("danji"),
+        target_pnu=store_pnu, floors=floors, shop_house=shop_house,
+    )
+    valuation = compute_valuation(
+        found, land, building, prop_kind, aug["exact_trades"], aug["similar_trades"],
+        cm_rows=aug.get("cm_rows"), target_pnu=store_pnu, floors=floors, shop_house=shop_house,
+    )
+    rent_market = compute_rent_market(
+        found["lat"], found["lng"], prop_kind,
+        target_area=(valuation or {}).get("target_area") or 0,
+        sale_est=(valuation or {}).get("est_total") or 0,
+        building=building, umd=umd,
+    )
+    # 아파트 단지 필지에 상가 정보(입점 업체·대장 상가 층·주변 상가 매물)가 있으면 분리 표시용으로 함께 내려보낸다.
+    apt_commercial = None
+    if prop_kind == "아파트":
+        try:
+            apt_commercial = _apt_commercial_info(found["lat"], found["lng"], stores, floors)
+        except Exception:
+            apt_commercial = None
     floor_rent = compute_floor_rent(found["lat"], found["lng"], prop_kind, floors=floors, building=building)
     building_history = None
     if len(store_pnu) == 19:
@@ -7199,6 +7527,8 @@ def lookup():
         listings=listings,
         listing_meta=listing_meta,
         valuation=valuation,
+        shop_house=shop_house,
+        apt_commercial=apt_commercial,
         stores=stores,
         store_pnu=store_pnu,
         store_stdr_ym=store_data.get("stdrYm"),
