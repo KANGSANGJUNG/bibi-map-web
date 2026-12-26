@@ -2668,7 +2668,8 @@ html[data-view-mode="pc"] .modal-card,
 .pyeong-chip { display:inline-flex; align-items:center; gap:4px; min-height:26px; padding:0 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink-muted); font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
 .pyeong-chip.on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
 .pyeong-table { width:100%; border-collapse:collapse; margin-top:6px; font-size:11.5px; }
-.pyeong-table th, .pyeong-table td { padding:5px 6px; border-bottom:1px solid var(--border); text-align:right; }
+.pyeong-table th, .pyeong-table td { padding:5px 6px; border-bottom:1px solid var(--border); text-align:right; word-break:keep-all; }
+.pyeong-table th { white-space:nowrap; font-size:11px; }
 .pyeong-table th:first-child, .pyeong-table td:first-child { text-align:left; }
 .pyeong-table tr.on td { background:var(--accent-soft); font-weight:800; }
 .prev-bldg-badge { display:inline-flex; align-items:center; padding:1px 7px; border-radius:999px; border:1px solid var(--amber); background:var(--amber-soft); color:var(--amber-ink); font-size:10px; font-weight:800; white-space:nowrap; }
@@ -8543,6 +8544,12 @@ function setupKakaoMap() {
   try { map.relayout(); } catch (e) {}
   if (!_initAddrParam) syncKakaoParcel(activeParcel(), true, true);
   renderKakaoMarkers(activeParcel(), true);
+  // [2026.12.26.6] 지도가 늦게 준비됐을 때(예: ?addr=... 즉시 조회) 비교사례·유사거래 핀을 다시 그린다
+  try {
+    if (kakaoSimPending && Array.isArray(kakaoSimPending.items) && kakaoSimPending.items.length && !kakaoSimItems.length) {
+      renderKakaoSimilarPins(kakaoSimPending.p, kakaoSimPending.items);
+    }
+  } catch (e) {}
   updateZoomLabel();
   return true;
 }
@@ -8819,6 +8826,7 @@ function syncKakaoParcel(p, forceCenter, resetZoom) {
 let kakaoSimOverlays = [];
 let kakaoSimItems = [];
 let kakaoSimSelected = -1;
+let kakaoSimPending = null;
 
 function clearKakaoSimilarPins() {
   for (let i = 0; i < kakaoSimOverlays.length; i++) {
@@ -8827,6 +8835,7 @@ function clearKakaoSimilarPins() {
   kakaoSimOverlays = [];
   kakaoSimItems = [];
   kakaoSimSelected = -1;
+  kakaoSimPending = null;
 }
 
 function selectKakaoSimilarPin(idx, panTo) {
@@ -8868,6 +8877,8 @@ function groupKakaoSimilarPins(items) {
 }
 function renderKakaoSimilarPins(p, items) {
   clearKakaoSimilarPins();
+  // [2026.12.26.6] 지도(Kakao SDK)가 조회 결과보다 늦게 준비된 경우를 대비해 마지막 핀 목록을 기억한다
+  kakaoSimPending = { p: p, items: Array.isArray(items) ? items : [] };
   const map = kakaoState.map;
   if (!kakaoState.active || !map || !Array.isArray(items) || !items.length) return;
   kakaoSimItems = items;
