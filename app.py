@@ -3614,6 +3614,9 @@ def _simple_pyeong_fallback(prop_kind: str, similar_trades, target_area: float, 
 def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트"):
     """아파트 / 연립·다세대 / 오피스텔: 동일 단지·필지(없으면 인근) 최근 실거래 평당 단가 중앙값 × 최근 거래 면적."""
     def prep(t):
+        # 유사거래에 합친 전·월세 항목(deal_type=전세/월세)은 매매 추정가 표본이 될 수 없다.
+        if str(t.get("deal_type") or "") in ("전세", "월세"):
+            return None
         amt = _man_from_amount(t.get("deal_amount"))
         area = float(t.get("area") or 0)
         ym = str(t.get("deal_ym") or "")
