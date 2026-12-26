@@ -2252,7 +2252,7 @@ html[data-view-mode="pc"] .modal-card,
   position: absolute;
   width: 40px;
   height: 50px;
-  transform: translate(-27.5%, -94%);
+  transform: translate(-28.75%, -95.2%);
   display: block;
   padding: 0;
   pointer-events: auto;
@@ -2262,8 +2262,8 @@ html[data-view-mode="pc"] .modal-card,
 
 .map-pin-ring {
   position: absolute;
-  left: 58%;
-  top: 31%;
+  left: 60.5%;
+  top: 27%;
   width: 34px;
   height: 34px;
   margin-left: -17px;
@@ -2512,8 +2512,8 @@ html[data-view-mode="pc"] .modal-card,
 
 .kakao-active-pin .kap-ring {
   position: absolute;
-  left: 58%;
-  top: 31%;
+  left: 60.5%;
+  top: 27%;
   width: 34px;
   height: 34px;
   margin-left: -17px;
@@ -2581,6 +2581,49 @@ html[data-view-mode="pc"] .modal-card,
   padding: 18px;
   box-shadow: var(--shadow);
 }
+
+/* 노후 건물 주의 배지 · 유사거래 거래유형 배지 */
+.val-old-badge {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--amber-ink, var(--ink));
+  background: var(--amber-soft, rgba(245, 158, 11, .14));
+  border: 1px solid rgba(245, 158, 11, .4);
+  word-break: keep-all;
+}
+.sim-deal-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+.sim-deal-badge.sale { border-color: rgba(37, 99, 235, .45); background: rgba(37, 99, 235, .14); color: var(--accent); }
+.sim-deal-badge.lease { border-color: rgba(16, 185, 129, .45); background: rgba(16, 185, 129, .14); color: #059669; }
+.sim-deal-badge.monthly { border-color: rgba(245, 158, 11, .45); background: rgba(245, 158, 11, .14); color: #b45309; }
+.sim-filter-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.sim-filter-btn { min-height: 26px; padding: 0 9px; font-size: 11px; font-weight: 800; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--ink-muted); cursor: pointer; }
+.sim-filter-btn.on { border-color: var(--accent); background: var(--accent); color: #fff; }
+.sim-info-btn { width: 22px; height: 22px; border-radius: 999px; border: 0; background: transparent; color: var(--accent); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+/* 🛣️ 로드뷰 아이콘 버튼 · 아이콘 커서 · 크기조절 모달 */
+.rv-icon-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; min-width: 34px; padding: 0 8px; }
+.rv-icon-btn svg { display: block; width: 17px; height: 17px; }
+.map-rv-cursor, .map-rv-cursor * { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><circle cx='16' cy='16' r='13' fill='%232563eb' stroke='white' stroke-width='2'/><path d='M9 19c3-4 11-4 14 0' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/><path d='M6 11h20' stroke='white' stroke-width='2.2' stroke-linecap='round'/><circle cx='16' cy='12' r='2.3' fill='white'/></svg>") 16 16, pointer !important; }
+.modal-card.rv-modal { width: 560px; max-width: 94vw; height: 460px; max-height: 90vh; overflow: hidden; resize: both; display: flex; flex-direction: column; }
+.modal-card.rv-modal.rv-max { width: min(94vw, 1240px); height: 90vh; max-width: none; }
+.modal-card.rv-modal #modalContent { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.modal-card.rv-modal #rvBox { flex: 1; height: auto !important; min-height: 160px; }
+.rv-cone { width: 72px; height: 72px; pointer-events: none; transform-origin: 50% 50%; }
+.rv-cone svg { display: block; width: 100%; height: 100%; }
 </style>
 </head>
 <body>
@@ -2670,7 +2713,7 @@ html[data-view-mode="pc"] .modal-card,
             <button type="button" class="kakao-seg-btn" data-kakao-type="SKYVIEW" aria-pressed="false">🛰️ 위성</button>
           </div>
           <button type="button" class="ctrl-btn kakao-district-btn" id="btnKakaoDistrict" aria-pressed="false" title="지적도 겹쳐 보기">▦ 지적도</button>
-          <button type="button" class="ctrl-btn kakao-rv-btn" id="btnKakaoRoadview" aria-pressed="false" title="로드뷰 도로선 보기 — 켜고 지도를 클릭하면 주변 거리뷰가 열립니다">🛣️ 로드뷰</button>
+          <button type="button" class="ctrl-btn kakao-rv-btn rv-icon-btn" id="btnKakaoRoadview" aria-pressed="false" aria-label="로드뷰" title="로드뷰"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.2c-3 0-5.4 1.6-5.4 3.6 0 2 2.4 3.6 5.4 3.6s5.4-1.6 5.4-3.6"/><path d="M15.6 9.2 17.4 12l2.1-2.3"/><circle cx="12" cy="10.8" r="1.1" fill="currentColor" stroke="none"/></svg></button>
         </div>
         <div class="map-float-links" aria-label="외부 부동산 지도 바로가기">
           <a class="map-float-link naver" id="btnNaverLandOpen" target="_blank" rel="noopener" href="https://new.land.naver.com/search?sk=%EB%B6%80%EC%82%B0%EA%B4%91%EC%97%AD%EC%8B%9C%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%8F%99%2098-8">↗ 네이버 부동산</a>
@@ -2985,6 +3028,7 @@ let appState = {
   dtab: "valuation",
   dealSubTab: "trade",
   similarSort: "dist",
+  similarTypeFilter: "전체",
   compSort: "dist",
   actFilter: "all",
   actQuery: "",
@@ -3048,6 +3092,7 @@ function parseTradeItem(t) {
       unitManPy,
       areaSqm: 0,
       kind: t.kind || "아파트",
+      dealType: t.deal_type || t.trade_type || t.dealType || "매매",
       dateText: "최근 실거래 평균",
       dateSort: "999999",
     };
@@ -3082,6 +3127,7 @@ function parseTradeItem(t) {
     areaSqm,
     areaLabel: t.area_label || "",
     kind: t.kind || "실거래",
+    dealType: t.deal_type || t.trade_type || t.dealType || "매매",
     dateText,
     dateSort: `${ym}${dd}`,
     lat: (t.lat !== undefined && t.lat !== null && Number.isFinite(Number(t.lat))) ? Number(t.lat) : null,
@@ -3134,6 +3180,7 @@ function applyTradeData(p, data) {
   p.listingMeta = data.listing_meta || null;
   if (data.floor_rent !== undefined) p.floorRent = data.floor_rent;
   if (data.valuation) p.valuation = data.valuation;
+  if (data.building_history !== undefined) p.buildingHistory = data.building_history;
   const exact = (data.exact_trades || []).map(parseTradeItem);
   p.exactTradeItems = exact;
   p.nearbyItems = (data.nearby_trades || []).map(parseTradeItem);
@@ -3542,13 +3589,8 @@ function bldKindOf(label) {
 }
 
 function bldRowHtml(kind, floorLabel, subLabel, contentHtml) {
-  const wins = kind === "ground"
-    ? `<span class="bld-winrow" aria-hidden="true"><i></i><i></i><i></i><i class="bld-door"></i></span>`
-    : kind === "base"
-      ? `<span class="bld-winrow" aria-hidden="true"><i></i><i></i><i></i></span>`
-      : `<span class="bld-winrow" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
   return `<div class="bld-row bld-kind-${kind}">` +
-    `<div class="bld-cell">${wins}<span class="bld-floor-tag">${escapeHtml(floorLabel)}${subLabel ? `<small>${escapeHtml(subLabel)}</small>` : ""}</span></div>` +
+    `<div class="bld-cell"><span class="bld-floor-tag">${escapeHtml(floorLabel)}${subLabel ? `<small>${escapeHtml(subLabel)}</small>` : ""}</span></div>` +
     `<div class="bld-content">${contentHtml}</div>` +
     `</div>`;
 }
@@ -3840,6 +3882,7 @@ function renderValuationSplit(use) {
         </div>
       </div>
       ${sp.bld_exceeds_total ? `<div class="val-split-sub" style="color:var(--red);font-weight:700;margin-top:5px;">⚠ ${escapeHtml(sp.note)}</div>` : ""}
+      ${Number(sp.bld_age_years || 0) >= 30 ? `<div class="val-old-badge">⚠ 노후 건물 ${Number(sp.bld_age_years)}년${sp.bld_approval_year ? ` (${sp.bld_approval_year}년 사용승인)` : ""} · 잔존가치 하한 20% 적용 — 건물 상태·리모델링에 따라 실제 가치 차이가 클 수 있어요</div>` : ""}
     </div>`;
 }
 
@@ -3984,6 +4027,25 @@ function renderViolationBadge(p) {
   return `<span class="viol-badge ${st.cls}">${escapeHtml(st.text)}</span>`;
 }
 
+function renderRemodelBadge(p) {
+  const h = p.buildingHistory;
+  if (!h) return `<span style="color:var(--ink-muted);font-weight:600;font-size:12px;">건축 인허가 이력 없음</span>`;
+  if (!h.ok) return `<span style="color:var(--ink-muted);font-weight:600;font-size:12px;">조회 불가</span>`;
+  const alts = Array.isArray(h.alterations) ? h.alterations : [];
+  if (!alts.length) return `<span style="color:var(--ink-muted);font-weight:600;font-size:12px;">증축·대수선·개축·용도변경 이력 없음</span>`;
+  const types = Array.from(new Set(alts.map(e => e.gubun).filter(Boolean)));
+  return `<span class="val-badge" style="margin-left:0;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">🏗 ${escapeHtml(h.badge || ("리모델링 " + types.join("·")))}</span> <span style="font-size:11px;color:var(--ink-muted);font-weight:600;">${alts.length}건 (${escapeHtml(types.join("·"))})</span>`;
+}
+
+function renderBuildingHistoryCard(p) {
+  const h = p.buildingHistory;
+  if (!h) return "";
+  if (!h.ok) return `<div class="info-card"><h3>건축 이력 · 리모델링</h3><div class="lp-note">건축 인허가 이력을 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.</div></div>`;
+  const ev = Array.isArray(h.events) ? h.events : [];
+  const rows = ev.map(e => `<div style="display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:12px;line-height:1.5;word-break:keep-all;"><span style="font-weight:800;color:var(--accent);flex-shrink:0;">${escapeHtml(e.date || "")}</span><div style="min-width:0;"><span style="font-weight:800;">${escapeHtml(e.kind || "")}${e.gubun ? ` · ${escapeHtml(e.gubun)}` : ""}</span>${e.use ? ` <span style="color:var(--ink-muted);">${escapeHtml(e.use)}</span>` : ""}${e.area_text ? ` · ${escapeHtml(e.area_text)}` : ""}${e.name ? ` — ${escapeHtml(e.name)}` : ""}${e.progress ? `<div style="font-size:11px;color:var(--ink-muted);">${escapeHtml(e.progress)}</div>` : ""}</div></div>`).join("");
+  return `<div class="info-card" id="bldHistoryCard"><h3>건축 이력 · 리모델링${h.remodel ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">🏗 ${escapeHtml(h.badge || "리모델링 이력")}</span>` : ""}</h3><div class="lp-note" style="margin-top:0;">${escapeHtml(h.source || "건축HUB 건축인허가")} 기준 · 대수선·증축·개축·용도변경 이력</div>${rows || `<div class="lp-note" style="margin-top:6px;">건축HUB 건축인허가 대장에서 이 필지의 인허가 이력을 찾지 못했습니다(등재 누락 가능).</div>`}<div class="lp-note">${escapeHtml(h.note || "")}</div></div>`;
+}
+
 function syncExternalMapLinks(p) {
   if (!p) return;
   const query = String(p.jibun || p.road || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
@@ -4120,11 +4182,11 @@ function renderSidebar() {
 
         const baseRows = [
           rowHtml("최근 거래·매물가", escapeHtml(p.priceText || "-"), 0),
-          rowHtml(`나라에서 정한 땅값 (공시지가${p.officialYm ? ` · ${p.officialYm}` : ""})`, escapeHtml(fmtOfficial(p.officialPrice, p.officialWon)), 1),
+          rowHtml(`공시지가${p.officialYm ? ` · ${p.officialYm}` : ""}`, escapeHtml(fmtOfficial(p.officialPrice, p.officialWon)), 1),
           rowHtml("대지면적", escapeHtml(fmtArea(p.landSqm)), 2),
           rowHtml("연면적", escapeHtml(p.bldgSqm ? fmtArea(p.bldgSqm) : "-"), 3),
         ];
-        let bodyHtml = topSummary + secCard("📌 기본 자료 (출발점)", cBlueBg, cBlueBd, cBlueTx, baseRows, "주변 실제 거래와 나라에서 발표하는 기준 땅값(공시지가), 건축물대장 넓이를 바탕으로 계산했어요.");
+        let bodyHtml = topSummary + secCard("📌 기본 자료 (출발점)", cBlueBg, cBlueBd, cBlueTx, baseRows, "주변 실제 거래와 공시지가, 건축물대장 넓이를 바탕으로 계산했어요.");
 
         if (sp && sp.mode === "summation") {
           const landRows = [
@@ -4143,7 +4205,7 @@ function renderSidebar() {
             rowHtml("오래된 만큼 빼고 남은 비율", `${Number(sp.bld_remain_pct || 0).toFixed(1)}% 남음`, 3, cAmbTx),
             rowHtml("계산한 지금 건물값", `약 ${escapeHtml(fmtEokShort(sp.bld_est))}`, 4, cAmbTx),
           ];
-          bodyHtml += secCard("🟠 건물값은 이렇게 계산했어요", cAmbBg, cAmbBd, cAmbTx, bldRows, "<b>새로 지을 때 드는 돈</b>에서, 지어진 지 오래된 만큼 값을 깎아(감가상각) 지금 남은 가치를 구했어요.");
+          bodyHtml += secCard("🟠 건물값은 이렇게 계산했어요", cAmbBg, cAmbBd, cAmbTx, bldRows, `<b>새로 지을 때 드는 돈</b>에서, 지어진 지 오래된 만큼 값을 깎아(감가상각) 지금 남은 가치를 구했어요.<br><b>‘지금 새로 지으면 드는 비용’</b> = 현재 건물 연면적(${escapeHtml(sp.bld_tot_area ? `${Number(sp.bld_tot_area).toLocaleString()}㎡` : "-")}) × 한국부동산원 2025년 건물신축단가표 근린생활시설 평균 ${escapeHtml(`${Number(sp.bld_unit_man_py || 635).toLocaleString()}만원/평`)}입니다. <b>사업성 분석의 신축 건축비</b>는 이 필지에 최대로 새로 지을 수 있는 연면적(건폐율·용적률 기준)을 기준으로 한 값이라 서로 달라요.`);
         }
 
         bodyHtml += `<div style="font-size:11.5px;color:var(--ink-muted);line-height:1.5;padding:0 2px;">※ 공인 감정평가액이 아닌 참고용 추정가예요. 실제 거래 가격은 건물 상태·위치·협상 조건에 따라 달라질 수 있어요.</div>`;
@@ -4229,10 +4291,12 @@ function renderSidebar() {
           <div><div class="kv-label">연면적/전용</div><div class="kv-val">${fmtArea(p.bldgSqm)}</div></div>
           ${p.parkingText ? `<div><div class="kv-label">주차대수</div><div class="kv-val">${escapeHtml(p.parkingText)}</div></div>` : ""}
           <div style="grid-column:1 / -1;"><div class="kv-label">위반건축물 여부</div><div class="kv-val">${renderViolationBadge(p)}</div></div>
+          <div style="grid-column:1 / -1;"><div class="kv-label">건축 이력 · 리모델링</div><div class="kv-val">${renderRemodelBadge(p)}</div></div>
         </div>
         ${p.buildingSource ? `<div class="lp-note" style="margin-top:6px;"><strong style="color:var(--ink);">자료 출처</strong> ${escapeHtml(p.buildingSource)}${p.buildingSourceNote ? ` — ${escapeHtml(p.buildingSourceNote)}` : ""}</div>` : ""}
         <div style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;margin-top:6px;word-break:keep-all;">※ 건축HUB 건축물대장 API에는 위반건축물 여부 항목이 없어, 지자체 공개자료 연동 전까지는 '확인 불가'로 표시합니다.</div>
       </div>
+      ${renderBuildingHistoryCard(p)}
       <div class="info-card" id="floorStoreCard">
         <h3>층별현황 · 입점 업체${(p.stores && p.stores.length) ? ` <span style="font-weight:700;color:var(--accent);">${p.stores.length}곳</span>` : ""}</h3>
         ${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}
@@ -4352,9 +4416,9 @@ function renderSidebar() {
     const propKind = p.propKind || "";
     const kindLabel = fmtKindLabel(propKind);
     const simMeta = p.similarMeta || null;
-    const simSourceText = (simMeta && simMeta.source) ? `출처: ${simMeta.source}${simMeta.period ? ` · ${simMeta.period}` : ""}` : "";
-    const simNoteText = (simMeta && simMeta.note) ? `※ ${simMeta.note}` : "";
     const items = [...(p.similarItems || [])].filter(it => !propKind || !it.kind || it.kind === propKind);
+    const dtOf = it => it.dealType || "매매";
+    const dtCls = dt => dt === "매매" ? "sale" : (dt === "전세" ? "lease" : (dt === "월세" ? "monthly" : ""));
     if (appState.similarSort === "date") {
       items.sort((a, b) => (b.dateSort || "").localeCompare(a.dateSort || ""));
     } else if (appState.similarSort === "price") {
@@ -4362,31 +4426,48 @@ function renderSidebar() {
     } else {
       items.sort((a, b) => (a.distNum ?? 999999) - (b.distNum ?? 999999));
     }
-    const priced = items.filter(x => x.unitManPy > 0);
-    const avgPy = priced.length ? Math.round(priced.reduce((s, x) => s + x.unitManPy, 0) / priced.length) : 0;
-    const avgText = avgPy > 0 ? fmtUnitManPerPyeong(avgPy) : "-";
+    const typeOrder = ["전체", "매매", "전세", "월세"];
+    const typeCounts = {};
+    items.forEach(it => { const d = dtOf(it); typeCounts[d] = (typeCounts[d] || 0) + 1; });
+    Object.keys(typeCounts).forEach(k => { if (typeOrder.indexOf(k) === -1) typeOrder.push(k); });
+    if (typeOrder.indexOf(appState.similarTypeFilter) === -1) appState.similarTypeFilter = "전체";
+    const shown = appState.similarTypeFilter === "전체" ? items : items.filter(it => dtOf(it) === appState.similarTypeFilter);
+    const avgHtmlOf = list => {
+      const pr = list.filter(x => x.unitManPy > 0);
+      if (!pr.length) return "";
+      const avg = Math.round(pr.reduce((s, x) => s + x.unitManPy, 0) / pr.length);
+      return `${fmtUnitManPerPyeong(avg)} <span style="font-size:10px;color:var(--ink-muted);font-weight:600;">(${pr.length}건)</span>`;
+    };
+    const saleAvgHtml = avgHtmlOf(items.filter(it => dtOf(it) === "매매"));
+    const otherTypes = typeOrder.filter(t => t !== "전체" && t !== "매매" && typeCounts[t]);
+    const otherAvgHtml = otherTypes.map(t => `<div style="margin-top:5px;"><div class="kv-label">${escapeHtml(t)} 평균 단가</div><div class="kv-val" style="font-size:13.5px;color:var(--ink);">${avgHtmlOf(items.filter(it => dtOf(it) === t)) || "-"}</div></div>`).join("");
 
     body.innerHTML = `
       <div class="info-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;">
         <span class="pill-toggle on" style="min-height:24px;padding:0 9px;font-size:11.5px;${propKind === "상업·업무" ? "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);" : ""}">${propKind ? `유형: ${escapeHtml(kindLabel)} 거래만` : "유형 미확인 · 전체 거래"}</span>
-        <span style="font-size:11px;color:var(--ink-muted);text-align:right;">${propKind ? "현재 물건과 같은 유형의 거래만 표시" : "물건 유형을 확인하지 못해 전체 거래를 표시합니다"}</span>
+        <button type="button" class="sim-info-btn" id="btnSimInfoModal" title="유사거래 출처·안내 보기" aria-label="유사거래 출처·안내 보기" style="font-weight:900;font-size:13px;">(!)</button>
       </div>
-      <div class="info-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;">
-        <div>
-          <div class="kv-label">주변 반경 평균 단가</div>
-          <div class="kv-val" style="color:var(--accent);font-size:15px;">${avgText}</div>
-          ${simSourceText ? `<div style="font-size:10.5px;color:var(--ink-muted);margin-top:3px;line-height:1.45;">${escapeHtml(simSourceText)}</div>` : ""}
-          ${simNoteText ? `<div style="font-size:10.5px;color:var(--ink-muted);margin-top:2px;line-height:1.45;">${escapeHtml(simNoteText)}</div>` : ""}
+      <div class="info-card" style="padding:10px 12px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div>
+            <div class="kv-label">매매 평균 단가</div>
+            <div class="kv-val" style="color:var(--accent);font-size:15px;">${saleAvgHtml || "-"}</div>
+            ${otherAvgHtml}
+          </div>
+          <select id="simSortSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size:12px;font-weight:700;">
+            <option value="dist" ${appState.similarSort === "dist" ? "selected" : ""}>거리순</option>
+            <option value="date" ${appState.similarSort === "date" ? "selected" : ""}>최신순</option>
+            <option value="price" ${appState.similarSort === "price" ? "selected" : ""}>단가순</option>
+          </select>
         </div>
-        <select id="simSortSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size:12px;font-weight:700;">
-          <option value="dist" ${appState.similarSort === "dist" ? "selected" : ""}>거리순</option>
-          <option value="date" ${appState.similarSort === "date" ? "selected" : ""}>최신순</option>
-          <option value="price" ${appState.similarSort === "price" ? "selected" : ""}>단가순</option>
-        </select>
       </div>
       <div class="info-card" style="padding:8px 12px;">
-        ${items.length ? items.map((it, idx) => {
+        <div class="sim-filter-row" id="simTypeFilters">
+          ${typeOrder.map(t => `<button type="button" class="sim-filter-btn${appState.similarTypeFilter === t ? " on" : ""}" data-simtype="${escapeHtml(t)}">${escapeHtml(t)} ${t === "전체" ? items.length : (typeCounts[t] || 0)}</button>`).join("")}
+        </div>
+        ${shown.length ? shown.map((it, idx) => {
           const uText = it.unitManPy > 0 ? fmtUnitManPerPyeong(it.unitManPy) : "";
+          const dt = dtOf(it);
           const aText = it.areaSqm > 0
             ? fmtArea(it.areaSqm)
             : (it.dateText === "최근 실거래 평균" ? "단지 시세" : (it.kind || "-"));
@@ -4398,6 +4479,7 @@ function renderSidebar() {
                   ${hasCoord
                     ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;">${idx + 1}</span>`
                     : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size:10px;font-weight:700;flex-shrink:0;">위치 비공개</span>`}
+                  <span class="sim-deal-badge ${dtCls(dt)}">${escapeHtml(dt)}</span>
                   <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.title)}</span>
                 </span>
                 <span style="font-size:11px;color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.distText)}</span>
@@ -4412,9 +4494,33 @@ function renderSidebar() {
               </div>
             </div>
           `;
-        }).join("") : `<div style="padding:18px 8px;text-align:center;color:var(--ink-muted);font-size:13px;">현재 유형(${escapeHtml(kindLabel)})의 유사 거래 이력이 없습니다.</div>`}
+        }).join("") : `<div style="padding:18px 8px;text-align:center;color:var(--ink-muted);font-size:13px;">${appState.similarTypeFilter === "전체" ? `현재 유형(${escapeHtml(kindLabel)})의 유사 거래 이력이 없습니다.` : `${escapeHtml(appState.similarTypeFilter)} 거래가 없습니다.`}</div>`}
       </div>
     `;
+    const simInfoBtn = document.getElementById("btnSimInfoModal");
+    if (simInfoBtn) {
+      simInfoBtn.addEventListener("click", () => {
+        const src = (simMeta && simMeta.source) ? simMeta.source : "국토교통부 실거래가";
+        const period = (simMeta && simMeta.period) ? simMeta.period : "-";
+        const note = (simMeta && simMeta.note) ? simMeta.note : "";
+        const rows = [
+          ["출처", escapeHtml(src)],
+          ["조회 기간", escapeHtml(period)],
+          ["표시 건수", `${items.length}건 (유형: ${escapeHtml(kindLabel)})`],
+        ];
+        const html = `<div style="font-size:12.5px;line-height:1.65;word-break:keep-all;">` +
+          rows.map(([k, v]) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);"><span style="color:var(--ink-muted);font-weight:700;flex-shrink:0;">${k}</span><span style="font-weight:700;text-align:right;">${v}</span></div>`).join("") +
+          (note ? `<div style="margin-top:8px;color:var(--ink-muted);">※ ${escapeHtml(note)}</div>` : "") +
+          `<div style="margin-top:8px;color:var(--ink-muted);">※ 반경 500m 안의 같은 유형 거래를 보여 주며 국토교통부 실거래 신고 기준입니다. 항목별 거래유형(매매·전세·월세) 배지와 필터를 제공하고, 평균 단가는 유형별로 따로 계산합니다.</div></div>`;
+        openModal("유사거래 출처 · 안내", html);
+      });
+    }
+    body.querySelectorAll("[data-simtype]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        appState.similarTypeFilter = btn.dataset.simtype;
+        renderSidebar();
+      });
+    });
     const sel = document.getElementById("simSortSelect");
     if (sel) {
       sel.addEventListener("change", () => {
@@ -4429,7 +4535,7 @@ function renderSidebar() {
       });
     });
     if (typeof renderKakaoSimilarPins === "function") {
-      renderKakaoSimilarPins(p, items);
+      renderKakaoSimilarPins(p, shown);
     }
   }
   if (appState.dtab !== "similar" && appState.dtab !== "valuation" && typeof clearKakaoSimilarPins === "function") {
@@ -5741,6 +5847,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       custom.naverUrl = pl.naver_url || custom.naverUrl;
       custom.buildingSource = data.building_source || "";
       custom.buildingSourceNote = data.building_source_note || "";
+      custom.buildingHistory = data.building_history || null;
       custom.isCmBuilding = String(data.building_source || "").indexOf("콘마켓") === 0;
 
       if (ld) {
@@ -6149,6 +6256,9 @@ function closeInfoModal() {
   if (appState.roadviewModalOpen) {
     appState.roadviewModalOpen = false;
     if (kakaoState.roadviewOn) toggleKakaoRoadview(false, true);
+    clearRoadviewCone();
+    const card = document.querySelector("#infoModal .modal-card");
+    if (card) card.classList.remove("rv-modal", "rv-max");
   }
   document.getElementById("infoModal").classList.remove("open");
 }
@@ -6356,6 +6466,9 @@ const kakaoState = {
   loadTimer: 0,
   ignoreMapClickUntil: 0,
   fallbackDone: false,
+  roadview: null,
+  roadviewCone: null,
+  _rvRO: null,
 };
 
 function isInBundle(lat, lng) {
@@ -6383,8 +6496,8 @@ function updateZoomLabel() {
   el.textContent = `확대 ${Math.round(appState.zoom)}`;
 }
 
-/* 현재 필지 압정 핀 (📌📍 모양) — 붉은 둥근 핀 머리 + 하이라이트 + 은색 바늘이 기울어져 핀 끝이 필지 좌표에 닿는다 */
-const ACTIVE_PIN_SVG = `<svg viewBox="0 0 40 50" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><line x1="21.5" y1="27.5" x2="11.5" y2="46.5" stroke="#64748B" stroke-width="4.4" stroke-linecap="round"/><line x1="21.5" y1="27.5" x2="11.5" y2="46.5" stroke="#E2E8F0" stroke-width="2.2" stroke-linecap="round"/><circle cx="11.2" cy="47" r="1.7" fill="#475569"/><rect x="14.8" y="21.6" width="10" height="8.4" rx="2.6" fill="#991B1B" transform="rotate(-26 19.8 25.8)"/><circle cx="23.5" cy="15.5" r="12.2" fill="#B91C1C" stroke="#FFFFFF" stroke-width="2.4"/><circle cx="22.8" cy="14.9" r="10.2" fill="#E03131"/><ellipse cx="18.6" cy="10.2" rx="4.4" ry="2.9" fill="#FFFFFF" opacity="0.6" transform="rotate(-32 18.6 10.2)"/></svg>`;
+/* 현재 필지 압정 핀 (📍 모양) — 작은 붉은 머리 + 짧은 금속 핀대가 기울어져 바늘 끝이 필지 좌표에 닿는다 */
+const ACTIVE_PIN_SVG = `<svg viewBox="0 0 40 50" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><line x1="23.5" y1="22.5" x2="11.5" y2="47" stroke="#64748B" stroke-width="3.2" stroke-linecap="round"/><line x1="23.5" y1="22.5" x2="11.5" y2="47" stroke="#E2E8F0" stroke-width="1.5" stroke-linecap="round"/><circle cx="11.2" cy="47.6" r="1.4" fill="#475569"/><rect x="17.8" y="19.2" width="8.4" height="5.8" rx="2" fill="#991B1B" transform="rotate(-27 22 22.1)"/><circle cx="24.2" cy="13.2" r="7.8" fill="#B91C1C" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="23.7" cy="12.7" r="6.5" fill="#E03131"/><ellipse cx="20.9" cy="9.8" rx="3.0" ry="1.9" fill="#FFFFFF" opacity="0.62" transform="rotate(-32 20.9 9.8)"/></svg>`;
 
 function renderMapPins(W, H, topLeftX, topLeftY) {
   const layer = document.getElementById("pinLayer");
@@ -7010,8 +7123,44 @@ function toggleKakaoRoadview(force, silent) {
     return;
   }
   kakaoState.roadviewOn = next;
+  const mapEl = document.getElementById("kakaoMapContainer");
+  if (mapEl) mapEl.classList.toggle("map-rv-cursor", next);
+  if (!next) clearRoadviewCone();
   syncKakaoToolbar();
   if (!silent) showBibiToast(next ? "로드뷰 모드 — 지도에서 위치를 클릭해 주세요" : "로드뷰 모드를 껐습니다");
+}
+
+/* 로드뷰 창이 열려 있는 동안 지도 위에 파란 시야각(부채꼴) 핀을 띄운다. */
+function clearRoadviewCone() {
+  const c = kakaoState.roadviewCone;
+  if (c && c.overlay) { try { c.overlay.setMap(null); } catch (e) {} }
+  kakaoState.roadviewCone = null;
+}
+
+function ensureRoadviewCone(lat, lng) {
+  const map = kakaoState.map;
+  if (!kakaoState.active || !map || !(window.kakao && kakao.maps)) return;
+  clearRoadviewCone();
+  try {
+    const el = document.createElement("div");
+    el.className = "rv-cone";
+    el.innerHTML = `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M36 36 L20 10 A30 30 0 0 1 52 10 Z" fill="rgba(59,130,246,.42)" stroke="#2563eb" stroke-width="2"/><path d="M36 36 L28 12" stroke="rgba(96,165,250,.9)" stroke-width="1.2"/><path d="M36 36 L44 12" stroke="rgba(96,165,250,.9)" stroke-width="1.2"/><circle cx="36" cy="36" r="5.5" fill="#2563eb" stroke="#ffffff" stroke-width="2"/></svg>`;
+    const overlay = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(Number(lat), Number(lng)),
+      content: el, xAnchor: 0.5, yAnchor: 0.5, zIndex: 6, clickable: false,
+    });
+    overlay.setMap(map);
+    kakaoState.roadviewCone = { overlay, el };
+  } catch (e) {}
+}
+
+function rotateRoadviewCone(pan) {
+  const c = kakaoState.roadviewCone;
+  if (c && c.el) { try { c.el.style.transform = `rotate(${Number(pan) || 0}deg)`; } catch (e) {} }
+}
+
+function relayoutRoadviewModal() {
+  try { if (kakaoState.roadview && typeof kakaoState.roadview.relayout === "function") kakaoState.roadview.relayout(); } catch (e) {}
 }
 
 /* 카카오 실시간 로드뷰 — 약관상 캡처·저장하지 않고 위젯으로만 표시한다. */
@@ -7026,6 +7175,20 @@ function renderKakaoRoadviewInto(box, msgEl, lat, lng) {
     const client = new kakao.maps.RoadviewClient();
     box.innerHTML = "";
     const rv = new kakao.maps.Roadview(box);
+    kakaoState.roadview = rv;
+    if (!rv.__bibiBound && kakao.maps.event && kakao.maps.event.addListener) {
+      rv.__bibiBound = true;
+      kakao.maps.event.addListener(rv, "viewpoint_changed", () => {
+        try {
+          const vp = typeof rv.getViewpoint === "function" ? rv.getViewpoint() : null;
+          if (vp && vp.pan !== undefined && vp.pan !== null) rotateRoadviewCone(vp.pan);
+        } catch (e) {}
+        try {
+          const p = typeof rv.getPosition === "function" ? rv.getPosition() : null;
+          if (p && kakaoState.roadviewCone && kakaoState.roadviewCone.overlay) kakaoState.roadviewCone.overlay.setPosition(p);
+        } catch (e) {}
+      });
+    }
     client.getNearestPanoId(pos, 120, (panoId) => {
       if (!panoId) {
         box.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;min-height:180px;color:var(--ink-muted);font-size:12.5px;font-weight:700;">이 위치 주변 로드뷰가 없어요</div>`;
@@ -7042,11 +7205,39 @@ function renderKakaoRoadviewInto(box, msgEl, lat, lng) {
 
 function openKakaoRoadviewModal(lat, lng) {
   appState.roadviewModalOpen = true;
-  openModal("🛣️ 거리뷰",
+  ensureRoadviewCone(lat, lng);
+  openModal("🛣️ 로드뷰",
+    `<div style="display:flex;justify-content:flex-end;margin-bottom:6px;">` +
+      `<button type="button" class="ctrl-btn" id="btnRvMax" style="min-height:28px;padding:0 10px;font-size:11.5px;">⤢ 최대화</button>` +
+    `</div>` +
     `<div id="rvBox" style="width:100%;height:320px;min-height:220px;border-radius:10px;overflow:hidden;background:#0f172a;"></div>` +
     `<div id="rvMsg" style="font-size:12px;color:var(--ink-muted);margin-top:8px;min-height:18px;">가장 가까운 로드뷰를 불러오는 중…</div>` +
     `<div style="font-size:10.5px;color:var(--ink-muted);margin-top:4px;">※ 카카오 실시간 로드뷰 · 화면 캡처·저장 없음</div>`
   );
+  const card = document.querySelector("#infoModal .modal-card");
+  if (card) { card.classList.add("rv-modal"); card.classList.remove("rv-max"); }
+  const mx = document.getElementById("btnRvMax");
+  if (mx) {
+    mx.textContent = "⤢ 최대화";
+    mx.addEventListener("click", () => {
+      if (!card) return;
+      const on = card.classList.toggle("rv-max");
+      mx.textContent = on ? "⤡ 원래 크기" : "⤢ 최대화";
+      setTimeout(relayoutRoadviewModal, 70);
+      setTimeout(relayoutRoadviewModal, 280);
+    });
+  }
+  try {
+    const rb = document.getElementById("rvBox");
+    if (rb && typeof ResizeObserver !== "undefined" && !kakaoState._rvRO) {
+      let t = null;
+      kakaoState._rvRO = new ResizeObserver(() => {
+        if (t) clearTimeout(t);
+        t = setTimeout(relayoutRoadviewModal, 80);
+      });
+      kakaoState._rvRO.observe(rb);
+    }
+  } catch (e) {}
   setTimeout(() => {
     renderKakaoRoadviewInto(document.getElementById("rvBox"), document.getElementById("rvMsg"), lat, lng);
   }, 60);
@@ -7397,8 +7588,8 @@ function renderKakaoActivePin(p) {
   const overlay = new kakao.maps.CustomOverlay({
     position: pos,
     content: el,
-    xAnchor: 0.275,
-    yAnchor: 0.94,
+    xAnchor: 0.2875,
+    yAnchor: 0.952,
     zIndex: 5,
     clickable: false,
   });
@@ -8443,6 +8634,18 @@ if (_initAddrParam) {
   // 최초 오픈 시에는 전체 조회 없이 기본 주소 필지 영역만 먼저 표시
   previewQuickParcel(_initAddr);
 }
+
+// 로그아웃 동기화: 매물관리에서 로그아웃하면 열려 있는 매물분석 탭은 즉시 닫고,
+// 브라우저가 window.close()를 막으면 로그인 화면(/)으로 이동한다.
+try {
+  const _authBC = new BroadcastChannel("bibi_auth");
+  _authBC.addEventListener("message", ev => {
+    if (ev && ev.data && ev.data.type === "logout") {
+      try { window.close(); } catch (e) {}
+      setTimeout(() => { try { window.location.replace("/"); } catch (e) { location.href = "/"; } }, 240);
+    }
+  });
+} catch (e) {}
 </script>
 </body>
 </html>
