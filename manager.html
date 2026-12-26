@@ -461,7 +461,6 @@
   .lform .lin:focus { outline: 2px solid #2563eb; outline-offset: 0; border-color: #2563eb; }
   .lform textarea.lin { resize: vertical; min-height: 34px; display: block; }
   .lform select.lin { padding: 2px 2px; }
-  .lform input[type="date"].lin { min-height: 20px; }
   .lform .lform-hint { display: block; font-size: 8.5px; color: #b45309; margin-top: 1px; }
   .lform .lform-btn { display: inline-flex; align-items: center; gap: 3px; margin: 2px 0 0; padding: 1px 6px; border: 1px solid #93c5fd; border-radius: 4px; background: #eff6ff; color: #1d4ed8; font-size: 9px; font-weight: 700; cursor: pointer; }
   .lform .lform-btn:hover { background: #dbeafe; }
@@ -717,6 +716,56 @@
   .field .lchk-item, .lchk-item { display:inline-flex; flex-direction:row; align-items:center; gap:4px; font-size:12px; font-weight:600; color:var(--ink); cursor:pointer; white-space:nowrap; }
   .lchk-item input[type="checkbox"] { width:15px; height:15px; padding:0; margin:0; accent-color:var(--accent); cursor:pointer; }
   .field input.lchk-free { margin-top:2px; font-size:12px; }
+  /* [2026.12.27.2] 확인·설명서 ② 기타확인·⑤ 입지조건 한 줄 배치(좁은 화면에서는 자동 줄바꿈) */
+  .legal-inline { display:grid; gap:5px 8px; align-items:start; }
+  .legal-inline-3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .legal-inline-4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .legal-inline-5 { grid-template-columns:1.1fr 1.5fr 1.5fr 1.15fr 1.25fr; }
+  .legal-inline-item { min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .legal-inline-item > .legal-item-lbl { font-size:9px; font-weight:800; color:var(--muted); line-height:1.25; }
+  .lform .legal-inline-item > .legal-item-lbl { color:#334155; font-size:8.5px; }
+  .legal-inline-item .lin { width:100%; min-width:0; }
+  .legal-basis-note { font-size:10px; line-height:1.45; color:var(--muted); margin-top:3px; }
+  .lform .legal-basis-note { color:#475569; font-size:8.5px; margin-top:2px; }
+  .legal-inline-chk { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; font-size:11.5px; }
+  .legal-inline-chk .lchk-item { font-size:11.5px; }
+  .legal-static-extra { font-size:10.5px; color:var(--muted); margin-top:2px; }
+  /* [2026.12.27.2] 비비맵 테마 커스텀 날짜 선택 달력 팝업 */
+  .ldate-field { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+  .ldate-field .lin { flex:1 1 105px; min-width:0; }
+  .ldate-field .lform-btn { padding:2px 6px; font-size:10px; white-space:nowrap; }
+  .ldate-pop-bg { position:fixed; inset:0; z-index:520; background:rgba(2,6,23,.32); display:flex; align-items:flex-start; justify-content:center; }
+  .ldate-pop { width:min(330px,calc(100vw - 20px)); max-height:calc(100vh - 20px); overflow:auto; background:var(--panel); color:var(--ink); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow); padding:12px; }
+  .ldate-head { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px; }
+  .ldate-nav { display:inline-flex; align-items:center; justify-content:center; min-width:32px; height:30px; padding:0 7px; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--ink); font-size:12px; font-weight:800; cursor:pointer; }
+  .ldate-nav:hover { border-color:var(--accent); background:var(--card-hover); }
+  .ldate-title { font-size:13.5px; font-weight:900; text-align:center; flex:1; letter-spacing:-.01em; }
+  .ldate-week { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; margin-bottom:3px; }
+  .ldate-week span { text-align:center; font-size:10px; font-weight:800; color:var(--muted); padding:3px 0; }
+  .ldate-week span.sun { color:#f87171; }
+  .ldate-week span.sat { color:#60a5fa; }
+  html[data-theme="light"] .ldate-week span.sat { color:#1d4ed8; }
+  .ldate-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
+  .ldate-day { height:34px; border:0; border-radius:8px; background:transparent; color:var(--ink); font-size:12px; font-weight:700; cursor:pointer; }
+  .ldate-day:hover { background:var(--card-hover); }
+  .ldate-day.sun { color:#f87171; }
+  .ldate-day.sat { color:#60a5fa; }
+  html[data-theme="light"] .ldate-day.sat { color:#1d4ed8; }
+  .ldate-day.out { opacity:.32; }
+  .ldate-day.today { box-shadow:inset 0 0 0 1.5px var(--accent-text); color:var(--accent-text); }
+  .ldate-day.sel { background:var(--accent); color:#fff; box-shadow:0 3px 8px rgba(37,99,235,.35); }
+  .ldate-foot { display:flex; justify-content:space-between; gap:8px; margin-top:10px; }
+  .ldate-foot .btn { flex:1; justify-content:center; padding:7px 10px; }
+  .postcode-modal { width:min(560px,100%); max-height:calc(100vh - 24px); }
+  .postcode-modal .modal-body { padding:0; min-height:430px; overflow:auto; background:var(--bg); }
+  #postcodeEmbed { width:100%; min-height:430px; }
+  @media (max-width: 900px) {
+    .legal-inline-3, .legal-inline-4, .legal-inline-5 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+  @media (max-width: 560px) {
+    .legal-inline-3, .legal-inline-4, .legal-inline-5 { grid-template-columns:1fr; }
+    .ldate-pop-bg { align-items:center; }
+  }
   .fee-calc { border:1px solid var(--border); border-radius:10px; padding:10px 12px; background:rgba(37,99,235,.05); gap:8px; }
   .fee-calc-title { font-size:12.5px; font-weight:900; color:var(--ink); display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
   .fee-calc-title span { font-size:10.5px; font-weight:600; color:var(--muted); }
@@ -1240,6 +1289,19 @@
       <button type="button" class="btn" id="btnPreviewLegal">👁️ 미리보기</button>
       <button type="button" class="btn" id="btnPrintLegal" style="display:none;">🖨️ 인쇄 / PDF</button>
       <button type="button" class="btn btn-primary" id="btnSaveLegal">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- [2026.12.27.2] 카카오(다음) 우편번호 주소 검색 모달 -->
+<div class="modal-bg" id="postcodeModal" style="z-index:420;">
+  <div class="modal postcode-modal" id="postcodeModalCard">
+    <div class="modal-head">
+      <h3>🔍 주소 검색</h3>
+      <button type="button" class="btn btn-sm" data-close="postcodeModal">닫기</button>
+    </div>
+    <div class="modal-body">
+      <div id="postcodeEmbed"></div>
     </div>
   </div>
 </div>
@@ -2775,13 +2837,20 @@ function buildRegistryLegalFields(reg) {
   if (cautions.length) detailLines.push(...cautions.map(c => `■ 주의 권리(${c.type}) ${c.rank ? c.rank + "순위 " : ""}: ${c.date || ""}`));
   if (others.length) detailLines.push(...others.map(o => `■ ${o.type} ${o.rank ? o.rank + "순위 " : ""}: ${o.detail || ""}`));
   if (reg.viewed_at) detailLines.push(`■ 열람일시: ${reg.viewed_at}`);
-  return {
+  const outFields = {
     owner_rights: ownerTxt,
     other_rights: otherTxt,
     trust: trustHit ? `신탁등기 있음 — ${trustHit.detail || "수탁자 확인"}` : "해당 없음(등기부등본 기준)",
     joint_mort: jointMort.length ? `${jointMort.map(m => regWon(m.max_claim)).join(", ")} (공동담보)` : "해당 없음(등기부등본 기준)",
     reg_detail: detailLines.join("\n"),
   };
+  // [2026.12.27.2] 갑구 부기등기에서 민간임대주택·임대사업자 기재가 확인될 때만 등록으로 반영(없을 때 '아님' 단정 금지).
+  const pr = reg.private_rental || null;
+  if (pr && pr.detected) {
+    outFields.priv_rental = "등록 — 민간임대주택(갑구 부기등기)";
+    outFields.priv_rental_detail = "등기부 갑구 부기등기에서 민간임대주택·임대사업자 기재 확인 · 임대의무기간·임대개시일은 원본 대조 필요";
+  }
+  return outFields;
 }
 
 function renderRegistrySection(it, locked) {
@@ -2808,6 +2877,7 @@ function renderRegistrySection(it, locked) {
   const owner = reg.owner || {};
   const chips = [];
   if (reg.property_kind && reg.property_kind !== "확인 안 됨") chips.push(`<span class="reg-chip">${esc(reg.property_kind)}</span>`);
+  if (reg.private_rental && reg.private_rental.detected) chips.push(`<span class="reg-chip warn">민간임대주택 부기등기</span>`);
   if (cautions.length) {
     const seen = {};
     cautions.forEach(c => { if (!seen[c.type]) { seen[c.type] = 1; chips.push(`<span class="reg-chip warn">⚠ ${esc(c.type)}</span>`); } });
@@ -3285,6 +3355,12 @@ function closeModal(id) {
     if (card) { card.classList.remove("legal-max"); card.style.width = ""; card.style.height = ""; card.style.transform = ""; card.dataset.dragX = ""; card.dataset.dragY = ""; }
     const mx = document.getElementById("btnLegalMax");
     if (mx) mx.textContent = "⤢ 최대화";
+    closeLegalDatePopup();
+  }
+  if (id === "postcodeModal") {
+    _postcodeTarget = null;
+    const pe = document.getElementById("postcodeEmbed");
+    if (pe) pe.innerHTML = "";
   }
   const el = document.getElementById(id);
   if (!el) return;
@@ -4208,6 +4284,31 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.27.2", date: "2026-12-27", title: "확인·설명서·계약서·매물분석 다음 23건 — 공적 기준 자동 계산·카카오 연동·전세가율 방식", items: [
+    "① 구조: 건축물대장 구조(strct) 자동 입력 보강",
+    "① 위반건축물 여부를 자유 입력에서 해당 없음/위반건축물/확인 불가 3지 체크박스로 변경",
+    "② 기타확인 3항목(신탁·공동담보·갱신요구권 / 민간임대·의무기간·갱신요구권) 한 줄 배치",
+    "③ /api/lookup 주소 파라미터 ?addr= → ?q= 오류 수정 + /api/land_act 연동으로 토지이용계획·공법상 규제 자동 입력",
+    "④ 임대차 확인사항 원본 행 구조로 정리 + 법제처 원문 기준 최우선변제금 자동 계산·근거 표시",
+    "등기부 PDF OCR 갑구 부기등기 민간임대주택·임대사업자 감지(미확인 시 '등기부상 기재 미확인')",
+    "⑤ 입지조건 카카오 Local 자동 조회(지하철·버스·초중고·대형마트·종합병원) + 건축물대장 주차대수",
+    "⑤ 입지조건 5항목 한 줄 배치(좁은 화면 자동 줄바꿈)",
+    "⑥ 경비·관리주체와 관리비 부과방식 중복값 분리",
+    "⑦ 비선호시설 반경 1km 자동 조회 — 이름(거리m) 최대 3개, 없으면 현장 확인 안내",
+    "⑧·⑨ 공시지가·취득 관련 조세 한 줄 배치",
+    "⑧·⑨ 공시지가 자동 입력 + 법제처 원문 기준 취득세·지방교육세·농어촌특별세 자동 계산(1주택 기본세율 참고치)",
+    "⑪·⑫·⑬ 체크박스 아래 중복 자유 입력칸 삭제(체크값은 저장·인쇄에 ■/□로 반영)",
+    "⑮ 별도 중개보수 계산기 패널 삭제 — 매물의 거래유형·물건유형·가격으로 법정 표 자동 채움·금액 직접 수정 가능",
+    "거래계약서 계약일·인도일·확인설명서 교부일을 비비맵 테마 커스텀 달력 팝업으로 교체(연·월 이동, 주말 색, 오늘·닫기)",
+    "거래계약서 제6조 조건·기한 항목 삭제(입력·미리보기·인쇄)",
+    "주소 검색을 카카오(다음) 우편번호 postcode.v2.js embed() 모달로 교체(다크/라이트 테마)",
+    "매물분석 건물 탭 건축 이력·리모델링 빈 안내문 중복 출력 제거",
+    "매물분석 /api/exclusive_dong 페이지 상한 3→25쪽·시간 상한으로 해제, 캐시 v4로 갱신(104동 누락 호실 복구)",
+    "매물분석 적정 시세 단면도 아래 잔여 집계·요약 블록 삭제",
+    "매물분석 적정 시세 호실 선택 드롭다운을 '공급 ○○평형/공급 ○○㎡'로 통일(공급면적 없을 때만 전용)",
+    "매물분석 🏪 상가 탭에도 층 → 호실 선택 드롭다운 추가 + 선택 호실 면적·같은 층 임대 시세 표시",
+    "전·월세 인근 단지 fallback을 전세 평당가 복사에서 '거래사례비교법 + 시장추출 전세가율' 방식으로 교체(사직동 98-6 174.9% 왜곡 수정, 표본 부족 시 미산정)",
+  ] },
   { ver: "2026.12.27.1", date: "2026-12-27", title: "법정서식 A4 표 직접 입력 · 호실별 단면도 · 공급평형 기준 통일 (20건)", items: [
     "법정서식(확인·설명서 4종·거래계약서) 창 크기 조절 + 최대화/복원 버튼 추가",
     "매물 등록·법정서식·설정 창은 배경 클릭으로 닫히지 않고 닫기 버튼으로만 닫힘 (ESC 유지)",
@@ -4884,12 +4985,12 @@ const LEGAL_SCHEMA = {
       ["fixed_date_info", "확정일자 부여현황", "select", ["해당 없음","임대인 자료 제출","열람 동의","미확인"]],
       ["tax_info", "국세·지방세 체납정보", "select", ["해당 없음","임대인 자료 제출","열람 동의","미확인"]],
       ["movein_cert", "전입세대확인서", "select", ["해당 없음","확인(첨부)","미확인(열람 안내)"]],
-      ["top_repay", "소액임차인 범위 / 최우선변제금"],
-      ["priv_rental", "민간임대 등록 여부·의무기간"],
+      ["top_repay_range", "소액임차인 범위"], ["top_repay", "최우선변제금"],
+      ["priv_rental", "민간임대 등록 여부"], ["priv_rental_detail", "임대의무기간·임대개시일"],
     ]},
     { sec: "⑤ 입지조건 · ⑥ 관리 · ⑦ 비선호시설 · ⑧ 공시가격 · ⑨ 조세", tab: "⑤~⑨ 입지·관리·공시·조세", fields: [
       ["road", "도로와의 관계 (폭×포장·접근성)"], ["transit", "대중교통 (버스/지하철·분)"],
-      ["school", "교육시설 (초/중/고·분)"], ["parking_type", "주차장 구분 (전용/공동/없음)"],
+      ["school", "교육시설 (초/중/고·분)"], ["amenity", "대형마트·종합병원"], ["parking_type", "주차장 구분 (전용/공동/없음)"],
       ["security_mgmt", "경비실·관리주체 (위탁/자체)"], ["mgmt_method", "관리비 부과방식·공동관리비"],
       ["dislike_1km", "비선호시설 (1km 이내 유무·위치)"], ["jiga_pub", "개별공시지가 / 주택공시가격"],
       ["taxes", "취득세·농어촌특별세·지방교육세 (%)"],
@@ -4900,7 +5001,8 @@ const LEGAL_SCHEMA = {
       ["fac_fire_elev", "내부·외부 시설물 — 소방(단독경보형 감지기)·승강기·IT시설", "checks"],
       ["wall_floor", "벽면·바닥·도배 상태", "checks"], ["env", "환경조건 (일조량·소음·진동)", "checks"],
       ["guide_person", "현장안내자 (개업/소속/중개보조원·신분고지)"],
-      ["broker_fee", "중개보수·실비 금액 및 산출내역", "fee"],
+      ["fee_broker", "중개보수"], ["fee_expense", "실비"], ["fee_total", "합계"], ["fee_due", "지급시기"],
+      ["broker_fee", "중개보수·실비 산출내역", "fee"],
     ]},
   ],
   disc_2: [
@@ -4916,7 +5018,8 @@ const LEGAL_SCHEMA = {
       ["priv_rental", "민간임대 등록 여부"], ["renewal", "계약갱신요구권 행사 여부"],
       ["zone", "용도지역/지구/구역"], ["bcr_far", "건폐율 / 용적률 상한 (%)"],
       ["road", "도로와의 관계 (폭×포장·접근성)"], ["transit", "대중교통 (버스/지하철·분)"],
-      ["parking_type", "주차장 구분"], ["security_mgmt", "경비실·관리주체·관리비"],
+      ["amenity", "대형마트·종합병원"], ["parking_type", "주차장 구분"], ["security_mgmt", "경비실·관리주체·관리비"],
+      ["top_repay_range", "소액임차인 범위(상가)"], ["top_repay", "최우선변제금(상가)"],
       ["jiga_pub", "개별공시지가 / 건물기준시가"], ["taxes", "취득세·농어촌특별세·지방교육세 (%)"],
     ]},
     { sec: "⑧ 비공시 권리 · ⑨ 시설물 · ⑩ 벽면/바닥 · ⑪ 환경 · ⑫ 현장안내 · ⑬ 중개보수", tab: "⑧~⑬ 시설물·환경·중개보수", fields: [
@@ -4924,7 +5027,9 @@ const LEGAL_SCHEMA = {
       ["fac_water_elec", "내부·외부 시설물 — 수도·전기·배수 상태", "checks"], ["fac_gas_heat", "내부·외부 시설물 — 가스·난방방식/연료", "checks"],
       ["fac_fire_elev", "내부·외부 시설물 — 소방(소화전·비상벨)·승강기 상태", "checks"],
       ["wall_floor", "벽면·바닥 상태", "checks"], ["env", "환경조건 (일조·소음·진동)", "checks"],
-      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역", "fee"],
+      ["guide_person", "현장안내자 (신분고지 여부)"],
+      ["fee_broker", "중개보수"], ["fee_expense", "실비"], ["fee_total", "합계"], ["fee_due", "지급시기"],
+      ["broker_fee", "중개보수·실비 산출내역", "fee"],
     ]},
   ],
   disc_3: [
@@ -4936,11 +5041,13 @@ const LEGAL_SCHEMA = {
     ]},
     { sec: "② 권리관계 · 입지 · 비선호 · 공시지가 · 조세 · 중개보수", tab: "②~⑨ 권리·입지·공시·중개보수", fields: [
       ["owner_rights", "소유권에 관한 사항"], ["other_rights", "소유권 외의 권리사항"],
-      ["road", "도로와의 관계 (폭×포장·접근성)"], ["transit", "대중교통 접근성"],
+      ["road", "도로와의 관계 (폭×포장·접근성)"], ["transit", "대중교통 접근성"], ["amenity", "대형마트·종합병원"],
       ["dislike_1km", "비선호시설 (1km 이내)"], ["jiga_pub", "개별공시지가 (㎡당)"],
       ["taxes", "취득세·농어촌특별세·지방교육세 (%)"],
       ["undisclosed", "법정지상권·유치권·분묘기지권 등 비공시 권리", "area"],
-      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역", "fee"],
+      ["guide_person", "현장안내자 (신분고지 여부)"],
+      ["fee_broker", "중개보수"], ["fee_expense", "실비"], ["fee_total", "합계"], ["fee_due", "지급시기"],
+      ["broker_fee", "중개보수·실비 산출내역", "fee"],
     ]},
   ],
   disc_4: [
@@ -4953,7 +5060,9 @@ const LEGAL_SCHEMA = {
       ["owner_rights", "소유권에 관한 사항"], ["other_rights", "소유권 외의 권리사항"],
       ["undisclosed", "실제 권리관계·공시되지 않은 권리", "area"],
       ["taxes", "취득 시 부담 조세 및 세율"],
-      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역", "fee"],
+      ["guide_person", "현장안내자 (신분고지 여부)"],
+      ["fee_broker", "중개보수"], ["fee_expense", "실비"], ["fee_total", "합계"], ["fee_due", "지급시기"],
+      ["broker_fee", "중개보수·실비 산출내역", "fee"],
     ]},
   ],
   contract: [
@@ -4967,7 +5076,7 @@ const LEGAL_SCHEMA = {
       ["contract_date", "계약일"], ["delivery_date", "물건의 인도일시"],
       ["deposit", "계약금 (금액 · 지급일/수령인)"], ["mid_pay", "중도금 (금액 · 지급일)"],
       ["balance", "잔금 (금액 · 지급일)"], ["rent_pay_day", "차임(월세) 및 지급일"],
-      ["right_transfer", "권리이전의 내용"], ["conditions", "계약의 조건·기한"],
+      ["right_transfer", "권리이전의 내용"],
       ["disc_issue_date", "확인·설명서 교부일자"],
       ["special_terms", "특약사항", "area"],
     ]},
@@ -4982,7 +5091,7 @@ const LEGAL_ITEM_NO = {
     owner_rights:"②", other_rights:"②", trust:"②", joint_mort:"②", renewal:"②",
     zone:"③", bcr_far:"③", plan_fac:"③", permit_area:"③",
     fixed_date_info:"④", tax_info:"④", movein_cert:"④", top_repay:"④", priv_rental:"④",
-    road:"⑤", transit:"⑤", school:"⑤",
+    road:"⑤", transit:"⑤", school:"⑤", amenity:"⑤",
     security_mgmt:"⑥", mgmt_method:"⑥",
     dislike_1km:"⑦",
     jiga_pub:"⑧",
@@ -4992,14 +5101,16 @@ const LEGAL_ITEM_NO = {
     wall_floor:"⑫",
     env:"⑬",
     guide_person:"⑭",
-    broker_fee:"⑮",
+    fee_broker:"⑮", fee_expense:"⑮", fee_total:"⑮", fee_due:"⑮", broker_fee:"⑮",
+    top_repay_range:"④", priv_rental_detail:"④",
   },
   disc_2: {
     subtype:"①", jimok_pub:"①", jimok_act:"①", land_share:"①", structure:"①", seismic:"①", violation:"①", use_pub:"①", use_act:"①",
     owner_rights:"②", other_rights:"②", priv_rental:"②", renewal:"②",
     zone:"③", bcr_far:"③",
-    road:"④", transit:"④",
+    road:"④", transit:"④", amenity:"④",
     parking_type:"⑤", security_mgmt:"⑤",
+    top_repay_range:"②", top_repay:"②",
     jiga_pub:"⑥",
     taxes:"⑦",
     undisclosed:"⑧",
@@ -5007,19 +5118,19 @@ const LEGAL_ITEM_NO = {
     wall_floor:"⑩",
     env:"⑪",
     guide_person:"⑫",
-    broker_fee:"⑬",
+    fee_broker:"⑬", fee_expense:"⑬", fee_total:"⑬", fee_due:"⑬", broker_fee:"⑬",
   },
   disc_3: {
     jimok_pub:"①", jimok_act:"①", area_note:"①",
     owner_rights:"②", other_rights:"②",
     zone:"③", bcr_far:"③", plan_fac:"③", permit_area:"③",
-    road:"④", transit:"④",
+    road:"④", transit:"④", amenity:"④",
     dislike_1km:"⑤",
     jiga_pub:"⑥",
     taxes:"⑦",
     undisclosed:"⑧",
     guide_person:"",
-    broker_fee:"⑨",
+    fee_broker:"⑨", fee_expense:"⑨", fee_total:"⑨", fee_due:"⑨", broker_fee:"⑨",
   },
   disc_4: {
     subtype:"①",
@@ -5029,13 +5140,16 @@ const LEGAL_ITEM_NO = {
     taxes:"⑥",
     undisclosed:"⑦",
     guide_person:"",
-    broker_fee:"⑧",
+    fee_broker:"⑧", fee_expense:"⑧", fee_total:"⑧", fee_due:"⑧", broker_fee:"⑧",
   },
   contract: {},
 };
 
 /* ⑪~⑬ 클릭형 체크박스 — 저장값은 기존 자유 입력 문자열과 같은 키(양방향 호환) */
 const LEGAL_CHECK_SPEC = {
+  violation: [
+    { label: "", single: true, options: ["해당 없음", "위반건축물", "확인 불가"] },
+  ],
   fac_water_elec: [
     { label: "", single: false, options: ["파손 없음", "파손 있음", "용수량 정상", "전기 공급 정상", "배수 정상"] },
   ],
@@ -5123,8 +5237,11 @@ function legalCheckEditorHtml(fieldKey, labelHtml, tab, val) {
   return `<div class="field full lchk-field" data-lchk-root="${esc(fieldKey)}">
     <label>${labelHtml}</label>
     <div class="lchk-groups">${gHtml}</div>
-    <input class="lchk-free" data-lk="${esc(fieldKey)}" data-lchk-free="${esc(fieldKey)}" value="${esc(val)}" placeholder="체크 결과는 여기에 자동 반영 · 직접 입력도 가능">
   </div>`;
+}
+function legalCheckExtraHtml(fieldKey, tab, val) {
+  const parsed = legalCheckParse(fieldKey, tab, val);
+  return (parsed.extra && parsed.extra.length) ? `<div class="legal-static-extra">기존 입력: ${esc(parsed.extra.join(", "))}</div>` : "";
 }
 
 /* ── [2026.12.26.7] ⑮ 중개보수 자동 계산 ──
@@ -5233,67 +5350,28 @@ function brokerFeeCalcText(res, st) {
     `실비 별도 · 시·도 조례 상한 이내 협의`,
   ].join("\n");
 }
-function legalFeeCalcResultHtml(res, st) {
-  if (!res || !res.ok) return `<div class="fee-calc-err">${esc((res && res.note) || "거래금액을 입력하면 상한 중개보수를 계산합니다.")}</div>`;
-  const amount = fmtPriceMan(Math.round(res.dealAmountMan)) + "원";
-  const conv = (res.kind === "rent" && Number(st && st.rent) > 0)
-    ? (res.converted ? " · 월세 × 70 환산(합계 5천만원 미만)" : " · 월세 × 100 환산")
-    : "";
-  const capSub = res.capApplied
-    ? `거래금액 × 요율 ${fmtFeeWon(res.rawFeeWon)}원 → 한도액 적용`
-    : (res.capMan > 0 ? `한도액 ${fmtFeeWon(res.capMan * 10000)}원 이하` : "한도액 없음");
-  return `<div class="fee-calc-grid">
-      <div><div class="fee-calc-k">거래금액</div><div class="fee-calc-v">${esc(amount)}</div><div class="fee-calc-sub">${esc(brokerFeeKindLabel(res) + conv)}</div></div>
-      <div><div class="fee-calc-k">상한요율</div><div class="fee-calc-v">${res.rate}% <span class="fee-calc-sub">(${res.ratePermille}/1000)</span></div><div class="fee-calc-sub">공인중개사법 시행규칙 별표 1·2</div></div>
-      <div><div class="fee-calc-k">산출 중개보수(상한)</div><div class="fee-calc-v accent">${fmtFeeWon(res.feeWon)}원</div><div class="fee-calc-sub">${esc(capSub)}</div></div>
-      <div><div class="fee-calc-k">부가가치세 10% 별도</div><div class="fee-calc-v">${fmtFeeWon(res.vatWon)}원</div><div class="fee-calc-sub">부가세 포함 합계 ${fmtFeeWon(res.totalWon)}원</div></div>
-    </div>`;
-}
-let _legalFeeCalc = {};
-function initLegalFeeCalc(tab) {
-  if (!_legalFeeCalc) _legalFeeCalc = {};
-  if (_legalFeeCalc[tab]) return _legalFeeCalc[tab];
-  const it = _legalItem || {};
-  const deal = (it.deal_type === "월세" || it.deal_type === "단기임대" || it.deal_type === "전세") ? "rent" : (it.deal_type === "교환" ? "exchange" : "sale");
-  const pt = String(it.prop_type || "");
+function listingFeeState(it) {
+  const o = it || {};
+  const deal = (o.deal_type === "월세" || o.deal_type === "단기임대" || o.deal_type === "전세") ? "rent" : (o.deal_type === "교환" ? "exchange" : "sale");
+  const pt = String(o.prop_type || "");
   const prop = pt === "오피스텔" ? "officetel" : (["아파트", "단독/다가구", "연립/다세대"].indexOf(pt) >= 0 ? "house" : "other");
-  const price = it.price_man ? String(it.price_man) : "";
-  const st = { deal: deal, prop: prop, price: price, deposit: price, rent: it.rent_man ? String(it.rent_man) : "" };
-  _legalFeeCalc[tab] = st;
-  return st;
+  const price = o.price_man ? String(o.price_man) : "";
+  return { deal: deal, prop: prop, price: price, deposit: price, rent: o.rent_man ? String(o.rent_man) : "" };
 }
-function legalFeeCalcHtml(tab) {
-  const st = initLegalFeeCalc(tab);
+function brokerFeeAutoFields(it) {
+  const st = listingFeeState(it);
   const res = calcBrokerFee({ deal: st.deal, prop: st.prop, priceMan: st.price, depositMan: st.deposit, rentMan: st.rent });
-  const moneyInputs = st.deal === "rent"
-    ? `<label class="fee-calc-item"><span>보증금 (만원)</span><input id="feeDepositIn" type="text" inputmode="numeric" value="${esc(st.deposit)}" placeholder="예: 20000"></label>
-       <label class="fee-calc-item"><span>월세 (만원 · 없으면 비움)</span><input id="feeRentIn" type="text" inputmode="numeric" value="${esc(st.rent)}" placeholder="예: 50"></label>`
-    : `<label class="fee-calc-item"><span>${st.deal === "exchange" ? "교환대상 중 큰 가액 (만원)" : "매매가 (만원)"}</span><input id="feePriceIn" type="text" inputmode="numeric" value="${esc(st.price)}" placeholder="예: 80000"></label>`;
-  return `<div class="field full fee-calc" id="legalFeeCalc">
-    <div class="fee-calc-title">🧮 중개보수 자동 계산 <span>공인중개사법 시행규칙 제20조 · 별표 1·2 [시행 2026. 8. 28.]</span></div>
-    <div class="fee-calc-row">
-      <label class="fee-calc-item"><span>거래유형</span>
-        <select id="feeDealSel">
-          <option value="sale"${st.deal === "sale" ? " selected" : ""}>매매</option>
-          <option value="exchange"${st.deal === "exchange" ? " selected" : ""}>교환</option>
-          <option value="rent"${st.deal === "rent" ? " selected" : ""}>임대차(전세·월세)</option>
-        </select>
-      </label>
-      <label class="fee-calc-item"><span>물건유형</span>
-        <select id="feePropSel">
-          <option value="house"${st.prop === "house" ? " selected" : ""}>주택</option>
-          <option value="officetel"${st.prop === "officetel" ? " selected" : ""}>오피스텔(전용 85㎡ 이하·요건 충족)</option>
-          <option value="other"${st.prop === "other" ? " selected" : ""}>주택 외(상가·토지 등)</option>
-        </select>
-      </label>
-    </div>
-    <div class="fee-calc-row">${moneyInputs}</div>
-    <div id="feeCalcResult" class="fee-calc-result">${legalFeeCalcResultHtml(res, st)}</div>
-    <div class="fee-calc-actions"><button type="button" class="btn btn-primary btn-sm" id="btnFeeApply">자동 계산 반영 → 중개보수 칸</button></div>
-    <div class="fee-calc-note">※ 상한요율·한도액은 공인중개사법 시행규칙 별표 1(주택)·별표 2(오피스텔) 기준이고, 실제 요율은 중개사무소 소재지 시·도 조례에 따릅니다(부산광역시 주택의 중개보수 등에 관한 조례 별표도 같은 요율). 중개보수는 상한 이내에서 중개의뢰인과 협의하여 정하며 부가가치세는 별도입니다. 임대차 월세는 보증금 + 월차임×100(그 합이 5천만원 미만이면 ×70)으로 환산합니다. 주택 면적이 1/2 이상인 건물은 주택 요율, 1/2 미만은 주택 외 요율입니다.</div>
-  </div>`;
+  if (!res || !res.ok) return {};
+  return {
+    fee_broker: `${fmtFeeWon(res.feeWon)}원`,
+    fee_total: `${fmtFeeWon(res.feeWon)}원`,
+    broker_fee: brokerFeeCalcText(res, st),
+  };
 }
-
+function feeWonFromText(v) {
+  const digits = String(v == null ? "" : v).replace(/[^0-9]/g, "");
+  return digits ? Number(digits) : 0;
+}
 function defaultLegalTab(propType) {
   if (["아파트","오피스텔","연립/다세대","단독/다가구"].includes(propType)) return "disc_1";
   if (propType === "토지") return "disc_3";
@@ -5301,6 +5379,93 @@ function defaultLegalTab(propType) {
   return "disc_2";
 }
 
+/* [2026.12.27.2] 최우선변제금 — 법제처 원문 확인 기준(주택임대차보호법 시행령 제10·11조 / 상가건물 임대차보호법 시행령 제2·6·7조)
+   · 2026-12-27 현재 시행 조문의 지역별 기준금액을 그대로 쓴다. 선순위 담보물권 설정 당시 기준 적용은 각주로 안내. */
+function legalRegionBucket(address, commercial) {
+  const a = String(address || "").replace(/\s+/g, " ").trim();
+  if (/^서울/.test(a)) return "seoul";
+  const isMetro = /^(부산|대구|인천|광주|대전|울산)(광역시)?/.test(a);
+  const county = /(?:^|\s)[가-힣]+군(?:\s|$)/.test(a);
+  if (commercial) {
+    // 상가건물 임대차보호법 시행령 제6·7조
+    if (/^(인천|성남|수원|안양|부천|광명|과천|의왕|군포|시흥|하남|구리|남양주|오산)/.test(a)) return "capital_over";
+    if (isMetro && !county) return "metro";
+    if (/안산|용인|김포|광주시/.test(a)) return "metro";
+    return "other";
+  }
+  // 주택임대차보호법 시행령 제10·11조
+  if (/^(인천|성남|수원|안양|부천|광명|과천|의왕|군포|시흥|하남|구리|남양주|오산)/.test(a)) return "capital_over";
+  if (/세종|용인|화성|김포/.test(a)) return "capital_over";
+  if (isMetro && !county) return "metro";
+  if (/안산|광주시|파주|이천|평택/.test(a)) return "metro";
+  return "other";
+}
+function legalTopRepayInfo(it, commercial) {
+  const addr = String((it && it.address) || "");
+  const bucket = legalRegionBucket(addr, commercial);
+  const table = commercial
+    ? { seoul: [6500, 2200, "서울특별시"], capital_over: [5500, 1900, "수도권 과밀억제권역"], metro: [3800, 1300, "광역시 등"], other: [3000, 1000, "그 밖의 지역"] }
+    : { seoul: [16500, 5500, "서울특별시"], capital_over: [14500, 4800, "과밀억제권역·세종·용인·화성·김포"], metro: [8500, 2800, "광역시·안산·광주·파주·이천·평택"], other: [7500, 2500, "그 밖의 지역"] };
+  const row = table[bucket] || table.other;
+  const thresholdMan = row[0], repayMan = row[1], regionLbl = row[2];
+  const deal = String((it && it.deal_type) || "");
+  const isLease = /전세|월세|단기임대/.test(deal);
+  const dep = Math.max(0, Number((it && it.price_man) || 0));
+  const rent = Math.max(0, Number((it && it.rent_man) || 0));
+  const convDep = commercial && /월세|단기임대/.test(deal) ? dep + rent * 100 : dep;
+  const lawName = commercial ? "상가건물 임대차보호법 시행령 제6·7조" : "주택임대차보호법 시행령 제10·11조";
+  const basis = `${lawName} · ${regionLbl} 소액임차인 기준 ${fmtFeeWon(thresholdMan * 10000)}원 이하 / 최우선변제금 최대 ${fmtFeeWon(repayMan * 10000)}원 · 선순위 담보물권 설정 당시 기준`;
+  if (!isLease) {
+    return { rangeText: `${fmtFeeWon(thresholdMan)}만원 이하`, repayText: "임대차 계약 시 보증금 기준", basis: basis };
+  }
+  const eligible = convDep > 0 && convDep <= thresholdMan;
+  const amountMan = eligible ? Math.min(convDep, repayMan) : 0;
+  const rangeText = eligible
+    ? `${fmtFeeWon(thresholdMan)}만원 이하${commercial && convDep !== dep ? ` (환산보증금 ${fmtFeeWon(convDep * 10000)}원)` : ""}`
+    : `해당 없음 (${commercial && convDep !== dep ? "환산보증금" : "보증금"} ${fmtFeeWon(convDep * 10000)}원 > 기준 ${fmtFeeWon(thresholdMan)}만원)`;
+  const repayText = eligible ? `최대 ${fmtFeeWon(amountMan)}만원` : "해당 없음";
+  return { rangeText: rangeText, repayText: repayText, basis: basis };
+}
+/* [2026.12.27.2] 취득세·지방교육세·농어촌특별세 — 지방세법 제11조·제151조, 농어촌특별세법 제4조·제5조 및 시행령 제4조 기준(1주택 기본세율 참고치) */
+function legalAcquisitionTaxInfo(it) {
+  const o = it || {};
+  if (!/매매|교환/.test(String(o.deal_type || ""))) return { text: "" };
+  const priceMan = Number(o.price_man || 0);
+  if (!(priceMan > 0)) return { text: "" };
+  const pt = String(o.prop_type || "");
+  const isHouse = ["아파트", "단독/다가구", "연립/다세대", "오피스텔"].indexOf(pt) >= 0;
+  const area = Number(o.area_exclusive_sqm || 0);
+  const priceEok = priceMan / 10000;
+  let acqPct, eduPct, agriPct, totalPct;
+  if (isHouse) {
+    if (priceEok <= 6) acqPct = 1;
+    else if (priceEok <= 9) acqPct = Math.round(((priceEok * 2 / 3) - 3) * 10000) / 10000;
+    else acqPct = 3;
+    eduPct = Math.round(acqPct * 0.1 * 10000) / 10000;
+    agriPct = area > 85 ? 0.2 : 0;
+    totalPct = Math.round((acqPct + eduPct + agriPct) * 10000) / 10000;
+  } else {
+    acqPct = 4; eduPct = 0.4; agriPct = 0.2; totalPct = 4.6;
+  }
+  const areaNote = isHouse && area <= 0 ? " (전용 85㎡ 이하 면제·초과 시 0.2%)" : "";
+  const wo = Math.round(priceMan * 10000);
+  const amt = (pct) => `${fmtFeeWon(Math.round(wo * pct / 100))}원`;
+  const text = [
+    `취득세 ${acqPct}%${isHouse && priceEok > 6 && priceEok <= 9 ? `(6억 초과~9억 이하 누진세율)` : ""} (${amt(acqPct)})`,
+    isHouse ? `지방교육세 ${eduPct}% (${amt(eduPct)})` : `지방교육세 ${eduPct}% (${amt(eduPct)})`,
+    isHouse ? `농어촌특별세 ${agriPct}%${areaNote} (${amt(agriPct)})` : `농어촌특별세 ${agriPct}% (${amt(agriPct)})`,
+    `합계 ${totalPct}% (${amt(totalPct)})`,
+    "1주택·기본세율 참고치 (다주택·중과·감면 별도 확인)",
+  ].join(" · ");
+  return { text: text };
+}
+function legalPrivateRentalInfo(it, ex) {
+  const reg = (ex && ex.registry) || null;
+  const pr = reg && reg.private_rental ? reg.private_rental : null;
+  if (pr && pr.detected) return { value: "등록 — 민간임대주택(갑구 부기등기)", detail: "등기부 갑구 부기등기에서 민간임대주택·임대사업자 기재 확인" };
+  if (pr && pr.matches && pr.matches.length) return { value: "확인 필요", detail: "민간임대 기재가 말소 표시됨 — 등기부 원본 대조 필요" };
+  return { value: "등기부상 기재 미확인", detail: "등기부만으로 민간임대 아님을 단정하지 않음 — 임대사업자 등록 여부는 임대인·임대주택정보체계 확인" };
+}
 function buildAutoLegalPrefill(it, tab, parcelOverride) {
   const ex = parseExtra(it);
   const s = STATE.settings || {};
@@ -5345,7 +5510,7 @@ function buildAutoLegalPrefill(it, tab, parcelOverride) {
     }
     pre.special_terms = [
       areaNote ? `물건 현황: ${areaNote}` : "",
-      ex.violation && ex.violation !== "적법" ? `본 건은 ${ex.violation} 상태임을 확인함.` : "",
+      legalViolationNorm(ex.violation) === "위반건축물" ? `본 건은 위반건축물 상태임을 확인함.` : "",
       it.parking ? `주차: ${it.parking}` : "",
       mgmtSummary ? `관리비: ${mgmtSummary}` : "",
       it.features ? `참고사항: ${it.features}` : "",
@@ -5356,16 +5521,37 @@ function buildAutoLegalPrefill(it, tab, parcelOverride) {
   pre.jimok_act = pre.jimok_pub;
   pre.land_share = areaLand;
   pre.area_note = areaNote;
-  pre.structure = p.structure || "";
+  pre.structure = p.structure || ex.structure || "";
   pre.use_pub = p.mainPurpose || it.prop_type || "";
   pre.use_act = pre.use_pub;
-  pre.violation = ex.violation || "적법";
+  pre.violation = legalViolationNorm(ex.violation || "확인 불가");
   pre.zone = p.zone || "";
+  pre.plan_fac = p.planFac || "";
+  pre.permit_area = p.permitArea || "";
   pre.bcr_far = bcrFar;
   pre.jiga_pub = p.jigaTotalText || "";
-  pre.parking_type = it.parking || "";
-  pre.mgmt_method = mgmtSummary;
-  pre.security_mgmt = mgmtSummary;
+  pre.road = p.roadCond || "";
+  pre.transit = p.transit || "";
+  pre.school = p.school || "";
+  pre.amenity = p.amenity || "";
+  pre.dislike_1km = p.dislike || "";
+  const parkingBits = [];
+  if (it.parking) parkingBits.push(it.parking);
+  if (Number(p.parkingCount || 0) > 0) parkingBits.push(`건축물대장 주차 ${Number(p.parkingCount)}대`);
+  pre.parking_type = parkingBits.join(" · ");
+  // [2026.12.27.2] 경비·관리주체(security_mgmt)와 관리비 부과방식(mgmt_method)을 같은 값으로 복사하지 않는다.
+  pre.mgmt_method = mgmtSummary ? `관리비 부과: ${mgmtSummary}` : "";
+  const tr = legalTopRepayInfo(it, tab === "disc_2");
+  pre.top_repay_range = tr.rangeText;
+  pre.top_repay = tr.repayText;
+  const tax = legalAcquisitionTaxInfo(it);
+  pre.taxes = tax.text;
+  const pr = legalPrivateRentalInfo(it, ex);
+  if (tab === "disc_1" || tab === "disc_2") {
+    pre.priv_rental = pr.value;
+    pre.priv_rental_detail = pr.detail;
+  }
+  Object.assign(pre, brokerFeeAutoFields(it));
   pre.guide_person = s.broker_name ? `개업공인중개사 ${s.broker_name}${s.reg_no ? ` (${s.reg_no})` : ""} · 신분고지 완료` : "";
   if (it.features) pre.undisclosed = `참고(매물 특징): ${it.features}`;
   if (tab === "disc_1") {
@@ -5389,29 +5575,100 @@ function applyLegalPrefill(it, tab, parcelOverride) {
   });
 }
 
+const _legalPlaceCache = {};
+function legalFmtWon(n) {
+  const v = Math.round(Number(n) || 0);
+  if (v <= 0) return "-";
+  const eok = Math.floor(v / 100000000);
+  const man = Math.round((v % 100000000) / 10000);
+  const parts = [];
+  if (eok) parts.push(`${eok.toLocaleString()}억`);
+  if (man) parts.push(`${man.toLocaleString()}만원`);
+  return parts.join(" ") || `${fmtFeeWon(v)}원`;
+}
+async function fetchLegalPlacePrefill(it, lookup) {
+  if (!it) return;
+  let lat = Number(it.lat), lng = Number(it.lng);
+  if (!(lat && lng) && lookup) {
+    lat = Number(lookup.lat || (lookup.place && lookup.place.lat) || (lookup.coord && lookup.coord.lat) || 0);
+    lng = Number(lookup.lng || (lookup.place && lookup.place.lng) || (lookup.coord && lookup.coord.lng) || 0);
+  }
+  if (!(lat && lng)) return;
+  const key = `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
+  if (_legalPlaceCache[key]) {
+    const c = _legalPlaceCache[key];
+    _legalParcelCache[it.address] = Object.assign(_legalParcelCache[it.address] || { _addr: it.address }, { transit: c.transit, school: c.school, amenity: c.amenity, dislike: c.dislike });
+    if (_legalItem && _legalItem.id === it.id) { applyLegalPrefill(it, _legalTab, _legalParcelCache[it.address]); renderLegalModal(); }
+    return;
+  }
+  try {
+    const r = await fetch(`api/legal_place?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`).then(res => res.json());
+    if (!r || !r.ok || !r.texts) return;
+    const c = { transit: r.texts.transit || "", school: r.texts.school || "", amenity: r.texts.amenity || "", dislike: r.texts.nonpreferred || "" };
+    _legalPlaceCache[key] = c;
+    const prev = _legalParcelCache[it.address] || { _addr: it.address };
+    _legalParcelCache[it.address] = Object.assign({}, prev, c);
+    if (_legalItem && _legalItem.id === it.id) {
+      applyLegalPrefill(it, _legalTab, _legalParcelCache[it.address]);
+      renderLegalModal();
+    }
+  } catch (e) {}
+}
 async function fetchLegalParcelPrefill(it) {
   if (!it || !it.address || _legalParcelCache[it.address]) return;
   try {
-    const r = await fetch(`api/lookup?addr=${encodeURIComponent(it.address)}`).then(res => res.json());
+    const r = await fetch(`api/lookup?q=${encodeURIComponent(it.address)}`).then(res => res.json());
     const d = r && (r.data || r);
     if (!d) return;
     const b = d.building || (Array.isArray(d.buildings) && d.buildings[0]) || {};
     const l = d.land || {};
-    const jiga = (d.jiga && (d.jiga.total_text || d.jiga.price_text)) || l.jiga_text || "";
+    let officialWon = Number(l.official_won || 0);
+    if (!(officialWon > 0) && Array.isArray(l.trend) && l.trend.length) {
+      officialWon = Number(l.trend[l.trend.length - 1] || 0) * 10000;
+    }
+    const landArea = Number(l.area || l.parea || d.land_area || 0);
+    let jiga = (d.jiga && (d.jiga.total_text || d.jiga.price_text)) || l.jiga_text || "";
+    if (!jiga && officialWon > 0) {
+      jiga = `㎡당 ${fmtFeeWon(officialWon)}원${l.official_ym ? ` (${l.official_ym} 기준)` : ""}${landArea > 0 ? ` · 공시지가 총액 ${legalFmtWon(officialWon * landArea)}` : ""}`;
+    }
     const parsed = {
       _addr: it.address,
       jimok: l.jimok || d.jimok || "",
-      landArea: l.area || l.parea || d.land_area || "",
+      landArea: landArea || "",
       zone: l.zone || l.use_zone || d.zone || "",
-      bcr: b.bc_rat || b.bcr || "",
-      far: b.vl_rat || b.far || "",
-      structure: b.strct_cd_nm || b.structure || "",
+      bcr: b.bc_rat || b.bcr || (l.limitations && l.limitations.bcr && l.limitations.bcr.pct) || "",
+      far: b.vl_rat || b.far || (l.limitations && l.limitations.far && l.limitations.far.pct) || "",
+      structure: b.strct_cd_nm || b.strct || b.structure || "",
       mainPurpose: b.main_purps || b.main_purpose || "",
       jigaTotalText: jiga,
+      roadCond: l.road_side || l.road_cond || l.road || "",
+      parkingCount: Number(b.parking_cnt || b.parkingTotal || b.parking || 0) || 0,
+      planFac: "",
+      permitArea: "",
     };
-    _legalParcelCache[it.address] = parsed;
+    // [2026.12.27.2] 토지이용계획·공법상 규제는 /api/land_act로 보강한다(토지이음 장애 시 lookup만 사용).
+    const pnu = d.store_pnu || (d.place && d.place.pnu) || l.pnu || "";
+    const laP = (String(pnu).length === 19) ? fetch(`api/land_act?pnu=${encodeURIComponent(pnu)}`).then(x => x.json()).catch(() => null) : Promise.resolve(null);
+    fetchLegalPlacePrefill(it, d);
+    let la = null;
+    try { la = await laP; } catch (e) { la = null; }
+    if (la && la.ok) {
+      const zs = (la.zones || la.land_use_zones || []).filter(Boolean);
+      if (!parsed.zone && zs.length) parsed.zone = zs.join(" · ");
+      const other = (la.other_laws || []).filter(Boolean);
+      const planBits = other.slice();
+      (la.land_use_zones || []).forEach(z => { if (z && z !== parsed.zone && planBits.indexOf(z) === -1) planBits.push(z); });
+      parsed.planFac = planBits.join(" · ");
+      const allTxt = ((la.items || []).map(it => `${it.category || ""} ${it.name || ""}`)).concat(planBits, zs).join(" ");
+      const permitWords = ["토지거래허가", "투기과열", "투기지역", "조정대상", "개발제한", "용도구역", "보전관리", "생산관리", "농지취득자격"];
+      const hits = [];
+      permitWords.forEach(w => { if (allTxt.includes(w) && hits.indexOf(w) === -1) hits.push(w); });
+      parsed.permitArea = hits.join(" · ");
+    }
+    const prevCache = _legalParcelCache[it.address] || {};
+    _legalParcelCache[it.address] = Object.assign({}, prevCache, parsed);
     if (_legalItem && _legalItem.id === it.id) {
-      applyLegalPrefill(it, _legalTab, parsed);
+      applyLegalPrefill(it, _legalTab, _legalParcelCache[it.address]);
       renderLegalModal();
     }
   } catch (e) {}
@@ -5424,9 +5681,22 @@ function openLegalModal(id, mode = "disc") {
   _legalMode = mode === "contract" ? "contract" : "disc";
   const locked = isLegalLocked(it);
   _legalPreview = locked;
-  _legalFeeCalc = {};
   const ex = parseExtra(it);
   _legalDraft = JSON.parse(JSON.stringify(ex.legal || {}));
+  // [2026.12.27.2] 예전 자동 채움값 정리 — 경비·관리 중복, 민간임대 '해당 없음' 단정 제거
+  const prInfo = legalPrivateRentalInfo(it, ex);
+  Object.keys(_legalDraft || {}).forEach(t => {
+    const d = _legalDraft[t];
+    if (!d || typeof d !== "object") return;
+    if (d.violation) d.violation = legalViolationNorm(d.violation);
+  });
+  ["disc_1", "disc_2"].forEach(t => {
+    const d = _legalDraft[t];
+    if (!d) return;
+    if (!d.priv_rental || /해당 없음|미등록|적법/.test(String(d.priv_rental))) d.priv_rental = prInfo.value;
+    if (!d.priv_rental_detail || /등기부상|등기부만으로/.test(String(d.priv_rental_detail))) d.priv_rental_detail = prInfo.detail;
+    if (d.security_mgmt && d.mgmt_method && d.security_mgmt === d.mgmt_method && /월\s/.test(String(d.security_mgmt))) d.security_mgmt = "";
+  });
   _legalTab = _legalMode === "contract" ? "contract" : defaultLegalTab(it.prop_type);
   if (!locked) applyLegalPrefill(it, _legalTab);
   _legalSubIdx = 0;
@@ -5528,7 +5798,7 @@ function buildLegalPrintHtml() {
           <tr><th>제3조 (제한물권 소멸)</th><td>${esc(partyA)}은 저당권·지상권·임차권 등 제한사유 및 공과금 미납금이 있는 경우 잔금(또는 인도)일까지 이를 제거한다. 다만 승계하기로 합의한 권리는 그러하지 아니하다.</td></tr>
           <tr><th>제4조 (지방세 등)</th><td>수익 귀속과 제세공과금 부담은 인도일을 기준으로 하되, 지방세 납부의무는 지방세법 규정에 따른다.</td></tr>
           <tr><th>제5조 (계약의 해제)</th><td>중도금(없으면 잔금) 지불 전까지 ${esc(partyA)}은 계약금의 배액을 상환하고, ${esc(partyB)}은 계약금을 포기하고 본 계약을 해제할 수 있다.</td></tr>
-          <tr><th>제6조 (채무불이행)</th><td>계약 불이행 시 상대방은 서면으로 최고하고 계약을 해제할 수 있으며, 별도 약정이 없는 한 계약금을 손해배상의 기준으로 본다.${d.conditions ? `<br>조건·기한: ${esc(d.conditions)}` : ""}</td></tr>
+          <tr><th>제6조 (채무불이행)</th><td>계약 불이행 시 상대방은 서면으로 최고하고 계약을 해제할 수 있으며, 별도 약정이 없는 한 계약금을 손해배상의 기준으로 본다.</td></tr>
           <tr><th>특약사항<br><span style="font-weight:400;font-size:8.5px;">(그 밖의 약정)</span></th><td class="pre" style="min-height:80px;height:86px;">${esc(d.special_terms || "")}</td></tr>
         </table>
 
@@ -5560,7 +5830,6 @@ function buildLegalPrintHtml() {
   const catRow = fm.cats.length
     ? fm.cats.map(c => lchk(c, (d.subtype || "") === c)).join(" ")
     : esc(it.prop_type || "토지");
-  const isViol = String(d.violation || "").includes("위반");
   /* [2026.12.26.7] 서식별 항목 번호(법제처 별지 원문) — ⑩~⑮ 영역이 서식마다 번호가 다르다 */
   const noUndisc = _legalTab === "disc_1" ? "⑩" : ((_legalTab === "disc_2" || _legalTab === "disc_3") ? "⑧" : "⑦");
   const noFac = _legalTab === "disc_2" ? "⑨" : "⑪";
@@ -5568,6 +5837,9 @@ function buildLegalPrintHtml() {
   const noEnv = _legalTab === "disc_2" ? "⑪" : "⑬";
   const noGuide = _legalTab === "disc_1" ? "⑭" : (_legalTab === "disc_2" ? "⑫" : "");
   const noFee = _legalTab === "disc_2" ? "⑬" : (_legalTab === "disc_3" ? "⑨" : (_legalTab === "disc_4" ? "⑧" : "⑮"));
+  const noJiga = _legalTab === "disc_1" ? "⑧" : ("⑥");
+  const noTax = _legalTab === "disc_1" ? "⑨" : ("⑦");
+  const isFirst = _legalTab === "disc_1";
 
   return `
     <div class="lform">
@@ -5600,14 +5872,22 @@ function buildLegalPrintHtml() {
           <th>준공/구조</th><td>${esc([fmtDateStr(it.approval_date || ""), d.structure].filter(Boolean).join(" · ") || "-")}</td><th>용도(대장/실제)</th><td>${esc(d.use_pub || "-")} / ${esc(d.use_act || "-")}</td>
         </tr>
         <tr>
-          <th>층 / 방향</th><td>${esc([flStr, it.direction].filter(Boolean).join(" · ") || "-")} &nbsp; 내진: ${esc(d.seismic || "확인불가")}</td><th>위반건축물 여부</th><td>${lchk("위반", isViol)} ${lchk("적법", !isViol)} ${isViol ? esc(d.violation) : ""}</td>
+          <th>층 / 방향</th><td>${esc([flStr, it.direction].filter(Boolean).join(" · ") || "-")} &nbsp; 내진: ${esc(d.seismic || "확인불가")}</td><th>위반건축물 여부</th><td>${legalViolationPrintHtml(d.violation, _legalTab)}</td>
         </tr>
         <tr>
           <th rowspan="2">② 권리<br>관계</th>
           <th>소유권</th><td>${esc(d.owner_rights || "")}</td><th>소유권 외 권리</th><td>${esc(d.other_rights || "")}</td>
         </tr>
         <tr>
-          <th>기타 확인</th><td colspan="3">${_legalTab === "disc_1" ? `신탁등기: ${esc(d.trust || "해당 없음")} | 공동담보: ${esc(d.joint_mort || "해당 없음")} | 계약갱신요구권: ${esc(d.renewal || "해당 없음")}` : `민간임대 등록여부: ${esc(d.priv_rental || "해당 없음")} | 계약갱신요구권: ${esc(d.renewal || "해당 없음")}`}</td>
+          <th>기타 확인</th><td colspan="3"><div class="legal-inline ${isFirst ? "legal-inline-3" : "legal-inline-3"}">
+            ${isFirst ? `
+            <div class="legal-inline-item"><div class="legal-item-lbl">신탁등기 여부</div><div>${esc(d.trust || "해당 없음")}</div></div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">공동담보</div><div>${esc(d.joint_mort || "해당 없음")}</div></div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">계약갱신요구권 행사 여부</div><div>${esc(d.renewal || "해당 없음")}</div></div>` : `
+            <div class="legal-inline-item"><div class="legal-item-lbl">민간임대 등록 여부</div><div>${esc(d.priv_rental || "등기부상 기재 미확인")}</div></div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">임대의무기간·임대개시일</div><div>${esc(d.priv_rental_detail || "-")}</div></div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">계약갱신요구권 행사 여부</div><div>${esc(d.renewal || "해당 없음")}</div></div>`}
+          </div></td>
         </tr>
         <tr>
           <th rowspan="2">③ 토지이용<br>계획·규제</th>
@@ -5618,28 +5898,49 @@ function buildLegalPrintHtml() {
         </tr>
         ${_legalTab === "disc_1" ? `
         <tr>
-          <th>④ 임대차<br>확인사항</th>
-          <td colspan="4" style="font-size:9px;">
-            확정일자 부여현황: <b>${esc(d.fixed_date_info || "해당 없음")}</b> &nbsp;|&nbsp;
-            국세·지방세 체납정보: <b>${esc(d.tax_info || "해당 없음")}</b> &nbsp;|&nbsp;
-            전입세대확인서: <b>${esc(d.movein_cert || "해당 없음")}</b><br>
-            최우선변제금: ${esc(d.top_repay || "-")} &nbsp;|&nbsp;
-            민간임대 등록: ${esc(d.priv_rental || "해당 없음")}
+          <th rowspan="4">④ 임대차<br>확인사항</th>
+          <th>확정일자 부여현황 정보</th><td>${esc(d.fixed_date_info || "미확인")}</td><th>국세·지방세 체납정보</th><td>${esc(d.tax_info || "미확인")}</td>
+        </tr>
+        <tr>
+          <th>전입세대 확인서</th><td colspan="3">${esc(d.movein_cert || "해당 없음")}</td>
+        </tr>
+        <tr>
+          <th>최우선변제금</th><td colspan="1">소액임차인 범위: ${esc(d.top_repay_range || "-")}<br>최우선변제금액: <b>${esc(d.top_repay || "-")}</b><div class="legal-basis-note">${esc(legalTopRepayInfo(it, false).basis)}</div></td>
+          <th>민간임대 등록</th><td>${esc(d.priv_rental || "등기부상 기재 미확인")}${d.priv_rental_detail ? `<div class="legal-basis-note">${esc(d.priv_rental_detail)}</div>` : ""}</td>
+        </tr>
+        <tr>
+          <td colspan="4" style="font-size:9px;">계약갱신요구권 행사 여부: <b>${esc(d.renewal || "해당 없음")}</b>
             <div style="margin-top:4px;border-top:0.6px dashed #888;padding-top:3px;">※ 개업공인중개사가 “④ 임대차 확인사항”을 임대인 및 임차인에게 설명하였음을 확인함. &nbsp;&nbsp; 개업공인중개사(인) &nbsp;&nbsp; 임대인(인) &nbsp;&nbsp; 임차인(인)</div>
           </td>
         </tr>` : ``}
         <tr>
           <th>⑤ 입지조건</th>
-          <th>도로·교통</th><td>${esc([d.road, d.transit, d.school].filter(Boolean).join(" · ") || "-")}</td><th>주차장</th><td>${esc(d.parking_type || it.parking || "-")}</td>
+          <td colspan="4"><div class="legal-inline legal-inline-5">
+            <div class="legal-inline-item"><div class="legal-item-lbl">도로와의 관계</div><div>${esc(d.road || "-")}</div></div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">대중교통 (버스·지하철)</div><div>${esc(d.transit || "-")}</div></div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">교육시설 (초·중·고)</div><div>${esc(d.school || "-")}</div></div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">대형마트·종합병원</div><div>${esc(d.amenity || "-")}</div></div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">주차장</div><div>${esc(d.parking_type || it.parking || "-")}</div></div>
+          </div></td>
         </tr>
         <tr>
           <th>⑥ 관리사항</th>
-          <th>경비·관리</th><td colspan="3">${esc([d.security_mgmt, d.mgmt_method].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(" / ") || "-")}</td>
+          <td colspan="4"><div class="legal-inline" style="grid-template-columns:1fr 1fr;">
+            <div class="legal-inline-item"><div class="legal-item-lbl">경비실·관리주체</div><div>${esc(d.security_mgmt || "-")}</div></div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">관리비 부과방식·공동관리비</div><div>${esc(d.mgmt_method || "-")}</div></div>
+          </div></td>
         </tr>
         <tr>
-          <th>⑦ 비선호</th>
-          <th>1km 이내</th><td>${esc(d.dislike_1km || "□ 없음   □ 있음 (       )")}</td><th>⑧·⑨ 공시가격/조세</th><td>거래예정: <b>${esc(priceText(it))}</b><br>공시지가: ${esc(d.jiga_pub || "-")} ${d.taxes ? `/ 조세: ${esc(d.taxes)}` : ""}</td>
+          <th>⑦ 비선호시설</th>
+          <th>1km 이내</th><td colspan="3">${esc(d.dislike_1km || "□ 없음   □ 있음 (       )")}</td>
         </tr>
+        ${_legalTab === "disc_4" ? `
+        <tr><th>${noTax} 취득 관련 조세</th><td colspan="4">${esc(d.taxes || "-")}</td></tr>` : `
+        <tr>
+          <th>${noJiga} 공시지가</th>
+          <td colspan="1">거래예정: <b>${esc(priceText(it))}</b><br>${esc(d.jiga_pub || "-")}</td>
+          <th>${noTax} 취득 관련 조세</th><td>${esc(d.taxes || "-")}</td>
+        </tr>`}
       </table>
 
       <div class="lform-sec">Ⅱ. 개업공인중개사 세부 확인사항</div>
@@ -5657,15 +5958,18 @@ function buildLegalPrintHtml() {
         ` : _legalTab === "disc_4" ? `
         <tr><th>③ 재단목록·등기부 내역</th><td class="pre">${esc(d.reg_detail || "")}</td></tr>
         ` : ``}
-        <tr><th>${noGuide ? noGuide + " " : ""}현장안내자</th><td style="font-size:9.5px;">${esc(d.guide_person || "□ 개업공인중개사  □ 소속공인중개사  □ 중개보조원(신분고지: □ 예 □ 아니오)  □ 해당 없음")}</td></tr>
+        <tr><th>${noGuide ? noGuide + " " : ""}현장안내자</th><td style="font-size:9.5px;">${esc(d.guide_person || "□ 개업공인중개사  □ 소속공인중개사  □ 중개보조원(신고: □ 예 □ 아니오)  □ 해당 없음")}</td></tr>
       </table>
       <div style="font-size:8.5px;color:#444;margin:2px 0 6px;">※ 중개보조원은 「공인중개사법」 제18조의4에 따라 현장안내 등 중개업무를 보조하는 경우 본인이 중개보조원이라는 사실을 미리 알려야 합니다.</div>
 
       <div class="lform-sec">Ⅲ. 중개보수 등에 관한 사항</div>
       <table class="lform-tbl">
-        <colgroup><col style="width:18%"><col style="width:32%"><col style="width:50%"></colgroup>
-        <tr><th>${noFee} 중개보수 및 실비<br>(금액 · 산출내역)</th><td class="pre" style="white-space:pre-line;">거래예정금액: <b>${esc(priceText(it))}</b><br>중개보수·실비: ${esc(d.broker_fee || "")}</td><td style="font-size:9px;">※ 중개보수는 시·도 조례로 정한 요율한도에서 중개의뢰인과 개업공인중개사가 협의하여 결정하며, 부가가치세는 별도로 부과될 수 있습니다.</td></tr>
+        <colgroup><col style="width:20%"><col style="width:22%"><col style="width:16%"><col style="width:16%"><col style="width:26%"></colgroup>
+        <tr><th>${noFee} 중개보수 및 실비</th><th>중개보수</th><th>실비</th><th>계</th><th>지급시기</th></tr>
+        <tr><td></td><td>${esc(d.fee_broker || "-")}</td><td>${esc(d.fee_expense || "-")}</td><td><b>${esc(d.fee_total || "-")}</b></td><td>${esc(d.fee_due || "계약 시·잔금 시 (협의)")}</td></tr>
+        <tr><th>산출내역</th><td colspan="4" class="pre" style="white-space:pre-line;">${esc(d.broker_fee || "")}</td></tr>
       </table>
+      <div style="font-size:9px;color:#444;margin-bottom:6px;">※ 중개보수는 시·도 조례로 정한 요율한도에서 중개의뢰인과 개업공인중개사가 협의하여 결정하며, 부가가치세는 별도로 부과될 수 있습니다.</div>
 
       <div class="lform-box-note">
         「공인중개사법」 제25조제3항 및 제30조제5항에 따라 거래당사자는 개업공인중개사로부터 위 중개대상물에 관한 확인·설명 및 손해배상책임의 보장에 관한 설명을 듣고, 같은 법 시행령 제21조제3항에 따른 본 확인·설명서와 같은 법 시행령 제24조제2항에 따른 손해배상책임 보장 증명서류(사본 또는 전자문서)를 수령합니다.
@@ -5735,33 +6039,161 @@ function updateLegalBizBadge(field) {
     });
   }, 350);
 }
-async function searchLegalAddress(k) {
+/* [2026.12.27.2] 카카오(다음) 우편번호 표준 검색창 — postcode.v2.js embed()로 모바일 웹뷰에서도 안전하게 연다. */
+const KAKAO_POSTCODE_SRC = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+let _postcodeTarget = null;
+function loadKakaoPostcode() {
+  if (window.daum && window.daum.Postcode) return Promise.resolve(window.daum);
+  if (loadKakaoPostcode._p) return loadKakaoPostcode._p;
+  loadKakaoPostcode._p = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = KAKAO_POSTCODE_SRC;
+    s.async = true;
+    s.onload = () => (window.daum && window.daum.Postcode) ? resolve(window.daum) : reject(new Error("postcode unavailable"));
+    s.onerror = () => reject(new Error("postcode load failed"));
+    document.head.appendChild(s);
+  });
+  return loadKakaoPostcode._p;
+}
+function legalPostcodeTheme() {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  return dark ? {
+    bgColor: "#111827", searchBgColor: "#1e293b", contentBgColor: "#172033", pageBgColor: "#0b1120",
+    textColor: "#f8fafc", queryTextColor: "#cbd5e1", postcodeTextColor: "#60a5fa", emphTextColor: "#fcd34d", outlineColor: "#334155"
+  } : {
+    bgColor: "#ffffff", searchBgColor: "#f1f5f9", contentBgColor: "#ffffff", pageBgColor: "#f8fafc",
+    textColor: "#0f172a", queryTextColor: "#475569", postcodeTextColor: "#1d4ed8", emphTextColor: "#8A5A00", outlineColor: "#cbd5e1"
+  };
+}
+function openPostcodeModal(k) {
+  if (!_legalItem) return;
+  _postcodeTarget = k;
+  const box = document.getElementById("postcodeEmbed");
+  if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--muted);font-size:12px;\">주소 검색을 불러오는 중…</div>";
+  openModal("postcodeModal");
+  loadKakaoPostcode().then(daum => {
+    if (!box || !_postcodeTarget) return;
+    box.innerHTML = "";
+    const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
+    new daum.Postcode({
+      theme: legalPostcodeTheme(),
+      oncomplete: data => {
+        const road = String(data.roadAddress || "").trim();
+        const jibun = String(data.jibunAddress || "").trim();
+        const base = data.userSelectedType === "J" ? (jibun || road) : (road || jibun);
+        const bname = String(data.buildingName || "").trim();
+        const addr = base + (bname && base.indexOf(bname) === -1 ? ` (${bname})` : "");
+        const field = _postcodeTarget;
+        if (field) {
+          draft[field] = addr;
+          const inp = document.querySelector(`#legalFormBody [data-lk="${field}"]`);
+          if (inp) { inp.value = addr; inp.dispatchEvent(new Event("input", { bubbles: true })); }
+          toast("주소를 입력했어요: " + addr);
+        }
+        closeModal("postcodeModal");
+      },
+      onclose: () => { closeModal("postcodeModal"); }
+    }).embed(box, { autoClose: true, theme: legalPostcodeTheme(), q: String(draft[_postcodeTarget] || "") });
+  }).catch(() => {
+    if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--red);font-size:12px;\">주소 검색 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</div>";
+  });
+}
+/* [2026.12.27.2] 비비맵 테마 커스텀 달력 팝업 — YYYY-MM-DD, 연/월 이동, 주말 색상, 오늘·닫기 */
+let _legalDatePopup = null;
+function legalDateParse(raw) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(raw || "").trim());
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return isNaN(d.getTime()) ? null : d;
+}
+function legalDateYmd(d) {
+  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0"), day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+function closeLegalDatePopup() {
+  const bg = document.getElementById("legalDatePopBg");
+  if (bg) bg.remove();
+  _legalDatePopup = null;
+}
+function chooseLegalDate(k, ymd) {
   if (!_legalItem) return;
   const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
-  const cur = String(draft[k] || "");
-  let q = null;
-  try {
-    q = await bibiPrompt("매도인/매수인 주소를 입력하세요 (지번 또는 도로명). 조회 후 동·호수를 이어서 입력할 수 있어요.", {
-      title: "🔍 주소 검색", okText: "검색", cancelText: "취소", defaultValue: cur, placeholder: "예: 부산광역시 동래구 사직동 98-8",
-    });
-  } catch (e) { q = null; }
-  if (q === null || q === undefined) return;
-  q = String(q || "").trim();
-  if (!q) return;
-  try {
-    const r = await fetch(`api/quick_parcel?q=${encodeURIComponent(q)}`).then(res => res.json());
-    if (r && r.ok && r.address) {
-      draft[k] = String(r.address);
-      toast("주소를 찾았어요: " + r.address + " · 동·호수를 이어서 입력할 수 있어요.");
-    } else {
-      draft[k] = q;
-      toast((r && r.error) || "주소를 찾지 못해 입력한 값 그대로 두었어요.");
-    }
-  } catch (e) {
-    draft[k] = q;
-  }
-  renderLegalModal();
+  draft[k] = ymd;
+  const inp = document.querySelector(`#legalFormBody [data-lk="${k}"]`);
+  if (inp) { inp.value = ymd; inp.dispatchEvent(new Event("input", { bubbles: true })); }
+  closeLegalDatePopup();
 }
+function openLegalDatePicker(k, anchor) {
+  if (!_legalItem) return;
+  const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
+  const d = legalDateParse(draft[k]) || new Date();
+  _legalDatePopup = { field: k, y: d.getFullYear(), m: d.getMonth(), anchor: anchor || null };
+  renderLegalDatePopup();
+}
+function renderLegalDatePopup() {
+  const st = _legalDatePopup;
+  if (!st) return;
+  closeLegalDatePopup();
+  _legalDatePopup = st;
+  const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
+  const sel = legalDateParse(draft[st.field]);
+  const today = new Date();
+  const todayYmd = legalDateYmd(today);
+  const bg = document.createElement("div");
+  bg.className = "ldate-pop-bg"; bg.id = "legalDatePopBg";
+  const pop = document.createElement("div");
+  pop.className = "ldate-pop"; pop.id = "legalDatePop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "날짜 선택");
+  const first = new Date(st.y, st.m, 1);
+  const dow = first.getDay();
+  const start = new Date(st.y, st.m, 1 - dow);
+  const week = ["일", "월", "화", "수", "목", "금", "토"];
+  let cells = "";
+  for (let i = 0; i < 42; i++) {
+    const dd = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const ymd = legalDateYmd(dd);
+    const cls = ["ldate-day", dd.getDay() === 0 ? "sun" : (dd.getDay() === 6 ? "sat" : ""), dd.getMonth() !== st.m ? "out" : "", ymd === todayYmd ? "today" : "", sel && ymd === legalDateYmd(sel) ? "sel" : ""].filter(Boolean).join(" ");
+    cells += `<button type="button" class="${cls}" data-ldate-day="${ymd}">${dd.getDate()}</button>`;
+  }
+  pop.innerHTML = `<div class="ldate-head">
+      <button type="button" class="ldate-nav" data-ldate-nav="py" aria-label="이전 해">«</button>
+      <button type="button" class="ldate-nav" data-ldate-nav="pm" aria-label="이전 달">‹</button>
+      <div class="ldate-title">${st.y}년 ${st.m + 1}월</div>
+      <button type="button" class="ldate-nav" data-ldate-nav="nm" aria-label="다음 달">›</button>
+      <button type="button" class="ldate-nav" data-ldate-nav="ny" aria-label="다음 해">»</button>
+    </div>
+    <div class="ldate-week">${week.map((w, i) => `<span class="${i === 0 ? "sun" : (i === 6 ? "sat" : "")}">${w}</span>`).join("")}</div>
+    <div class="ldate-grid">${cells}</div>
+    <div class="ldate-foot"><button type="button" class="btn" data-ldate-today="1">오늘</button><button type="button" class="btn btn-primary" data-ldate-close="1">닫기</button></div>`;
+  bg.appendChild(pop);
+  document.body.appendChild(bg);
+  if (st.anchor && window.innerWidth > 560) {
+    try {
+      const r = st.anchor.getBoundingClientRect();
+      const w = 330, h = 380;
+      const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
+      const top = Math.max(8, Math.min(window.innerHeight - h - 8, r.bottom + 6));
+      pop.style.position = "fixed"; pop.style.left = `${left}px`; pop.style.top = `${top}px`;
+    } catch (e) {}
+  }
+  bg.addEventListener("click", ev => { if (ev.target === bg) closeLegalDatePopup(); });
+  pop.querySelectorAll("[data-ldate-nav]").forEach(btn => btn.addEventListener("click", () => {
+    const n = btn.dataset.ldateNav;
+    if (n === "py") st.y -= 1; else if (n === "ny") st.y += 1;
+    else if (n === "pm") { st.m -= 1; if (st.m < 0) { st.m = 11; st.y -= 1; } }
+    else if (n === "nm") { st.m += 1; if (st.m > 11) { st.m = 0; st.y += 1; } }
+    renderLegalDatePopup();
+  }));
+  pop.querySelectorAll("[data-ldate-day]").forEach(btn => btn.addEventListener("click", () => chooseLegalDate(st.field, btn.dataset.ldateDay)));
+  pop.querySelectorAll("[data-ldate-today]").forEach(btn => btn.addEventListener("click", () => chooseLegalDate(st.field, todayYmd)));
+  pop.querySelectorAll("[data-ldate-close]").forEach(btn => btn.addEventListener("click", closeLegalDatePopup));
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && document.getElementById("legalDatePopBg")) {
+    e.preventDefault(); e.stopImmediatePropagation(); closeLegalDatePopup();
+  }
+}, true);
+/* 기존 함수명 호환 — 주소 검색은 카카오 우편번호 모달을 연다. */
+function searchLegalAddress(k) { openPostcodeModal(k); }
 function legalCheckEditorCellHtml(fieldKey, tab, val) {
   const groups = legalCheckGroups(fieldKey, tab);
   const parsed = legalCheckParse(fieldKey, tab, val);
@@ -5769,7 +6201,22 @@ function legalCheckEditorCellHtml(fieldKey, tab, val) {
     const tk = legalCheckToken(g, o);
     return `<label class="lchk-item"><input type="checkbox" data-lchk-field="${esc(fieldKey)}" data-lchk-token="${esc(tk)}" data-lchk-single="${g.single ? "1" : "0"}"${parsed.checked[tk] ? " checked" : ""}> ${esc(o)}</label>`;
   }).join("")}</div>`).join("");
-  return `<div class="lform-chk-ed" data-lchk-root="${esc(fieldKey)}">${gHtml}<input class="lin lchk-free" data-lk="${esc(fieldKey)}" data-lchk-free="${esc(fieldKey)}" value="${esc(val)}" placeholder="체크 결과 자동 반영 · 직접 입력 가능"></div>`;
+  return `<div class="lform-chk-ed" data-lchk-root="${esc(fieldKey)}">${gHtml}${legalCheckExtraHtml(fieldKey, tab, val)}</div>`;
+}
+/* [2026.12.27.2] 위반건축물 여부 — 자유 입력 대신 3지 체크박스(해당 없음/위반건축물/확인 불가). 기존 문자열은 정규화 */
+function legalViolationNorm(raw) {
+  const s = String(raw == null ? "" : raw).trim();
+  if (!s) return "확인 불가";
+  if (s.includes("위반")) return "위반건축물";
+  if (s.includes("확인 불가") || s.includes("미확인")) return "확인 불가";
+  if (s.includes("적법") || s.includes("해당 없음") || s.includes("없음")) return "해당 없음";
+  return "확인 불가";
+}
+function legalViolationEditorHtml(raw, tab) {
+  return legalCheckEditorCellHtml("violation", tab, legalViolationNorm(raw));
+}
+function legalViolationPrintHtml(raw, tab) {
+  return legalCheckPrintHtml("violation", tab, legalViolationNorm(raw));
 }
 function buildLegalEditHtml() {
   if (!_legalItem) return "";
@@ -5787,10 +6234,10 @@ function buildLegalEditHtml() {
   const inp = (k, ph) => `<input class="lin" data-lk="${esc(k)}" value="${esc(vo(k))}"${ph ? ` placeholder="${esc(ph)}"` : ""}>`;
   const area = (k, rows) => `<textarea class="lin" data-lk="${esc(k)}" rows="${rows || 2}">${esc(vo(k))}</textarea>`;
   const sel = (k, opts) => { const v = vo(k); return `<select class="lin" data-lk="${esc(k)}">${opts.map(o => `<option${v === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`; };
+  /* [2026.12.27.2] 날짜는 비비맵 테마 커스텀 달력 팝업으로 고른다. 기존 글자 입력도 그대로 편집 가능. */
   const dateInp = (k) => {
     const raw = vo(k).trim();
-    if (!raw || /^\d{4}-\d{2}-\d{2}$/.test(raw)) return `<input class="lin" type="date" data-lk="${esc(k)}" value="${esc(raw)}">`;
-    return `<input class="lin" data-lk="${esc(k)}" value="${esc(raw)}" placeholder="YYYY-MM-DD"><span class="lform-hint">기존 입력 유지 — 달력으로 바꾸려면 <button type="button" class="lform-btn" data-date-toggle="${esc(k)}">📅 달력으로</button></span>`;
+    return `<div class="ldate-field"><input class="lin ldate-input" data-lk="${esc(k)}" data-ldate="${esc(k)}" value="${esc(raw)}" placeholder="YYYY-MM-DD" autocomplete="off"><button type="button" class="lform-btn" data-ldate-open="${esc(k)}" aria-label="달력 열기">📅</button></div>`;
   };
   const bizInp = (k) => `<input class="lin" data-lk="${esc(k)}" data-bizcheck="1" value="${esc(vo(k))}" placeholder="생년월일 6자리 · 사업자번호 10자리"><div class="biz-badge" id="bizBadge_${esc(k)}"></div>`;
   const addrInp = (k) => `<input class="lin" data-lk="${esc(k)}" value="${esc(vo(k))}" placeholder="주소 (검색 후 동·호수 이어 입력)"><button type="button" class="lform-btn" data-addrsearch="${esc(k)}">🔍 주소 검색</button>`;
@@ -5845,7 +6292,7 @@ function buildLegalEditHtml() {
           <tr><th>제3조 (제한물권 소멸)</th><td>${esc(partyA)}은 저당권·지상권·임차권 등 제한사유 및 공과금 미납금이 있는 경우 잔금(또는 인도)일까지 이를 제거한다. 다만 승계하기로 합의한 권리는 그러하지 아니하다.</td></tr>
           <tr><th>제4조 (지방세 등)</th><td>수익 귀속과 제세공과금 부담은 인도일을 기준으로 하되, 지방세 납부의무는 지방세법 규정에 따른다.</td></tr>
           <tr><th>제5조 (계약의 해제)</th><td>중도금(없으면 잔금) 지불 전까지 ${esc(partyA)}은 계약금의 배액을 상환하고, ${esc(partyB)}은 계약금을 포기하고 본 계약을 해제할 수 있다.</td></tr>
-          <tr><th>제6조 (채무불이행)</th><td>계약 불이행 시 상대방은 서면으로 최고하고 계약을 해제할 수 있으며, 별도 약정이 없는 한 계약금을 손해배상의 기준으로 본다.<div style="margin-top:3px;">조건·기한: ${inp("conditions")}</div></td></tr>
+          <tr><th>제6조 (채무불이행)</th><td>계약 불이행 시 상대방은 서면으로 최고하고 계약을 해제할 수 있으며, 별도 약정이 없는 한 계약금을 손해배상의 기준으로 본다.</td></tr>
           <tr><th>특약사항<br><span style="font-weight:400;font-size:8.5px;">(그 밖의 약정)</span></th><td>${area("special_terms", 4)}</td></tr>
         </table>
 
@@ -5874,13 +6321,14 @@ function buildLegalEditHtml() {
     disc_4: { no: "제20호의4서식", rev: "", sub: "[Ⅳ] (입목·광업재단·공장재단)", cats: ["공장재단", "광업재단", "입목"] },
   };
   const fm = formMeta[_legalTab] || formMeta.disc_1;
-  const isViol = String(vo("violation") || "").includes("위반");
   const noUndisc = _legalTab === "disc_1" ? "⑩" : ((_legalTab === "disc_2" || _legalTab === "disc_3") ? "⑧" : "⑦");
   const noFac = _legalTab === "disc_2" ? "⑨" : "⑪";
   const noWall = _legalTab === "disc_2" ? "⑩" : "⑫";
   const noEnv = _legalTab === "disc_2" ? "⑪" : "⑬";
   const noGuide = _legalTab === "disc_1" ? "⑭" : (_legalTab === "disc_2" ? "⑫" : "");
   const noFee = _legalTab === "disc_2" ? "⑬" : (_legalTab === "disc_3" ? "⑨" : (_legalTab === "disc_4" ? "⑧" : "⑮"));
+  const noJiga = _legalTab === "disc_1" ? "⑧" : "⑥";
+  const noTax = _legalTab === "disc_1" ? "⑨" : "⑦";
   const catRow = fm.cats.length ? `<select class="lin" data-lk="subtype" style="display:inline-block;width:auto;min-width:120px;">${fm.cats.map(c => `<option${vo("subtype") === c ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>` : esc(it.prop_type || "토지");
   const isFirst = _legalTab === "disc_1";
   const isSecond = _legalTab === "disc_2";
@@ -5916,14 +6364,22 @@ function buildLegalEditHtml() {
           <th>준공/구조</th><td>${esc(fmtDateStr(it.approval_date || ""))} · ${inp("structure", "구조")}</td><th>용도(대장/실제)</th><td>${inp("use_pub", "대장상 용도")} / ${inp("use_act", "실제 용도")}</td>
         </tr>
         <tr>
-          <th>층 / 방향</th><td>${esc(flStr || "-")} · ${esc(it.direction || "")} &nbsp; 내진: ${inp("seismic", "내진설계/능력")}</td><th>위반건축물 여부</th><td>${lchk("위반", isViol)} ${lchk("적법", !isViol)} ${inp("violation", "위반 내용")}</td>
+          <th>층 / 방향</th><td>${esc(flStr || "-")} · ${esc(it.direction || "")} &nbsp; 내진: ${inp("seismic", "내진설계/능력")}</td><th>위반건축물 여부</th><td>${legalViolationEditorHtml(vo("violation"), _legalTab)}</td>
         </tr>
         <tr>
           <th rowspan="2">② 권리<br>관계</th>
           <th>소유권</th><td>${area("owner_rights", 1)}</td><th>소유권 외 권리</th><td>${area("other_rights", 1)}</td>
         </tr>
         <tr>
-          <th>기타 확인</th><td colspan="3">${isFirst ? `신탁등기: ${inp("trust", "해당 없음")} &nbsp;|&nbsp; 공동담보: ${inp("joint_mort", "해당 없음")} &nbsp;|&nbsp; 계약갱신요구권: ${inp("renewal", "해당 없음")}` : `민간임대 등록여부: ${inp("priv_rental", "해당 없음")} &nbsp;|&nbsp; 계약갱신요구권: ${inp("renewal", "해당 없음")}`}</td>
+          <th>기타 확인</th><td colspan="3"><div class="legal-inline legal-inline-3">
+            ${isFirst ? `
+            <div class="legal-inline-item"><div class="legal-item-lbl">신탁등기 여부</div>${inp("trust", "해당 없음")}</div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">공동담보</div>${inp("joint_mort", "해당 없음")}</div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">계약갱신요구권 행사 여부</div>${inp("renewal", "해당 없음")}</div>` : `
+            <div class="legal-inline-item"><div class="legal-item-lbl">민간임대 등록 여부</div>${sel("priv_rental", ["등기부상 기재 미확인", "등록 — 민간임대주택(갑구 부기등기)", "확인 필요"])}</div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">임대의무기간·임대개시일</div>${inp("priv_rental_detail", "예: 의무기간 8년 · 개시일 2024-01-01")}</div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">계약갱신요구권 행사 여부</div>${sel("renewal", ["해당 없음", "확인(첨부)", "서류 미확인"])}</div>`}
+          </div></td>
         </tr>
         <tr>
           <th rowspan="2">③ 토지이용<br>계획·규제</th>
@@ -5934,29 +6390,53 @@ function buildLegalEditHtml() {
         </tr>
         ${isFirst ? `
         <tr>
-          <th>④ 임대차<br>확인사항</th>
-          <td colspan="4" style="font-size:9px;">
-            확정일자 부여현황: ${sel("fixed_date_info", ["해당 없음", "임대인 자료 제출", "열람 동의", "미확인"])} &nbsp;|&nbsp;
-            국세·지방세 체납정보: ${sel("tax_info", ["해당 없음", "임대인 자료 제출", "열람 동의", "미확인"])} &nbsp;|&nbsp;
-            전입세대확인서: ${sel("movein_cert", ["해당 없음", "확인(첨부)", "미확인(열람 안내)"])}<br>
-            최우선변제금: ${inp("top_repay", "소액임차인 범위 / 최우선변제금")} &nbsp;|&nbsp;
-            민간임대 등록: ${inp("priv_rental", "해당 없음")}
-            <div style="margin-top:4px;border-top:0.6px dashed #888;padding-top:3px;">※ 개업공인중개사가 “④ 임대차 확인사항”을 임대인 및 임차인에게 설명하였음을 확인함. &nbsp;&nbsp; 개업공인중개사(인) &nbsp;&nbsp; 임대인(인) &nbsp;&nbsp; 임차인(인)</div>
-          </td>
+          <th rowspan="4">④ 임대차<br>확인사항</th>
+          <th>확정일자 부여현황 정보</th><td>${sel("fixed_date_info", ["임대인 자료 제출", "열람 동의", "미확인", "해당 없음"])}</td>
+          <th>국세·지방세 체납정보</th><td>${sel("tax_info", ["임대인 자료 제출", "열람 동의", "미확인", "해당 없음"])}</td>
+        </tr>
+        <tr>
+          <th>전입세대 확인서</th><td colspan="3">${sel("movein_cert", ["확인(확인서류 첨부)", "미확인(열람·교부 신청방법 설명)", "해당 없음"])}</td>
+        </tr>
+        <tr>
+          <th>최우선변제금</th><td colspan="1"><div class="legal-inline" style="grid-template-columns:1fr 1fr;">
+            <div class="legal-inline-item"><div class="legal-item-lbl">소액임차인 범위</div>${inp("top_repay_range", "예: 8,500만원 이하")}</div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">최우선변제금액</div>${inp("top_repay", "예: 최대 2,800만원")}</div>
+          </div><div class="legal-basis-note">${esc(legalTopRepayInfo(it, false).basis)}</div></td>
+          <th>민간임대 등록</th><td>${sel("priv_rental", ["등기부상 기재 미확인", "등록 — 민간임대주택(갑구 부기등기)", "확인 필요"])}${inp("priv_rental_detail", "임대의무기간·임대개시일·비고")}</td>
+        </tr>
+        <tr>
+          <th>계약갱신요구권 행사 여부</th><td>${sel("renewal", ["해당 없음", "확인(첨부)", "서류 미확인"])}</td>
+          <td colspan="2" style="font-size:9px;">※ 개업공인중개사가 “④ 임대차 확인사항”을 임대인 및 임차인에게 설명하였음을 확인함. &nbsp; 개업공인중개사(인) · 임대인(인) · 임차인(인)</td>
         </tr>` : ``}
         <tr>
           <th>⑤ 입지조건</th>
-          <th>도로·교통</th><td>${inp("road", "도로와의 관계")} ${inp("transit", "대중교통")} ${inp("school", "교육시설")}</td><th>주차장</th><td>${inp("parking_type", "주차장 구분")}</td>
+          <td colspan="4"><div class="legal-inline legal-inline-5">
+            <div class="legal-inline-item"><div class="legal-item-lbl">도로와의 관계 (폭×포장·접근성)</div>${inp("road", "도로와의 관계")}</div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">대중교통 (버스·지하철·도보)</div>${inp("transit", "대중교통")}</div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">교육시설 (초·중·고·도보)</div>${inp("school", "교육시설")}</div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">대형마트·종합병원</div>${inp("amenity", "대형마트·종합병원")}</div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">주차장 구분 (전용/공동/없음)</div>${inp("parking_type", "주차장 구분")}</div>
+          </div></td>
         </tr>
         <tr>
           <th>⑥ 관리사항</th>
-          <th>경비·관리</th><td colspan="3">${inp("security_mgmt", "경비·관리주체")} / ${inp("mgmt_method", "관리비 부과방식")}</td>
+          <td colspan="4"><div class="legal-inline" style="grid-template-columns:1fr 1fr;">
+            <div class="legal-inline-item"><div class="legal-item-lbl">경비실·관리주체</div>${inp("security_mgmt", "경비·관리주체 (위탁/자체)")}</div>
+            <div class="legal-inline-item"><div class="legal-item-lbl">관리비 부과방식·공동관리비</div>${inp("mgmt_method", "관리비 부과방식")}</div>
+          </div></td>
         </tr>
         <tr>
-          <th>⑦ 비선호</th>
-          <th>1km 이내</th><td>${inp("dislike_1km", "없음 / 있음(위치)")}</td><th>⑧·⑨ 공시가격/조세</th><td>거래예정: <b>${esc(priceText(it))}</b><br>공시지가: ${inp("jiga_pub", "개별공시지가 / 주택공시가격")}<br>조세: ${inp("taxes", "취득세·농특세·지방교육세(%)")}</td>
+          <th>⑦ 비선호시설</th>
+          <th>1km 이내</th><td colspan="3">${inp("dislike_1km", "없음 / 있음(위치) — 반경 1km 자동 조회")}</td>
         </tr>
-        ${_legalTab === "disc_3" ? `<tr><th>⑨ 면적 비고</th><td colspan="3">${inp("area_note", "지적·면적 비고")}</td></tr>` : ``}
+        ${_legalTab === "disc_3" ? `<tr><th>⑨ 면적 비고</th><td colspan="4">${inp("area_note", "지적·면적 비고")}</td></tr>` : ``}
+        ${_legalTab === "disc_4" ? `
+        <tr><th>${noTax} 취득 관련 조세</th><td colspan="4">${area("taxes", 2)}</td></tr>` : `
+        <tr>
+          <th>${noJiga} 공시지가</th>
+          <td colspan="1">거래예정: <b>${esc(priceText(it))}</b><div style="margin-top:2px;">${inp("jiga_pub", "개별공시지가 / 주택공시가격")}</div></td>
+          <th>${noTax} 취득 관련 조세</th><td>${area("taxes", 2)}</td>
+        </tr>`}
       </table>
 
       <div class="lform-sec">Ⅱ. 개업공인중개사 세부 확인사항</div>
@@ -5980,12 +6460,18 @@ function buildLegalEditHtml() {
 
       <div class="lform-sec">Ⅲ. 중개보수 등에 관한 사항</div>
       <table class="lform-tbl">
-        <colgroup><col style="width:18%"><col style="width:32%"><col style="width:50%"></colgroup>
-        <tr><th>${noFee} 중개보수 및 실비<br>(금액 · 산출내역)</th><td colspan="2">거래예정금액: <b>${esc(priceText(it))}</b><div style="margin-top:3px;font-size:9px;color:#444;">중개보수·실비 금액과 산출내역을 아래 칸에 입력하거나, 자동 계산 결과를 반영하세요.</div></td></tr>
+        <colgroup><col style="width:20%"><col style="width:22%"><col style="width:16%"><col style="width:16%"><col style="width:26%"></colgroup>
+        <tr><th>${noFee} 중개보수 및 실비</th><th>중개보수</th><th>실비</th><th>계</th><th>지급시기</th></tr>
+        <tr>
+          <td>거래예정금액<br><b>${esc(priceText(it))}</b></td>
+          <td>${inp("fee_broker", "예: 1,234,000원")}</td>
+          <td>${inp("fee_expense", "실비 (없으면 비움)")}</td>
+          <td>${inp("fee_total", "자동 합계")}</td>
+          <td>${inp("fee_due", "예: 계약 시·잔금 시")}</td>
+        </tr>
+        <tr><th>산출내역</th><td colspan="4">${area("broker_fee", 5)}</td></tr>
       </table>
-      <div style="margin:-2px 0 4px;">${area("broker_fee", 3)}</div>
-      <div style="font-size:9px;color:#444;margin-bottom:6px;">※ 중개보수는 시·도 조례로 정한 요율한도에서 중개의뢰인과 개업공인중개사가 협의하여 결정하며, 부가가치세는 별도로 부과될 수 있습니다.</div>
-      ${legalFeeCalcHtml(_legalTab)}
+      <div style="font-size:9px;color:#444;margin-bottom:6px;">※ 중개보수는 시·도 조례로 정한 요율한도에서 중개의뢰인과 개업공인중개사가 협의하여 결정하며, 부가가치세는 별도로 부과될 수 있습니다. 중개보수는 매물의 거래유형·물건유형·가격에서 자동 계산한 상한 참고치이며, 협의 금액·실비에 맞게 직접 수정할 수 있습니다.</div>
 
       <div class="lform-box-note">
         「공인중개사법」 제25조제3항 및 제30조제5항에 따라 거래당사자는 개업공인중개사로부터 위 중개대상물에 관한 확인·설명 및 손해배상책임의 보장에 관한 설명을 듣고, 같은 법 시행령 제21조제3항에 따른 본 확인·설명서와 같은 법 시행령 제24조제2항에 따른 손해배상책임 보장 증명서류(사본 또는 전자문서)를 수령합니다.
@@ -6062,23 +6548,17 @@ function renderLegalModal() {
     const sync = () => {
       if (!_legalDraft[_legalTab]) _legalDraft[_legalTab] = {};
       _legalDraft[_legalTab][el.dataset.lk] = el.value;
-      if (el.dataset.lchkFree) {
-        const parsed = legalCheckParse(el.dataset.lchkFree, _legalTab, el.value);
-        body.querySelectorAll(`input[data-lchk-field="${el.dataset.lchkFree}"]`).forEach(cb => { cb.checked = !!parsed.checked[cb.dataset.lchkToken]; });
-      }
       if (el.dataset.bizcheck) updateLegalBizBadge(el.dataset.lk);
     };
     el.addEventListener("input", sync);
     el.addEventListener("change", sync);
   });
-  /* ⑪~⑬ 클릭 체크박스 — 체크하면 같은 필드의 문자열(자유 입력 칸)을 다시 구성 */
+  /* ⑪~⑬·① 위반건축물 클릭 체크박스 — 체크값을 문자열로 구성해 저장·미리보기와 동기화(별도 자유 입력칸 없음) */
   body.querySelectorAll("input[data-lchk-field]").forEach(cb => {
     cb.addEventListener("change", () => {
       const fk = cb.dataset.lchkField;
       const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
-      const freeEls = body.querySelectorAll(`input[data-lchk-free="${fk}"]`);
-      const freeEl = (freeEls && freeEls.length) ? freeEls[0] : null;
-      const parsed = legalCheckParse(fk, _legalTab, freeEl ? freeEl.value : (draft[fk] || ""));
+      const parsed = legalCheckParse(fk, _legalTab, draft[fk] || "");
       const tok = cb.dataset.lchkToken;
       if (cb.checked) {
         parsed.checked[tok] = true;
@@ -6093,54 +6573,34 @@ function renderLegalModal() {
       }
       const nextStr = legalCheckCompose(fk, _legalTab, parsed.checked, parsed.extra);
       draft[fk] = nextStr;
-      if (freeEl) freeEl.value = nextStr;
       body.querySelectorAll(`input[data-lchk-field="${fk}"]`).forEach(x => { x.checked = !!parsed.checked[x.dataset.lchkToken]; });
     });
   });
-  /* [2026.12.27.1] 주소 검색(매도인·매수인) · 기존 날짜 문자열 → 달력 전환 · 사업자번호 체크섬 배지 */
+  /* [2026.12.27.2] 카카오 우편번호 주소 검색 · 비비맵 테마 달력 팝업 · 사업자번호 체크섬 배지 */
   body.querySelectorAll("[data-addrsearch]").forEach(btn => {
-    btn.addEventListener("click", () => searchLegalAddress(btn.dataset.addrsearch));
+    btn.addEventListener("click", () => openPostcodeModal(btn.dataset.addrsearch));
   });
-  body.querySelectorAll("[data-date-toggle]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const k = btn.dataset.dateToggle;
-      const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
-      draft[k] = "";
-      renderLegalModal();
-    });
+  body.querySelectorAll("[data-ldate-open]").forEach(btn => {
+    btn.addEventListener("click", (ev) => { if (ev) ev.preventDefault(); openLegalDatePicker(btn.dataset.ldateOpen, btn); });
   });
   body.querySelectorAll("[data-bizcheck]").forEach(el => { updateLegalBizBadge(el.dataset.lk); });
-  /* ⑮ 중개보수 자동 계산 패널 */
-  if (document.getElementById("legalFeeCalc")) {
-    const fst = initLegalFeeCalc(_legalTab);
-    const refreshFee = () => {
-      const r = calcBrokerFee({ deal: fst.deal, prop: fst.prop, priceMan: fst.price, depositMan: fst.deposit, rentMan: fst.rent });
-      const out = document.getElementById("feeCalcResult");
-      if (out) out.innerHTML = legalFeeCalcResultHtml(r, fst);
-      return r;
+  /* ⑮ 중개보수·실비 — 별도 계산기 패널 없이 매물 정보로 자동 채운 금액을 직접 수정하면 합계를 다시 계산 */
+  (function bindFeeTotal() {
+    const fb = body.querySelector('input[data-lk="fee_broker"]');
+    const fe = body.querySelector('input[data-lk="fee_expense"]');
+    const ft = body.querySelector('input[data-lk="fee_total"]');
+    if (!fb || !fe || !ft) return;
+    const sync = () => {
+      const totalWon = feeWonFromText(fb.value) + feeWonFromText(fe.value);
+      if (totalWon > 0) {
+        const txt = `${fmtFeeWon(totalWon)}원`;
+        ft.value = txt;
+        (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {}).fee_total = txt;
+      }
     };
-    const dealSel = document.getElementById("feeDealSel");
-    if (dealSel) dealSel.addEventListener("change", () => { fst.deal = dealSel.value; renderLegalModal(); });
-    const propSel = document.getElementById("feePropSel");
-    if (propSel) propSel.addEventListener("change", () => { fst.prop = propSel.value; refreshFee(); });
-    const priceIn = document.getElementById("feePriceIn");
-    if (priceIn) priceIn.addEventListener("input", () => { fst.price = priceIn.value; refreshFee(); });
-    const depIn = document.getElementById("feeDepositIn");
-    if (depIn) depIn.addEventListener("input", () => { fst.deposit = depIn.value; refreshFee(); });
-    const rentIn = document.getElementById("feeRentIn");
-    if (rentIn) rentIn.addEventListener("input", () => { fst.rent = rentIn.value; refreshFee(); });
-    const applyBtn = document.getElementById("btnFeeApply");
-    if (applyBtn) applyBtn.addEventListener("click", () => {
-      const r = refreshFee();
-      if (!r || !r.ok) { toast((r && r.note) || "거래금액을 먼저 입력해 주세요."); return; }
-      const txt = brokerFeeCalcText(r, fst);
-      const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
-      draft.broker_fee = txt;
-      const feeInputs = body.querySelectorAll('input[data-lk="broker_fee"], textarea[data-lk="broker_fee"]');
-      if (feeInputs && feeInputs.length) feeInputs[0].value = txt;
-      toast("중개보수 계산 결과를 반영했어요. 저장을 눌러야 반영됩니다.");
-    });
-  }
+    fb.addEventListener("input", sync);
+    fe.addEventListener("input", sync);
+  })();
 }
 
 async function saveLegalModal() {
@@ -6247,7 +6707,7 @@ document.addEventListener("keydown", (e) => {
   if (dlg && dlg.classList.contains("open")) return;
   const rv = document.getElementById("roadviewModal");
   if (rv && rv.classList.contains("open")) { e.preventDefault(); closeModal("roadviewModal"); return; }
-  const openIds = ["deleteConfirmModal", "cancelContractModal", "adModal", "legalModal", "formModal", "settingsModal"];
+  const openIds = ["postcodeModal", "deleteConfirmModal", "cancelContractModal", "adModal", "legalModal", "formModal", "settingsModal"];
   for (let i = 0; i < openIds.length; i++) {
     const m = document.getElementById(openIds[i]);
     if (m && m.classList.contains("open")) {

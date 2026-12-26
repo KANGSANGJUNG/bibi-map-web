@@ -3984,6 +3984,61 @@ function ensureShopExcl(p, dongName) {
     });
   return null;
 }
+/* [2026.12.27.2] 상가동 층 → 호실 선택 드롭다운 — 단지 내 상가 탭에서도 호실을 골라 면적·같은 층 임대 시세를 본다 */
+function shopRoomPickerState(p, dongName) {
+  const pnu = (p && (p.pnu || p.storePnu)) || "";
+  const key = pnu + "|" + String(dongName || "");
+  if (!appState.shopRoomSel) appState.shopRoomSel = {};
+  const cur = appState.shopRoomSel[key] || {};
+  const rr = unitRoomsFor(p, dongName);
+  const rooms = rr.rooms || [];
+  const floors = [];
+  rooms.forEach(r => { const f = String((r && r.floor) || "").trim(); if (f && floors.indexOf(f) === -1) floors.push(f); });
+  floors.sort((a, b) => floorSortRank(b) - floorSortRank(a));
+  const selFloor = floors.indexOf(cur.floor) >= 0 ? cur.floor : "";
+  const floorRooms = selFloor ? rooms.filter(r => String((r && r.floor) || "").trim() === selFloor).slice().sort((a, b) => String(a.ho).localeCompare(String(b.ho), "ko", { numeric: true })) : [];
+  const selHo = floorRooms.some(r => String(r.ho) === String(cur.ho)) ? String(cur.ho) : "";
+  const selRoom = selHo ? (floorRooms.find(r => String(r.ho) === selHo) || null) : null;
+  return { key, rooms, floors, selFloor, floorRooms, selHo, selRoom, loading: rr.loading, errMsg: rr.errMsg };
+}
+function shopFloorRentGroup(floor) {
+  const s = String(floor || "").trim();
+  if (!s) return "";
+  if (/지하|^B\d|^B1/i.test(s)) return "지하";
+  const m = s.match(/(\d+)/);
+  if (!m) return "";
+  const n = Number(m[1]);
+  if (n <= 1) return "1층";
+  if (n === 2) return "2층";
+  return "3층이상";
+}
+function renderShopRoomEstHtml(p, dongName, selRoom) {
+  if (!selRoom) return "";
+  const excl = Number(selRoom.exclusive_m2) || 0;
+  const supM2 = Number(selRoom.supply_m2) || 0;
+  const comM2 = Number(selRoom.common_m2) || 0;
+  const areaBits = [`전용 ${fmtSqm(excl)}`];
+  if (comM2 > 0) areaBits.push(`공용 ${fmtSqm(comM2)}`);
+  if (supM2 > 0) areaBits.push(`공급 ${fmtSqm(supM2)}`);
+  const fr = p.floorRent || ((p.aptCommercial && p.aptCommercial.floor_rent) || null);
+  let rentHtml = "<span style=\"color:var(--ink-muted);\">상가층 임대 호가 정보 없음</span>";
+  if (fr && Array.isArray(fr.rows)) {
+    const grp = shopFloorRentGroup(selRoom.floor);
+    const row = fr.rows.find(x => x && (x.floor === grp || x.label === grp || x.floor === String(selRoom.floor || "")));
+    if (!row) rentHtml = "<span style=\"color:var(--ink-muted);\">해당 층 임대 호가 표본 없음</span>";
+    else if (row.noSample) rentHtml = "<span style=\"color:var(--ink-muted);\">해당 층 임대 호가 표본 없음</span>";
+    else {
+      const prem = (row.estPremium === null || row.estPremium === undefined) ? "정보 없음" : (Number(row.estPremium) === 0 ? "무권리(0)" : frFmtMan(row.estPremium));
+      rentHtml = `보증금 ${frFmtMan(row.estDeposit)} · 월세 ${Number(row.estRent).toLocaleString()}만원 · 권리금 ${prem}`;
+    }
+  }
+  const supTxt = [fmtSupplyMain(p, selRoom), excl > 0 ? `전용 ${fmtSqm(excl)}` : ""].filter(Boolean).join(" · ") || areaBits.join(" · ");
+  return `<div class="apt-room-est" id="shopRoomEst">
+    <div class="apt-room-est-head">🏪 ${escapeHtml(dongName)} ${escapeHtml(hoLabel(selRoom.ho))} <small>· ${escapeHtml(String(selRoom.floor || ""))}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · ${escapeHtml(supTxt)}</small></div>
+    <div class="apt-room-est-grid"><div class="apt-room-est-row"><span class="are-k">층별 임대 시세</span><span class="are-v">${rentHtml}<span class="are-s">같은 층 인근 상가 임대 호가 참고치 (보증금·월세·권리금)</span></span></div></div>
+    <div class="apt-room-est-note">※ 선택한 호실의 면적은 건축물대장 전유부 기준, 임대 시세는 인근 상가 호가 중앙값을 해당 층·면적에 적용한 참고치입니다.</div>
+  </div>`;
+}
 function renderShopDongRoomsHtml(p) {
   const dongs = shopDongCandidates(p);
   if (!dongs.length) return "";
@@ -4000,6 +4055,15 @@ function renderShopDongRoomsHtml(p) {
         : "상가동 호실(전유부) 정보를 불러오는 중…";
       return `${head}<div class="lp-note" style="margin-top:4px;">${escapeHtml(msg)}</div></div>`;
     }
+    const rp = shopRoomPickerState(p, dongName);
+    const floorOpts = `<option value="">층 선택</option>` + rp.floors.map(f => `<option value="${escapeHtml(f)}"${rp.selFloor === f ? " selected" : ""}>${escapeHtml(f)}</option>`).join("");
+    const hoOpts = `<option value="">호실 선택</option>` + rp.floorRooms.map(r => `<option value="${escapeHtml(String(r.ho))}"${rp.selHo === String(r.ho) ? " selected" : ""}>${escapeHtml(hoLabel(r.ho))}${Number(r.exclusive_m2) > 0 ? ` · 전용 ${fmtSqm(r.exclusive_m2)}` : ""}</option>`).join("");
+    const pickerHtml = `<div class="apt-room-pick" id="shopRoomPick">
+      <span class="arp-lbl">층 → 호실</span>
+      <select data-shop-room-kind="floor" data-shop-room-key="${escapeHtml(rp.key)}" aria-label="상가 층 선택">${floorOpts}</select>
+      <span class="arp-arrow">→</span>
+      <select data-shop-room-kind="ho" data-shop-room-key="${escapeHtml(rp.key)}" aria-label="상가 호실 선택"${rp.selFloor ? "" : " disabled"}>${hoOpts}</select>
+    </div>${renderShopRoomEstHtml(p, dongName, rp.selRoom)}`;
     const byFloor = {};
     rooms.forEach(r => {
       const f = String(r.floor || "층 미상").trim() || "층 미상";
@@ -4015,7 +4079,7 @@ function renderShopDongRoomsHtml(p) {
         ${rs.map(r => `<div class="room-line" style="padding:3px 0;border-top:1px dashed var(--border);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span><strong>${escapeHtml(String(r.ho))}호</strong> <span style="color:var(--ink-muted);">전용 ${fmtSqm(r.exclusive_m2)}${Number(r.common_m2) > 0 ? ` · 공용 ${fmtSqm(r.common_m2)}` : ""}${Number(r.supply_m2) > 0 ? ` · 공급 ${fmtSqm(r.supply_m2)}` : ""}</span></span>${r.use ? `<span style="font-weight:700;color:var(--ink-muted);font-size:11px;">${escapeHtml(r.use)}</span>` : ""}</div>`).join("")}
       </div>`;
     }).join("");
-    return `${head}${floorHtml}<div class="vi-note" style="margin-top:4px;">※ ${escapeHtml((data && data.note) || "건축물대장 전유부 기준 호실별 전용·공용면적입니다.")}</div></div>`;
+    return `${head}${pickerHtml}${floorHtml}<div class="vi-note" style="margin-top:4px;">※ ${escapeHtml((data && data.note) || "건축물대장 전유부 기준 호실별 전용·공용면적입니다.")}</div></div>`;
   }).join("");
 }
 function renderAptShopTabHtml(p) {
@@ -4368,7 +4432,11 @@ function renderAptRentCrossHtml(p) {
   const prices = aptRentUnitPrices(p, mode);
   const rp = aptRoomPickerState(p, dongName);
   const floorOpts = `<option value="">층 선택</option>` + rp.floors.map(f => `<option value="${escapeHtml(f)}"${rp.selFloor === f ? " selected" : ""}>${escapeHtml(f)}</option>`).join("");
-  const hoOpts = `<option value="">호실 선택</option>` + rp.floorRooms.map(r => `<option value="${escapeHtml(String(r.ho))}"${rp.selHo === String(r.ho) ? " selected" : ""}>${escapeHtml(hoLabel(r.ho))}${Number(r.exclusive_m2) > 0 ? ` · 전용 ${fmtSqm(r.exclusive_m2)}` : ""}</option>`).join("");
+  /* [2026.12.27.2] 호실 선택 라벨은 공급평형 기준 — 공급면적이 없을 때만 전용면적으로 보완 */
+  const hoOpts = `<option value="">호실 선택</option>` + rp.floorRooms.map(r => {
+    const sup = fmtSupplyMain(p, r) || (Number(r.exclusive_m2) > 0 ? `전용 ${fmtSqm(r.exclusive_m2)}` : "");
+    return `<option value="${escapeHtml(String(r.ho))}"${rp.selHo === String(r.ho) ? " selected" : ""}>${escapeHtml(hoLabel(r.ho))}${sup ? ` · ${escapeHtml(sup)}` : ""}</option>`;
+  }).join("");
   const pickerHtml = rp.floors.length ? `<div class="apt-room-pick" id="aptRoomPick">
     <span class="arp-lbl">층 → 호실</span>
     <select id="aptRoomFloorSel" aria-label="층 선택">${floorOpts}</select>
@@ -4425,7 +4493,6 @@ function renderAptRentCrossHtml(p) {
     <div class="floor-summary"><span>🏢 ${escapeHtml(dongName || "이 건물")} 호실별 단면도 <strong>${rp.rooms.length ? `${rp.rooms.length}호` : `${fls.length}개 층`}</strong></span><span>${escapeHtml(unitTxt)}</span></div>
     ${section}
     <div class="floor-source">출처: ${escapeHtml(prices.source || "추정가·전·월세 실거래")} · 호실 전용면적(건축물대장 전유부) × 전용 단가 = 호실별 참고 추정치입니다.</div>
-    <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);">${renderRentMarketBodyHtml(p)}</div>
   </div>`;
 }
 
@@ -5044,7 +5111,7 @@ function renderBuildingHistoryCard(p) {
   if (!h.ok) return `<div class="info-card"><h3>건축 이력 · 리모델링</h3><div class="lp-note">건축 인허가 이력을 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.</div></div>`;
   const ev = Array.isArray(h.events) ? h.events : [];
   const rows = ev.map(e => `<div style="display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:12px;line-height:1.5;word-break:keep-all;"><span style="font-weight:800;color:var(--accent);flex-shrink:0;">${escapeHtml(e.date || "")}</span><div style="min-width:0;"><span style="font-weight:800;">${escapeHtml(e.kind || "")}${e.gubun ? ` · ${escapeHtml(e.gubun)}` : ""}</span>${e.use ? ` <span style="color:var(--ink-muted);">${escapeHtml(e.use)}</span>` : ""}${e.area_text ? ` · ${escapeHtml(e.area_text)}` : ""}${e.name ? ` — ${escapeHtml(e.name)}` : ""}${e.progress ? `<div style="font-size:11px;color:var(--ink-muted);">${escapeHtml(e.progress)}</div>` : ""}</div></div>`).join("");
-  return `<div class="info-card" id="bldHistoryCard"><h3>건축 이력 · 리모델링${h.remodel ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">🏗 ${escapeHtml(h.badge || "리모델링 이력")}</span>` : ""}</h3><div class="lp-note" style="margin-top:0;">${escapeHtml(h.source || "건축HUB 건축인허가")} 기준 · 대수선·증축·개축·용도변경 이력</div>${rows || `<div class="lp-note" style="margin-top:6px;">건축HUB 건축인허가 대장에서 이 필지의 인허가 이력을 찾지 못했습니다(등재 누락 가능).</div>`}<div class="lp-note">${escapeHtml(h.note || "")}</div></div>`;
+  return `<div class="info-card" id="bldHistoryCard"><h3>건축 이력 · 리모델링${h.remodel ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">🏗 ${escapeHtml(h.badge || "리모델링 이력")}</span>` : ""}</h3><div class="lp-note" style="margin-top:0;">${escapeHtml(h.source || "건축HUB 건축인허가")} 기준 · 대수선·증축·개축·용도변경 이력</div>${rows || (!h.note ? `<div class="lp-note" style="margin-top:6px;">건축HUB 건축인허가 대장에서 이 필지의 인허가 이력을 찾지 못했습니다(등재 누락 가능).</div>` : "")}${h.note ? `<div class="lp-note">${escapeHtml(h.note)}</div>` : ""}</div>`;
 }
 
 function syncExternalMapLinks(p) {
@@ -5498,6 +5565,19 @@ function renderSidebar() {
     if (aptFloorSel) aptFloorSel.addEventListener("change", () => { appState.aptRoomFloor = aptFloorSel.value || ""; appState.aptRoomHo = ""; renderSidebar(); });
     const aptHoSel = document.getElementById("aptRoomHoSel");
     if (aptHoSel) aptHoSel.addEventListener("change", () => { appState.aptRoomHo = aptHoSel.value || ""; renderSidebar(); });
+    /* [2026.12.27.2] 상가동 층 → 호실 선택 드롭다운 */
+    body.querySelectorAll("[data-shop-room-kind]").forEach(sel => {
+      sel.addEventListener("change", () => {
+        const kind = sel.dataset.shopRoomKind;
+        const key = sel.dataset.shopRoomKey || "";
+        if (!appState.shopRoomSel) appState.shopRoomSel = {};
+        const cur = appState.shopRoomSel[key] || {};
+        if (kind === "floor") { cur.floor = sel.value || ""; cur.ho = ""; }
+        else { cur.ho = sel.value || ""; }
+        appState.shopRoomSel[key] = cur;
+        renderSidebar();
+      });
+    });
     bindMapRegistryUI(p);
   } else if (appState.dtab === "deals") {
     const exactItems = p.exactTradeItems || [];
