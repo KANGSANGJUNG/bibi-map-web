@@ -2670,6 +2670,16 @@ html[data-view-mode="pc"] .modal-card,
 .val-help-bubble .vh-title { display:block; font-weight:800; font-size:11.5px; color:var(--accent); margin-bottom:2px; }
 .val-help-bubble .vh-row { display:block; margin-top:5px; }
 .val-help-bubble .vh-k { font-weight:800; color:var(--ink); }
+/* 지금 새로 지으면 드는 비용 ? 말풍선 — 버튼 왼쪽 기준 정렬(모달 밖으로 안 넘침), 좁은 화면은 화면 가운데 고정 */
+.vi-card.vi-card-help { overflow: visible; }
+.vi-card.vi-card-help .vi-card-head { border-radius: 11px 11px 0 0; }
+.val-help-bubble.vh-left { left: -10px; transform: none; max-width: 272px !important; }
+.val-help-bubble.vh-left::before { left: 12px; transform: none; }
+.val-help-bubble.vh-left::after { left: 12px !important; transform: none !important; }
+@media (max-width: 640px) {
+  .val-help-bubble.vh-left { position: fixed; left: 14px; right: 14px; bottom: auto; top: 20%; transform: none; width: auto; max-width: none !important; z-index: 9999; }
+  .val-help-bubble.vh-left::before, .val-help-bubble.vh-left::after { display: none !important; }
+}
 .theme-pill { display:inline-flex; align-items:center; gap:4px; height:30px; padding:0 11px; border-radius:999px; border:1px dashed var(--border); background:transparent; color:var(--ink-muted); font-size:11.5px; font-weight:800; white-space:nowrap; cursor:pointer; flex:0 0 auto; transition:background .15s,color .15s,border-color .15s; }
 .theme-pill:hover { color:var(--ink); border-color:var(--ink-muted); background:var(--surface-alt); }
 .modal-card.rv-modal.rv-max { position: fixed !important; inset: 10px !important; margin: 0 !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; transform: none !important; }
@@ -4330,7 +4340,7 @@ function renderValuationHero(p) {
     </div>`;
 }
 
-/* 추정가 산정 기준 팝업 — 카드형 섹션(산식 · 기준 출처 · 별도 항목), 평↔㎡ 설정에 맞춰 실시간 변환 */
+/* 추정가 산정 기준 팝업 — 카드형 섹션(산식 · 토지 추정 · 건물 추정 · 기준 출처 · 별도 항목), 평↔㎡ 설정에 맞춰 실시간 변환 */
 function valInfoHtml(p, useObj, valObj) {
   if (!useObj) return "";
   const isJiga = useObj.method === "jiga_ratio";
@@ -4342,30 +4352,91 @@ function valInfoHtml(p, useObj, valObj) {
     : fmtUnitWordText(valObj && valObj.ok ? (valObj.badge || "추정가") : (useObj.badge || "단순 평당가 참고"));
   const row = (k, v) => `<div class="vi-row"><span class="vi-k">${k}</span><span class="vi-v">${v}</span></div>`;
   const card = (title, bodyHtml, cls) => `<div class="vi-card${cls ? " " + cls : ""}"><div class="vi-card-head">${title}</div><div class="vi-card-body">${bodyHtml}</div></div>`;
+  // 평 ↔ ㎡ 설정에 맞춘 건축비 단가 표기 (평 모드: 만원/평 · ㎡ 모드: 원/㎡)
+  const bldUnitTxt = (manPy, wonM2) => isPyeongUnit()
+    ? `${Number(manPy || 635).toLocaleString()}만원/평`
+    : `${Number(wonM2 || 1920997).toLocaleString()}원/㎡`;
+  const landUnitTxt = sp && (Number(sp.land_unit_py) > 0 || Number(sp.land_unit_sqm) > 0)
+    ? `${unitWord()} ${Math.round((isPyeongUnit() ? Number(sp.land_unit_py) : Number(sp.land_unit_sqm)) / 10000).toLocaleString()}만원`
+    : "";
   const top = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface-alt);">
       <div><div class="vi-note" style="font-weight:700;">어떻게 계산했나요?</div><div style="font-size:14px;font-weight:900;color:var(--accent);margin-top:2px;">${escapeHtml(badgeTxt)}</div></div>
       <div style="text-align:right;"><div class="vi-note" style="font-weight:700;">추정 금액</div><div style="font-size:15px;font-weight:900;color:var(--ink);">약 ${escapeHtml(fmtEokShort(useObj.est_total))}</div><div class="vi-note">범위 ${escapeHtml(fmtEokShort(useObj.est_low))} ~ ${escapeHtml(fmtEokShort(useObj.est_high))}</div></div>
     </div>`;
 
-  let calcHtml = "";
+  let calcCard = "";
+  let landCard = "";
+  let bldCard = "";
   if (isJiga) {
-    calcHtml = `
-      <div class="vi-formula">추정가 = (공시지가 총액 × 순수 토지 배수) + 현재 건물 원가법 가액</div>
-      ${row("공시지가 기준 총액", sp && sp.jiga_total ? `약 ${escapeHtml(fmtEokShort(sp.jiga_total))}` : "-")}
-      ${sp && sp.land_est ? row("땅값 추정", `약 ${escapeHtml(fmtEokShort(sp.land_est))} <span class="vi-note">(${Number(sp.land_share_pct || 0).toFixed(1)}%)</span>`) : ""}
-      ${sp && sp.bld_new_cost > 0 ? row("지금 새로 지으면 드는 비용", `약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}`) : ""}
-      ${sp && sp.bld_new_cost > 0 ? row("잔존 비율(감가상각 후)", `${Number(sp.bld_remain_pct || 0).toFixed(1)}% 남음 → 건물값 약 ${escapeHtml(fmtEokShort(sp.bld_est))}`) : ""}
-      ${sp && sp.bld_new_cost > 0 ? row("지금 ${unitWord()} 건축비 단가", (isPyeongUnit()
-        ? `${Number(sp.bld_unit_man_py || 635).toLocaleString()}만원/평`
-        : `${Number(sp.bld_unit_won_m2 || 1920997).toLocaleString()}원/㎡`)) : ""}
-    `;
+    calcCard = card("🧮 산식", `<div class="vi-formula">추정가 = (공시지가 총액 × 순수 토지 배수) + 현재 건물 원가법 가액</div>`);
+    const landPct = sp ? (Number(sp.land_share_pct) || 0) : 0;
+    if (sp && sp.land_est) {
+      const isSum = sp.mode === "summation";
+      const ratioTxt = (sp.land_jiga_ratio !== null && sp.land_jiga_ratio !== undefined) ? `${Number(sp.land_jiga_ratio).toFixed(2)}배` : "-";
+      const rangeTxt = (isSum && sp.land_ratio_low !== undefined && sp.land_ratio_high !== undefined)
+        ? ` <span class="vi-note">(비교사례 ${Number(sp.land_comp_count || 0)}건 · 범위 ${Number(sp.land_ratio_low || 0).toFixed(2)}~${Number(sp.land_ratio_high || 0).toFixed(2)}배)</span>` : "";
+      const jigaUnitTxt = Number(useObj.target_jiga) > 0
+        ? (isPyeongUnit()
+          ? `${Math.round(Number(useObj.target_jiga) * PYEONG_SQM / 10000).toLocaleString()}만원/평`
+          : `${Number(useObj.target_jiga).toLocaleString()}원/㎡`)
+        : "";
+      const landRows = [
+        Number(useObj.target_area) > 0 ? row("대지면적", escapeHtml(fmtAreaDual(useObj.target_area))) : "",
+        jigaUnitTxt ? row("공시지가", `${escapeHtml(jigaUnitTxt)}${useObj.target_jiga_ym ? ` <span class="vi-note">(${escapeHtml(useObj.target_jiga_ym)})</span>` : ""}`) : "",
+        sp.jiga_total ? row("공시지가 기준 총액", `약 ${escapeHtml(fmtEokShort(sp.jiga_total))}`) : "",
+        row(isSum ? "순수 토지 배수" : "공시지가 대비 배수", `${escapeHtml(ratioTxt)}${rangeTxt}`),
+        landUnitTxt ? row("토지 단가", escapeHtml(landUnitTxt)) : "",
+        row("토지 추정 금액", `약 ${escapeHtml(fmtEokShort(sp.land_est))} <span class="vi-note">(${landPct.toFixed(1)}%)</span>`),
+      ].join("");
+      const landDesc = isSum
+        ? `주변에서 비슷한 땅이 공시지가의 <b>몇 배</b>로 팔렸는지 중간값(건물가 제외)을 찾아, 이 땅 공시지가 총액에 곱해 구했어요.`
+        : escapeHtml(sp.note || "나대지(토지) 물건으로 총 추정가 전체가 토지 추정치입니다.");
+      landCard = card(`🏞️ 토지 추정 <span class="vi-note" style="font-weight:700;margin-left:auto;">${landPct.toFixed(1)}%</span>`, landRows + `<div class="vi-note" style="margin-top:6px;">${landDesc}</div>`);
+    }
+    if (sp && Number(sp.bld_new_cost) > 0) {
+      const bldPct = Number(sp.bld_share_pct) || 0;
+      const csp = sp.bld_cost_split || null;
+      const bldUnit = bldUnitTxt(sp.bld_unit_man_py, sp.bld_unit_won_m2);
+      const otherAreaNote = csp && Number(csp.other_area_m2 || 0) > 0 ? ` · 기타 면적 ${fmtArea(csp.other_area_m2, "-")}은 주택·상가 면적 비율로 배분` : "";
+      const bubble = csp ? `
+        <span class="vh-title">지금 새로 지으면 드는 비용</span>
+        <span class="vh-row"><span class="vh-k">산식</span> 상가 면적 × 근린생활시설 단가 + 주택 면적 × 다가구 주택 단가</span>
+        <span class="vh-row"><span class="vh-k">상가</span> ${escapeHtml(fmtArea(csp.commercial_area_m2, "-"))} × ${escapeHtml(bldUnitTxt(csp.commercial_unit_man_py, csp.commercial_unit_won_m2))} = 약 ${escapeHtml(fmtEokShort(csp.commercial_cost_new))}</span>
+        <span class="vh-row"><span class="vh-k">주택</span> ${escapeHtml(fmtArea(csp.residential_area_m2, "-"))} × ${escapeHtml(bldUnitTxt(csp.residential_unit_man_py, csp.residential_unit_won_m2))} = 약 ${escapeHtml(fmtEokShort(csp.residential_cost_new || csp.cost))}</span>
+        <span class="vh-row"><span class="vh-k">기준 출처</span> 한국부동산원 「2025년도 건물신축단가표」 용도별 평균값 (근린생활시설 · 다가구 주택)</span>
+        <span class="vh-row"><span class="vh-k">별도 항목</span> 설계 · 감리 · 철거 · 지하층 · 부가세${escapeHtml(otherAreaNote)}</span>` : `
+        <span class="vh-title">지금 새로 지으면 드는 비용</span>
+        <span class="vh-row"><span class="vh-k">산식</span> 건물 연면적 ${escapeHtml(fmtArea(sp.bld_tot_area, "-"))} × ${escapeHtml(bldUnit)} = 약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}</span>
+        <span class="vh-row"><span class="vh-k">기준 출처</span> 한국부동산원 「2025년도 건물신축단가표」 용도별 평균값 (근린생활시설 평균 ${escapeHtml(bldUnit)})</span>
+        <span class="vh-row"><span class="vh-k">별도 항목</span> 설계 · 감리 · 철거 · 지하층 · 부가세</span>`;
+      const bldHelpTip = `<span class="val-help"><button type="button" class="val-help-btn" aria-label="지금 새로 지으면 드는 비용 계산식 보기">?</button><span class="val-help-bubble vh-left">${bubble}</span></span>`;
+      const bldRows = [
+        row("건물 구조 · 사용승인", `${escapeHtml(sp.bld_strct || "-")} · ${Number(sp.bld_approval_year) > 0 ? `${Number(sp.bld_approval_year)}년` : "-"}`),
+        Number(sp.bld_tot_area) > 0 ? row("연면적", escapeHtml(fmtAreaDual(sp.bld_tot_area))) : "",
+        row("사용한 기간 / 보통 수명", `${Number(sp.bld_age_years || 0)}년 / ${Number(sp.bld_useful_life || 0)}년`),
+        row(`지금 새로 지으면 드는 비용${bldHelpTip}`, `약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}`),
+        csp ? row("└ 상가 부분 (근린생활시설 단가)", `${escapeHtml(fmtArea(csp.commercial_area_m2, "-"))} × ${escapeHtml(bldUnitTxt(csp.commercial_unit_man_py, csp.commercial_unit_won_m2))} = 약 ${escapeHtml(fmtEokShort(csp.commercial_cost_new))}`) : "",
+        csp ? row("└ 주택 부분 (다가구 주택 단가)", `${escapeHtml(fmtArea(csp.residential_area_m2, "-"))} × ${escapeHtml(bldUnitTxt(csp.residential_unit_man_py, csp.residential_unit_won_m2))} = 약 ${escapeHtml(fmtEokShort(csp.residential_cost_new || csp.cost))}`) : "",
+        row("잔존 비율(감가상각 후)", `${Number(sp.bld_remain_pct || 0).toFixed(1)}% 남음`),
+        row(`지금 ${unitWord()} 건축비 단가`, escapeHtml(bldUnit)),
+        row("건물 추정 금액", `약 ${escapeHtml(fmtEokShort(sp.bld_est))} <span class="vi-note">(${bldPct.toFixed(1)}%)</span>`),
+      ].join("");
+      const unitSrc = csp
+        ? `근린생활시설 ${bldUnitTxt(csp.commercial_unit_man_py, csp.commercial_unit_won_m2)} · 다가구 주택 ${bldUnitTxt(csp.residential_unit_man_py, csp.residential_unit_won_m2)}`
+        : `근린생활시설 평균 ${bldUnit}`;
+      const bldDesc = (csp
+        ? `새로 지을 때 드는 돈을 층별 용도 면적 비율로 나눠(상가 면적 × 근린생활시설 단가 + 주택 면적 × 다가구 주택 단가) 계산한 뒤, 사용 기간만큼 감가상각해 지금 남은 가치를 구했어요.`
+        : `새로 지을 때 드는 돈(연면적 × 건축비 단가)에서 사용 기간만큼 감가상각해 지금 남은 가치를 구했어요.`)
+        + `<br>단가 출처: 한국부동산원 「2025년도 건물신축단가표 용도별 평균값」 ${escapeHtml(unitSrc)}${escapeHtml(otherAreaNote)} · 설계·감리·철거·지하층·부가세 별도`;
+      bldCard = card(`🏗️ 건물 추정 <span class="vi-note" style="font-weight:700;margin-left:auto;">${bldPct.toFixed(1)}%</span>`, bldRows + `<div class="vi-note" style="margin-top:6px;">${bldDesc}</div>`, "vi-card-help");
+    }
   } else {
-    calcHtml = `<div class="vi-formula">추정가 = 대상 면적 × ${escapeHtml(unitWord())} 실거래가 중앙값</div>` +
+    calcCard = card("🧮 산식 (면적 × 단가)", `<div class="vi-formula">추정가 = 대상 면적 × ${escapeHtml(unitWord())} 실거래가 중앙값</div>` +
       row("대상 면적", escapeHtml(fmtAreaDual(useObj.target_area))) +
       row(`적용 단가 (${escapeHtml(unitWord())})`, escapeHtml(fmtUnitPriceByMode(useObj))) +
       row("산식", `${escapeHtml(fmtAreaDual(useObj.target_area))} × ${escapeHtml(fmtUnitPriceByMode(useObj))} = 약 ${escapeHtml(fmtEokShort(useObj.est_total))}`) +
-      row("범위(사분위)", `${escapeHtml(fmtEokShort(useObj.est_low))} ~ ${escapeHtml(fmtEokShort(useObj.est_high))}`);
+      row("범위(사분위)", `${escapeHtml(fmtEokShort(useObj.est_low))} ~ ${escapeHtml(fmtEokShort(useObj.est_high))}`));
   }
 
   const srcRows = [
@@ -4376,13 +4447,7 @@ function valInfoHtml(p, useObj, valObj) {
     (vv.fetched || useObj.fetched) ? row("기준일", escapeHtml(vv.fetched || useObj.fetched)) : "",
   ].join("");
 
-  const csp = sp && sp.bld_cost_split ? sp.bld_cost_split : null;
   const extraParts = [];
-  if (csp) {
-    extraParts.push(row("└ 상가 부분 (근린생활시설 단가)", `${escapeHtml(fmtArea(csp.commercial_area_m2))} × ${Number(csp.commercial_unit_man_py || 635).toLocaleString()}만원/평 = 약 ${escapeHtml(fmtEokShort(csp.commercial_cost_new))}`));
-    extraParts.push(row("└ 주택 부분 (다가구 주택 단가)", `${escapeHtml(fmtArea(csp.residential_area_m2))} × ${Number(csp.residential_unit_man_py || 687.6).toLocaleString()}만원/평 = 약 ${escapeHtml(fmtEokShort(csp.residential_cost_new || csp.cost))}`));
-    extraParts.push(`<div class="vi-note">단가: 한국부동산원 「2025년도 건물신축단가표 용도별 평균값」 근린생활시설 1,920,997원/㎡ (635만원/평) · 다가구 주택 2,079,879원/㎡ (687.6만원/평)${Number(csp.other_area_m2 || 0) > 0 ? ` (기타 면적 ${escapeHtml(fmtArea(csp.other_area_m2))}은 주택·상가 면적 비율로 배분)` : ""} · 설계·감리·철거·지하층·부가세 별도</div>`);
-  }
   if (Number(useObj.dropped_count) > 0) extraParts.push(row("이상치 제외", `${Number(useObj.dropped_count)}건`));
   if (vv.prev_building_excluded || (p.tradesMeta && Number(p.tradesMeta.prev_building_count) > 0)) {
     extraParts.push(row("이전 건물 거래", "추정가 표본에서 제외 (실거래 탭에 참고 표시)"));
@@ -4402,7 +4467,7 @@ function valInfoHtml(p, useObj, valObj) {
     return `<div class="vi-row"><span class="vi-k">${escapeHtml(c.label || "사례")}${c.floor ? ` · ${escapeHtml(c.floor)}층` : ""} · ${escapeHtml(fmtValYm(c.deal_ym))}</span><span class="vi-v">${escapeHtml(fmtEokShort(c.comp_total))}${Number(c.unit_man_py) > 0 ? ` · ${escapeHtml(isPyeongUnit() ? Number(c.unit_man_py).toLocaleString() + "만원/평" : Math.round(Number(c.unit_man_py) / PYEONG_SQM).toLocaleString() + "만원/㎡")}` : ""}</span></div>`;
   }).join("");
   const compCard = compRows ? card(`비교사례 <span class="vi-note" style="font-weight:600;">${comps.length}건 중 ${Math.min(8, comps.length)}건</span>`, compRows) : "";
-  return top + card("🧮 산식 (면적 × 단가)", calcHtml) + card("📚 기준 출처", srcRows) + card("📌 별도 항목", extraHtml) + compCard;
+  return top + calcCard + landCard + bldCard + card("📚 기준 출처", srcRows) + card("📌 별도 항목", extraHtml) + compCard;
 }
 
 let _valInfoOpenPnu = null;
@@ -4418,6 +4483,14 @@ function openValInfoModal(p, useObj, valObj) {
       if (wrap) wrap.classList.toggle("open");
     });
   });
+  if (!window.__bibiValHelpDocBound) {
+    window.__bibiValHelpDocBound = true;
+    document.addEventListener("click", ev => {
+      const t = ev && ev.target;
+      if (t && t.closest && t.closest(".val-help")) return;
+      document.querySelectorAll("#modalContent .val-help.open").forEach(x => x.classList.remove("open"));
+    });
+  }
 }
 function refreshOpenValInfo() {
   const modal = document.getElementById("infoModal");

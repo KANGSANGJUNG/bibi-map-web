@@ -8097,6 +8097,8 @@ OCR_DPI = 180
 OCR_DET_LIMIT_SIDE = 1400
 _OCR_ENGINE = None
 _OCR_LOCK = None
+# 마지막 _pdf_extract_text_auto 실행 때 OCR이 실패한 이유(비민감 진단용, 최대 160자)
+_PDF_LAST_OCR_ERR = ""
 
 
 def _ocr_engine():
@@ -8221,23 +8223,61 @@ def _pdf_extract_text_auto(raw: bytes):
     """일반 텍스트 추출 → 0자·너무 짧으면 자동으로 페이지 이미지 OCR로 전환.
 
     반환: (text, mode) — mode: 'text' | 'ocr' | 'none'
+    OCR 실패 사유(비민감)는 전역 _PDF_LAST_OCR_ERR 에 최대 160자로 남긴다(기존 호출처 2-튜플 호환).
     """
+    global _PDF_LAST_OCR_ERR
+    _PDF_LAST_OCR_ERR = ""
     text = _pdf_extract_text(raw)
     if text and len(text.strip()) >= 40:
         return text, "text"
     ocr_text, ocr_err = _pdf_ocr_text(raw)
     if ocr_text and len(ocr_text.strip()) >= 40:
-        if text and len(text.strip()) >= 40:
-            return text + "\n" + ocr_text, "ocr"
         return ocr_text, "ocr"
     if text and len(text.strip()) >= 20:
         return text, "text"
     if ocr_err:
+        _PDF_LAST_OCR_ERR = str(ocr_err)[:160]
         try:
             app.logger.warning("registry pdf ocr failed: %s", ocr_err[:200])
         except Exception:
             pass
+    elif ocr_text and ocr_text.strip():
+        _PDF_LAST_OCR_ERR = ("OCR 인식 글자가 너무 짧습니다(" + str(len(ocr_text.strip())) + "자)")[:160]
     return "", "none"
+
+
+@app.get("/api/ocr_diag")
+def ocr_diag():
+    """비민감 읽기 전용 OCR 진단 — 파이썬·패키지 import 여부·RapidOCR 초기화(선택). env·개인정보는 반환하지 않는다."""
+    import sys as _sys
+    out = {
+        "ok": True,
+        "python_version": _sys.version.split()[0],
+        "packages": {},
+        "last_ocr_error": (_PDF_LAST_OCR_ERR or "")[:160],
+    }
+    for name in ("fitz", "numpy", "onnxruntime", "rapidocr"):
+        try:
+            mod = __import__(name)
+            out["packages"][name] = {"ok": True, "version": str(getattr(mod, "__version__", "") or "")[:40]}
+            continue
+        except Exception as e:
+            err = e
+        if name == "fitz":
+            try:
+                mod = __import__("pymupdf")
+                out["packages"][name] = {"ok": True, "version": str(getattr(mod, "__version__", "") or "")[:40], "via": "pymupdf"}
+                continue
+            except Exception as e2:
+                err = e2
+        out["packages"][name] = {"ok": False, "error": str(err)[:120]}
+    if (request.args.get("init") or "").strip().lower() in ("1", "true", "yes"):
+        try:
+            eng = _ocr_engine()
+            out["rapidocr_init"] = {"ok": bool(eng), "error": "" if eng else "빈 엔진"}
+        except Exception as e:
+            out["rapidocr_init"] = {"ok": False, "error": str(e)[:180]}
+    return jsonify(out)
 
 
 
@@ -10071,6 +10111,10 @@ def manager_upload_registry_pdf(lid: int):
             warnings.append("PDF에서 글자를 읽지 못했습니다(스캔 이미지 PDF이고 OCR로도 글자를 읽지 못했어요). 원본 PDF 보기만 가능합니다.")
         if extract_mode == "ocr":
             warnings.append("글자가 아닌 이미지(조각) PDF라 한글 OCR로 읽었습니다. 숫자·이름이 일부 틀릴 수 있으니 원본과 대조해 주세요.")
+        ocr_err_txt = (_PDF_LAST_OCR_ERR or "")[:160]
+        if ocr_err_txt and extract_mode != "ocr":
+            warnings.append("OCR 진단: " + ocr_err_txt)
+        summary["ocr_error"] = ocr_err_txt
         summary["extract_mode"] = extract_mode
         summary["parsed"] = bool(parsed)
         summary["uploaded_at"] = _now_iso()

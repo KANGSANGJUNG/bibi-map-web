@@ -785,7 +785,7 @@
         </div>
         <div class="stats-line">
           <span id="countText">매물 0건</span>
-          <span id="pinText">지도 핀 0건</span>
+          <span id="pinText" hidden></span>
         </div>
       </div>
       <div class="list" id="listingList">
@@ -1220,12 +1220,6 @@
 
       <!-- 탭 1: 화면 · 기본정보 -->
       <div id="sTabBasic">
-        <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">화면 테마 설정 (매물분석·매물관리 공통)</div>
-        <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap;">
-          <button type="button" class="btn" id="btnTheme">☀️ 라이트 모드로 전환</button>
-          <span class="field-hint">선택한 다크/라이트 테마가 두 화면 모두 유지됩니다.</span>
-        </div>
-        <hr style="border:0;border-top:1px solid var(--border);margin:12px 0;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
           <div style="font-size:12.5px;font-weight:800;">중개사무소 자동 검색 (공공데이터포털 연동)</div>
           <span id="officeIdxHint" class="field-hint" style="margin:0;"></span>
@@ -1784,7 +1778,12 @@ function renderList() {
   const el = document.getElementById("listingList");
   const pinCount = list.filter(it => it.lat != null && it.lng != null).length;
   document.getElementById("countText").textContent = `매물 ${list.length}건`;
-  document.getElementById("pinText").textContent = `지도 핀 ${pinCount}건`;
+  const pinEl = document.getElementById("pinText");
+  if (pinEl) {
+    const noCoord = list.length - pinCount;
+    if (noCoord > 0) { pinEl.textContent = `(위치 미확인 ${noCoord}건)`; pinEl.hidden = false; }
+    else { pinEl.textContent = ""; pinEl.hidden = true; }
+  }
 
   if (!list.length) {
     el.innerHTML = `<div class="empty">조건에 맞는 매물이 없어요.<br>우측 상단 <b>+ 매물 등록</b>을 눌러 첫 매물을 올려 보세요!</div>`;
@@ -3974,7 +3973,8 @@ const UPD_LATEST_MAX = 20;
 function renderUpdateHistory() {
   const box = document.getElementById("updateHistoryBox");
   if (!box) return;
-  box.innerHTML = UPDATE_HISTORY.map((u, i) => {
+  let prevTotal = 0;
+  const itemsHtml = UPDATE_HISTORY.map((u, i) => {
     const lines = Array.isArray(u.items) ? u.items : (u.body ? [u.body] : []);
     if (i === 0) {
       const shown = lines.slice(0, UPD_LATEST_MAX);
@@ -3986,29 +3986,26 @@ function renderUpdateHistory() {
         ${more > 0 ? `<div class="field-hint" style="margin-top:6px;">최신 버전은 최대 ${UPD_LATEST_MAX}개 항목까지 표시합니다 (${more}개 더 있음)</div>` : ""}
       </details>`;
     }
-    const first = lines.slice(0, UPD_PREV_STEP);
-    const rest = lines.slice(UPD_PREV_STEP);
+    const prevIdx = prevTotal++;
     return `
-    <details class="upd-item" data-upd-prev="${i}">
+    <details class="upd-item upd-prev-item" data-upd-prev="${i}" data-upd-prev-idx="${prevIdx}"${prevIdx >= UPD_PREV_STEP ? " hidden" : ""}>
       <summary class="upd-head"><span class="upd-ver">v${esc(u.ver)}</span><span class="upd-date">${esc(u.date)}</span>${u.title ? `<span class="upd-title">${esc(u.title)}</span>` : ""}<span class="upd-caret" aria-hidden="true">▾</span></summary>
-      <ol class="upd-lines">${first.map(l => `<li>${esc(l)}</li>`).join("")}${rest.map(l => `<li class="upd-extra" hidden>${esc(l)}</li>`).join("")}</ol>
-      ${rest.length ? `<button type="button" class="upd-more-btn" data-upd-more="${i}">이전 이력 더 보기 (${rest.length}개)</button>` : ""}
+      <ol class="upd-lines">${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ol>
     </details>`;
   }).join("");
-  box.querySelectorAll("[data-upd-more]").forEach(btn => {
-    btn.addEventListener("click", ev => {
+  const restPrev = Math.max(0, prevTotal - UPD_PREV_STEP);
+  box.innerHTML = itemsHtml + (restPrev > 0 ? `<button type="button" class="upd-more-btn" id="updPrevMore" data-upd-prev-more="1">이전 이력 더 보기 (${restPrev}개 남음)</button>` : "");
+  const moreBtn = box.querySelector("[data-upd-prev-more]");
+  if (moreBtn) {
+    moreBtn.addEventListener("click", ev => {
       ev.preventDefault();
-      ev.stopPropagation();
-      const det = box.querySelector(`details[data-upd-prev="${btn.dataset.updMore}"]`);
-      if (!det) return;
-      const extras = Array.prototype.slice.call(det.querySelectorAll("li.upd-extra"));
-      const hidden = extras.filter(li => li.hidden);
-      hidden.slice(0, UPD_PREV_STEP).forEach(li => { li.hidden = false; });
-      const left = extras.filter(li => li.hidden).length;
-      if (left <= 0) btn.style.display = "none";
-      else btn.textContent = `이전 이력 더 보기 (${left}개 남음)`;
+      const hiddenItems = Array.prototype.slice.call(box.querySelectorAll(".upd-prev-item[hidden]"));
+      hiddenItems.slice(0, UPD_PREV_STEP).forEach(d => { d.hidden = false; });
+      const left = box.querySelectorAll(".upd-prev-item[hidden]").length;
+      if (left <= 0) moreBtn.style.display = "none";
+      else moreBtn.textContent = `이전 이력 더 보기 (${left}개 남음)`;
     });
-  });
+  }
 }
 
 function switchSettingsTab(tab) {
@@ -5291,7 +5288,8 @@ function toggleMgrTheme() {
   syncMgrThemeButtons(next);
   if (_bibiBC) { try { _bibiBC.postMessage({ type: "theme", theme: next }); } catch (e) {} }
 }
-document.getElementById("btnTheme").addEventListener("click", toggleMgrTheme);
+const _btnThemeInSettings = document.getElementById("btnTheme");
+if (_btnThemeInSettings) _btnThemeInSettings.addEventListener("click", toggleMgrTheme);
 (function bindThemeToggle() {
   const tb = document.getElementById("btnThemeToggle");
   if (tb) tb.addEventListener("click", toggleMgrTheme);
