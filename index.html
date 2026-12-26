@@ -3948,7 +3948,7 @@ function renderAptShopTabHtml(p) {
   const shopRoomsHtml = renderShopDongRoomsHtml(p);
   return `<div class="floor-summary"><span>🏪 단지 내 상가 <strong>${escapeHtml(fmtArea(ac.shop_area_m2))}</strong>${shopFloors.length ? ` · 건축물대장 ${shopFloors.length}개 층` : ""}</span><span>입점 <strong>${stores.length}곳</strong></span></div>
     ${section}${shopRoomsHtml}${storeList}
-    <div class="floor-source">출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황·전유부 · 조회 시점에 따라 달라집니다. (인근 상가 실거래·매물은 '실거래/매물' 탭의 🏪 단지 내 상가 보기에서 확인하세요.)</div>`;
+    <div class="floor-source">출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황·전유부 · 조회 시점에 따라 달라집니다.</div>`;
 }
 
 function renderFloorStoreHtml(p) {
