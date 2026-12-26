@@ -8373,6 +8373,40 @@ _OCR_SELFTEST_PNG_B64 = (
 )
 
 
+_OCR_MODEL_FILES = (
+    "ch_PP-OCRv5_det_mobile.onnx",
+    "korean_PP-OCRv5_rec_mobile.onnx",
+    "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+)
+_OCR_MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ocr_models")
+
+
+def _ocr_model_root_dir():
+    """RapidOCR 모델은 첫 추론 때 로드된다. Cloudtype 컨테이너는 site-packages(rapidocr/models)가
+    읽기 전용이라 pip 기본 경로에는 내려받지 못한다(PermissionError) → 저장소에 함께 둔 모델 폴더를 쓴다.
+    모델이 모두 있으면 그 폴더(다운로드 생략), 아니면 쓰기 가능한 /tmp 폴더를 쓴다."""
+    try:
+        if all(os.path.exists(os.path.join(_OCR_MODEL_DIR, f)) for f in _OCR_MODEL_FILES):
+            return _OCR_MODEL_DIR
+    except Exception:
+        pass
+    return "/tmp/bibi_ocr_models"
+
+
+def _ocr_models_info():
+    try:
+        d = _ocr_model_root_dir()
+    except Exception:
+        d = ""
+    files = {}
+    for f in _OCR_MODEL_FILES:
+        try:
+            files[f] = os.path.exists(os.path.join(d, f))
+        except Exception:
+            files[f] = False
+    return {"dir": d, "files": files}
+
+
 def _ocr_engine():
     global _OCR_ENGINE, _OCR_LOCK
     if _OCR_LOCK is None:
@@ -8387,6 +8421,7 @@ def _ocr_engine():
         from rapidocr.utils.typings import LangRec, ModelType, OCRVersion
         _OCR_ENGINE = RapidOCR(params={
             "Global.log_level": "error",
+            "Global.model_root_dir": _ocr_model_root_dir(),
             "Det.ocr_version": OCRVersion.PPOCRV5,
             "Det.model_type": ModelType.MOBILE,
             "Det.limit_type": "max",
@@ -8717,6 +8752,7 @@ def ocr_diag():
         "last_ocr_error": (_PDF_LAST_OCR_ERR or "")[:280],
         "rss_mb": _ocr_rss_mb(),
         "mem_limit_mb": _ocr_mem_limit_mb(),
+        "ocr_models": _ocr_models_info(),
     }
     for name in ("fitz", "numpy", "onnxruntime", "rapidocr"):
         try:
