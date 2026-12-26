@@ -8068,7 +8068,7 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_
             return None
         return {"t": t, "area": area, "amount": amt}
 
-    seen = set()
+    seen = {}
 
     def _sig(t):
         amt = re.sub(r"[^\d]", "", str(t.get("deal_amount") or ""))
@@ -8087,8 +8087,15 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_
                 continue
             s = _sig(t)
             if s in seen:
+                prev = seen[s]
+                # [2026.12.26.6] 같은 거래의 다른 출처(국토부 실거래 ↔ 직방 relay)가 먼저 들어와 있어도
+                # 직방 areaInfos 의 공급면적·공급평형·room_type_id 정보는 기존 항목에 보태 준다.
+                if isinstance(prev, dict):
+                    for fld in ("supply_p_raw", "supply_m2_raw", "room_type_id"):
+                        if not prev.get(fld) and t.get(fld):
+                            prev[fld] = t.get(fld)
                 continue
-            seen.add(s)
+            seen[s] = t
             out.append(x)
         return out
 
@@ -8096,7 +8103,7 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_
     if full_trades:
         ex += collect(full_trades)
     if not ex:
-        return []
+        return [], []
     ex.sort(key=lambda x: (x["t"].get("deal_ym") or "", str(x["t"].get("deal_day") or "").zfill(2)), reverse=True)
     clusters = _apt_area_clusters([x["area"] for x in ex])
     cluster_of = {}
