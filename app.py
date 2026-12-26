@@ -875,6 +875,7 @@ def trade_context(umd, jkey, names, building=None, hint_kind="", min_name_len=3)
     exact_trades = base_exact
     if prop_kind:
         exact_trades = [t for t in exact_trades if t.get("kind") == prop_kind]
+    all_exact_trades = exact_trades
     exact_trades = exact_trades[:20]
 
     def _sig(t):
@@ -933,6 +934,7 @@ def trade_context(umd, jkey, names, building=None, hint_kind="", min_name_len=3)
         "jibun": jkey or "",
         "prop_kind": prop_kind,
         "exact_trades": exact_trades,
+        "all_exact_trades": all_exact_trades,
         "nearby_trades": nearby,
         "similar_db": similar_db,
         "trades_meta": trades_meta,
@@ -1890,6 +1892,34 @@ def zigbang_rt_prices(did, deal_type: str = "sales", limit: int = 30):
         return []
     _cache_write(key, items)
     return items
+
+
+def zigbang_rt_prices_full(did, deal_type: str = "sales", limit: int = 100):
+    """직방 단지 실거래 + 단지 전체 평형 목록(areaInfos)을 함께 돌려준다(6시간 캐시).
+
+    [2026.12.26.5] 평형별 추정가 확대용 — rt-prices 응답의 areaInfos(단지 분양 평형 전체 목록)와
+    최근 1~2년 전체 평형 거래를 한 번에 받는다(offset 페이지는 API가 안 먹어 100건 상한).
+    """
+    if not did:
+        return {"data": [], "areaInfos": {}}
+    key = f"zb_rt_full:{did}:{deal_type}:{limit}"
+    hit = _cache_read(key, LIVE_TTL_SEC)
+    if hit is not None:
+        return hit
+    data = _zb_get_json(
+        f"https://apis.zigbang.com/apt/danjis/{did}/rt-prices",
+        {"dealType": deal_type, "offset": 0, "limit": limit},
+        timeout=4.5,
+    )
+    items = (data or {}).get("data") if isinstance(data, dict) else None
+    ai = (data or {}).get("areaInfos") if isinstance(data, dict) else None
+    out = {
+        "data": items if isinstance(items, list) else [],
+        "areaInfos": ai if isinstance(ai, dict) else {},
+    }
+    if out["data"]:
+        _cache_write(key, out)
+    return out
 
 
 def _zb_date_parts(rt_date: str):
@@ -2892,6 +2922,32 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
                 tt["kind"] = prop_kind
                 fintate_prior.append(tt)
 
+    # 2.6) 아파트 평형별 추정가 확대용 — 국토부 실거래(10년) + 핀테이트 필지거래(전체 기간) + 직방 단지 전체 평형
+    #      (최근 20건 컷에 갇히지 않고 단지에 존재하는 모든 전용면적 평형을 잡기 위함)
+    apt_full_trades = []
+    apt_area_types = None
+    if prop_kind == "아파트":
+        apt_full_trades.extend(ctx.get("all_exact_trades") or [])
+        if isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit():
+            try:
+                fj = _jibun_from_pnu(pnu)
+                for row in _fintate_parcel_trades(pnu):
+                    item = _fintate_trade_item(row, umd, fj)
+                    if item and item.get("kind") == "아파트":
+                        apt_full_trades.append(item)
+            except Exception:
+                pass
+        if danji_id:
+            try:
+                zb = zigbang_rt_prices_full(danji_id, "sales", 100)
+                if zb.get("areaInfos"):
+                    apt_area_types = zb["areaInfos"]
+                for rt in (zb.get("data") or []):
+                    if rt.get("rtDealType", "sales") == "sales" and not rt.get("isCancellation"):
+                        apt_full_trades.append(_zb_trade_item(rt, danji or {}))
+            except Exception:
+                pass
+
     # 3) 콘마켓: 전국 토지·상업·업무 유사거래 (필지 반경 500m)
     #   핀테이트 주변 실거래(3.5)는 시간을 아끼려고 이 콘마켓 조회와 동시에(스레드) 받아 둔다.
     cm_exact = []
@@ -3229,6 +3285,8 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "danji": danji,
         "basis": basis,
         "cm_rows": cm_similar,
+        "apt_full_trades": apt_full_trades,
+        "apt_area_types": apt_area_types,
     }
 
 
@@ -4133,7 +4191,7 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
     }
 
 
-def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None, floors=None, shop_house=None):
+def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None, floors=None, shop_house=None, apt_full_trades=None, apt_area_types=None):
     """매물 추정가 (참고 추정치). 100% 실제 자료만 사용.
 
     - 상업·업무 / 토지 / 단독주택: 공시지가 배수 비교 (거래 당시 공시지가 대비 매매가 배수)
@@ -4175,7 +4233,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             apt["shop_house"] = None
             # 다평형 공동주택(아파트 등): 전용면적 그룹(평형)별 추정가 요약 — 평형 선택 칩·산정 기준 팝업 연동용
             try:
-                pts = _apt_pyeong_types(exact_trades, similar_trades, prop_kind=prop_kind)
+                pts = _apt_pyeong_types(exact_trades, similar_trades, prop_kind=prop_kind,
+                                        full_trades=apt_full_trades, area_types=apt_area_types)
             except Exception:
                 pts = []
             if len(pts) >= 2:
@@ -4183,6 +4242,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                 tarea = float(apt.get("target_area") or 0)
                 best = min(pts, key=lambda x: abs(float(x.get("area_m2") or 0) - tarea))
                 apt["pyeong_default"] = best.get("pyeong_key")
+            if apt_area_types:
+                apt["area_type_count"] = len(apt_area_types)
             return apt
         method_key = "apt_recent_median" if prop_kind == "아파트" else "unit_recent_median"
         return {"ok": False, "method": method_key, "badge": "추정가 산정 보류", "reason": f"최근 {prop_kind} 실거래(면적·금액) 자료가 부족해 추정가를 계산하지 않았습니다.", "disclaimer": disclaimer,
@@ -7486,12 +7547,15 @@ def _flr_rank(name):
     return -9999
 
 
-def _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page_no):
+def _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page_no, dong_nm=None):
     params = {
         "serviceKey": key, "sigunguCd": sigungu, "bjdongCd": bjdong,
         "platGbCd": plat_gb, "bun": bun, "ji": ji,
         "numOfRows": EXPOS_NUM_ROWS, "pageNo": page_no, "_type": "json",
     }
+    # 특정 동(예: 201 상가동)만 골라 조회할 때 공공데이터포털 dongNm 필터를 붙인다(전체 7천 행을 받지 않는다).
+    if dong_nm:
+        params["dongNm"] = str(dong_nm).strip()
     r = requests.get(EXPOS_API_URL, params=params, timeout=9)
     txt = r.text or ""
     if not txt.lstrip().startswith("{"):
@@ -7513,6 +7577,69 @@ def _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page_no):
         total = 0
     code = str(hdr.get("resultCode") or hdr.get("returnReasonCode") or "")
     return [it for it in items if isinstance(it, dict)], total, code
+
+
+def _expos_build_rooms(rows_all, max_rooms=None):
+    """전유공용면적 API 행 목록 → 호실별 명세(전유·공용·공급면적·층·용도) 목록."""
+    rooms, dong_order = {}, []
+    for it in rows_all:
+        dong = str(it.get("dongNm") or "").strip()
+        ho = str(it.get("hoNm") or "").strip()
+        if not ho:
+            continue
+        kind = str(it.get("exposPubuseGbCdNm") or it.get("exposPubuseGbCd") or "").strip()
+        is_common = ("공용" in kind)
+        try:
+            area = float(it.get("area") or 0)
+        except Exception:
+            area = 0.0
+        flr_nm = str(it.get("flrNoNm") or "").strip()
+        k = (dong, ho)
+        r = rooms.get(k)
+        if r is None:
+            r = {
+                "dong": dong, "ho": ho, "floor": "",
+                "exclusive_m2": 0.0, "common_m2": 0.0, "use": "",
+            }
+            rooms[k] = r
+        if is_common:
+            r["common_m2"] += area
+        else:
+            r["exclusive_m2"] += area
+            # 전유 행에서만 층을 읽는다(공용 행의 flrNoNm은 '계단실·엘리베이터' 같은 공용부분 이름)
+            if not r["floor"] and flr_nm and flr_nm not in ("각층",):
+                r["floor"] = flr_nm
+            if not r["use"]:
+                r["use"] = str(it.get("mainPurpsCdNm") or it.get("mainPurps") or "").strip()
+        if not r["floor"] and (not is_common) and it.get("flrNo") not in (None, 0, "0"):
+            r["floor"] = "%s층" % it.get("flrNo")
+        if dong and dong not in dong_order:
+            dong_order.append(dong)
+
+    def _dong_key(d):
+        m = re.search(r"(\d+)", d or "")
+        return (int(m.group(1)) if m else 99999, d or "")
+
+    dong_order.sort(key=_dong_key)
+    rlist = []
+    for r in rooms.values():
+        ex = round(r["exclusive_m2"], 2)
+        cm = round(r["common_m2"], 2)
+        rlist.append({
+            "dong": r["dong"], "floor": r["floor"], "ho": r["ho"],
+            "exclusive_m2": ex, "common_m2": cm, "supply_m2": round(ex + cm, 2),
+            "use": r["use"],
+        })
+    rlist.sort(key=lambda x: (_dong_key(x["dong"]), _flr_rank(x["floor"]), x["ho"]))
+    truncated = bool(max_rooms and len(rlist) > max_rooms)
+    if truncated:
+        rlist = rlist[:max_rooms]
+    dongs = []
+    for d in dong_order:
+        name = d if (not d or d.endswith("동")) else (d + "동")
+        cnt = sum(1 for x in rooms.values() if x["dong"] == d)
+        dongs.append({"name": name or "본관", "room_count": cnt})
+    return rlist, dongs, len(rooms), truncated
 
 
 def _exclusive_parts_info(pnu):
@@ -7569,73 +7696,89 @@ def _exclusive_parts_info(pnu):
         out["large"] = True
         _cache_write(ck, out)
         return out
-    rooms, dong_order = {}, []
-    for it in rows_all:
-        dong = str(it.get("dongNm") or "").strip()
-        ho = str(it.get("hoNm") or "").strip()
-        if not ho:
-            continue
-        kind = str(it.get("exposPubuseGbCdNm") or it.get("exposPubuseGbCd") or "").strip()
-        is_common = ("공용" in kind)
-        try:
-            area = float(it.get("area") or 0)
-        except Exception:
-            area = 0.0
-        flr_nm = str(it.get("flrNoNm") or "").strip()
-        flr_gb = str(it.get("flrGbCdNm") or "").strip()
-        k = (dong, ho)
-        r = rooms.get(k)
-        if r is None:
-            r = {
-                "dong": dong, "ho": ho, "floor": "",
-                "exclusive_m2": 0.0, "common_m2": 0.0, "use": "",
-            }
-            rooms[k] = r
-        if is_common:
-            r["common_m2"] += area
-        else:
-            r["exclusive_m2"] += area
-            # 전유 행에서만 층을 읽는다(공용 행의 flrNoNm은 '계단실·엘리베이터' 같은 공용부분 이름)
-            if not r["floor"] and flr_nm and flr_nm not in ("각층",):
-                r["floor"] = flr_nm
-            if not r["use"]:
-                r["use"] = str(it.get("mainPurpsCdNm") or it.get("mainPurps") or "").strip()
-        if not r["floor"] and (not is_common) and it.get("flrNo") not in (None, 0, "0"):
-            r["floor"] = "%s층" % it.get("flrNo")
-        if dong and dong not in dong_order:
-            dong_order.append(dong)
-
-    def _dong_key(d):
-        m = re.search(r"(\d+)", d or "")
-        return (int(m.group(1)) if m else 99999, d or "")
-
-    dong_order.sort(key=_dong_key)
-    rlist = []
-    for r in rooms.values():
-        ex = round(r["exclusive_m2"], 2)
-        cm = round(r["common_m2"], 2)
-        rlist.append({
-            "dong": r["dong"], "floor": r["floor"], "ho": r["ho"],
-            "exclusive_m2": ex, "common_m2": cm, "supply_m2": round(ex + cm, 2),
-            "use": r["use"],
-        })
-    rlist.sort(key=lambda x: (_dong_key(x["dong"]), _flr_rank(x["floor"]), x["ho"]))
-    truncated = len(rlist) > EXPOS_MAX_ROOMS
-    if truncated:
-        rlist = rlist[:EXPOS_MAX_ROOMS]
-    dongs = []
-    for d in dong_order:
-        name = d if (not d or d.endswith("동")) else (d + "동")
-        cnt = sum(1 for x in rooms.values() if x["dong"] == d)
-        dongs.append({"name": name or "본관", "room_count": cnt})
+    rlist, dongs, room_count, truncated = _expos_build_rooms(rows_all, EXPOS_MAX_ROOMS)
     out["available"] = bool(rlist)
     out["rooms"] = rlist
     out["dongs"] = dongs
-    out["room_count"] = len(rooms)
+    out["room_count"] = room_count
     out["truncated"] = truncated
     out["note"] = (
         "건축물대장 전유부 기준 호실별 전용·공용면적입니다."
-        + (f" (호실 {len(rooms)}개 중 {EXPOS_MAX_ROOMS}개까지 표시)" if truncated else "")
+        + (f" (호실 {room_count}개 중 {EXPOS_MAX_ROOMS}개까지 표시)" if truncated else "")
+    )
+    _cache_write(ck, out)
+    return out
+
+
+EXPOS_DONG_MAX_PAGES = 3
+EXPOS_DONG_TTL_SEC = 7 * 86400
+
+
+def _exclusive_dong_info(pnu, dong):
+    """건축물대장 전유공용면적 API — 특정 동(예: 201 상가동) 전유부만 dongNm 필터로 가볍게 지연 조회(7일 캐시).
+
+    대형 아파트 단지는 전체 전유부가 수천 행(예: 사직동 1041 = 7,472행)이라 통째로 건너뛰고,
+    상가 탭에서 선택한 상가동 호실만 이 엔드포인트로 따로 불러온다.
+    """
+    out = {
+        "available": False, "dong": str(dong or ""), "rooms": [], "dongs": [], "room_count": 0, "truncated": False,
+        "source": EXPOS_SOURCE, "note": "",
+    }
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+        out["note"] = "필지번호(PNU)가 없어 호실 명세를 조회하지 않았습니다."
+        return out
+    dnorm = re.sub(r"\s+", "", str(dong or ""))
+    if dnorm.endswith("동"):
+        dnorm = dnorm[:-1]
+    if not dnorm:
+        out["note"] = "동 이름이 없어 호실 명세를 조회하지 않았습니다."
+        return out
+    out["dong"] = (dnorm + "동") if dnorm.isdigit() else str(dong or "")
+    key = _expos_api_key()
+    if not key:
+        out["note"] = "공공데이터포털 인증키가 없어 호실 명세(전유부)를 조회하지 못했습니다."
+        return out
+    ck = "expos_dong:" + pnu + ":" + dnorm
+    hit = _cache_read(ck, EXPOS_DONG_TTL_SEC)
+    if hit is not None:
+        return hit
+    sigungu, bjdong = pnu[:5], pnu[5:10]
+    plat_gb = "1" if pnu[10] == "2" else "0"
+    bun, ji = pnu[11:15], pnu[15:19]
+    rows_all, total = [], 0
+    try:
+        for page in range(1, EXPOS_DONG_MAX_PAGES + 1):
+            if page > 1:
+                time.sleep(0.15)
+            items, page_total, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page, dong_nm=dnorm)
+            if page_total and page_total > total:
+                total = page_total
+            if not items:
+                time.sleep(0.3)
+                items, page_total2, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page, dong_nm=dnorm)
+                if page_total2 and page_total2 > total:
+                    total = page_total2
+                if not items:
+                    break
+            rows_all.extend(items)
+            if (total and len(rows_all) >= total) or len(items) < EXPOS_NUM_ROWS:
+                break
+    except Exception as e:
+        out["note"] = "전유부 조회 실패: " + str(e)[:90]
+        return out
+    if not rows_all:
+        out["note"] = "%s동 전유부(호실 명세) 정보가 건축물대장에 없습니다." % dnorm
+        _cache_write(ck, out)
+        return out
+    rlist, dongs, room_count, truncated = _expos_build_rooms(rows_all, EXPOS_MAX_ROOMS)
+    out["available"] = bool(rlist)
+    out["rooms"] = rlist
+    out["dongs"] = dongs
+    out["room_count"] = room_count
+    out["truncated"] = truncated
+    out["note"] = (
+        "건축물대장 전유부 기준 %s동 호실별 전용·공용면적입니다." % dnorm
+        + (f" (호실 {room_count}개 중 {len(rlist)}개까지 표시)" if truncated else "")
     )
     _cache_write(ck, out)
     return out
@@ -7788,8 +7931,27 @@ def _dong_data(pnu):
     return out
 
 
-def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트"):
-    """아파트(·다평형 공동주택) 전용면적 그룹(평형)별 추정가 — 각 그룹의 최근 실거래 중앙값으로 계산."""
+def _apt_area_clusters(areas):
+    """전용면적 목록 → 비슷한 면적(±1㎡ 또는 ±2%)을 한 평형으로 묶은 군집 목록(오름차순)."""
+    vals = sorted(a for a in (areas or []) if a and a > 0)
+    clusters = []
+    for a in vals:
+        if clusters:
+            mean = sum(clusters[-1]) / len(clusters[-1])
+            if (a - clusters[-1][-1]) <= max(1.0, mean * 0.02):
+                clusters[-1].append(a)
+                continue
+        clusters.append([a])
+    return clusters
+
+
+def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_trades=None, area_types=None):
+    """아파트(·다평형 공동주택) 전용면적 그룹(평형)별 추정가 — 각 그룹의 최근 실거래 중앙값으로 계산.
+
+    [2026.12.26.5] 최근 20건(exact_trades)에 갇히지 않는다:
+    · full_trades = 핀테이트 필지거래(전체 기간) + 국토부 실거래(10년) + 직방 단지 실거래(전체 평형)를 합친 목록
+    · 전용면적이 비슷한(±1㎡ 또는 ±2%) 거래를 한 평형으로 묶어, 단지에 실제로 존재하는 모든 평형을 노출한다.
+    """
     def prep(t):
         if str(t.get("deal_type") or "") in ("전세", "월세"):
             return None
@@ -7803,13 +7965,47 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트"):
             return None
         return {"t": t, "area": area, "amount": amt}
 
-    ex = [x for x in (prep(t) for t in (exact_trades or [])) if x]
+    seen = set()
+
+    def _sig(t):
+        amt = re.sub(r"[^\d]", "", str(t.get("deal_amount") or ""))
+        day = str(t.get("deal_day") or "").zfill(2)
+        try:
+            ar = round(float(t.get("area") or 0), 2)
+        except Exception:
+            ar = 0.0
+        return (str(t.get("deal_ym") or ""), day, amt, str(t.get("floor") or ""), ar)
+
+    def collect(rows):
+        out = []
+        for t in (rows or []):
+            x = prep(t)
+            if not x:
+                continue
+            s = _sig(t)
+            if s in seen:
+                continue
+            seen.add(s)
+            out.append(x)
+        return out
+
+    ex = collect(exact_trades)
+    if full_trades:
+        ex += collect(full_trades)
     if not ex:
         return []
+    ex.sort(key=lambda x: (x["t"].get("deal_ym") or "", str(x["t"].get("deal_day") or "").zfill(2)), reverse=True)
+    clusters = _apt_area_clusters([x["area"] for x in ex])
+    cluster_of = {}
+    for ci, cl in enumerate(clusters):
+        for a in cl:
+            cluster_of[a] = ci
     groups = {}
     for x in ex:
-        key = int(round(x["area"] / PY_SQM))
-        groups.setdefault(key, []).append(x)
+        ci = cluster_of.get(x["area"])
+        if ci is None:
+            continue
+        groups.setdefault(ci, []).append(x)
     sims = []
     for t in (similar_trades or []):
         if t.get("kind") not in (None, "", prop_kind):
@@ -7818,8 +8014,8 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트"):
         if x:
             sims.append(x)
     out = []
-    for key in sorted(groups.keys()):
-        g = groups[key]
+    for ci in sorted(groups.keys()):
+        g = groups[ci]
         areas = sorted(x["area"] for x in g)
         med_area = _pct(areas, 0.5)
         g_trades = [x["t"] for x in g]
@@ -7829,6 +8025,7 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트"):
             continue
         v = dict(val)
         period, _, _, _ = _period_of(g_trades)
+        key = int(round(med_area / PY_SQM))
         v["pyeong_key"] = key
         v["pyeong"] = round(med_area / PY_SQM, 1)
         v["label"] = "전용 %d평" % key
@@ -7836,7 +8033,18 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트"):
         v["period"] = period
         v["trade_count"] = len(g_trades)
         out.append(v)
-    return out
+    # 면적 군집이 같은 정수 평으로 반올림되면 표본이 많은 쪽 하나만 남긴다.
+    dedup = {}
+    for v in out:
+        k = v["pyeong_key"]
+        if k not in dedup or v["trade_count"] > dedup[k]["trade_count"]:
+            dedup[k] = v
+    result = [dedup[k] for k in sorted(dedup.keys())]
+    if area_types:
+        # 직방 단지 평형 목록(areaInfos) 기준 전체 평형 유형 수 — 응답 메타로 함께 내려준다.
+        for v in result:
+            v["complex_area_type_count"] = len(area_types)
+    return result
 
 
 def _median_unit_from_dots(dots):
@@ -8280,6 +8488,41 @@ def ocr_diag():
     return jsonify(out)
 
 
+@app.get("/api/exclusive_dong")
+def exclusive_dong():
+    """상가동 등 특정 동의 전유부(호실 명세)만 지연 조회 — 대형 단지에서 상가 탭 클릭 시 가볍게 호출."""
+    pnu = (request.args.get("pnu") or "").strip()
+    dong = (request.args.get("dong") or "").strip()
+    if not (len(pnu) == 19 and pnu.isdigit()):
+        return jsonify(ok=False, error="필지번호(PNU)가 필요합니다.", available=False, rooms=[], room_count=0), 400
+    if not dong:
+        return jsonify(ok=False, error="동 이름이 필요합니다.", available=False, rooms=[], room_count=0), 400
+    info = _exclusive_dong_info(pnu, dong)
+    res = dict(info)
+    res["ok"] = bool(info.get("available"))
+    return jsonify(res)
+
+
+def _feasibility_exclusion(prop_kind, building):
+    """사업성 분석 제외 대상 안내 — 아파트 단지·준공 10년 이하 신축 건물(2026.12.26.5)."""
+    if (prop_kind or "") == "아파트":
+        return {"kind": "apartment", "text": "대규모 아파트 단지는 개별 신축 사업성 분석 대상이 아닙니다."}
+    b = building or {}
+    apr = re.sub(r"\D", "", str(b.get("use_apr_day") or ""))
+    try:
+        yr = int(apr[:4]) if len(apr) >= 4 else int(b.get("approval_year") or 0)
+    except Exception:
+        yr = 0
+    if yr > 0:
+        elapsed = time.localtime().tm_year - yr
+        if 0 <= elapsed <= 10:
+            n = 1 if elapsed == 0 else elapsed
+            return {
+                "kind": "new", "age": elapsed, "years": n,
+                "text": f"신축 건물(준공 {n}년차)은 재신축 사업성 분석 대상이 아닙니다.",
+            }
+    return None
+
 
 @app.get("/api/lookup")
 def lookup():
@@ -8399,6 +8642,7 @@ def lookup():
     valuation = compute_valuation(
         found, land, building, prop_kind, aug["exact_trades"], aug["similar_trades"],
         cm_rows=aug.get("cm_rows"), target_pnu=store_pnu, floors=floors, shop_house=shop_house,
+        apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
     )
     rent_market = compute_rent_market(
         found["lat"], found["lng"], prop_kind,
@@ -8420,6 +8664,11 @@ def lookup():
             building_history = _permit_history_cached(store_pnu)
         except Exception:
             building_history = None
+    feasibility_excluded = None
+    try:
+        feasibility_excluded = _feasibility_exclusion(prop_kind, building)
+    except Exception:
+        feasibility_excluded = None
     return jsonify(
         ok=True,
         place=found,
@@ -8452,6 +8701,7 @@ def lookup():
         floor_source=floor_source,
         floor_rent=floor_rent,
         rent_market=rent_market,
+        feasibility_excluded=feasibility_excluded,
         has_public_api_key=True,
     )
 

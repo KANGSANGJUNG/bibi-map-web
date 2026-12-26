@@ -464,10 +464,15 @@
   .upd-lines { margin: 8px 0 2px; padding-left: 20px; font-size: 11.5px; color: var(--muted); line-height: 1.6; word-break: keep-all; }
   .upd-lines li { margin: 3px 0; }
   .upd-lines li::marker { color: var(--accent-text); font-weight: 800; }
-  /* 업데이트 이력 — 창 크기 고정 + 최신 20개 스크롤 + 이전 이력 3개씩 더 보기 */
+  /* 업데이트 이력 — 창 크기 고정 + 최신 20개 스크롤 + 이전 버전 전용 박스 안에서만 스크롤 + 한 번에 한 버전만 열림 */
   .modal.upd-fixed { height: 86vh; max-height: 86vh; }
-  .modal.upd-fixed .modal-body { overflow-y: auto; min-height: 0; }
-  .upd-lines.latest-scroll { max-height: 58vh; overflow-y: auto; padding-right: 6px; }
+  .modal.upd-fixed .modal-body { overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
+  .modal.upd-fixed #sTabUpdates { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .modal.upd-fixed #updateHistoryBox { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  .upd-item.latest { flex: 0 0 auto; }
+  .upd-lines.latest-scroll { max-height: 22vh; overflow-y: auto; padding-right: 6px; }
+  .upd-prev-box { flex: 1 1 auto; min-height: 0; max-height: 44vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 4px 0 0; margin-top: 8px; border-top: 1px dashed var(--border); }
+  .upd-prev-box:empty { display: none; }
   .upd-more-btn { display: inline-flex; align-items: center; justify-content: center; margin-top: 8px; min-height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--accent-text); font-size: 11.5px; font-weight: 800; cursor: pointer; }
   .upd-more-btn:hover { background: var(--card-hover); }
   /* 헤더 다크/라이트 전환 (면적단위 옆 슬림 캡슐) */
@@ -3879,6 +3884,15 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.26.5", date: "2026-12-26", title: "업데이트 이력 아코디언·평형 전체 확대·상가동 호실·OCR 복구", items: [
+    "등기부 한글 OCR 복구 — 서버 파이썬 런타임을 3.12로 고정해 OCR 패키지 설치·동작 확인",
+    "업데이트 이력 — 한 버전을 열면 다른 열린 버전은 자동으로 닫히는 단일 열림 아코디언",
+    "업데이트 이력 — 창 크기를 고정하고, 이전 버전 목록은 전용 박스 안에서만 스크롤",
+    "아파트 평형별 추정가 — 최근 20건 제한을 풀고 단지 전체 평형(전용면적 그룹)별 추정가·표본·기간·비교사례 표시",
+    "아파트 건물 > 🏪 상가 탭 — 상가동(201동 등) 전유부 호실(전용·공용·공급면적·용도) 지연 조회 추가",
+    "건물 > 🏪 상가 탭에서 중복된 인근 상가 실거래·매물 제거 (실거래/매물 탭에만 표시)",
+    "아파트 단지·준공 10년 이하 신축 건물은 사업성 분석 버튼을 숨기고 안내 문구 표시",
+  ] },
   { ver: "2026.12.26.4", date: "2026-12-26", title: "비비맵 15건 개선 — 사업성 분석·전유부 호실·평형별 추정가·등기부 OCR", items: [
     "신축 필지의 이전 건물 실거래를 '참고 · 이전 건물' 배지로 실거래 탭에 표시 (추정가 표본에서는 제외)",
     "사업성 분석 창을 [🏠 단독(통건물) | 🏢 공동(구분)] 구조로 개편 — 예상 통 매매가·개발이익·전체 임대수익, 층별 분양가·보증금·월세",
@@ -3974,33 +3988,53 @@ function renderUpdateHistory() {
   const box = document.getElementById("updateHistoryBox");
   if (!box) return;
   let prevTotal = 0;
-  const itemsHtml = UPDATE_HISTORY.map((u, i) => {
+  let latestHtml = "";
+  const prevHtml = [];
+  UPDATE_HISTORY.forEach((u, i) => {
     const lines = Array.isArray(u.items) ? u.items : (u.body ? [u.body] : []);
     if (i === 0) {
       const shown = lines.slice(0, UPD_LATEST_MAX);
       const more = lines.length - shown.length;
-      return `
+      latestHtml = `
       <details class="upd-item latest" open>
         <summary class="upd-head"><span class="upd-ver">v${esc(u.ver)}</span><span class="upd-date">${esc(u.date)}</span>${u.title ? `<span class="upd-title">${esc(u.title)}</span>` : ""}<span class="upd-caret" aria-hidden="true">▾</span></summary>
         <ol class="upd-lines latest-scroll">${shown.map(l => `<li>${esc(l)}</li>`).join("")}</ol>
         ${more > 0 ? `<div class="field-hint" style="margin-top:6px;">최신 버전은 최대 ${UPD_LATEST_MAX}개 항목까지 표시합니다 (${more}개 더 있음)</div>` : ""}
       </details>`;
+      return;
     }
     const prevIdx = prevTotal++;
-    return `
+    prevHtml.push(`
     <details class="upd-item upd-prev-item" data-upd-prev="${i}" data-upd-prev-idx="${prevIdx}"${prevIdx >= UPD_PREV_STEP ? " hidden" : ""}>
       <summary class="upd-head"><span class="upd-ver">v${esc(u.ver)}</span><span class="upd-date">${esc(u.date)}</span>${u.title ? `<span class="upd-title">${esc(u.title)}</span>` : ""}<span class="upd-caret" aria-hidden="true">▾</span></summary>
       <ol class="upd-lines">${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ol>
-    </details>`;
-  }).join("");
+    </details>`);
+  });
   const restPrev = Math.max(0, prevTotal - UPD_PREV_STEP);
-  box.innerHTML = itemsHtml + (restPrev > 0 ? `<button type="button" class="upd-more-btn" id="updPrevMore" data-upd-prev-more="1">이전 이력 더 보기 (${restPrev}개 남음)</button>` : "");
+  // 이전 버전은 전용 스크롤 박스(#updPrevBox) 안에만 넣어, 펼쳐도 모달 창 크기·전체 스크롤이 변하지 않는다.
+  box.innerHTML = latestHtml + `<div class="upd-prev-box" id="updPrevBox">` + prevHtml.join("") +
+    (restPrev > 0 ? `<button type="button" class="upd-more-btn" id="updPrevMore" data-upd-prev-more="1">이전 이력 더 보기 (${restPrev}개 남음)</button>` : "") +
+    `</div>`;
+  // 단일 열림 아코디언 — 한 버전을 펼치면 다른 열려 있던 버전은 자동으로 닫는다.
+  const items = box.querySelectorAll("details.upd-item");
+  if (items && typeof items.forEach === "function") {
+    items.forEach(d => {
+      if (!d || typeof d.addEventListener !== "function") return;
+      d.addEventListener("toggle", () => {
+        if (!d.open) return;
+        const openItems = box.querySelectorAll("details.upd-item[open]");
+        if (openItems && typeof openItems.forEach === "function") {
+          openItems.forEach(o => { if (o && o !== d) o.open = false; });
+        }
+      });
+    });
+  }
   const moreBtn = box.querySelector("[data-upd-prev-more]");
   if (moreBtn) {
     moreBtn.addEventListener("click", ev => {
       ev.preventDefault();
       const hiddenItems = Array.prototype.slice.call(box.querySelectorAll(".upd-prev-item[hidden]"));
-      hiddenItems.slice(0, UPD_PREV_STEP).forEach(d => { d.hidden = false; });
+      hiddenItems.slice(0, UPD_PREV_STEP).forEach(d => { d.hidden = false; d.open = false; });
       const left = box.querySelectorAll(".upd-prev-item[hidden]").length;
       if (left <= 0) moreBtn.style.display = "none";
       else moreBtn.textContent = `이전 이력 더 보기 (${left}개 남음)`;
