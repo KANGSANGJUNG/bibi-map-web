@@ -2856,6 +2856,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
 
     # 2.5) 핀테이트: 전국 필지 실거래 (국토부 토지·상업·업무·단독·연립·오피스텔 원본을 필지에 매칭)
     fintate_exact = []
+    fintate_prior = []
     fintate_kinds = ("상업·업무", "토지", "단독주택", "공장·창고", "연립·다세대", "오피스텔")
     if (
         isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()
@@ -2876,6 +2877,20 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         else:
             # 연립·다세대 / 오피스텔: 한 필지에 두 유형이 섞여 내려오므로 현재 유형 행만 쓴다(예: 사직동 112-4)
             fintate_exact = same
+        # 신축 등으로 현재 건물 유형이 바뀐 필지(예: 상수동 325-10 — 1994년 다가구 → 2026년 연립·다세대 신축)는
+        # 같은 필지의 다른 유형 과거 거래를 '참고 · 이전 건물' 배지로만 실거래에 함께 보여 준다.
+        # (추정가 산정 표본에서는 compute_valuation 에서 반드시 제외)
+        if prop_kind:
+            used_keys = {(str(t.get("deal_ymd") or ""), str(t.get("deal_amount") or ""), str(t.get("floor") or "")) for t in fintate_exact}
+            for t in f_all:
+                k = (str(t.get("deal_ymd") or ""), str(t.get("deal_amount") or ""), str(t.get("floor") or ""))
+                if k in used_keys or t in fintate_exact:
+                    continue
+                tt = dict(t)
+                tt["prev_building"] = True
+                tt["prev_kind"] = t.get("kind") or ""
+                tt["kind"] = prop_kind
+                fintate_prior.append(tt)
 
     # 3) 콘마켓: 전국 토지·상업·업무 유사거래 (필지 반경 500m)
     #   핀테이트 주변 실거래(3.5)는 시간을 아끼려고 이 콘마켓 조회와 동시에(스레드) 받아 둔다.
@@ -3025,6 +3040,14 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     else:
         exact = _merge_exact_trades([], local_exact, "")
 
+    # 4.5) 같은 필지의 이전 건물(유형 불일치) 실거래 — 참고 표시용으로만 덧붙인다(추정가 표본 제외)
+    if fintate_prior:
+        have = {(str(t.get("deal_ymd") or ""), str(t.get("deal_amount") or ""), str(t.get("floor") or "")) for t in exact}
+        extra = [t for t in fintate_prior if (str(t.get("deal_ymd") or ""), str(t.get("deal_amount") or ""), str(t.get("floor") or "")) not in have]
+        if extra:
+            extra.sort(key=lambda t: str(t.get("deal_ymd") or ""), reverse=True)
+            exact = list(exact) + extra
+
     # 5) 유사거래
     nearby = [t for t in nearby if (not prop_kind or not t.get("kind") or t.get("kind") == prop_kind)]
     apt_live = []
@@ -3140,6 +3163,9 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         note_parts.append(f"{lead}{prop_kind} 실거래 일부 누락 가능")
     if prop_kind == "상업·업무" and not local_exact and not fintate_exact:
         note_parts.append("국토부 상업·업무 실거래는 지번이 대부분 마스킹되어 필지 일치 거래가 적을 수 있습니다")
+    prev_building_n = sum(1 for t in exact if isinstance(t, dict) and t.get("prev_building"))
+    if prev_building_n:
+        note_parts.append("같은 필지의 이전 건물(현재 유형과 다른 과거 건물) 실거래는 '참고 · 이전 건물'로 표시하며 추정가 산정 표본에서 제외합니다")
     if not note_parts:
         note_parts.append("실시간 공개 자료 기준 · 조회 시점에 따라 달라질 수 있음")
 
@@ -3156,6 +3182,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "empty_note": empty_note,
         "note": "※ " + " · ".join(note_parts),
         "live": bool(danji_id or cm_similar or cm_exact or fintate_exact),
+        "prev_building_count": prev_building_n,
         "fetched": time.strftime("%Y-%m-%d"),
     })
 
@@ -4120,6 +4147,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
     """
     if shop_house is None and floors:
         shop_house = _shop_house_info(prop_kind, building, floors)
+    # 같은 필지의 '이전 건물'(유형 불일치) 실거래는 실거래 탭 참고 표시용이며, 추정가 산정 표본에서는 반드시 제외한다.
+    exact_trades = [t for t in (exact_trades or []) if not (isinstance(t, dict) and t.get("prev_building"))]
     disclaimer = "감정평가액이 아닌 참고용 추정치입니다 (건물 상태·접도·임대수익·용적률 미반영)."
     # 비교사례 지도용 대상 필지 좌표 (계산에는 쓰지 않는 표시용 필드)
     def _opt_coord(v):
@@ -4144,6 +4173,16 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             apt["target_lat"] = target_lat
             apt["target_lng"] = target_lng
             apt["shop_house"] = None
+            # 다평형 공동주택(아파트 등): 전용면적 그룹(평형)별 추정가 요약 — 평형 선택 칩·산정 기준 팝업 연동용
+            try:
+                pts = _apt_pyeong_types(exact_trades, similar_trades, prop_kind=prop_kind)
+            except Exception:
+                pts = []
+            if len(pts) >= 2:
+                apt["pyeong_types"] = pts
+                tarea = float(apt.get("target_area") or 0)
+                best = min(pts, key=lambda x: abs(float(x.get("area_m2") or 0) - tarea))
+                apt["pyeong_default"] = best.get("pyeong_key")
             return apt
         method_key = "apt_recent_median" if prop_kind == "아파트" else "unit_recent_median"
         return {"ok": False, "method": method_key, "badge": "추정가 산정 보류", "reason": f"최근 {prop_kind} 실거래(면적·금액) 자료가 부족해 추정가를 계산하지 않았습니다.", "disclaimer": disclaimer,
@@ -5402,8 +5441,8 @@ def compute_floor_rent(lat, lng, prop_kind, floors=None, building=None):
     }
 
 
-def _apt_commercial_info(lat, lng, stores, floors):
-    """아파트 단지 필지에 상가 정보(입점 업체·대장 상가 층·주변 상가 매물)가 있으면 분리 표시용으로 모은다.
+def _apt_commercial_info(lat, lng, stores, floors, pnu="", umd=""):
+    """아파트 단지 필지에 상가 정보(입점 업체·대장 상가 층·주변 상가 매물·인근 상가 실거래)가 있으면 분리 표시용으로 모은다.
 
     · stores: 소상공인시장진흥공단 상가(상권)정보 입점 업체(같은 PNU)
     · shop_floors: 건축물대장 층별현황 중 상가(근린생활시설·판매시설 등) 층 면적
@@ -5446,7 +5485,27 @@ def _apt_commercial_info(lat, lng, stores, floors):
         row["dist_m"] = round(float(d), 1)
         listings.append(row)
     listings = listings[:6]
-    if not (store_list or shop_floors or listings):
+    # 인근 상가 실거래 — 핀테이트 주변 상업·업무 매매 실거래(반경 500m). 실거래 탭 [🏪 단지 내 상가] 보기에 사용
+    trades = []
+    try:
+        ft = _fintate_nearby_items(lat, lng, "상업·업무", umd=umd or "", target_pnu=pnu or "") or []
+        for t in ft:
+            if float(t.get("dist_m") or 0) <= 500:
+                trades.append(t)
+        trades = trades[:10]
+    except Exception:
+        trades = []
+    trades_meta = {
+        "available": bool(trades),
+        "total": len(trades),
+        "source": "핀테이트 실시간 주변거래(반경 500m) · 국토교통부 상업·업무 실거래",
+        "label": "단지 인근 상가 실거래 참고 (반경 500m)",
+        "note": (
+            "단지 안 상가가 아니라 반경 500m 안 상업·업무 건물의 실제 매매 실거래입니다."
+            if trades else "반경 500m 안에 확인된 상업·업무 실거래가 없습니다."
+        ),
+    }
+    if not (store_list or shop_floors or listings or trades):
         return None
     listing_meta = {
         "available": bool(listings),
@@ -5466,6 +5525,8 @@ def _apt_commercial_info(lat, lng, stores, floors):
         "shop_area_m2": round(shop_area, 1),
         "listings": listings,
         "listing_meta": listing_meta,
+        "trades": trades,
+        "trades_meta": trades_meta,
         "stores_source": "소상공인시장진흥공단 상가(상권)정보",
         "floors_source": "건축물대장 층별현황",
     }
@@ -7006,6 +7067,11 @@ def compose_land_plan(meta, zone_hint="", area_hint=None, deadline=None, lat=Non
             buildable["rent_yield"] = compute_land_rent_yield(zone, lat, lng, buildable)
         except Exception:
             buildable["rent_yield"] = None
+        # 사업성 분석 창: 🏠 단독(통건물) / 🏢 공동(구분) 예상 매매·분양·임대 (참고)
+        try:
+            buildable["business"] = compute_feasibility_business(zone, lat, lng, buildable)
+        except Exception:
+            buildable["business"] = None
     out["buildable"] = buildable
     return out
 
@@ -7382,6 +7448,793 @@ def map_image():
     return Response(buf.getvalue(), mimetype="image/jpeg", headers={"Cache-Control": "public, max-age=300"})
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# [2026.12.26.4] 공동주택 전유부 호실 · 평형별 추정가 · 사업성 분석 · 등기부 OCR
+# ─────────────────────────────────────────────────────────────────────────────
+EXPOS_API_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo"
+EXPOS_TTL_SEC = 7 * 86400
+EXPOS_NUM_ROWS = 100   # 공공데이터포털 API 페이지당 최대 100행
+EXPOS_MAX_PAGES = 3
+EXPOS_MAX_ROOMS = 900
+EXPOS_LARGE_TOTAL = 400
+DONG_API_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/"
+DONG_TTL_SEC = 7 * 86400
+DONG_FLR_MAX_PAGES = 3
+EXPOS_SOURCE = "국토교통부 건축HUB 건축물대장 전유공용면적 (공공데이터포털)"
+
+
+def _expos_api_key():
+    return (os.environ.get("DATA_GO_KR_KEY") or os.environ.get("PUBLIC_DATA_KEY") or "").strip()
+
+
+def _flr_rank(name):
+    s = str(name or "").strip().upper()
+    if not s:
+        return -9999
+    m = re.match(r"^(?:옥탑|PH|RF|R)\s*(\d*)", s)
+    if m:
+        return 10000 + (int(m.group(1)) if m.group(1) else 1)
+    m = re.match(r"^B\s*(\d+)", s) or re.match(r"^지\s*하?\s*(\d+)", s)
+    if m:
+        return -int(m.group(1))
+    if s in ("지", "지하", "B"):
+        return -1
+    if "지" not in s:
+        m = re.search(r"(\d+)", s)
+        if m:
+            return int(m.group(1))
+    return -9999
+
+
+def _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page_no):
+    params = {
+        "serviceKey": key, "sigunguCd": sigungu, "bjdongCd": bjdong,
+        "platGbCd": plat_gb, "bun": bun, "ji": ji,
+        "numOfRows": EXPOS_NUM_ROWS, "pageNo": page_no, "_type": "json",
+    }
+    r = requests.get(EXPOS_API_URL, params=params, timeout=9)
+    txt = r.text or ""
+    if not txt.lstrip().startswith("{"):
+        return [], 0, "nxml"
+    j = r.json()
+    resp = j.get("response") if isinstance(j.get("response"), dict) else {}
+    hdr = resp.get("header") or {}
+    body = resp.get("body") or {}
+    items = body.get("items") or {}
+    if isinstance(items, dict):
+        items = items.get("item") or []
+    if isinstance(items, dict):
+        items = [items]
+    if not isinstance(items, list):
+        items = []
+    try:
+        total = int(body.get("totalCount") or 0)
+    except Exception:
+        total = 0
+    code = str(hdr.get("resultCode") or hdr.get("returnReasonCode") or "")
+    return [it for it in items if isinstance(it, dict)], total, code
+
+
+def _exclusive_parts_info(pnu):
+    """건축물대장 전유공용면적 API → 공동주택 호실 명세(동·층·호·전유/공용면적) 7일 캐시."""
+    out = {
+        "available": False, "rooms": [], "dongs": [], "room_count": 0, "truncated": False,
+        "source": EXPOS_SOURCE, "note": "",
+    }
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+        out["note"] = "필지번호(PNU)가 없어 호실 명세를 조회하지 않았습니다."
+        return out
+    key = _expos_api_key()
+    if not key:
+        out["note"] = "공공데이터포털 인증키가 없어 호실 명세(전유부)를 조회하지 못했습니다."
+        return out
+    ck = "expos:" + pnu
+    hit = _cache_read(ck, EXPOS_TTL_SEC)
+    if hit is not None:
+        return hit
+    sigungu, bjdong = pnu[:5], pnu[5:10]
+    plat_gb = "1" if pnu[10] == "2" else "0"
+    bun, ji = pnu[11:15], pnu[15:19]
+    rows_all, total = [], 0
+    try:
+        for page in range(1, EXPOS_MAX_PAGES + 1):
+            if page > 1:
+                time.sleep(0.15)
+            items, page_total, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page)
+            if page_total and page_total > total:
+                total = page_total
+            if not items:
+                # 공공데이터포털이 간헐적으로 비JSON(제한) 응답을 줄 때 한 번 더 시도
+                time.sleep(0.3)
+                items, page_total2, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page)
+                if page_total2 and page_total2 > total:
+                    total = page_total2
+                if not items:
+                    break
+            rows_all.extend(items)
+            if (total and len(rows_all) >= total) or len(items) < EXPOS_NUM_ROWS:
+                break
+    except Exception as e:
+        out["note"] = "전유부 조회 실패: " + str(e)[:90]
+        return out
+    if not rows_all:
+        out["note"] = "건축물대장에 전유부(호실 명세) 정보가 없습니다."
+        _cache_write(ck, out)
+        return out
+    partial = bool(total and len(rows_all) < total)
+    if partial and total > EXPOS_LARGE_TOTAL:
+        # 대형 단지(예: 아파트 700세대)는 호실 전체 명세를 다 받을 수 없다(페이지당 100행 제한).
+        # 이런 단지는 '건물' 탭 동별 층별현황(dong_data)으로 보여 주고, 호실 명세는 생략한다.
+        out["note"] = "대형 단지(전유부 %d행)라 호실 전체 명세 대신 동별 층별현황으로 표시합니다." % total
+        out["large"] = True
+        _cache_write(ck, out)
+        return out
+    rooms, dong_order = {}, []
+    for it in rows_all:
+        dong = str(it.get("dongNm") or "").strip()
+        ho = str(it.get("hoNm") or "").strip()
+        if not ho:
+            continue
+        kind = str(it.get("exposPubuseGbCdNm") or it.get("exposPubuseGbCd") or "").strip()
+        is_common = ("공용" in kind)
+        try:
+            area = float(it.get("area") or 0)
+        except Exception:
+            area = 0.0
+        flr_nm = str(it.get("flrNoNm") or "").strip()
+        flr_gb = str(it.get("flrGbCdNm") or "").strip()
+        k = (dong, ho)
+        r = rooms.get(k)
+        if r is None:
+            r = {
+                "dong": dong, "ho": ho, "floor": "",
+                "exclusive_m2": 0.0, "common_m2": 0.0, "use": "",
+            }
+            rooms[k] = r
+        if is_common:
+            r["common_m2"] += area
+        else:
+            r["exclusive_m2"] += area
+            # 전유 행에서만 층을 읽는다(공용 행의 flrNoNm은 '계단실·엘리베이터' 같은 공용부분 이름)
+            if not r["floor"] and flr_nm and flr_nm not in ("각층",):
+                r["floor"] = flr_nm
+            if not r["use"]:
+                r["use"] = str(it.get("mainPurpsCdNm") or it.get("mainPurps") or "").strip()
+        if not r["floor"] and (not is_common) and it.get("flrNo") not in (None, 0, "0"):
+            r["floor"] = "%s층" % it.get("flrNo")
+        if dong and dong not in dong_order:
+            dong_order.append(dong)
+
+    def _dong_key(d):
+        m = re.search(r"(\d+)", d or "")
+        return (int(m.group(1)) if m else 99999, d or "")
+
+    dong_order.sort(key=_dong_key)
+    rlist = []
+    for r in rooms.values():
+        ex = round(r["exclusive_m2"], 2)
+        cm = round(r["common_m2"], 2)
+        rlist.append({
+            "dong": r["dong"], "floor": r["floor"], "ho": r["ho"],
+            "exclusive_m2": ex, "common_m2": cm, "supply_m2": round(ex + cm, 2),
+            "use": r["use"],
+        })
+    rlist.sort(key=lambda x: (_dong_key(x["dong"]), _flr_rank(x["floor"]), x["ho"]))
+    truncated = len(rlist) > EXPOS_MAX_ROOMS
+    if truncated:
+        rlist = rlist[:EXPOS_MAX_ROOMS]
+    dongs = []
+    for d in dong_order:
+        name = d if (not d or d.endswith("동")) else (d + "동")
+        cnt = sum(1 for x in rooms.values() if x["dong"] == d)
+        dongs.append({"name": name or "본관", "room_count": cnt})
+    out["available"] = bool(rlist)
+    out["rooms"] = rlist
+    out["dongs"] = dongs
+    out["room_count"] = len(rooms)
+    out["truncated"] = truncated
+    out["note"] = (
+        "건축물대장 전유부 기준 호실별 전용·공용면적입니다."
+        + (f" (호실 {len(rooms)}개 중 {EXPOS_MAX_ROOMS}개까지 표시)" if truncated else "")
+    )
+    _cache_write(ck, out)
+    return out
+
+
+def _bldhub_get(op, key, sigungu, bjdong, plat_gb, bun, ji, page_no, num_rows=100):
+    params = {
+        "serviceKey": key, "sigunguCd": sigungu, "bjdongCd": bjdong,
+        "platGbCd": plat_gb, "bun": bun, "ji": ji,
+        "numOfRows": num_rows, "pageNo": page_no, "_type": "json",
+    }
+    r = requests.get(DONG_API_URL + op, params=params, timeout=9)
+    txt = r.text or ""
+    if not txt.lstrip().startswith("{"):
+        return [], 0
+    try:
+        j = r.json()
+    except Exception:
+        return [], 0
+    resp = j.get("response") if isinstance(j.get("response"), dict) else {}
+    body = resp.get("body") or {}
+    items = body.get("items") or {}
+    if isinstance(items, dict):
+        items = items.get("item") or []
+    if isinstance(items, dict):
+        items = [items]
+    if not isinstance(items, list):
+        items = []
+    try:
+        total = int(body.get("totalCount") or 0)
+    except Exception:
+        total = 0
+    return [it for it in items if isinstance(it, dict)], total
+
+
+def _bldhub_get_retry(op, key, sigungu, bjdong, plat_gb, bun, ji, page_no, tries=3):
+    items, total = [], 0
+    for t in range(tries):
+        try:
+            items, total = _bldhub_get(op, key, sigungu, bjdong, plat_gb, bun, ji, page_no)
+        except Exception:
+            items, total = [], 0
+        if items:
+            return items, total
+        time.sleep(0.4 * (t + 1))
+    return items, total
+
+
+def _dong_data(pnu):
+    """건축물대장 표제부·층별개요로 동별 목록·층별 현황을 만든다(아파트 등 다동 건물, 7일 캐시)."""
+    out = {"available": False, "dongs": [], "floors_by_dong": {}, "source": "국토교통부 건축HUB 건축물대장 표제부·층별개요 (공공데이터포털)", "note": ""}
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+        return out
+    key = _expos_api_key()
+    if not key:
+        out["note"] = "공공데이터포털 인증키가 없어 동별 현황을 조회하지 못했습니다."
+        return out
+    ck = "dong:" + pnu
+    hit = _cache_read(ck, DONG_TTL_SEC)
+    if hit is not None:
+        return hit
+    sigungu, bjdong = pnu[:5], pnu[5:10]
+    plat_gb = "1" if pnu[10] == "2" else "0"
+    bun, ji = pnu[11:15], pnu[15:19]
+    try:
+        titles, _ = _bldhub_get_retry("getBrTitleInfo", key, sigungu, bjdong, plat_gb, bun, ji, 1)
+    except Exception as e:
+        out["note"] = "표제부 조회 실패: " + str(e)[:80]
+        return out
+    dongs, seen = [], set()
+    for t in titles:
+        if str(t.get("mainAtchGbCdNm") or "").strip() == "부속건축물":
+            continue
+        dn = str(t.get("dongNm") or "").strip()
+        if not dn:
+            continue
+        if dn in seen:
+            continue
+        seen.add(dn)
+        label = dn if dn.endswith("동") else dn + "동"
+        dongs.append({
+            "name": label, "raw": dn,
+            "bld_nm": str(t.get("bldNm") or "").strip(),
+            "main_purps": str(t.get("mainPurpsCdNm") or "").strip(),
+            "grnd_flr": t.get("grndFlrCnt"), "ugrnd_flr": t.get("ugrndFlrCnt"),
+            "tot_area": t.get("totArea"),
+            "use_apr_day": str(t.get("useAprDay") or "").strip(),
+        })
+    if len(seen) < 2:
+        out["note"] = "단일 동 건물이라 동별 탭이 필요 없습니다."
+        _cache_write(ck, out)
+        return out
+
+    def _dk(d):
+        m = re.search(r"(\d+)", d or "")
+        return (int(m.group(1)) if m else 99999, d or "")
+
+    dongs.sort(key=lambda x: _dk(x["raw"]))
+    floors_all, flr_total = [], 0
+    try:
+        for page in range(1, DONG_FLR_MAX_PAGES + 1):
+            if page > 1:
+                time.sleep(0.15)
+            items, page_total = _bldhub_get_retry("getBrFlrOulnInfo", key, sigungu, bjdong, plat_gb, bun, ji, page)
+            if page_total and page_total > flr_total:
+                flr_total = page_total
+            if not items:
+                break
+            floors_all.extend(items)
+            if (flr_total and len(floors_all) >= flr_total) or len(items) < 100:
+                break
+    except Exception:
+        floors_all = []
+    by_dong = {}
+    for f in floors_all:
+        dn = str(f.get("dongNm") or "").strip()
+        if not dn:
+            continue
+        label = dn if dn.endswith("동") else dn + "동"
+        fl = str(f.get("flrNoNm") or "").strip()
+        try:
+            ar = float(f.get("area") or 0)
+        except Exception:
+            ar = 0.0
+        row = {
+            "floor": fl, "gb": str(f.get("flrGbCdNm") or "").strip(),
+            "use": str(f.get("mainPurpsCdNm") or "").strip(),
+            "etc": str(f.get("etcPurps") or "").strip(),
+            "strct": str(f.get("strctCdNm") or "").strip(),
+            "area": round(ar, 1),
+        }
+        by_dong.setdefault(label, []).append(row)
+    listed = {d["name"] for d in dongs}
+    by_dong = {k: v for k, v in by_dong.items() if k in listed}
+    for k in list(by_dong.keys()):
+        by_dong[k].sort(key=lambda r: (-_flr_rank(r["floor"]), r["floor"]))
+    out["available"] = bool(by_dong or dongs)
+    out["dongs"] = dongs
+    out["floors_by_dong"] = by_dong
+    out["floors_partial"] = bool(flr_total and len(floors_all) < flr_total)
+    out["note"] = "건축물대장 표제부(동별 규모) · 층별개요(동별 층별 용도·면적)입니다."
+    if not out["floors_partial"]:
+        _cache_write(ck, out)
+    return out
+
+
+def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트"):
+    """아파트(·다평형 공동주택) 전용면적 그룹(평형)별 추정가 — 각 그룹의 최근 실거래 중앙값으로 계산."""
+    def prep(t):
+        if str(t.get("deal_type") or "") in ("전세", "월세"):
+            return None
+        amt = _man_from_amount(t.get("deal_amount"))
+        try:
+            area = float(t.get("area") or 0)
+        except Exception:
+            area = 0.0
+        ym = str(t.get("deal_ym") or "")
+        if amt <= 0 or area <= 0 or not (len(ym) == 6 and ym.isdigit()):
+            return None
+        return {"t": t, "area": area, "amount": amt}
+
+    ex = [x for x in (prep(t) for t in (exact_trades or [])) if x]
+    if not ex:
+        return []
+    groups = {}
+    for x in ex:
+        key = int(round(x["area"] / PY_SQM))
+        groups.setdefault(key, []).append(x)
+    sims = []
+    for t in (similar_trades or []):
+        if t.get("kind") not in (None, "", prop_kind):
+            continue
+        x = prep(t)
+        if x:
+            sims.append(x)
+    out = []
+    for key in sorted(groups.keys()):
+        g = groups[key]
+        areas = sorted(x["area"] for x in g)
+        med_area = _pct(areas, 0.5)
+        g_trades = [x["t"] for x in g]
+        sim_same = [x["t"] for x in sims if abs(x["area"] - med_area) <= max(1.0, med_area * 0.07)]
+        val = _apt_valuation(g_trades, sim_same, prop_kind=prop_kind)
+        if not val:
+            continue
+        v = dict(val)
+        period, _, _, _ = _period_of(g_trades)
+        v["pyeong_key"] = key
+        v["pyeong"] = round(med_area / PY_SQM, 1)
+        v["label"] = "전용 %d평" % key
+        v["area_m2"] = round(med_area, 2)
+        v["period"] = period
+        v["trade_count"] = len(g_trades)
+        out.append(v)
+    return out
+
+
+def _median_unit_from_dots(dots):
+    units = []
+    for x in dots or []:
+        try:
+            amt = float(x.get("dealAmount") or 0)
+            area = float(x.get("area") or 0) or float(x.get("landArea") or 0)
+        except Exception:
+            continue
+        if amt > 0 and area > 0:
+            units.append(amt / 10000.0 / (area / PY_SQM))
+    if not units:
+        return None
+    units.sort()
+    return {
+        "unit_man_py": round(_pct(units, 0.5), 1),
+        "low": round(_pct(units, 0.25), 1),
+        "high": round(_pct(units, 0.75), 1),
+        "n": len(units),
+    }
+
+
+def _store_rent_sale_prices(lat, lng, radius=700):
+    """직방 인근 상가 매물 → 매매 평당가(만원/평) · 임대 월세/보증금 평당가(만원/평) 중앙값."""
+    res = {"sale": None, "rent": None, "deposit_man_py": None, "n_sale": 0, "n_rent": 0}
+    try:
+        raw = _zigbang_store_listings(lat, lng, radius) or []
+    except Exception:
+        raw = []
+    if not raw:
+        return res
+    sales, rents, deps = [], [], []
+    for it in raw:
+        try:
+            area = float(it.get("size_m2") or 0)
+        except Exception:
+            area = 0.0
+        if area <= 0:
+            continue
+        py = area / PY_SQM
+        try:
+            sale = float(it.get("매매금액") or 0)
+            dep = float(it.get("보증금액") or 0)
+            rent = float(it.get("월세금액") or 0)
+        except Exception:
+            continue
+        if sale > 0:
+            sales.append(sale / py)
+        if rent > 0:
+            rents.append(rent / py)
+            if dep > 0:
+                deps.append(dep / py)
+    if sales:
+        res["sale"] = round(_pct(sorted(sales), 0.5), 1)
+        res["n_sale"] = len(sales)
+    if rents:
+        res["rent"] = round(_pct(sorted(rents), 0.5), 1)
+        res["deposit_man_py"] = round(_pct(sorted(deps), 0.5), 1) if deps else None
+        res["n_rent"] = len(rents)
+    return res
+
+
+def compute_feasibility_business(zone, lat, lng, buildable):
+    """사업성 분석 — 🏠 단독(통건물) 예상 매매가·임대수익 / 🏢 공동(구분) 층별 분양가·임대 (참고 추정)."""
+    if not isinstance(buildable, dict):
+        return None
+    try:
+        gfa_py = float(buildable.get("max_gfa_pyeong") or 0)
+        gfa_m2 = float(buildable.get("max_gfa_m2") or 0)
+        foot_py = float(buildable.get("max_footprint_pyeong") or 0)
+        foot_m2 = float(buildable.get("max_footprint_m2") or 0)
+    except Exception:
+        return None
+    if gfa_py <= 0 or foot_py <= 0:
+        return None
+    floors = int(buildable.get("est_floor_round") or buildable.get("est_floor_down") or 0)
+    if floors <= 0:
+        ratio = buildable.get("floor_ratio") or 0
+        floors = max(1, int(round(float(ratio or 1))))
+    bc = buildable.get("build_cost") or {}
+    cost_mid = int(round(((bc.get("total_low_man") or 0) + (bc.get("total_high_man") or 0)) / 2.0))
+    z = str(zone or "")
+    is_res = ("주거" in z)
+    try:
+        lat_f, lng_f = float(lat), float(lng)
+    except Exception:
+        lat_f = lng_f = None
+    res_sale = res_rent = None
+    store_prices = {"sale": None, "rent": None, "deposit_man_py": None, "n_sale": 0, "n_rent": 0}
+    com_sale = None
+    if lat_f and lng_f:
+        try:
+            rd = _fintate_nearby_dots(lat_f, lng_f, "연립·다세대") or []
+            res_sale = _median_unit_from_dots(rd)
+        except Exception:
+            res_sale = None
+        try:
+            rrd = _fintate_rent_dots(lat_f, lng_f, "연립·다세대", 500) or []
+            rents, deps = [], []
+            for x in rrd:
+                d = _haversine_m(lat_f, lng_f, x.get("lat"), x.get("lon"))
+                if d is None or d > 500:
+                    continue
+                if x.get("monthlyRent", 0) > 0 and x.get("area", 0) > 0:
+                    rents.append(x["monthlyRent"] / x["area"] * PY_SQM / 10000.0)
+                    deps.append(x["deposit"] / x["area"] * PY_SQM / 10000.0)
+            if rents:
+                res_rent = {
+                    "unit_man_py": round(_pct(sorted(rents), 0.5), 1),
+                    "deposit_man_py": round(_pct(sorted(deps), 0.5), 1) if deps else None,
+                    "n": len(rents),
+                }
+        except Exception:
+            res_rent = None
+        try:
+            cd = _fintate_nearby_dots(lat_f, lng_f, "상업·업무") or []
+            cd = [x for x in cd if str(x.get("structureType") or "") != "집합"]
+            com_sale = _median_unit_from_dots(cd)
+        except Exception:
+            com_sale = None
+        store_prices = _store_rent_sale_prices(lat_f, lng_f, 700)
+
+    notes = []
+    # ── 🏠 단독(통건물): 연면적 전체를 한 덩어리로 본 예상 매각가 + 전체 임대수익 ──
+    single = {"sale_total_man": None, "sale_unit_man_py": None, "sale_basis": "", "sale_note": ""}
+    if is_res:
+        if res_sale:
+            # 주거 거래는 전용면적 평당가 → 연면적의 75%를 전용면적으로 가정해 환산
+            e_unit = res_sale["unit_man_py"]
+            sale = int(round(gfa_py * 0.75 * e_unit))
+            single.update({
+                "sale_total_man": sale,
+                "sale_total_low_man": int(round(gfa_py * 0.75 * res_sale["low"])),
+                "sale_total_high_man": int(round(gfa_py * 0.75 * res_sale["high"])),
+                "sale_unit_man_py": e_unit,
+                "sale_basis": "연립·다세대 전용면적 실거래 %d건 중앙값 %.1f만원/평 (핀테이트 · 반경 500m)" % (res_sale["n"], e_unit),
+                "sale_note": "연면적 %.1f평의 75%%를 전용면적으로 가정해 주변 전용면적 평당가를 곱했습니다." % gfa_py,
+            })
+        else:
+            single["sale_note"] = "주변 연립·다세대 실거래 표본이 없어 예상 매각가를 계산하지 않았습니다."
+            notes.append(single["sale_note"])
+    else:
+        if com_sale:
+            sale = int(round(gfa_py * com_sale["unit_man_py"]))
+            single.update({
+                "sale_total_man": sale,
+                "sale_total_low_man": int(round(gfa_py * com_sale["low"])),
+                "sale_total_high_man": int(round(gfa_py * com_sale["high"])),
+                "sale_unit_man_py": com_sale["unit_man_py"],
+                "sale_basis": "주변 상업·업무 건물 실거래 %d건 중앙값 %.1f만원/평 (핀테이트 · 반경 500m)" % (com_sale["n"], com_sale["unit_man_py"]),
+                "sale_note": "연면적 %.1f평 × 주변 상업·업무 건물 평당 실거래가(건물면적 기준)입니다." % gfa_py,
+            })
+        elif store_prices.get("sale"):
+            sale = int(round(gfa_py * store_prices["sale"]))
+            single.update({
+                "sale_total_man": sale,
+                "sale_unit_man_py": store_prices["sale"],
+                "sale_basis": "직방 인근 상가 매매 호가 %d건 중앙값 %.1f만원/평 (반경 700m)" % (store_prices["n_sale"], store_prices["sale"]),
+                "sale_note": "연면적 %.1f평 × 직방 상가 매매 호가 평당가입니다." % gfa_py,
+            })
+        else:
+            single["sale_note"] = "주변 상업·업무 실거래·상가 매매 호가 표본이 없어 예상 매각가를 계산하지 않았습니다."
+            notes.append(single["sale_note"])
+    ry = buildable.get("rent_yield") or None
+    single["rent"] = ry if (ry and ry.get("available")) else None
+    single["rent_unavailable_note"] = "" if single["rent"] else ((ry or {}).get("note") or "주변 임대 표본이 부족해 임대수익을 계산하지 않았습니다.")
+
+    # ── 🏢 공동(구분): 층별 분양가(매매) / 층별 보증금·월세 ──
+    upper_use_res = is_res
+    up_sale_unit = (res_sale or {}).get("unit_man_py") if upper_use_res else (
+        (com_sale or {}).get("unit_man_py") or store_prices.get("sale")
+    )
+    up_sale_low = (res_sale or {}).get("low") if upper_use_res else (com_sale or {}).get("low")
+    up_sale_high = (res_sale or {}).get("high") if upper_use_res else (com_sale or {}).get("high")
+    up_sale_basis = (
+        ("연립·다세대 전용 실거래 %.1f만원/평" % res_sale["unit_man_py"]) if (upper_use_res and res_sale)
+        else (("상업·업무 실거래 %.1f만원/평" % com_sale["unit_man_py"]) if com_sale else "표본 없음")
+    )
+    up_rent_unit = (res_rent or {}).get("unit_man_py") if upper_use_res else store_prices.get("rent")
+    up_dep_unit = (res_rent or {}).get("deposit_man_py") if upper_use_res else store_prices.get("deposit_man_py")
+    up_rent_basis = (
+        ("주거 월세 실거래 %.1f만원/평" % res_rent["unit_man_py"]) if (upper_use_res and res_rent)
+        else (("직방 상가 월세 호가 %.1f만원/평" % store_prices["rent"]) if store_prices.get("rent") else "표본 없음")
+    )
+    # 1층 상가: 직방 상가 매매 호가 → 없으면 상업·업무 실거래
+    g_sale_unit = store_prices.get("sale") or (com_sale or {}).get("unit_man_py")
+    g_sale_low = store_prices.get("sale_low") or (com_sale or {}).get("low")
+    g_sale_high = store_prices.get("sale_high") or (com_sale or {}).get("high")
+    g_sale_basis = (
+        ("직방 상가 매매 호가 %.1f만원/평" % store_prices["sale"]) if store_prices.get("sale")
+        else (("상업·업무 실거래 %.1f만원/평" % com_sale["unit_man_py"]) if com_sale else "표본 없음")
+    )
+    g_rent_unit = store_prices.get("rent")
+    g_dep_unit = store_prices.get("deposit_man_py")
+    g_rent_basis = ("직방 상가 월세 호가 %.1f만원/평" % store_prices["rent"]) if store_prices.get("rent") else "표본 없음"
+
+    flist = []
+    per_floor_m2 = foot_m2
+    per_floor_py = foot_py
+    if floors > 1:
+        per_floor_m2 = round(gfa_m2 / floors, 1)
+        per_floor_py = round(gfa_py / floors, 1)
+    for fl in range(floors, 0, -1):
+        is_ground = (fl == 1)
+        if is_ground:
+            unit_sale, unit_low, unit_high = g_sale_unit, g_sale_low, g_sale_high
+            sale_basis = g_sale_basis
+            rent_unit, dep_unit, rent_basis = g_rent_unit, g_dep_unit, g_rent_basis
+            use = "근린생활시설(상가)" if (g_sale_unit or rent_unit) else ("주거" if is_res else "상업·업무")
+            if not (g_sale_unit or rent_unit):
+                unit_sale, unit_low, unit_high = up_sale_unit, up_sale_low, up_sale_high
+                sale_basis = up_sale_basis
+                rent_unit, dep_unit, rent_basis = up_rent_unit, up_dep_unit, up_rent_basis
+                use = "주거" if is_res else "상업·업무"
+        else:
+            unit_sale, unit_low, unit_high = up_sale_unit, up_sale_low, up_sale_high
+            sale_basis = up_sale_basis
+            rent_unit, dep_unit, rent_basis = up_rent_unit, up_dep_unit, up_rent_basis
+            use = "주거(다가구·원룸)" if upper_use_res else "상업·업무"
+        row = {
+            "floor": "%d층" % fl, "use": use, "area_m2": per_floor_m2, "area_py": per_floor_py,
+            "sale_unit_man_py": unit_sale, "sale_basis": sale_basis,
+            "rent_unit_man_py": rent_unit, "deposit_unit_man_py": dep_unit, "rent_basis": rent_basis,
+        }
+        if unit_sale:
+            row["sale_man"] = int(round(per_floor_py * unit_sale))
+            if unit_low and unit_high:
+                row["sale_low_man"] = int(round(per_floor_py * unit_low))
+                row["sale_high_man"] = int(round(per_floor_py * unit_high))
+        if dep_unit:
+            row["deposit_man"] = int(round(per_floor_py * dep_unit))
+        if rent_unit:
+            row["rent_man"] = int(round(per_floor_py * rent_unit))
+        flist.append(row)
+    sale_total = sum(r.get("sale_man") or 0 for r in flist) or None
+    dep_total = sum(r.get("deposit_man") or 0 for r in flist) or None
+    rent_total = sum(r.get("rent_man") or 0 for r in flist) or None
+    annual = (rent_total * 12) if rent_total else None
+    divided = {
+        "floor_count": floors, "floors": flist,
+        "sale_total_man": sale_total, "deposit_total_man": dep_total, "rent_total_man": rent_total,
+        "annual_rent_man": annual,
+        "cost_mid_man": cost_mid or None,
+        "yield_pct": (round(annual * 100.0 / cost_mid, 2) if (annual and cost_mid) else None),
+        "model": (
+            ("1층 상가 + 2~%d층 주거(다가구·원룸)" % floors if floors > 1 else "1층 상가") if is_res
+            else ("전 층 상업·업무·상가")
+        ),
+        "note": "층별 면적은 연면적을 층수로 나눈 참고치이며, 층별 매매가·임대료는 주변 실거래·호가 중앙값을 곱해 계산했습니다. 층·위치·전용률에 따라 달라집니다.",
+    }
+    return {"single": single, "divided": divided, "notes": notes}
+
+
+# ── 등기부 PDF OCR (이미지 조각 PDF 자동 전환) ─────────────────────────────────
+OCR_MAX_PAGES = 6
+OCR_DPI = 180
+OCR_DET_LIMIT_SIDE = 1400
+_OCR_ENGINE = None
+_OCR_LOCK = None
+
+
+def _ocr_engine():
+    global _OCR_ENGINE, _OCR_LOCK
+    if _OCR_LOCK is None:
+        import threading
+        _OCR_LOCK = threading.Lock()
+    if _OCR_ENGINE is not None:
+        return _OCR_ENGINE
+    with _OCR_LOCK:
+        if _OCR_ENGINE is not None:
+            return _OCR_ENGINE
+        from rapidocr import RapidOCR
+        from rapidocr.utils.typings import LangRec, ModelType, OCRVersion
+        _OCR_ENGINE = RapidOCR(params={
+            "Global.log_level": "error",
+            "Det.ocr_version": OCRVersion.PPOCRV5,
+            "Det.model_type": ModelType.MOBILE,
+            "Det.limit_type": "max",
+            "Det.limit_side_len": OCR_DET_LIMIT_SIDE,
+            "Rec.ocr_version": OCRVersion.PPOCRV5,
+            "Rec.model_type": ModelType.MOBILE,
+            "Rec.lang_type": LangRec.KOREAN,
+            "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+        })
+        return _OCR_ENGINE
+
+
+def _ocr_rows_from_result(boxes, txts):
+    """OCR 조각(박스·글자)을 표의 행 단위로 묶어 줄 순서대로 합친다(등기부 표 파싱용)."""
+    items = []
+    for b, t in zip(boxes, txts):
+        try:
+            xs = [float(p[0]) for p in b]
+            ys = [float(p[1]) for p in b]
+        except Exception:
+            continue
+        t = str(t or "").strip()
+        if not t:
+            continue
+        items.append({"x0": min(xs), "yc": sum(ys) / len(ys), "h": max(ys) - min(ys), "t": t})
+    items.sort(key=lambda it: (it["yc"], it["x0"]))
+    rows = []
+    for it in items:
+        if rows and abs(it["yc"] - rows[-1]["yc"]) <= max(12.0, 0.5 * min(it["h"], rows[-1]["h"])):
+            rows[-1]["items"].append(it)
+            rows[-1]["yc"] = sum(x["yc"] for x in rows[-1]["items"]) / len(rows[-1]["items"])
+        else:
+            rows.append({"yc": it["yc"], "h": it["h"], "items": [it]})
+    out = []
+    for r in rows:
+        its = sorted(r["items"], key=lambda x: x["x0"])
+        out.append(" ".join(x["t"] for x in its))
+    return out
+
+
+def _ocr_clean_text(text):
+    t = (text or "").replace("\r", "\n")
+    # 표 머리글자가 두 줄로 갈라진 경우 합치기: "[갑\n구 1 (소유권에 관한 사항)" → "[갑구 1 ..."
+    t = re.sub(r"\[\s*(갑|을)\s*\n\s*구", lambda m: "[" + m.group(1) + "구", t)
+    t = re.sub(r"\[\s*표\s*\n?\s*제\s*\n?\s*부", "[표제부", t)
+    t = re.sub(r"\[\s*(갑|을)\s*\n\s*구", lambda m: "[" + m.group(1) + "구", t)
+    # 숫자 사이에 끼는 OCR 공백 제거 ("1, 090, 000, 000원" → "1,090,000,000원")
+    t = re.sub(r"(?<=[\d,])\s+(?=\d)", "", t)
+    return t.strip()
+
+
+def _pdf_ocr_text(raw: bytes):
+    """PDF를 페이지 이미지로 렌더링해 한글 OCR로 읽는다(RapidOCR · PP-OCRv5 Korean). 실패 시 빈 문자열."""
+    try:
+        import fitz
+    except Exception:
+        try:
+            import pymupdf as fitz
+        except Exception:
+            return "", "PDF 이미지 렌더링 라이브러리(PyMuPDF)가 없습니다."
+    try:
+        import numpy as np
+    except Exception:
+        return "", "OCR용 numpy가 없습니다."
+    try:
+        engine = _ocr_engine()
+    except Exception as e:
+        return "", "OCR 엔진을 불러오지 못했습니다: " + str(e)[:80]
+    parts = []
+    try:
+        doc = fitz.open(stream=raw, filetype="pdf")
+    except Exception as e:
+        return "", "PDF를 열지 못했습니다: " + str(e)[:80]
+    try:
+        n = min(doc.page_count, OCR_MAX_PAGES)
+        for i in range(n):
+            try:
+                pix = doc.load_page(i).get_pixmap(dpi=OCR_DPI)
+                arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+                if pix.n >= 3:
+                    bgr = arr[:, :, :3][:, :, ::-1].copy()
+                else:
+                    bgr = np.repeat(arr[:, :, :1], 3, axis=2).copy()
+                res = engine(bgr)
+                boxes = getattr(res, "boxes", None)
+                txts = getattr(res, "txts", None) or []
+                if boxes is None or len(boxes) == 0:
+                    continue
+                rows = _ocr_rows_from_result(boxes, txts)
+                parts.append("\n".join(rows))
+            except Exception:
+                continue
+    finally:
+        try:
+            doc.close()
+        except Exception:
+            pass
+    text = _ocr_clean_text("\n".join(p for p in parts if p))
+    if not text:
+        return "", "OCR로 글자를 읽지 못했습니다."
+    return text, ""
+
+
+def _pdf_extract_text_auto(raw: bytes):
+    """일반 텍스트 추출 → 0자·너무 짧으면 자동으로 페이지 이미지 OCR로 전환.
+
+    반환: (text, mode) — mode: 'text' | 'ocr' | 'none'
+    """
+    text = _pdf_extract_text(raw)
+    if text and len(text.strip()) >= 40:
+        return text, "text"
+    ocr_text, ocr_err = _pdf_ocr_text(raw)
+    if ocr_text and len(ocr_text.strip()) >= 40:
+        if text and len(text.strip()) >= 40:
+            return text + "\n" + ocr_text, "ocr"
+        return ocr_text, "ocr"
+    if text and len(text.strip()) >= 20:
+        return text, "text"
+    if ocr_err:
+        try:
+            app.logger.warning("registry pdf ocr failed: %s", ocr_err[:200])
+        except Exception:
+            pass
+    return "", "none"
+
+
+
 @app.get("/api/lookup")
 def lookup():
     q = (request.args.get("q") or "").strip()
@@ -7481,6 +8334,18 @@ def lookup():
             floor_fetched = ""
     # 상가주택(상업·업무 + 층별 주거·상가 혼합) 판별 — 추정가 건물값 분리 계산·보조 배지에 사용
     shop_house = _shop_house_info(prop_kind, building, floors)
+    # 공동주택 전유부(호실별 전용·공용면적) — 건설물대장 전유공용면적 API, 7일 캐시, 실패 시 자동 폴백
+    exclusive_parts = None
+    dong_data = None
+    if prop_kind in ("아파트", "연립·다세대", "오피스텔") and len(store_pnu) == 19:
+        try:
+            exclusive_parts = _exclusive_parts_info(store_pnu)
+        except Exception:
+            exclusive_parts = None
+        try:
+            dong_data = _dong_data(store_pnu)
+        except Exception:
+            dong_data = None
     listings, listing_meta = build_listings(
         found["lat"], found["lng"], prop_kind, jkey, building, danji_items or [], umd, danji=aug.get("danji"),
         target_pnu=store_pnu, floors=floors, shop_house=shop_house,
@@ -7499,7 +8364,7 @@ def lookup():
     apt_commercial = None
     if prop_kind == "아파트":
         try:
-            apt_commercial = _apt_commercial_info(found["lat"], found["lng"], stores, floors)
+            apt_commercial = _apt_commercial_info(found["lat"], found["lng"], stores, floors, pnu=store_pnu, umd=umd)
         except Exception:
             apt_commercial = None
     floor_rent = compute_floor_rent(found["lat"], found["lng"], prop_kind, floors=floors, building=building)
@@ -7528,6 +8393,8 @@ def lookup():
         listing_meta=listing_meta,
         valuation=valuation,
         shop_house=shop_house,
+        exclusive_parts=exclusive_parts,
+        dong_data=dong_data,
         apt_commercial=apt_commercial,
         stores=stores,
         store_pnu=store_pnu,
@@ -9184,7 +10051,7 @@ def manager_upload_registry_pdf(lid: int):
             return jsonify(ok=False, error="PDF 파일만 올릴 수 있습니다. 인터넷등기소에서 받은 등기부등본 PDF를 선택해 주세요."), 400
         ex = _registry_ex_from_row(old)
         prev = ex.get("registry") if isinstance(ex.get("registry"), dict) else {}
-        text = _pdf_extract_text(raw)
+        text, extract_mode = _pdf_extract_text_auto(raw)
         parsed = parse_registry_text(text) if text and len(text.strip()) >= 20 else None
         warnings = list(parsed.get("warnings") or []) if parsed else []
         if parsed:
@@ -9195,7 +10062,10 @@ def manager_upload_registry_pdf(lid: int):
                 "other_rights": [], "viewed_at": "", "property_kind": "확인 안 됨", "address": "",
                 "text_chars": len((text or "").strip()),
             }
-            warnings.append("PDF에서 글자를 읽지 못했습니다(스캔 이미지 PDF일 수 있어요). 원본 PDF 보기만 가능합니다.")
+            warnings.append("PDF에서 글자를 읽지 못했습니다(스캔 이미지 PDF이고 OCR로도 글자를 읽지 못했어요). 원본 PDF 보기만 가능합니다.")
+        if extract_mode == "ocr":
+            warnings.append("글자가 아닌 이미지(조각) PDF라 한글 OCR로 읽었습니다. 숫자·이름이 일부 틀릴 수 있으니 원본과 대조해 주세요.")
+        summary["extract_mode"] = extract_mode
         summary["parsed"] = bool(parsed)
         summary["uploaded_at"] = _now_iso()
         summary["file_name"] = str(f.filename or "registry.pdf")[:120]

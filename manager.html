@@ -431,7 +431,7 @@
   .rv-icon-btn svg { display: block; width: 17px; height: 17px; }
   .map-rv-cursor, .map-rv-cursor * { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><circle cx='16' cy='16' r='13' fill='%232563eb' stroke='white' stroke-width='2'/><path d='M9 19c3-4 11-4 14 0' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/><path d='M6 11h20' stroke='white' stroke-width='2.2' stroke-linecap='round'/><circle cx='16' cy='12' r='2.3' fill='white'/></svg>") 16 16, pointer !important; }
   .modal.rv-modal { width: 540px; max-width: 96vw; height: 430px; max-height: 92vh; resize: both; overflow: hidden; display: flex; flex-direction: column; }
-  .modal.rv-modal.rv-max { width: 98vw !important; height: 96vh !important; max-width: none !important; max-height: none !important; }
+  .modal.rv-modal.rv-max { position: fixed !important; inset: 10px !important; margin: 0 !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; transform: none !important; }
   .modal.rv-modal .modal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
   .modal.rv-modal .roadview-box { flex: 1; height: auto; min-height: 150px; }
   .rv-cone { width: 72px; height: 72px; pointer-events: none; transform-origin: 50% 50%; }
@@ -440,7 +440,7 @@
   .rv-mini-wrap { position: relative; }
   .rv-mini { position: absolute; right: 10px; top: 10px; width: 148px; height: 148px; border-radius: 12px; overflow: hidden; border: 2px solid rgba(255,255,255,.92); box-shadow: 0 6px 18px rgba(2,6,23,.45); background: #e2e8f0; z-index: 5; }
   .rv-mini-cam { width: 14px; height: 14px; border-radius: 999px; background: #2563eb; border: 2px solid #fff; box-shadow: 0 0 0 3px rgba(37,99,235,.35); }
-  .rv-mini-cone { width: 56px; height: 56px; pointer-events: none; transform-origin: 50% 50%; }
+  .rv-mini-cone { width: 72px; height: 72px; display: block; pointer-events: none; transform-origin: 50% 50%; }
   .rv-mini-cone svg { display: block; width: 100%; height: 100%; }
   .rv-mini-pin { width: 16px; height: 16px; border-radius: 50% 50% 50% 0; background: #dc2626; border: 2px solid #fff; transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(2,6,23,.4); }
   .rv-mini-label { position: absolute; left: 6px; bottom: 6px; padding: 2px 6px; border-radius: 6px; background: rgba(15,23,42,.72); color: #fff; font-size: 9.5px; font-weight: 700; pointer-events: none; }
@@ -464,6 +464,17 @@
   .upd-lines { margin: 8px 0 2px; padding-left: 20px; font-size: 11.5px; color: var(--muted); line-height: 1.6; word-break: keep-all; }
   .upd-lines li { margin: 3px 0; }
   .upd-lines li::marker { color: var(--accent-text); font-weight: 800; }
+  /* 업데이트 이력 — 창 크기 고정 + 최신 20개 스크롤 + 이전 이력 3개씩 더 보기 */
+  .modal.upd-fixed { height: 86vh; max-height: 86vh; }
+  .modal.upd-fixed .modal-body { overflow-y: auto; min-height: 0; }
+  .upd-lines.latest-scroll { max-height: 58vh; overflow-y: auto; padding-right: 6px; }
+  .upd-more-btn { display: inline-flex; align-items: center; justify-content: center; margin-top: 8px; min-height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--accent-text); font-size: 11.5px; font-weight: 800; cursor: pointer; }
+  .upd-more-btn:hover { background: var(--card-hover); }
+  /* 헤더 다크/라이트 전환 (면적단위 옆 슬림 캡슐) */
+  .theme-pill { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px dashed var(--border); background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 800; white-space: nowrap; cursor: pointer; flex: 0 0 auto; transition: background .15s, color .15s, border-color .15s; }
+  .theme-pill:hover { color: var(--ink); border-color: var(--muted); background: var(--card-hover); }
+  html[data-theme="dark"] .theme-pill { color: #cbd5e1; border-color: rgba(148,163,184,.5); }
+  html[data-theme="light"] .theme-pill { color: #475569; border-color: #cbd5e1; }
   .map-ext-btns { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .map-ext-btns a {
     display: inline-flex; align-items: center; gap: 6px;
@@ -738,6 +749,7 @@
       <div class="top-spacer"></div>
       <span class="user-pill" id="userBadge" style="display:none;"></span>
       <button type="button" class="unit-toggle" id="btnUnitToggle" data-no-i18n="1" aria-label="면적 단위 변경" title="면적 단위 변경">평</button>
+      <button type="button" class="theme-pill" id="btnThemeToggle" data-no-i18n="1" aria-label="다크·라이트 전환" title="다크 · 라이트 모드 전환">🌙 다크</button>
       <button type="button" class="vm-switch" id="viewModeSwitch" role="switch" aria-checked="false" aria-label="PC 버전 전환" title="폰 / PC 보기 전환">
         <span class="vm-lbl vm-lbl-m">폰</span>
         <span class="vm-track"><span class="vm-thumb"></span></span>
@@ -922,6 +934,13 @@
           <div class="form-section-head">
             <span id="unitSectionTitle">💰 거래 조건 · 상세 정보</span>
             <span class="form-section-sub" id="unitSectionSub">매매 전체 기준</span>
+          </div>
+          <div class="field full" id="unitHoSelectWrap" style="display:none;">
+            <label>호실 선택 (건축물대장 전유부 · 전용/공용면적 자동 입력)</label>
+            <select id="fUnitHoSelect">
+              <option value="">호실을 선택하세요</option>
+            </select>
+            <div class="field-hint" id="unitHoHint">공동주택·오피스텔 호실 목록입니다. 선택하면 호수·전용면적·공급면적·층수가 자동으로 채워집니다.</div>
           </div>
           <div class="field full" id="floorSelectWrap" style="display:none;">
             <label>층 / 호실 선택 (동일 지번 복수 임대 물건)</label>
@@ -1193,7 +1212,7 @@
       <button type="button" class="modal-x-btn" data-close="settingsModal" aria-label="닫기">×</button>
     </div>
     <div class="modal-tabs" id="settingsTabs" role="tablist">
-      <button type="button" class="modal-tab active" role="tab" data-stab="basic">🏢 사무소 · 화면</button>
+      <button type="button" class="modal-tab active" role="tab" data-stab="basic">🏢 사무소 정보</button>
       <button type="button" class="modal-tab" role="tab" data-stab="account">👤 내 계정</button>
       <button type="button" class="modal-tab" role="tab" data-stab="updates">📜 업데이트 이력</button>
     </div>
@@ -1320,7 +1339,7 @@
 
     </div>
     <div class="modal-foot" id="settingsModalFoot">
-      <button type="button" class="btn btn-primary" id="btnSaveSettings">💾 사무소 정보 저장</button>
+      <button type="button" class="btn btn-primary" id="btnSaveSettings">저장</button>
     </div>
   </div>
 </div>
@@ -2362,8 +2381,13 @@ function ensureListingMinimap(targetLat, targetLng) {
   if (!mini || !(window.kakao && kakao.maps && typeof kakao.maps.Map === "function")) return null;
   clearListingMinimap();
   try {
+    // 미니맵 컨테이너를 먼저 보이게 한 뒤 지도를 만든다(숨김 상태에서 만들면 크기가 0으로 잡힘)
+    mini.style.display = "block";
     const map = new kakao.maps.Map(mini, { center: new kakao.maps.LatLng(Number(targetLat), Number(targetLng)), level: 3 });
-    try { map.setDraggable(false); map.setZoomable(false); } catch (e) {}
+    // 사용자가 미니맵을 드래그·확대/축소할 수 있게 setDraggable/setZoomable 제한은 두지 않는다.
+    setTimeout(() => {
+      try { map.relayout(); map.setCenter(new kakao.maps.LatLng(Number(targetLat), Number(targetLng))); } catch (e) {}
+    }, 60);
     const pinEl = document.createElement("div");
     pinEl.className = "rv-mini-pin";
     const pin = new kakao.maps.CustomOverlay({
@@ -2388,7 +2412,6 @@ function ensureListingMinimap(targetLat, targetLng) {
     lbl.className = "rv-mini-label";
     lbl.textContent = "매물 핀 · 시야각";
     mini.appendChild(lbl);
-    mini.style.display = "block";
     STATE._miniMap = map;
     STATE._miniPin = { overlay: pin };
     STATE._miniCam = { overlay: cam, el: camEl };
@@ -2460,6 +2483,15 @@ function renderRoadviewInto(box, msgEl, lat, lng, opts) {
         updateListingMinimap(rv);
         if (!aimed && aimTarget) aimed = aimAtTarget();
       });
+      kakao.maps.event.addListener(rv, "position_changed", () => {
+        try {
+          const p = typeof rv.getPosition === "function" ? rv.getPosition() : null;
+          if (p && STATE._rvCone && STATE._rvCone.overlay) STATE._rvCone.overlay.setPosition(p);
+        } catch (e) {}
+        updateListingMinimap(rv);
+      });
+      // 초기 위치·시야각도 미니맵에 바로 반영
+      updateListingMinimap(rv);
     }
     client.getNearestPanoId(pos, 120, (panoId) => {
       if (!panoId) {
@@ -2469,6 +2501,8 @@ function renderRoadviewInto(box, msgEl, lat, lng, opts) {
       }
       try { rv.setPanoId(panoId, pos); } catch (e) {}
       if (msgEl) msgEl.textContent = "";
+      updateListingMinimap(rv);
+      setTimeout(() => updateListingMinimap(rv), 120);
       if (aimTarget) {
         // setPanoId 직후엔 위치가 아직 없을 수 있어 첫 viewpoint_changed 에서 자동 회전, 안 오면 320ms 뒤 재시도
         setTimeout(() => { if (!aimed) aimed = aimAtTarget(); updateListingMinimap(rv); }, 320);
@@ -3447,6 +3481,9 @@ function openEditModal(id) {
   renderListingRoadview(it, locked);
   renderExistingOnParcel(it.address);
   _lastLookupFloorRows = [];
+  _lastExclusiveRooms = [];
+  const hoWrap = document.getElementById("unitHoSelectWrap");
+  if (hoWrap) hoWrap.style.display = "none";
   syncDealUnitVisibility();
   updateAreaHints();
   openModal("formModal");
@@ -3454,6 +3491,43 @@ function openEditModal(id) {
     geocodeFormAddress(true);
   }
 }
+
+let _lastExclusiveRooms = [];
+function populateUnitHoSelect(ep, propKind) {
+  const wrap = document.getElementById("unitHoSelectWrap");
+  const sel = document.getElementById("fUnitHoSelect");
+  if (!wrap || !sel) return;
+  _lastExclusiveRooms = (ep && Array.isArray(ep.rooms)) ? ep.rooms : [];
+  if (!_lastExclusiveRooms.length) {
+    wrap.style.display = "none";
+    sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
+    return;
+  }
+  const opts = [`<option value="">호실을 선택하세요 (총 ${_lastExclusiveRooms.length}호)</option>`];
+  _lastExclusiveRooms.forEach((r, i) => {
+    const lbl = `${r.dong ? r.dong + " " : ""}${r.floor || ""} ${r.ho}호 · 전용 ${Number(r.exclusive_m2 || 0).toFixed(1)}㎡`;
+    opts.push(`<option value="${i}">${esc(lbl)}</option>`);
+  });
+  sel.innerHTML = opts.join("");
+  wrap.style.display = "";
+}
+(function bindUnitHoSelect() {
+  const sel = document.getElementById("fUnitHoSelect");
+  if (!sel) return;
+  sel.addEventListener("change", () => {
+    const r = _lastExclusiveRooms[Number(sel.value)];
+    if (!r) return;
+    const floorTxt = [r.floor, `${r.ho}호`].filter(Boolean).join(" ");
+    const ff = document.getElementById("fFloor");
+    if (ff) ff.value = floorTxt;
+    const ex = document.getElementById("fAreaEx");
+    if (ex) ex.value = sqmToInputVal(Number(r.exclusive_m2 || 0));
+    const sup = document.getElementById("fAreaSup");
+    if (sup && Number(r.supply_m2 || 0) > 0) sup.value = sqmToInputVal(Number(r.supply_m2 || 0));
+    updateAreaHints();
+    if (typeof toast === "function") toast("호실 정보를 입력했어요: " + floorTxt);
+  });
+})();
 
 async function geocodeFormAddress(preserveExisting = false) {
   const addr = document.getElementById("fAddress").value.trim();
@@ -3522,6 +3596,7 @@ async function geocodeFormAddress(preserveExisting = false) {
         setOfficialReadonly(true);
         const floorList = (lu.floors || (b && b.floors) || []);
         populateFloorSelect(floorList, qp.address || addr);
+        populateUnitHoSelect(lu.exclusive_parts || null, lu.prop_kind || "");
         const curFloor = document.getElementById("fFloor").value.trim();
         if (curFloor && _lastLookupFloorRows.length) {
           const idx = _lastLookupFloorRows.findIndex(f => String(f.flrNoNm || f.floor || f.flr || "").trim() === curFloor);
@@ -3805,6 +3880,23 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.26.4", date: "2026-12-26", title: "비비맵 15건 개선 — 사업성 분석·전유부 호실·평형별 추정가·등기부 OCR", items: [
+    "신축 필지의 이전 건물 실거래를 '참고 · 이전 건물' 배지로 실거래 탭에 표시 (추정가 표본에서는 제외)",
+    "사업성 분석 창을 [🏠 단독(통건물) | 🏢 공동(구분)] 구조로 개편 — 예상 통 매매가·개발이익·전체 임대수익, 층별 분양가·보증금·월세",
+    "추정가 산정 기준 ? 말풍선 디자인 개선 + 평↔㎡ 설정에 맞춰 면적·단가 실시간 변환",
+    "업데이트 이력 창 크기 고정 + 최신 20개 표시 + 이전 이력 3개씩 더 보기",
+    "다크/라이트 전환 버튼을 면적단위 옆으로 이동·리디자인(🌙 다크 / ☀️ 라이트), 설정 첫 탭 이름을 '사무소 정보'로 변경",
+    "설정 창 저장 버튼 문구를 '저장'으로 정리",
+    "등기부 PDF가 이미지 조각이어도 한글 OCR로 자동 전환해 소유자·근저당·전세권 분석",
+    "공동주택 전유부 호실별 명세(호수·층·전용·공용면적) + 건물 탭 층별 현황 단면도 [매매 | 전세 | 월세] + 매물 등록 호실 선택",
+    "아파트 평형별 추정가 선택 칩 + 평형별 비교표 + 추정가 산정 기준 팝업 실시간 연동",
+    "건물 탭 동별 탭 + 🏪 상가 탭 + 고층 반복 층 축약(⋯) 표시",
+    "실거래 탭에도 [🏠 아파트 | 🏪 단지 내 상가] 스위치 적용",
+    "유사거래 ! 안내 팝업을 카드형으로 정리 + '대상 필지·단지 제외 안내' 추가",
+    "로드뷰 ⤢ 최대화 버튼을 모달 헤더로 이동 + 최대화 시 화면 안에 정확히 고정(헤더 잘림 수정)",
+    "매물관리 등록창 로드뷰 미니맵 드래그·확대 가능하게 수정 + 크기 0 버그·시야각 갱신 수정",
+    "현재 필지 압정 핀 길이 축소 + 번지 라벨은 핀에 마우스를 올렸을 때만 표시",
+  ] },
   { ver: "2026.12.26.3", date: "2026-12-26", title: "매물분석·매물관리 14건 개선", items: [
     "매물관리 좌측 목록 ↓ 지도 사이 너비 드래그 조절(PC) + 위치 저장·복원",
     "아파트 실거래·매물에 전세·월세 추가 + 동·거래유형 필터",
@@ -3877,17 +3969,46 @@ const UPDATE_HISTORY = [
   ] },
 ];
 
+const UPD_PREV_STEP = 3;
+const UPD_LATEST_MAX = 20;
 function renderUpdateHistory() {
   const box = document.getElementById("updateHistoryBox");
   if (!box) return;
   box.innerHTML = UPDATE_HISTORY.map((u, i) => {
     const lines = Array.isArray(u.items) ? u.items : (u.body ? [u.body] : []);
+    if (i === 0) {
+      const shown = lines.slice(0, UPD_LATEST_MAX);
+      const more = lines.length - shown.length;
+      return `
+      <details class="upd-item latest" open>
+        <summary class="upd-head"><span class="upd-ver">v${esc(u.ver)}</span><span class="upd-date">${esc(u.date)}</span>${u.title ? `<span class="upd-title">${esc(u.title)}</span>` : ""}<span class="upd-caret" aria-hidden="true">▾</span></summary>
+        <ol class="upd-lines latest-scroll">${shown.map(l => `<li>${esc(l)}</li>`).join("")}</ol>
+        ${more > 0 ? `<div class="field-hint" style="margin-top:6px;">최신 버전은 최대 ${UPD_LATEST_MAX}개 항목까지 표시합니다 (${more}개 더 있음)</div>` : ""}
+      </details>`;
+    }
+    const first = lines.slice(0, UPD_PREV_STEP);
+    const rest = lines.slice(UPD_PREV_STEP);
     return `
-    <details class="upd-item${i === 0 ? " latest" : ""}"${i === 0 ? " open" : ""}>
+    <details class="upd-item" data-upd-prev="${i}">
       <summary class="upd-head"><span class="upd-ver">v${esc(u.ver)}</span><span class="upd-date">${esc(u.date)}</span>${u.title ? `<span class="upd-title">${esc(u.title)}</span>` : ""}<span class="upd-caret" aria-hidden="true">▾</span></summary>
-      <ol class="upd-lines">${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ol>
+      <ol class="upd-lines">${first.map(l => `<li>${esc(l)}</li>`).join("")}${rest.map(l => `<li class="upd-extra" hidden>${esc(l)}</li>`).join("")}</ol>
+      ${rest.length ? `<button type="button" class="upd-more-btn" data-upd-more="${i}">이전 이력 더 보기 (${rest.length}개)</button>` : ""}
     </details>`;
   }).join("");
+  box.querySelectorAll("[data-upd-more]").forEach(btn => {
+    btn.addEventListener("click", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const det = box.querySelector(`details[data-upd-prev="${btn.dataset.updMore}"]`);
+      if (!det) return;
+      const extras = Array.prototype.slice.call(det.querySelectorAll("li.upd-extra"));
+      const hidden = extras.filter(li => li.hidden);
+      hidden.slice(0, UPD_PREV_STEP).forEach(li => { li.hidden = false; });
+      const left = extras.filter(li => li.hidden).length;
+      if (left <= 0) btn.style.display = "none";
+      else btn.textContent = `이전 이력 더 보기 (${left}개 남음)`;
+    });
+  });
 }
 
 function switchSettingsTab(tab) {
@@ -3907,6 +4028,8 @@ function switchSettingsTab(tab) {
   if (safe === "updates") renderUpdateHistory();
   const footEl = document.getElementById("settingsModalFoot");
   if (footEl) footEl.style.display = safe === "basic" ? "flex" : "none";
+  const card = document.querySelector("#settingsModal .modal");
+  if (card) card.classList.toggle("upd-fixed", safe === "updates");
 }
 function renderAccountTab() {
   const u = STATE.user || {};
@@ -5154,14 +5277,25 @@ document.querySelectorAll("[data-mtab-btn]").forEach(b => {
     }
   });
 });
-document.getElementById("btnTheme").addEventListener("click", () => {
+function syncMgrThemeButtons(theme) {
+  const tb = document.getElementById("btnTheme");
+  if (tb) tb.textContent = theme === "dark" ? "☀️ 라이트 모드로 전환" : "🌙 다크 모드로 전환";
+  const hb = document.getElementById("btnThemeToggle");
+  if (hb) { hb.textContent = theme === "dark" ? "☀️ 라이트" : "🌙 다크"; hb.setAttribute("aria-pressed", String(theme === "dark")); }
+}
+function toggleMgrTheme() {
   const html = document.documentElement;
   const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
   html.setAttribute("data-theme", next);
   try { localStorage.setItem("bibi_theme_v1", next); } catch (e) {}
-  document.getElementById("btnTheme").textContent = next === "dark" ? "☀️ 라이트 모드로 전환" : "🌙 다크 모드로 전환";
+  syncMgrThemeButtons(next);
   if (_bibiBC) { try { _bibiBC.postMessage({ type: "theme", theme: next }); } catch (e) {} }
-});
+}
+document.getElementById("btnTheme").addEventListener("click", toggleMgrTheme);
+(function bindThemeToggle() {
+  const tb = document.getElementById("btnThemeToggle");
+  if (tb) tb.addEventListener("click", toggleMgrTheme);
+})();
 
 // 두 탭 고정(bibi_manager <-> bibi_map) + 실시간 테마/단위/지번 동기화
 try { window.name = "bibi_manager"; } catch (e) {}
@@ -5173,8 +5307,7 @@ const _authBC = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("
   const osDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
   const cur = (saved === "light" || saved === "dark") ? saved : (osDark ? "dark" : "light");
   document.documentElement.setAttribute("data-theme", cur);
-  const tb = document.getElementById("btnTheme");
-  if (tb) tb.textContent = cur === "dark" ? "☀️ 라이트 모드로 전환" : "🌙 다크 모드로 전환";
+  syncMgrThemeButtons(cur);
 })();
 window.__openAnalyzeTab = (ev, addr) => {
   if (ev) { ev.stopPropagation(); ev.preventDefault(); }
@@ -5211,8 +5344,7 @@ if (_bibiBC) {
     } else if (msg.type === "theme" && msg.theme) {
       document.documentElement.setAttribute("data-theme", msg.theme);
       try { localStorage.setItem("bibi_theme_v1", msg.theme); } catch (e) {}
-      const tb = document.getElementById("btnTheme");
-      if (tb) tb.textContent = msg.theme === "dark" ? "☀️ 라이트 모드로 전환" : "🌙 다크 모드로 전환";
+      syncMgrThemeButtons(msg.theme);
     }
   });
 }
