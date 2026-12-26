@@ -7,11 +7,19 @@
   "use strict";
 
   var STORAGE_KEY = "bibi_lang_v1";
+  // 국기 이모지(🇰🇷 등)는 Windows Chrome/Edge에서 KR/US 글자로 깨지므로
+  // 모든 OS에서 똑같이 선명하게 보이는 인라인 SVG 국기(18×12px)로 그린다.
+  var FLAG_SVG = {
+    ko: '<svg viewBox="0 0 18 12" width="18" height="12" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><rect width="18" height="12" fill="#ffffff"/><g stroke="#1f2937" stroke-width="0.72" stroke-linecap="round"><path d="M1.5 2.7l2.3-1.35M1 3.8l2.3-1.35M0.5 4.9l2.3-1.35"/><path d="M14.2 8.65l2.3-1.35M13.7 9.75l2.3-1.35M13.2 10.85l2.3-1.35"/><path d="M14.2 2.7l2.3 1.35M14.7 3.8l2.3 1.35M15.2 4.9l2.3 1.35"/><path d="M1 8.65l2.3 1.35M1.5 9.75l2.3 1.35M0.5 7.55l2.3 1.35"/></g><circle cx="9" cy="6" r="3" fill="#cd2e3a"/><path d="M9 3a3 3 0 0 0 0 6a1.5 1.5 0 0 1 0-3a1.5 1.5 0 0 0 0-3z" fill="#0047a0"/></svg>',
+    en: '<svg viewBox="0 0 18 12" width="18" height="12" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><rect width="18" height="12" fill="#ffffff"/><g fill="#b22234"><rect y="0" width="18" height="0.92"/><rect y="1.85" width="18" height="0.92"/><rect y="3.69" width="18" height="0.92"/><rect y="5.54" width="18" height="0.92"/><rect y="7.38" width="18" height="0.92"/><rect y="9.23" width="18" height="0.92"/><rect y="11.08" width="18" height="0.92"/></g><rect width="7.8" height="6.46" fill="#3c3b6e"/><g fill="#ffffff"><circle cx="1.4" cy="1.3" r="0.42"/><circle cx="3.2" cy="1.3" r="0.42"/><circle cx="5.0" cy="1.3" r="0.42"/><circle cx="6.6" cy="1.3" r="0.42"/><circle cx="2.3" cy="2.6" r="0.42"/><circle cx="4.1" cy="2.6" r="0.42"/><circle cx="5.9" cy="2.6" r="0.42"/><circle cx="1.4" cy="3.9" r="0.42"/><circle cx="3.2" cy="3.9" r="0.42"/><circle cx="5.0" cy="3.9" r="0.42"/><circle cx="6.6" cy="3.9" r="0.42"/><circle cx="2.3" cy="5.2" r="0.42"/><circle cx="4.1" cy="5.2" r="0.42"/><circle cx="5.9" cy="5.2" r="0.42"/></g></svg>',
+    zh: '<svg viewBox="0 0 18 12" width="18" height="12" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><rect width="18" height="12" fill="#de2910"/><path d="M3.4 1.15L3.67 1.93L4.49 1.94L3.84 2.44L4.08 3.23L3.4 2.76L2.72 3.23L2.96 2.44L2.31 1.94L3.13 1.93Z" fill="#ffde00"/><g fill="#ffde00"><circle cx="5.8" cy="1.2" r="0.42"/><circle cx="6.7" cy="2.0" r="0.42"/><circle cx="6.7" cy="3.3" r="0.42"/><circle cx="5.8" cy="4.1" r="0.42"/></g></svg>',
+    ja: '<svg viewBox="0 0 18 12" width="18" height="12" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><rect width="18" height="12" fill="#ffffff"/><circle cx="9" cy="6" r="3.4" fill="#bc002d"/></svg>'
+  };
   var LANGS = [
-    { code: "ko", label: "한국어", short: "KO", flag: "🇰🇷" },
-    { code: "en", label: "English", short: "EN", flag: "🇺🇸" },
-    { code: "zh", label: "中文", short: "ZH", flag: "🇨🇳" },
-    { code: "ja", label: "日本語", short: "JA", flag: "🇯🇵" }
+    { code: "ko", label: "한국어", short: "KO" },
+    { code: "en", label: "English", short: "EN" },
+    { code: "zh", label: "中文", short: "ZH" },
+    { code: "ja", label: "日本語", short: "JA" }
   ];
   var DEFAULT_LANG = "ko";
   var ATTRS = ["placeholder", "title", "aria-label", "alt"];
@@ -320,7 +328,7 @@
     for (var i = 0; i < wraps.length; i++) {
       var w = wraps[i];
       var f = w.querySelector(".bibi-lang-ico");
-      if (f) f.textContent = meta.flag;
+      if (f) f.innerHTML = FLAG_SVG[meta.code] || "";
       var b = w.querySelector(".bibi-lang-cur");
       if (b) b.textContent = meta.short;
       var btn = w.querySelector(".bibi-lang-btn");
@@ -370,8 +378,9 @@
     ".bibi-lang{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;line-height:1}",
     ".bibi-lang-btn{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 9px;border:1px solid var(--border,#334155);border-radius:999px;background:var(--surface-alt,var(--card,#172033));color:var(--ink,#f8fafc);font:700 11.5px/1 -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Pretendard','Malgun Gothic',sans-serif;cursor:pointer;white-space:nowrap;flex:0 0 auto;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s}",
     ".bibi-lang-btn:hover{border-color:var(--accent,#2563eb)}",
-    ".bibi-lang-ico{font-size:13px;line-height:1}",
-    ".bibi-lang-flag{font-size:13px;line-height:1;flex:0 0 auto}",
+    ".bibi-lang-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:12px;line-height:0;flex:0 0 auto}",
+    ".bibi-lang-flag{display:inline-flex;align-items:center;justify-content:center;width:18px;height:12px;line-height:0;flex:0 0 auto}",
+    ".bibi-lang-ico svg,.bibi-lang-flag svg{display:block;width:18px;height:12px;border-radius:2px;box-shadow:0 0 0 1px rgba(148,163,184,.45)}",
     ".bibi-lang-cur{letter-spacing:.02em}",
     ".bibi-lang-caret{font-size:9px;opacity:.75;margin-left:-1px}",
     ".bibi-lang-menu{position:absolute;top:calc(100% + 6px);right:0;min-width:172px;background:var(--panel,#111827);border:1px solid var(--border,#334155);border-radius:10px;padding:4px;box-shadow:0 12px 30px rgba(0,0,0,.35);z-index:4000;display:flex;flex-direction:column;gap:2px}",
@@ -413,7 +422,7 @@
     btn.setAttribute("aria-haspopup", "listbox");
     btn.setAttribute("aria-expanded", "false");
     btn.setAttribute("data-no-i18n", "1");
-    var ico = document.createElement("span"); ico.className = "bibi-lang-ico"; ico.textContent = langMeta(cur).flag;
+    var ico = document.createElement("span"); ico.className = "bibi-lang-ico"; ico.innerHTML = FLAG_SVG[cur] || "";
     var curEl = document.createElement("span"); curEl.className = "bibi-lang-cur"; curEl.textContent = langMeta(cur).short;
     var caret = document.createElement("span"); caret.className = "bibi-lang-caret"; caret.textContent = "▾";
     btn.appendChild(ico); btn.appendChild(curEl); btn.appendChild(caret);
@@ -429,7 +438,7 @@
       o.setAttribute("data-lang", l.code);
       o.setAttribute("aria-selected", l.code === cur ? "true" : "false");
       var chk = document.createElement("span"); chk.className = "bibi-lang-check"; chk.textContent = "✓";
-      var flg = document.createElement("span"); flg.className = "bibi-lang-flag"; flg.textContent = l.flag;
+      var flg = document.createElement("span"); flg.className = "bibi-lang-flag"; flg.innerHTML = FLAG_SVG[l.code] || "";
       var nm = document.createElement("span"); nm.className = "bibi-lang-name"; nm.textContent = l.label;
       var cd = document.createElement("span"); cd.className = "bibi-lang-code"; cd.textContent = l.short;
       o.appendChild(chk); o.appendChild(flg); o.appendChild(nm); o.appendChild(cd);
