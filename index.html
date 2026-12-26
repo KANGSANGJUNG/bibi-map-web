@@ -3930,7 +3930,7 @@ function renderDongFloorsHtml(p, dongName) {
 }
 
 /* [2026.12.26.5] 상가동 전유부(호실) 지연 조회 — 대형 단지 전체 전유부(7천 행)는 건너뛰고 상가동만 dongNm 필터로 따로 불러온다 */
-const SHOP_EXCL = { data: {}, loading: {}, err: {}, tried: {} };
+const SHOP_EXCL = { data: {}, loading: {}, err: {}, tried: {}, fail: {} };
 function shopDongCandidates(p) {
   const dd = (p && p.dongData) || {};
   const out = [];
@@ -3970,9 +3970,17 @@ function ensureShopExcl(p, dongName) {
       if (typeof renderSidebar === "function" && appState.customParcel && (appState.customParcel === p || appState.selectedId === p.id)) renderSidebar();
     })
     .catch(() => {
+      /* [2026.12.27.1] 일시적 네트워크 오류(배포 중 재시작 등)로 실패하면 영구 '없음'으로 굳히지 않고 자동 재시도 */
       SHOP_EXCL.loading[key] = false;
-      SHOP_EXCL.tried[key] = true;
       SHOP_EXCL.err[key] = "네트워크 오류로 상가동 호실 정보를 불러오지 못했습니다.";
+      const n = (SHOP_EXCL.fail[key] = (SHOP_EXCL.fail[key] || 0) + 1);
+      SHOP_EXCL.tried[key] = true;
+      if (n <= 2) {
+        setTimeout(() => {
+          SHOP_EXCL.tried[key] = false;
+          if (typeof renderSidebar === "function" && appState.customParcel && (appState.customParcel === p || appState.selectedId === p.id)) renderSidebar();
+        }, 900 * n);
+      }
     });
   return null;
 }
@@ -5380,6 +5388,14 @@ function renderSidebar() {
         const tb = document.getElementById("bldDongTabs");
         if (tb) appState.bldDongScroll = Number(tb.scrollLeft || 0);
         appState.bldDong = btn.dataset.blddong;
+        /* 실패(네트워크 오류)했던 동은 탭을 다시 누르면 새로 불러온다 */
+        try {
+          const nm = btn.dataset.blddong;
+          if (nm && nm !== "__shop__" && appState.customParcel) {
+            const kk = shopExclCacheKey(appState.customParcel, nm);
+            if (!SHOP_EXCL.data[kk] && String(SHOP_EXCL.err[kk] || "").indexOf("네트워크 오류") === 0) { SHOP_EXCL.tried[kk] = false; SHOP_EXCL.fail[kk] = 0; }
+          }
+        } catch (e) {}
         renderSidebar();
       });
     });

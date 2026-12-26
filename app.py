@@ -8063,25 +8063,29 @@ def _exclusive_parts_info(pnu):
     if not key:
         out["note"] = "공공데이터포털 인증키가 없어 호실 명세(전유부)를 조회하지 못했습니다."
         return out
-    ck = "expos:v2:" + pnu
+    ck = "expos:v3:" + pnu
     hit = _cache_read(ck, EXPOS_TTL_SEC)
     if hit is not None:
         return hit
     sigungu, bjdong = pnu[:5], pnu[5:10]
     plat_gb = "1" if pnu[10] == "2" else "0"
     bun, ji = pnu[11:15], pnu[15:19]
-    rows_all, total = [], 0
+    rows_all, total, ok_json = [], 0, False
     try:
         for page in range(1, EXPOS_MAX_PAGES + 1):
             if page > 1:
                 time.sleep(0.15)
             items, page_total, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page)
+            if code and code != "nxml":
+                ok_json = True
             if page_total and page_total > total:
                 total = page_total
             if not items:
                 # 공공데이터포털이 간헐적으로 비JSON(제한) 응답을 줄 때 한 번 더 시도
                 time.sleep(0.3)
                 items, page_total2, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page)
+                if code and code != "nxml":
+                    ok_json = True
                 if page_total2 and page_total2 > total:
                     total = page_total2
                 if not items:
@@ -8093,6 +8097,10 @@ def _exclusive_parts_info(pnu):
         out["note"] = "전유부 조회 실패: " + str(e)[:90]
         return out
     if not rows_all:
+        # [2026.12.27.1] 비JSON(간헐 제한)·실패 응답을 '전유부 없음'으로 7일 캐시하지 않는다.
+        if not ok_json:
+            out["note"] = "공공데이터포털 응답이 일시적으로 비어 있습니다. 잠시 후 다시 조회해 주세요."
+            return out
         out["note"] = "건축물대장에 전유부(호실 명세) 정보가 없습니다."
         _cache_write(ck, out)
         return out
@@ -8146,24 +8154,28 @@ def _exclusive_dong_info(pnu, dong):
     if not key:
         out["note"] = "공공데이터포털 인증키가 없어 호실 명세(전유부)를 조회하지 못했습니다."
         return out
-    ck = "expos_dong:v2:" + pnu + ":" + dnorm
+    ck = "expos_dong:v3:" + pnu + ":" + dnorm
     hit = _cache_read(ck, EXPOS_DONG_TTL_SEC)
     if hit is not None:
         return hit
     sigungu, bjdong = pnu[:5], pnu[5:10]
     plat_gb = "1" if pnu[10] == "2" else "0"
     bun, ji = pnu[11:15], pnu[15:19]
-    rows_all, total = [], 0
+    rows_all, total, ok_json = [], 0, False
     try:
         for page in range(1, EXPOS_DONG_MAX_PAGES + 1):
             if page > 1:
                 time.sleep(0.15)
             items, page_total, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page, dong_nm=dnorm)
+            if code and code != "nxml":
+                ok_json = True
             if page_total and page_total > total:
                 total = page_total
             if not items:
                 time.sleep(0.3)
                 items, page_total2, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page, dong_nm=dnorm)
+                if code and code != "nxml":
+                    ok_json = True
                 if page_total2 and page_total2 > total:
                     total = page_total2
                 if not items:
@@ -8175,6 +8187,10 @@ def _exclusive_dong_info(pnu, dong):
         out["note"] = "전유부 조회 실패: " + str(e)[:90]
         return out
     if not rows_all:
+        # [2026.12.27.1] 비JSON(간헐 제한)·실패 응답을 '전유부 없음'으로 7일 캐시하지 않는다.
+        if not ok_json:
+            out["note"] = "공공데이터포털 응답이 일시적으로 비어 있습니다. 잠시 후 다시 조회해 주세요."
+            return out
         out["note"] = "%s동 전유부(호실 명세) 정보가 건축물대장에 없습니다." % dnorm
         _cache_write(ck, out)
         return out
