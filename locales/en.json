@@ -921,7 +921,31 @@
   "전유 합": "Total exclusive",
   "공급 합": "Total supply",
   "층 미상": "Unknown floor",
-  "출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황·전유부 · 조회 시점에 따라 달라집니다.": "Source: SEMAS commercial district info · building ledger floors/unit register · may vary by time of lookup."
+  "출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황·전유부 · 조회 시점에 따라 달라집니다.": "Source: SEMAS commercial district info · building ledger floors/unit register · may vary by time of lookup.",
+  "밝게": "Light",
+  "어둡게": "Dark",
+  "☀️ 밝게": "☀️ Light",
+  "🌙 어둡게": "🌙 Dark",
+  "등기부 열람 ↗": "Registry view ↗",
+  "표본 없음": "No samples",
+  "면적별 추정가": "Estimate by area",
+  "층을 선택하세요": "Select a floor",
+  "저장하지 않은 변경 내용이 있어요. 그래도 닫을까요?": "You have unsaved changes. Close anyway?",
+  "저장하지 않은 변경": "Unsaved changes",
+  "저장 안 하고 닫기": "Close without saving",
+  "계속 편집": "Keep editing",
+  "조회 기간": "Lookback period",
+  "최근 24개월 (3건 미만 시 최신 20건)": "Last 24 months (latest 20 if fewer than 3)",
+  "동일 단지": "Same complex",
+  "인근 단지": "Nearby complex",
+  "동일 필지": "Same parcel",
+  "등기부 PDF 분석": "Analyze registry PDF",
+  "※ 이 분석 결과는 서버에 저장되지 않고, 현재 창을 닫거나 로그아웃하면 사라집니다.": "※ This analysis is not saved on the server and disappears when you close this window or log out.",
+  "등기부 PDF를 여기로 끌어다 놓아도 돼요 (10MB 이하 · 분석 후 즉시 폐기)": "You can drag & drop a registry PDF here (up to 10MB · discarded right after analysis)",
+  "임시 · 서버 저장 안 함": "Temporary · not saved on server",
+  "📄 등기부 분석 결과": "📄 Registry analysis result",
+  "등기부 분석 준비 중…": "Preparing registry analysis…",
+  "표본 없음: ": "No samples: "
  },
  "patterns": [
   [
@@ -1199,6 +1223,10 @@
   [
    "^전유 합 (.+)$",
    "Total excl. $1"
+  ],
+  [
+   "^표본 없음: (.+)$",
+   "No samples: $1"
   ]
  ]
 }
