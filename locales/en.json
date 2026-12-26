@@ -909,7 +909,19 @@
   "토지+건축비 vs 매각가·개발이익": "Land+cost vs sale price & profit",
   "공동 (구분) 분석": "Multi-unit analysis",
   "면적 단위 변경": "Change area unit",
-  "다크 · 라이트 모드 전환": "Toggle dark/light mode"
+  "다크 · 라이트 모드 전환": "Toggle dark/light mode",
+  "대규모 아파트 단지는 개별 신축 사업성 분석 대상이 아닙니다.": "Large apartment complexes are not subject to individual new-build feasibility analysis.",
+  "기간": "Period",
+  "※ 기간 = 해당 평형 실거래 전체 기간 · 표본 = 비교사례(추정가에 반영된 최근 거래) 건수": "※ Period = full transaction period for this size · Samples = comparison cases (recent trades used in the estimate)",
+  "🏪 상가동 호실": "🏪 Shop building units",
+  "상가동 호실(전유부) 정보를 불러오는 중…": "Loading shop building unit details…",
+  "상가동 호실 정보가 없습니다.": "No shop building unit info.",
+  "네트워크 오류로 상가동 호실 정보를 불러오지 못했습니다.": "Could not load shop building unit info due to a network error.",
+  "건축물대장 전유부": "Building ledger unit register",
+  "전유 합": "Total exclusive",
+  "공급 합": "Total supply",
+  "층 미상": "Unknown floor",
+  "출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황·전유부 · 조회 시점에 따라 달라집니다. (인근 상가 실거래·매물은 '실거래/매물' 탭의 🏪 단지 내 상가 보기에서 확인하세요.)": "Source: SEMAS commercial district info · building ledger floors/unit register · may vary by time of lookup. (Nearby shop trades/listings are in the 'Deals/Listings' tab → 🏪 Shops in complex view.)"
  },
  "patterns": [
   [
@@ -1163,6 +1175,30 @@
   [
    "^기준일$",
    "As of"
+  ],
+  [
+   "^신축 건물\\(준공 (\\d+)년차\\)은 재신축 사업성 분석 대상이 아닙니다\\.$",
+   "New building (year $1 after completion) is not subject to rebuild feasibility analysis."
+  ],
+  [
+   "^(.+)동 · (\\d+)호 · 건축물대장 전유부$",
+   "$1-dong · $2 units · building ledger unit register"
+  ],
+  [
+   "^건축물대장 전유부 기준 (.+)동 호실별 전용·공용면적입니다\\.$",
+   "Exclusive/common areas per unit in $1-dong (building ledger unit register)."
+  ],
+  [
+   "^(.+)동 전유부\\(호실 명세\\) 정보가 건축물대장에 없습니다\\.$",
+   "No unit register info for $1-dong in the building ledger."
+  ],
+  [
+   "^전유 합 (.+?) · 공급 합 (.+)$",
+   "Total excl. $1 · supply $2"
+  ],
+  [
+   "^전유 합 (.+)$",
+   "Total excl. $1"
   ]
  ]
 }
