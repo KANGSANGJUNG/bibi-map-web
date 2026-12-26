@@ -418,12 +418,18 @@
   /* 업데이트 이력 */
   .upd-list { display: flex; flex-direction: column; gap: 8px; }
   .upd-item { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; background: var(--card); }
+  .upd-item summary { list-style: none; cursor: pointer; }
+  .upd-item summary::-webkit-details-marker { display: none; }
   .upd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .upd-ver { font-size: 11.5px; font-weight: 900; color: var(--accent-text); border: 1px solid var(--accent-text); border-radius: 999px; padding: 1px 8px; }
   .upd-item.latest .upd-ver { background: var(--accent-text); color: #fff; }
   .upd-date { font-size: 11px; color: var(--muted); font-weight: 700; }
-  .upd-title { font-size: 12.5px; font-weight: 800; margin-top: 4px; }
-  .upd-body { font-size: 11.5px; color: var(--muted); line-height: 1.55; margin-top: 2px; word-break: keep-all; }
+  .upd-title { font-size: 12px; font-weight: 800; flex: 1 1 100%; order: 5; margin-top: 2px; }
+  .upd-caret { margin-left: auto; font-size: 11px; color: var(--muted); transition: transform .15s; }
+  .upd-item[open] .upd-caret { transform: rotate(180deg); }
+  .upd-lines { margin: 8px 0 2px; padding-left: 20px; font-size: 11.5px; color: var(--muted); line-height: 1.6; word-break: keep-all; }
+  .upd-lines li { margin: 3px 0; }
+  .upd-lines li::marker { color: var(--accent-text); font-weight: 800; }
   .map-ext-btns { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .map-ext-btns a {
     display: inline-flex; align-items: center; gap: 6px;
@@ -1012,6 +1018,7 @@
       <button type="button" class="btn" id="btnOpenAdFromEdit" style="display:none;">📝 광고문구</button>
       <button type="button" class="btn" id="btnOpenDiscFromEdit" style="display:none;">📄 확인·설명서</button>
       <button type="button" class="btn" id="btnOpenContractFromEdit" style="display:none;">📜 거래계약서</button>
+      <button type="button" class="btn" id="btnCancelContract" style="display:none;">↩️ 계약 해지 (광고중 복귀)</button>
       <button type="button" class="btn btn-primary" id="btnMarkDealDone" style="display:none;">✅ 거래완료 전환</button>
       <button type="button" class="btn btn-primary" id="btnSave">저장</button>
     </div>
@@ -1031,6 +1038,37 @@
     <div class="modal-foot" style="justify-content:center;">
       <button type="button" class="btn" data-close="deleteConfirmModal">취소</button>
       <button type="button" class="btn btn-danger" id="btnConfirmDelete">삭제</button>
+    </div>
+  </div>
+</div>
+
+<!-- 계약 해지(광고중 복귀) 확인 · 사유 입력 모달 -->
+<div class="modal-bg" id="cancelContractModal" style="z-index:270;">
+  <div class="modal" style="max-width:400px;">
+    <div class="modal-head">
+      <h3>↩️ 계약 해지 (광고중 복귀)</h3>
+      <button type="button" class="btn btn-sm" data-close="cancelContractModal">닫기</button>
+    </div>
+    <div class="modal-body" style="padding:14px 16px;">
+      <div id="cancelContractTarget" style="font-size:13px;font-weight:800;line-height:1.5;margin-bottom:10px;word-break:keep-all;"></div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:12px;word-break:keep-all;">계약이 해지되면 매물 잠금이 풀리고 상태가 <b style="color:var(--ink);">광고중</b>으로 돌아갑니다. 해지 사유는 매물 이력 메모에 기록됩니다.</div>
+      <div class="field" style="margin-bottom:10px;">
+        <label for="cancelContractReason" style="font-size:12px;font-weight:700;">해지 사유</label>
+        <select id="cancelContractReason">
+          <option>합의 해제</option>
+          <option>계약 취소</option>
+          <option>잔금 불이행</option>
+          <option>기타</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="cancelContractNote" style="font-size:12px;font-weight:700;">상세 메모 (선택)</label>
+        <input type="text" id="cancelContractNote" placeholder="예: 2026-12-26 양측 합의로 계약 해제" maxlength="200">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close="cancelContractModal">취소</button>
+      <button type="button" class="btn btn-primary" id="btnCancelContractConfirm">↩️ 계약 해지 · 광고중 복귀</button>
     </div>
   </div>
 </div>
@@ -1238,7 +1276,6 @@
       <!-- 탭 3: 업데이트 이력 -->
       <div id="sTabUpdates" style="display:none;">
         <div class="sec-heading" style="font-size:13px;font-weight:800;margin-bottom:4px;">📜 업데이트 이력</div>
-        <div class="field-hint" style="margin:0 0 10px;">버전 형식 YYYY.MM.DD.N — 비비맵 - 매물관리 · 매물분석 주요 배포 기록입니다.</div>
         <div id="updateHistoryBox" class="upd-list"></div>
       </div>
 
@@ -1265,9 +1302,9 @@
 
     <div id="authFormWrap">
       <div class="social-row">
-        <a class="btn btn-kakao" id="oauthKakao" href="api/auth/oauth/kakao">카카오로 계속하기</a>
-        <a class="btn btn-naver" id="oauthNaver" href="api/auth/oauth/naver">네이버로 계속하기</a>
-        <a class="btn btn-google" id="oauthGoogle" href="api/auth/oauth/google">구글로 계속하기</a>
+        <a class="btn btn-kakao" id="oauthKakao" href="api/auth/oauth/kakao"><span class="oauth-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#191919" d="M12 3C6.48 3 2 6.58 2 11c0 2.86 1.88 5.36 4.71 6.79-.21.77-.76 2.8-.87 3.23-.14.54.2.53.42.39.17-.11 2.75-1.87 3.86-2.63.61.09 1.24.13 1.88.13 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/></svg></span>카카오로 계속하기</a>
+        <a class="btn btn-naver" id="oauthNaver" href="api/auth/oauth/naver"><span class="oauth-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#fff" d="M16.273 12.845 7.376 6H4v12h3.727v-6.845L16.624 18H20V6h-3.727z"/></svg></span>네이버로 계속하기</a>
+        <a class="btn btn-google" id="oauthGoogle" href="api/auth/oauth/google"><span class="oauth-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.83z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.88-3c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.1-6.7-4.93H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.32a7.2 7.2 0 0 1 0-4.64V6.58H1.3a12 12 0 0 0 0 10.84l4-3.1z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.3 6.58l4 3.1C6.24 6.85 8.88 4.75 12 4.75z"/></svg></span>구글로 계속하기</a>
       </div>
       <div class="auth-divider">또는 이메일로 시작</div>
       <div class="auth-tabs">
@@ -1474,6 +1511,95 @@ function toast(msg) {
   toast._t = setTimeout(() => el.classList.remove("show"), 2200);
 }
 
+/* ── 비비맵 공용 커스텀 다이얼로그 (기본 alert/confirm/prompt 대체) ──
+   Promise 기반 · ESC/배경 클릭 취소 · 다크/라이트 테마 대응 */
+function _bibiDialogEl() {
+  var bg = document.getElementById("bibiDialogBg");
+  if (bg) return bg;
+  bg = document.createElement("div");
+  bg.id = "bibiDialogBg";
+  bg.setAttribute("role", "dialog");
+  bg.setAttribute("aria-modal", "true");
+  bg.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);";
+  bg.innerHTML = '<div id="bibiDialogCard" style="width:100%;max-width:360px;background:var(--card,var(--surface,#ffffff));color:var(--ink,#0f172a);border:1px solid var(--border,#e2e8f0);border-radius:16px;box-shadow:0 20px 50px rgba(2,6,23,.35);overflow:hidden;font-family:inherit;">'
+    + '<div id="bibiDialogTitle" style="padding:16px 18px 2px;font-size:15px;font-weight:800;"></div>'
+    + '<div id="bibiDialogMsg" style="padding:6px 18px 4px;font-size:13px;line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;"></div>'
+    + '<div id="bibiDialogInputWrap" style="display:none;padding:10px 18px 0;"><input id="bibiDialogInput" type="text" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:var(--surface,var(--card,#ffffff));color:var(--ink,#0f172a);font-size:14px;outline:none;"></div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;padding:14px 18px 16px;">'
+    + '<button type="button" id="bibiDialogCancel" style="min-height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:transparent;color:var(--ink,#0f172a);font-size:13px;font-weight:700;cursor:pointer;">취소</button>'
+    + '<button type="button" id="bibiDialogOk" style="min-height:36px;padding:0 16px;border-radius:10px;border:0;background:var(--accent,#2563eb);color:#fff;font-size:13px;font-weight:800;cursor:pointer;">확인</button>'
+    + '</div></div>';
+  document.body.appendChild(bg);
+  return bg;
+}
+function _bibiDialog(opts) {
+  opts = opts || {};
+  return new Promise(function (resolve) {
+    var bg = _bibiDialogEl();
+    var tEl = document.getElementById("bibiDialogTitle");
+    var mEl = document.getElementById("bibiDialogMsg");
+    var iWrap = document.getElementById("bibiDialogInputWrap");
+    var iEl = document.getElementById("bibiDialogInput");
+    var okBtn = document.getElementById("bibiDialogOk");
+    var cancelBtn = document.getElementById("bibiDialogCancel");
+    var kind = opts.kind || "alert";
+    tEl.textContent = opts.title || "비비맵";
+    mEl.textContent = opts.message || "";
+    mEl.style.display = opts.message ? "block" : "none";
+    okBtn.textContent = opts.okText || "확인";
+    okBtn.style.background = opts.danger ? "#dc2626" : "var(--accent,#2563eb)";
+    cancelBtn.style.display = kind === "alert" ? "none" : "inline-flex";
+    cancelBtn.textContent = opts.cancelText || "취소";
+    if (kind === "prompt") {
+      iWrap.style.display = "block";
+      iEl.value = opts.defaultValue || "";
+      iEl.placeholder = opts.placeholder || "";
+    } else {
+      iWrap.style.display = "none";
+    }
+    bg.style.display = "flex";
+    var prevKey = bg._bibiKey;
+    if (prevKey) { try { document.removeEventListener("keydown", prevKey); } catch (e) {} }
+    function close(val) {
+      bg.style.display = "none";
+      try { document.removeEventListener("keydown", onKey); } catch (e) {}
+      bg._bibiKey = null;
+      bg.onclick = null;
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      iEl.onkeydown = null;
+      resolve(val);
+    }
+    function onKey(ev) {
+      if (!ev) return;
+      if (ev.key === "Escape") {
+        if (ev.preventDefault) ev.preventDefault();
+        close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
+      } else if (ev.key === "Enter" && kind === "prompt") {
+        if (ev.preventDefault) ev.preventDefault();
+        close(iEl.value);
+      }
+    }
+    bg._bibiKey = onKey;
+    try { document.addEventListener("keydown", onKey); } catch (e) {}
+    bg.onclick = function (ev) {
+      if (ev && ev.target === bg) close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
+    };
+    okBtn.onclick = function () { close(kind === "alert" ? true : (kind === "prompt" ? iEl.value : true)); };
+    cancelBtn.onclick = function () { close(kind === "prompt" ? null : false); };
+    try { if (kind !== "alert" && cancelBtn.focus) cancelBtn.focus(); } catch (e) {}
+  });
+}
+function bibiAlert(message, opts) {
+  return _bibiDialog(Object.assign({ kind: "alert", title: "알림", message: message }, opts || {})).then(function () { return true; });
+}
+function bibiConfirm(message, opts) {
+  return _bibiDialog(Object.assign({ kind: "confirm", title: "확인", message: message }, opts || {}));
+}
+function bibiPrompt(message, opts) {
+  return _bibiDialog(Object.assign({ kind: "prompt", title: "입력", message: message }, opts || {}));
+}
+
 function fmtDateStr(raw) {
   const s = String(raw || "").replace(/[^0-9]/g, "");
   if (s.length === 8) return `${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}`;
@@ -1621,7 +1747,8 @@ function drawQuickPolygons(d, pos) {
 
 function fitAllMarkers(list) {
   if (!STATE.map || !window.kakao || !kakao.maps) return;
-  const mapEl = document.getElementById("map");
+  // 실제 카카오지도 DOM id는 kakaoMap — #map 은 항상 null 이라 setBounds 가 한 번도 안 불렸다.
+  const mapEl = document.getElementById("kakaoMap") || (STATE.map.getNode ? STATE.map.getNode() : null);
   if (!mapEl || mapEl.offsetWidth === 0 || mapEl.offsetHeight === 0) {
     STATE._pendingFitOnShow = true;
     return;
@@ -2385,7 +2512,7 @@ function renderRegistrySection(it, locked) {
   if (applyBtn) applyBtn.addEventListener("click", () => applyRegistryToLegal(it));
   const delBtn = box.querySelector("#btnRegistryDelete");
   if (delBtn) delBtn.addEventListener("click", async () => {
-    if (!confirm("이 매물의 등기부등본 분석·원본 PDF를 삭제할까요?")) return;
+    if (!(await bibiConfirm("이 매물의 등기부등본 분석·원본 PDF를 삭제할까요?", { title: "등기부등본 삭제", danger: true, okText: "삭제" }))) return;
     const r = await fetch(`api/manager/listings/${it.id}/registry-pdf`, { method: "DELETE" }).then(x => x.json()).catch(() => ({ ok: false }));
     if (!r.ok) { toast(r.error || "삭제 실패"); return; }
     await loadData();
@@ -2503,6 +2630,12 @@ function showAuthError(msg) {
   el.classList.add("show");
 }
 
+const OAUTH_BRAND_SVG = {
+  kakao: '<span class="oauth-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#191919" d="M12 3C6.48 3 2 6.58 2 11c0 2.86 1.88 5.36 4.71 6.79-.21.77-.76 2.8-.87 3.23-.14.54.2.53.42.39.17-.11 2.75-1.87 3.86-2.63.61.09 1.24.13 1.88.13 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/></svg></span>',
+  naver: '<span class="oauth-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#fff" d="M16.273 12.845 7.376 6H4v12h3.727v-6.845L16.624 18H20V6h-3.727z"/></svg></span>',
+  google: '<span class="oauth-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.83z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.88-3c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.1-6.7-4.93H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.32a7.2 7.2 0 0 1 0-4.64V6.58H1.3a12 12 0 0 0 0 10.84l4-3.1z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.3 6.58l4 3.1C6.24 6.85 8.88 4.75 12 4.75z"/></svg></span>'
+};
+
 function renderProviders() {
   const map = { kakao: ["oauthKakao", "카카오"], naver: ["oauthNaver", "네이버"], google: ["oauthGoogle", "구글"] };
   Object.entries(map).forEach(([k, [id, label]]) => {
@@ -2510,7 +2643,7 @@ function renderProviders() {
     if (!el) return;
     const on = Boolean(STATE.providers[k] && STATE.providers[k].enabled);
     el.classList.toggle("btn-social-off", !on);
-    el.textContent = on ? `${label}로 계속하기` : `${label} 로그인 (연동 준비 중)`;
+    el.innerHTML = `${OAUTH_BRAND_SVG[k] || ""}<span>${on ? `${label}로 계속하기` : `${label} 로그인 (연동 준비 중)`}</span>`;
   });
 }
 
@@ -2646,8 +2779,10 @@ async function submitAuthForm(e) {
 async function logoutUser() {
   document.querySelectorAll(".modal-bg.show, .modal-bg.open").forEach(m => {
     m.classList.remove("show", "open");
-    m.style.display = "none";
+    // 인라인 display:none 을 남기면 재로그인 뒤 모달이 영영 안 열리므로 반드시 초기화한다.
+    m.style.display = "";
   });
+  try { sessionStorage.removeItem("bibi_settings_autoshown_v1"); } catch (e) {}
   try { if (typeof _authBC !== "undefined" && _authBC) _authBC.postMessage({ type: "logout" }); } catch (e) {}
   await fetch("api/auth/logout", { method: "POST" });
   STATE.user = null;
@@ -2706,7 +2841,13 @@ async function loadData() {
   renderList();
 }
 
-function openModal(id) { document.getElementById(id).classList.add("open"); }
+function openModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  // 이전 logoutUser() 등에서 남은 인라인 display:none 을 안전하게 초기화
+  if (el.style) el.style.display = "";
+  el.classList.add("open");
+}
 function closeModal(id) {
   if (id === "roadviewModal") {
     if (STATE._roadviewOn) toggleManagerRoadview(false, true);
@@ -2716,7 +2857,9 @@ function closeModal(id) {
     const mx = document.getElementById("btnRoadviewMax");
     if (mx) mx.textContent = "⤢ 최대화";
   }
-  document.getElementById(id).classList.remove("open");
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove("open");
 }
 
 function sqmToInputVal(sqm) {
@@ -2986,7 +3129,7 @@ function renderListingPhotos(it, locked) {
       btn.addEventListener("click", async () => {
         const i = Number(btn.dataset.delPhoto);
         const ph = photos[i];
-        if (!ph || !confirm("이 사진을 삭제할까요?")) return;
+        if (!ph || !(await bibiConfirm("이 사진을 삭제할까요?", { title: "사진 삭제", danger: true, okText: "삭제" }))) return;
         const r = await fetch(`api/manager/listings/${it.id}/photos`, {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
@@ -3075,7 +3218,7 @@ function openEditModal(id) {
   if (doneBtn) {
     doneBtn.style.display = it.status === "계약진행" ? "inline-flex" : "none";
     doneBtn.onclick = async () => {
-      if (!confirm("이 매물을 거래완료로 전환할까요? 전환 후에는 다시 바꿀 수 없습니다.")) return;
+      if (!(await bibiConfirm("이 매물을 거래완료로 전환할까요? 전환 후에는 다시 바꿀 수 없습니다.", { title: "거래완료 전환", okText: "거래완료 전환" }))) return;
       const r = await fetch(`api/manager/listings/${it.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -3086,6 +3229,11 @@ function openEditModal(id) {
       openEditModal(it.id);
       toast("거래완료로 전환했어요!");
     };
+  }
+  const cancelContractBtn = document.getElementById("btnCancelContract");
+  if (cancelContractBtn) {
+    cancelContractBtn.style.display = it.status === "계약진행" ? "inline-flex" : "none";
+    cancelContractBtn.onclick = () => openCancelContractModal(it);
   }
   setOfficialReadonly(false);
   setListingFormLocked(locked);
@@ -3274,6 +3422,44 @@ async function confirmDeleteListing() {
 }
 document.getElementById("btnConfirmDelete").addEventListener("click", confirmDeleteListing);
 
+/* 계약진행 → 계약 해지(광고중 복귀): 커스텀 확인 모달 + 사유 입력 → 광고중으로 복귀(잠금 해제 + 이력 메모) */
+let _cancelContractTarget = null;
+function openCancelContractModal(it) {
+  if (!it) return;
+  _cancelContractTarget = it;
+  const t = document.getElementById("cancelContractTarget");
+  if (t) t.textContent = `${it.title || "매물"} · ${it.address || ""}`;
+  const sel = document.getElementById("cancelContractReason");
+  if (sel) sel.value = "합의 해제";
+  const note = document.getElementById("cancelContractNote");
+  if (note) note.value = "";
+  openModal("cancelContractModal");
+}
+async function submitCancelContract() {
+  const it = _cancelContractTarget;
+  if (!it) return;
+  const sel = document.getElementById("cancelContractReason");
+  const noteEl = document.getElementById("cancelContractNote");
+  const reason = (sel && sel.value) ? sel.value : "합의 해제";
+  const note = noteEl ? String(noteEl.value || "").trim() : "";
+  const ex = parseExtra(it);
+  const hist = Array.isArray(ex.status_history) ? ex.status_history.slice() : [];
+  hist.push({ from: "계약진행", to: "광고중", action: "계약 해지(광고중 복귀)", reason, note, at: new Date().toISOString() });
+  ex.status_history = hist;
+  const r = await fetch(`api/manager/listings/${it.id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "광고중", reason, note, extra_json: ex }),
+  }).then(x => x.json());
+  if (!r.ok) { toast(r.error || "계약 해지 실패"); return; }
+  closeModal("cancelContractModal");
+  await loadData();
+  openEditModal(it.id);
+  toast("계약을 해지하고 광고중으로 되돌렸어요!");
+}
+const _btnCancelContractConfirm = document.getElementById("btnCancelContractConfirm");
+if (_btnCancelContractConfirm) _btnCancelContractConfirm.addEventListener("click", submitCancelContract);
+
 function buildAdContent(it, tab) {
   const s = STATE.settings || {};
   const priceStr = priceText(it);
@@ -3414,24 +3600,73 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
-  { ver: "2026.12.26.1", date: "2026-12-26", title: "추정가 정확도·도로명 주소·로드뷰·매물관리 UX 22건", body: "자기거래 제외·노후 건물 잔존가치 하한 20%·면적 유사도 가중으로 추정가를 보정하고, 도로명 주소를 지번·PNU로 역변환해 조회합니다. 건축 인허가 이력(대수선·증축·개축·용도변경) 리모델링 배지, 유사거래 거래유형 배지·필터, 로드뷰 아이콘 버튼·크기조절·시야각 표시, 설정 업데이트 이력, 로그아웃 시 열린 탭 자동 닫기를 추가했습니다." },
-  { ver: "2026.12.25.4", date: "2026-12-25", title: "법정 서식·중개사무소 검색·이메일 인증·모바일 버튼 수정", body: "법정 확인·설명서 4종과 거래계약서 서식, 브이월드 기반 중개사무소·소속 공인중개사·보조원 검색, 이메일 인증번호 발송, 모바일 좌하단 버튼 겹침 수정을 반영했습니다." },
-  { ver: "2026.12.25.3", date: "2026-12-25", title: "Supabase 영구 DB·카카오 로그인·등기부 PDF 자동 분석", body: "계정·매물·서식을 Supabase에 영구 저장하고 카카오 로그인을 연동했습니다. 등기부등본 PDF를 올리면 소유자·근저당·주의 권리를 자동으로 정리합니다." },
-  { ver: "2026.12.25.2", date: "2026-12-25", title: "비비맵 - 매물관리 오픈(공인중개사용)", body: "같은 서버에 /manager 매물관리 앱(매물 CRUD·지도 핀·광고 문구·매물분석 연동)과 /admin 관리자 콘솔을 공개했습니다." },
-  { ver: "2026.12.25.1", date: "2026-12-25", title: "추정가 적산법·토지·건물·실거래·유사거래 탭 개편", body: "비비맵 - 매물분석에 독립 적산법 추정가, 개별공시지가 25년 추이, 층별 임대 추정, 공시지가 배수 비교사례 지도 핀을 반영했습니다." },
-  { ver: "2026.12.24.1", date: "2026-12-24", title: "비비맵 - 매물분석 리브랜딩 및 Cloudtype 서울 배포", body: "피클 미니앱에서 독립 웹앱으로 전환해 Cloudtype 서울 서버에 올렸습니다. 카카오맵·필지 경계·토지이음·건축물대장·실거래 연동이 들어갔습니다." },
-  { ver: "2026.12.21.1", date: "2026-12-21", title: "비비 부동산 지도탐색 미니앱 시작", body: "사직동 지도와 매물·실거래·공적 자료 조회를 갖춘 비비맵 미니앱을 만들었습니다." },
+  { ver: "2026.12.26.2", date: "2026-12-26", title: "매물관리·매물분석 17건 개선", items: [
+    "계약진행 매물에 '계약 해지(광고중 복귀)' 버튼 — 해지 사유 입력 후 광고중 복귀, 이력 메모 기록",
+    "모든 화면의 기본 alert·confirm·prompt를 비비맵 커스텀 모달로 교체 (ESC·배경 클릭 취소)",
+    "카카오·네이버·구글 로그인 버튼에 공식 브랜드 SVG 아이콘 표시",
+    "유사거래 안내 버튼을 추정가 ? 아이콘과 같은 디자인으로 통일",
+    "집합건물(연립·다세대·아파트·오피스텔) 추정가에 (전용 ○평 · 1세대 기준) 표시",
+    "공동주택 '적정 매매·전세·월세 시세' 카드 + 유사거래 전·월세 거래·필터 연동",
+    "직방 빌라(연립·다세대)·오피스텔·원룸 실시간 매물 연동",
+    "현재 필지 압정 핀을 단색 플랫 SVG로 정리 (광택 원 제거·바늘 축소)",
+    "토지 필지에서 층별 적정 임대 추정 카드 숨김",
+    "사업성 분석 — 토지이음 장애 시 국토계획법 시행령 상한 폴백 + 임대수익·수익률 추정",
+    "토지 필지에서 주변 상가 매물 제거, '토지 매물은 네이버 부동산·콘마켓에서 확인' 안내만 표시",
+    "추정가 산정 기준 팝업의 중복 설명 문장 삭제",
+    "'지금 새로 지으면 드는 비용' 긴 설명을 ? 도움말 풍선으로 교체",
+    "업데이트 이력 — 짧은 번호 항목 + 최신 버전만 펼치는 아코디언",
+    "업데이트 이력 상단 안내 문구 삭제",
+    "로그아웃 후 설정·모달이 안 열리던 버그 수정",
+    "지도 전체보기(fitAllMarkers)가 모든 매물 핀을 한눈에 맞추도록 kakaoMap 요소 수정",
+  ] },
+  { ver: "2026.12.26.1", date: "2026-12-26", title: "추정가 정확도·도로명 주소·로드뷰·매물관리 UX 22건", items: [
+    "추정가 자기거래 제외·노후 건물 잔존가치 하한 20%·면적 유사도 가중 보정",
+    "도로명 주소를 지번·PNU로 역변환해 조회",
+    "건축 인허가 이력(대수선·증축·개축·용도변경) 리모델링 배지",
+    "유사거래 거래유형 배지·필터",
+    "로드뷰 아이콘 버튼·크기조절·시야각 표시",
+    "설정 업데이트 이력, 로그아웃 시 열린 탭 자동 닫기",
+  ] },
+  { ver: "2026.12.25.4", date: "2026-12-25", title: "법정 서식·중개사무소 검색·이메일 인증·모바일 버튼 수정", items: [
+    "법정 확인·설명서 4종과 거래계약서 서식",
+    "브이월드 기반 중개사무소·소속 공인중개사·보조원 검색",
+    "회원가입 이메일 인증번호 발송",
+    "모바일 좌하단 버튼 겹침 수정",
+  ] },
+  { ver: "2026.12.25.3", date: "2026-12-25", title: "Supabase 영구 DB·카카오 로그인·등기부 PDF 자동 분석", items: [
+    "계정·매물·서식을 Supabase에 영구 저장",
+    "카카오 로그인 연동",
+    "등기부등본 PDF 자동 분석 (소유자·근저당·주의 권리)",
+  ] },
+  { ver: "2026.12.25.2", date: "2026-12-25", title: "비비맵 - 매물관리 오픈(공인중개사용)", items: [
+    "/manager 매물관리 앱(매물 CRUD·지도 핀·광고 문구·매물분석 연동) 공개",
+    "/admin 관리자 콘솔 공개",
+  ] },
+  { ver: "2026.12.25.1", date: "2026-12-25", title: "추정가 적산법·토지·건물·실거래·유사거래 탭 개편", items: [
+    "독립 적산법 추정가와 비교사례 지도 핀",
+    "개별공시지가 25년 추이 차트",
+    "층별 임대 추정",
+  ] },
+  { ver: "2026.12.24.1", date: "2026-12-24", title: "비비맵 - 매물분석 리브랜딩 및 Cloudtype 서울 배포", items: [
+    "피클 미니앱에서 독립 웹앱으로 전환, Cloudtype 서울 서버 배포",
+    "카카오맵·필지 경계·토지이음·건축물대장·실거래 연동",
+  ] },
+  { ver: "2026.12.21.1", date: "2026-12-21", title: "비비 부동산 지도탐색 미니앱 시작", items: [
+    "사직동 지도와 매물·실거래·공적 자료 조회를 갖춘 비비맵 미니앱 제작",
+  ] },
 ];
 
 function renderUpdateHistory() {
   const box = document.getElementById("updateHistoryBox");
   if (!box) return;
-  box.innerHTML = UPDATE_HISTORY.map((u, i) => `
-    <div class="upd-item${i === 0 ? " latest" : ""}">
-      <div class="upd-head"><span class="upd-ver">v${esc(u.ver)}</span><span class="upd-date">${esc(u.date)}</span></div>
-      <div class="upd-title">${esc(u.title)}</div>
-      <div class="upd-body">${esc(u.body)}</div>
-    </div>`).join("");
+  box.innerHTML = UPDATE_HISTORY.map((u, i) => {
+    const lines = Array.isArray(u.items) ? u.items : (u.body ? [u.body] : []);
+    return `
+    <details class="upd-item${i === 0 ? " latest" : ""}"${i === 0 ? " open" : ""}>
+      <summary class="upd-head"><span class="upd-ver">v${esc(u.ver)}</span><span class="upd-date">${esc(u.date)}</span>${u.title ? `<span class="upd-title">${esc(u.title)}</span>` : ""}<span class="upd-caret" aria-hidden="true">▾</span></summary>
+      <ol class="upd-lines">${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ol>
+    </details>`;
+  }).join("");
 }
 
 function switchSettingsTab(tab) {

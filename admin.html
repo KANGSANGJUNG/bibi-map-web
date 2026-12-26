@@ -112,6 +112,95 @@ function toast(msg) {
   clearTimeout(toast._t);
   toast._t = setTimeout(() => el.classList.remove("show"), 2200);
 }
+
+/* ── 비비맵 공용 커스텀 다이얼로그 (기본 alert/confirm/prompt 대체) ──
+   Promise 기반 · ESC/배경 클릭 취소 · 다크/라이트 테마 대응 */
+function _bibiDialogEl() {
+  var bg = document.getElementById("bibiDialogBg");
+  if (bg) return bg;
+  bg = document.createElement("div");
+  bg.id = "bibiDialogBg";
+  bg.setAttribute("role", "dialog");
+  bg.setAttribute("aria-modal", "true");
+  bg.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);";
+  bg.innerHTML = '<div id="bibiDialogCard" style="width:100%;max-width:360px;background:var(--card,var(--surface,#ffffff));color:var(--ink,#0f172a);border:1px solid var(--border,#e2e8f0);border-radius:16px;box-shadow:0 20px 50px rgba(2,6,23,.35);overflow:hidden;font-family:inherit;">'
+    + '<div id="bibiDialogTitle" style="padding:16px 18px 2px;font-size:15px;font-weight:800;"></div>'
+    + '<div id="bibiDialogMsg" style="padding:6px 18px 4px;font-size:13px;line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;"></div>'
+    + '<div id="bibiDialogInputWrap" style="display:none;padding:10px 18px 0;"><input id="bibiDialogInput" type="text" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:var(--surface,var(--card,#ffffff));color:var(--ink,#0f172a);font-size:14px;outline:none;"></div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;padding:14px 18px 16px;">'
+    + '<button type="button" id="bibiDialogCancel" style="min-height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:transparent;color:var(--ink,#0f172a);font-size:13px;font-weight:700;cursor:pointer;">취소</button>'
+    + '<button type="button" id="bibiDialogOk" style="min-height:36px;padding:0 16px;border-radius:10px;border:0;background:var(--accent,#2563eb);color:#fff;font-size:13px;font-weight:800;cursor:pointer;">확인</button>'
+    + '</div></div>';
+  document.body.appendChild(bg);
+  return bg;
+}
+function _bibiDialog(opts) {
+  opts = opts || {};
+  return new Promise(function (resolve) {
+    var bg = _bibiDialogEl();
+    var tEl = document.getElementById("bibiDialogTitle");
+    var mEl = document.getElementById("bibiDialogMsg");
+    var iWrap = document.getElementById("bibiDialogInputWrap");
+    var iEl = document.getElementById("bibiDialogInput");
+    var okBtn = document.getElementById("bibiDialogOk");
+    var cancelBtn = document.getElementById("bibiDialogCancel");
+    var kind = opts.kind || "alert";
+    tEl.textContent = opts.title || "비비맵";
+    mEl.textContent = opts.message || "";
+    mEl.style.display = opts.message ? "block" : "none";
+    okBtn.textContent = opts.okText || "확인";
+    okBtn.style.background = opts.danger ? "#dc2626" : "var(--accent,#2563eb)";
+    cancelBtn.style.display = kind === "alert" ? "none" : "inline-flex";
+    cancelBtn.textContent = opts.cancelText || "취소";
+    if (kind === "prompt") {
+      iWrap.style.display = "block";
+      iEl.value = opts.defaultValue || "";
+      iEl.placeholder = opts.placeholder || "";
+    } else {
+      iWrap.style.display = "none";
+    }
+    bg.style.display = "flex";
+    var prevKey = bg._bibiKey;
+    if (prevKey) { try { document.removeEventListener("keydown", prevKey); } catch (e) {} }
+    function close(val) {
+      bg.style.display = "none";
+      try { document.removeEventListener("keydown", onKey); } catch (e) {}
+      bg._bibiKey = null;
+      bg.onclick = null;
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      iEl.onkeydown = null;
+      resolve(val);
+    }
+    function onKey(ev) {
+      if (!ev) return;
+      if (ev.key === "Escape") {
+        if (ev.preventDefault) ev.preventDefault();
+        close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
+      } else if (ev.key === "Enter" && kind === "prompt") {
+        if (ev.preventDefault) ev.preventDefault();
+        close(iEl.value);
+      }
+    }
+    bg._bibiKey = onKey;
+    try { document.addEventListener("keydown", onKey); } catch (e) {}
+    bg.onclick = function (ev) {
+      if (ev && ev.target === bg) close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
+    };
+    okBtn.onclick = function () { close(kind === "alert" ? true : (kind === "prompt" ? iEl.value : true)); };
+    cancelBtn.onclick = function () { close(kind === "prompt" ? null : false); };
+    try { if (kind !== "alert" && cancelBtn.focus) cancelBtn.focus(); } catch (e) {}
+  });
+}
+function bibiAlert(message, opts) {
+  return _bibiDialog(Object.assign({ kind: "alert", title: "알림", message: message }, opts || {})).then(function () { return true; });
+}
+function bibiConfirm(message, opts) {
+  return _bibiDialog(Object.assign({ kind: "confirm", title: "확인", message: message }, opts || {}));
+}
+function bibiPrompt(message, opts) {
+  return _bibiDialog(Object.assign({ kind: "prompt", title: "입력", message: message }, opts || {}));
+}
 function fmtPriceMan(man) {
   const n = Number(man || 0);
   if (!n) return "-";
@@ -160,7 +249,7 @@ async function updateUser(uid, body, label) {
 }
 
 async function deleteUser(uid, name) {
-  if (!confirm(`'${name}' 계정을 삭제할까요? (등록 매물 0건 확인됨 · 복구 불가)`)) return;
+  if (!(await bibiConfirm(`'${name}' 계정을 삭제할까요? (등록 매물 0건 확인됨 · 복구 불가)`, { title: "계정 삭제", danger: true, okText: "삭제" }))) return;
   const res = await fetch(`api/admin/users/${uid}`, { method: "DELETE" }).then(r => r.json());
   if (!res.ok) { toast(res.error || "삭제 실패"); return; }
   toast("계정을 삭제했어요!");
