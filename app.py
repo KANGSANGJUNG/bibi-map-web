@@ -8592,13 +8592,23 @@ def _ocr_unpack_result(res):
     return boxes, txts, type(res).__name__
 
 
-def _pdf_ocr_text(raw: bytes, diag=None):
+def _pdf_ocr_text(raw: bytes, diag=None, progress_cb=None):
     """PDF를 페이지 이미지로 렌더링해 한글 OCR로 읽는다(RapidOCR · PP-OCRv5 Korean). 실패 시 빈 문자열.
-    페이지별 예외는 삼키지 않고 diag(page_errs)와 반환 오류 문자열로 남긴다."""
+    페이지별 예외는 삼키지 않고 diag(page_errs)와 반환 오류 문자열로 남긴다.
+    progress_cb(선택): 페이지 시작/완료마다 (done_pages, total_pages)로 호출(작업 상태 표시용)."""
     global _OCR_RUN_LOCK
     if _OCR_RUN_LOCK is None:
         import threading
         _OCR_RUN_LOCK = threading.Lock()
+
+    def _ocr_progress(done, total):
+        if progress_cb is None:
+            return
+        try:
+            progress_cb(int(done), int(total))
+        except Exception:
+            pass
+
     d = diag if diag is not None else {}
     d["stage"] = "start"
     d["rss_before_mb"] = _ocr_rss_mb()
@@ -8640,6 +8650,7 @@ def _pdf_ocr_text(raw: bytes, diag=None):
         d["page_count"] = int(doc.page_count)
         n = min(doc.page_count, OCR_MAX_PAGES)
         d["ocr_pages"] = int(n)
+        _ocr_progress(0, int(n))
         for i in range(n):
             info = {"i": i + 1}
             pages_info.append(info)
@@ -8696,6 +8707,7 @@ def _pdf_ocr_text(raw: bytes, diag=None):
                 d["page_errs"] = page_errs
                 d["peak_rss_mb"] = _ocr_peak_rss_mb()
                 _ocr_diag_save(d)
+                _ocr_progress(i + 1, int(n))
     finally:
         try:
             doc.close()
@@ -8715,8 +8727,9 @@ def _pdf_ocr_text(raw: bytes, diag=None):
     return text, ""
 
 
-def _pdf_extract_text_auto(raw: bytes):
+def _pdf_extract_text_auto(raw: bytes, progress_cb=None):
     """일반 텍스트 추출 → 0자·너무 짧으면 자동으로 페이지 이미지 OCR로 전환.
+    progress_cb(선택)는 OCR로 전환된 경우에만 페이지 진행마다 호출된다.
 
     반환: (text, mode) — mode: 'text' | 'ocr' | 'none'
     OCR 실패 사유(비민감)는 전역 _PDF_LAST_OCR_ERR(최대 280자)와 _PDF_LAST_OCR_DIAG에 남긴다(기존 호출처 2-튜플 호환).
@@ -8730,7 +8743,7 @@ def _pdf_extract_text_auto(raw: bytes):
         _ocr_diag_save(_PDF_LAST_OCR_DIAG)
         return text, "text"
     diag = {}
-    ocr_text, ocr_err = _pdf_ocr_text(raw, diag)
+    ocr_text, ocr_err = _pdf_ocr_text(raw, diag, progress_cb=progress_cb)
     _PDF_LAST_OCR_DIAG = diag
     if ocr_text and len(ocr_text.strip()) >= 40:
         return ocr_text, "ocr"
@@ -10681,6 +10694,167 @@ def _registry_ex_from_row(old):
         return {}
 
 
+import threading as _reg_threading
+import uuid as _reg_uuid
+
+# ── 등기부 PDF 비동기 OCR 작업(핫픽스) ─────────────────────────────────────────
+# Cloudtype 앞단 프록시가 30~60초 동기 응답을 끊는 문제 때문에, 업로드 검증만 동기로 끝내고
+# 무거운 OCR·파싱·DB 저장은 백그라운드 스레드에서 돌린다. 상태는 메모리에만 TTL 10분 보관.
+_REGISTRY_JOBS = {}
+_REGISTRY_JOBS_LOCK = _reg_threading.Lock()
+_REGISTRY_JOB_TTL_SEC = 600
+_REGISTRY_JOB_MAX = 50
+
+
+def _registry_job_cleanup_locked(now=None):
+    now = now if now is not None else time.time()
+    try:
+        dead = []
+        for k, v in _REGISTRY_JOBS.items():
+            ts = float((v or {}).get("updated_ts") or (v or {}).get("created_ts") or 0)
+            if now - ts > _REGISTRY_JOB_TTL_SEC:
+                dead.append(k)
+        for k in dead:
+            _REGISTRY_JOBS.pop(k, None)
+        if len(_REGISTRY_JOBS) > _REGISTRY_JOB_MAX:
+            ordered = sorted(_REGISTRY_JOBS.items(), key=lambda kv: (kv[1] or {}).get("created_ts") or 0)
+            for k, _v in ordered[: len(_REGISTRY_JOBS) - _REGISTRY_JOB_MAX]:
+                _REGISTRY_JOBS.pop(k, None)
+    except Exception:
+        pass
+
+
+def _registry_job_public(job):
+    """작업 상태 공개 JSON — 완료(done)일 때만 기존 POST와 동일한 result를 담는다."""
+    status = job.get("status") or "queued"
+    out = {
+        "ok": status != "error",
+        "job_id": job.get("job_id") or "",
+        "status": status,
+        "done_pages": int(job.get("done_pages") or 0),
+        "total_pages": int(job.get("total_pages") or 0),
+        "message": job.get("message") or "",
+    }
+    if status == "done":
+        res = job.get("result") or {}
+        out["result"] = res
+        out["ok"] = bool(res.get("ok", True))
+    elif status == "error":
+        out["error"] = job.get("error") or "등기부 분석 중 오류"
+    return out
+
+
+def _registry_analyze_and_store(lid, raw, filename, progress_cb=None, conn=None):
+    """등기부 PDF 텍스트/OCR 추출 → 파싱 → 원본 저장 → 매물 extra_json 갱신. 기존 동기 POST 응답 본문을 반환."""
+    own = conn is None
+    if conn is None:
+        conn = _get_listings_db()
+    try:
+        old = supabase_store.get_listing(lid) if supabase_store.is_enabled() else conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        if not old:
+            raise RuntimeError("매물을 찾을 수 없습니다.")
+        ex = _registry_ex_from_row(old)
+        prev = ex.get("registry") if isinstance(ex.get("registry"), dict) else {}
+        text, extract_mode = _pdf_extract_text_auto(raw, progress_cb=progress_cb)
+        parsed = parse_registry_text(text) if text and len(text.strip()) >= 20 else None
+        warnings = list(parsed.get("warnings") or []) if parsed else []
+        if parsed:
+            summary = dict(parsed)
+        else:
+            summary = {
+                "owner": {}, "owners": [], "cautions": [], "mortgages": [], "max_claim_total": 0,
+                "other_rights": [], "viewed_at": "", "property_kind": "확인 안 됨", "address": "",
+                "text_chars": len((text or "").strip()),
+            }
+            warnings.append("PDF에서 글자를 읽지 못했습니다(스캔 이미지 PDF이고 OCR로도 글자를 읽지 못했어요). 원본 PDF 보기만 가능합니다.")
+        if extract_mode == "ocr":
+            warnings.append("글자가 아닌 이미지(조각) PDF라 한글 OCR로 읽었습니다. 숫자·이름이 일부 틀릴 수 있으니 원본과 대조해 주세요.")
+        ocr_err_txt = (_PDF_LAST_OCR_ERR or "")[:160]
+        if ocr_err_txt and extract_mode != "ocr":
+            warnings.append("OCR 진단: " + ocr_err_txt)
+        summary["ocr_error"] = ocr_err_txt
+        summary["extract_mode"] = extract_mode
+        summary["parsed"] = bool(parsed)
+        summary["uploaded_at"] = _now_iso()
+        summary["file_name"] = str(filename or "registry.pdf")[:120]
+        summary["file_size"] = len(raw)
+        summary["file_url"] = prev.get("file_url") or ""
+        summary["file_path"] = prev.get("file_path") or ""
+        if not summary.get("file_name"):
+            summary["file_name"] = prev.get("file_name") or ""
+        stored_new = False
+        if supabase_store.is_enabled():
+            try:
+                up = supabase_store.upload_listing_registry(lid, raw)
+                summary["file_url"] = up.get("url") or ""
+                summary["file_path"] = up.get("path") or ""
+                stored_new = True
+                if prev.get("file_path") and prev.get("file_path") != summary["file_path"]:
+                    supabase_store.delete_listing_registry(prev.get("file_path"))
+            except Exception as e:
+                warnings.append(f"원본 PDF 저장소 업로드 실패(요약은 저장됨): {str(e)[:120]}")
+        else:
+            warnings.append("로컬 저장 모드에서는 원본 PDF 보관을 지원하지 않아 요약만 저장했습니다.")
+        summary["warnings"] = warnings
+        ex["registry"] = summary
+        ex_str = json.dumps(ex, ensure_ascii=False)
+        if supabase_store.is_enabled():
+            updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _now_iso()})
+            return {"ok": True, "registry": summary, "stored_new": stored_new, "listing": updated}
+        conn.execute("UPDATE listings SET extra_json=?, updated_at=? WHERE id=?", (ex_str, _now_iso(), lid))
+        conn.commit()
+        row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        return {"ok": True, "registry": summary, "stored_new": stored_new, "listing": _row_to_listing(row)}
+    finally:
+        if own:
+            _close_db(conn)
+
+
+def _registry_run_job(job_id, lid, raw, filename):
+    """백그라운드 스레드: 기존 OCR 파이프라인을 그대로 돌리고 진행 상태를 _REGISTRY_JOBS에 기록."""
+    with _REGISTRY_JOBS_LOCK:
+        job = _REGISTRY_JOBS.get(job_id)
+        if not job:
+            return
+        job["status"] = "running"
+        job["message"] = "등기부 분석 중…"
+        job["updated_ts"] = time.time()
+
+    def _progress(done, total):
+        with _REGISTRY_JOBS_LOCK:
+            j = _REGISTRY_JOBS.get(job_id)
+            if not j:
+                return
+            if total and int(total) > 0:
+                j["total_pages"] = int(total)
+            j["done_pages"] = int(done)
+            j["updated_ts"] = time.time()
+
+    try:
+        result = _registry_analyze_and_store(lid, raw, filename, progress_cb=_progress)
+        with _REGISTRY_JOBS_LOCK:
+            j = _REGISTRY_JOBS.get(job_id)
+            if j:
+                j["status"] = "done"
+                j["message"] = "등기부 분석 완료"
+                j["result"] = result
+                if int(j.get("total_pages") or 0) > 0:
+                    j["done_pages"] = int(j.get("total_pages") or 0)
+                j["updated_ts"] = time.time()
+    except Exception as exc:
+        try:
+            app.logger.warning("registry pdf async job failed: %s", str(exc)[:200])
+        except Exception:
+            pass
+        with _REGISTRY_JOBS_LOCK:
+            j = _REGISTRY_JOBS.get(job_id)
+            if j:
+                j["status"] = "error"
+                j["error"] = ("등기부 분석 중 오류: " + str(exc))[:280]
+                j["message"] = ""
+                j["updated_ts"] = time.time()
+
+
 @app.post("/api/manager/listings/<int:lid>/registry-pdf")
 def manager_upload_registry_pdf(lid: int):
     conn = _get_listings_db()
@@ -10705,60 +10879,63 @@ def manager_upload_registry_pdf(lid: int):
             return jsonify(ok=False, error="등기부 PDF는 10MB 이하만 업로드할 수 있습니다."), 400
         if not raw.lstrip()[:5].startswith(b"%PDF"):
             return jsonify(ok=False, error="PDF 파일만 올릴 수 있습니다. 인터넷등기소에서 받은 등기부등본 PDF를 선택해 주세요."), 400
-        ex = _registry_ex_from_row(old)
-        prev = ex.get("registry") if isinstance(ex.get("registry"), dict) else {}
-        text, extract_mode = _pdf_extract_text_auto(raw)
-        parsed = parse_registry_text(text) if text and len(text.strip()) >= 20 else None
-        warnings = list(parsed.get("warnings") or []) if parsed else []
-        if parsed:
-            summary = dict(parsed)
-        else:
-            summary = {
-                "owner": {}, "owners": [], "cautions": [], "mortgages": [], "max_claim_total": 0,
-                "other_rights": [], "viewed_at": "", "property_kind": "확인 안 됨", "address": "",
-                "text_chars": len((text or "").strip()),
-            }
-            warnings.append("PDF에서 글자를 읽지 못했습니다(스캔 이미지 PDF이고 OCR로도 글자를 읽지 못했어요). 원본 PDF 보기만 가능합니다.")
-        if extract_mode == "ocr":
-            warnings.append("글자가 아닌 이미지(조각) PDF라 한글 OCR로 읽었습니다. 숫자·이름이 일부 틀릴 수 있으니 원본과 대조해 주세요.")
-        ocr_err_txt = (_PDF_LAST_OCR_ERR or "")[:160]
-        if ocr_err_txt and extract_mode != "ocr":
-            warnings.append("OCR 진단: " + ocr_err_txt)
-        summary["ocr_error"] = ocr_err_txt
-        summary["extract_mode"] = extract_mode
-        summary["parsed"] = bool(parsed)
-        summary["uploaded_at"] = _now_iso()
-        summary["file_name"] = str(f.filename or "registry.pdf")[:120]
-        summary["file_size"] = len(raw)
-        summary["file_url"] = prev.get("file_url") or ""
-        summary["file_path"] = prev.get("file_path") or ""
-        if not summary.get("file_name"):
-            summary["file_name"] = prev.get("file_name") or ""
-        stored_new = False
-        if supabase_store.is_enabled():
-            try:
-                up = supabase_store.upload_listing_registry(lid, raw)
-                summary["file_url"] = up.get("url") or ""
-                summary["file_path"] = up.get("path") or ""
-                stored_new = True
-                if prev.get("file_path") and prev.get("file_path") != summary["file_path"]:
-                    supabase_store.delete_listing_registry(prev.get("file_path"))
-            except Exception as e:
-                warnings.append(f"원본 PDF 저장소 업로드 실패(요약은 저장됨): {str(e)[:120]}")
-        else:
-            warnings.append("로컬 저장 모드에서는 원본 PDF 보관을 지원하지 않아 요약만 저장했습니다.")
-        summary["warnings"] = warnings
-        ex["registry"] = summary
-        ex_str = json.dumps(ex, ensure_ascii=False)
-        if supabase_store.is_enabled():
-            updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _now_iso()})
-            return jsonify(ok=True, registry=summary, stored_new=stored_new, listing=updated)
-        conn.execute("UPDATE listings SET extra_json=?, updated_at=? WHERE id=?", (ex_str, _now_iso(), lid))
-        conn.commit()
-        row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
-        return jsonify(ok=True, registry=summary, stored_new=stored_new, listing=_row_to_listing(row))
+        fname = str(f.filename or "registry.pdf")[:120]
+        async_wanted = str(request.args.get("async") or "").strip().lower() in ("1", "true", "yes", "on")
+        if async_wanted:
+            now = time.time()
+            job_id = _reg_uuid.uuid4().hex
+            with _REGISTRY_JOBS_LOCK:
+                _registry_job_cleanup_locked(now)
+                _REGISTRY_JOBS[job_id] = {
+                    "job_id": job_id,
+                    "lid": int(lid),
+                    "user_id": u["id"],
+                    "status": "queued",
+                    "done_pages": 0,
+                    "total_pages": 0,
+                    "message": "등기부 분석 준비 중…",
+                    "result": None,
+                    "error": "",
+                    "created_ts": now,
+                    "updated_ts": now,
+                }
+            th = _reg_threading.Thread(target=_registry_run_job, args=(job_id, int(lid), raw, fname), daemon=True)
+            th.start()
+            return jsonify(ok=True, pending=True, job_id=job_id, status="queued", done_pages=0, total_pages=0, message="등기부 분석 준비 중…"), 202
+        return jsonify(_registry_analyze_and_store(int(lid), raw, fname, conn=conn))
     except Exception as exc:
         return jsonify(ok=False, error=f"등기부 분석 중 오류: {exc}"), 500
+    finally:
+        _close_db(conn)
+
+
+@app.get("/api/manager/listings/<int:lid>/registry-pdf/status/<job_id>")
+def manager_registry_pdf_status(lid: int, job_id: str):
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        old = supabase_store.get_listing(lid) if supabase_store.is_enabled() else conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+        if not old:
+            return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
+        if u["role"] != "admin" and old["owner_user_id"] != u["id"]:
+            return jsonify(ok=False, error="본인 매물만 확인할 수 있습니다."), 403
+        now = time.time()
+        with _REGISTRY_JOBS_LOCK:
+            _registry_job_cleanup_locked(now)
+            job = _REGISTRY_JOBS.get(str(job_id or ""))
+            if job is not None:
+                same_listing = int(job.get("lid") or 0) == int(lid)
+                same_user = str(job.get("user_id")) == str(u["id"]) or u["role"] == "admin"
+                if not (same_listing and same_user):
+                    job = None
+            payload = _registry_job_public(job) if job is not None else None
+        if payload is None:
+            return jsonify(ok=False, error="분석 작업을 찾을 수 없습니다(만료됐을 수 있어요)."), 404
+        return jsonify(payload)
+    except Exception as exc:
+        return jsonify(ok=False, error="상태 확인 중 오류: " + str(exc)[:160]), 500
     finally:
         _close_db(conn)
 

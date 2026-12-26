@@ -2799,14 +2799,41 @@ document.addEventListener("change", async e => {
   const upInput = document.getElementById("registryPdfInput");
   if (f.size > 10 * 1024 * 1024) { toast("등기부 PDF는 10MB 이하만 올릴 수 있어요."); return; }
   // ⏳ 분석 중 표시 — 버튼 비활성 + 진행 문구(스캔 PDF는 한글 OCR까지 15~30초 걸림)
-  if (hint) { hint.textContent = "⏳ 등기부 분석 중… (스캔 PDF는 15~30초 걸려요)"; hint.style.color = "var(--accent, #2563eb)"; hint.style.fontWeight = "600"; }
+  if (hint) { hint.textContent = "⏳ 등기부 분석 준비 중…"; hint.style.color = "var(--accent, #2563eb)"; hint.style.fontWeight = "600"; }
   if (upBtn) { upBtn.style.pointerEvents = "none"; upBtn.style.opacity = "0.55"; }
   if (upInput) upInput.disabled = true;
   const fd = new FormData();
   fd.append("file", f);
   let r = null;
   try {
-    r = await fetch(`api/manager/listings/${lid}/registry-pdf`, { method: "POST", body: fd }).then(x => x.json()).catch(() => ({ ok: false, error: "서버 응답을 받지 못했어요(시간 초과·연결 끊김). 잠시 후 다시 올려 주세요." }));
+    r = await fetch(`api/manager/listings/${lid}/registry-pdf?async=1`, { method: "POST", body: fd }).then(x => x.json()).catch(() => ({ ok: false, error: "서버 응답을 받지 못했어요(시간 초과·연결 끊김). 잠시 후 다시 올려 주세요." }));
+    // 비동기 모드: pending 응답이면 2초 간격으로 상태 폴링(최대 180초)
+    if (r && r.ok && r.pending && r.job_id) {
+      const jobId = r.job_id;
+      const started = Date.now();
+      let misses = 0;
+      while (true) {
+        if (hint) hint.textContent = (r.total_pages > 0) ? `⏳ 등기부 분석 중… (${r.done_pages}/${r.total_pages}쪽)` : "⏳ 등기부 분석 준비 중…";
+        if (Date.now() - started > 180000) {
+          r = { ok: false, error: "등기부 분석이 오래 걸려요(3분 초과). 잠시 후 매물을 다시 열어 확인해 주세요." };
+          break;
+        }
+        await new Promise(res => setTimeout(res, 2000));
+        let s = null;
+        try {
+          s = await fetch(`api/manager/listings/${lid}/registry-pdf/status/${jobId}`).then(x => x.json());
+        } catch (_e) { s = null; }
+        if (!s) {
+          misses += 1;
+          if (misses >= 5) { r = { ok: false, error: "서버 상태 확인에 실패했어요. 잠시 후 매물을 다시 열어 확인해 주세요." }; break; }
+          continue;
+        }
+        misses = 0;
+        if (s.status === "done") { r = Object.assign({ ok: true }, s.result || {}); break; }
+        if (s.status === "error" || !s.ok) { r = { ok: false, error: s.error || "등기부 분석 중 오류" }; break; }
+        r = Object.assign({}, r, s);
+      }
+    }
   } finally {
     // 완료·실패와 상관없이 버튼과 기본 안내 문구를 원복
     if (upInput) upInput.disabled = false;
