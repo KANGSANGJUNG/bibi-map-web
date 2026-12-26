@@ -4411,7 +4411,7 @@ function renderAptRentCrossHtml(p) {
     : (prices.unit > 0 ? (isPyeongUnit() ? `전용평당 ${fmtManCommaNum(prices.unit)}만원` : `전용 ㎡당 ${fmtManCommaNum(prices.unit / PYEONG_SQM)}만원`) : "표본 없음");
   const refBadge = (rm && rm.ref_label) ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(rm.ref_label)}</span>` : "";
   return `<div class="info-card" id="rentMarketCard">
-    <h3>적정 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${refBadge}${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${escapeHtml(areaTxt)} 기준</span>` : ""}</h3>
+    <h3>적정 매매 · 전세 · 월세 시세 ${refBadge || `<span class="val-badge" style="margin-left:4px;">참고</span>`}${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${escapeHtml(areaTxt)} 기준</span>` : ""}</h3>
     ${tabsHtml}
     ${pickerHtml}
     <div class="floor-summary"><span>🏢 ${escapeHtml(dongName || "이 건물")} 호실별 단면도 <strong>${rp.rooms.length ? `${rp.rooms.length}호` : `${fls.length}개 층`}</strong></span><span>${escapeHtml(unitTxt)}</span></div>
@@ -5408,6 +5408,12 @@ function renderSidebar() {
         else if (canNext) mask = `linear-gradient(to right, #000 calc(100% - ${F}px), transparent 100%)`;
         try { tabs.style.webkitMaskImage = mask; tabs.style.maskImage = mask; } catch (e) {}
       }
+      /* [2026.12.27.1] getBoundingClientRect 기준(스크롤 컨테이너 안 좌표) — offsetLeft 는 offsetParent(탭바) 기준이라 어긋난다 */
+      const inViewPos = (el) => {
+        const tr = tabs.getBoundingClientRect();
+        const br = el.getBoundingClientRect();
+        return { l: br.left - tr.left + Number(tabs.scrollLeft || 0), w: br.width, r: br.right - tr.left + Number(tabs.scrollLeft || 0) };
+      };
       function stepBldDong(dir) {
         const btns = Array.prototype.slice.call(tabs.querySelectorAll("[data-blddong]"));
         if (!btns.length) return;
@@ -5416,38 +5422,45 @@ function renderSidebar() {
         let target = null;
         if (dir > 0) {
           for (let i = 0; i < btns.length; i++) {
-            if (Number(btns[i].offsetLeft || 0) >= viewR - 2) { target = btns[i]; break; }
+            if (inViewPos(btns[i]).r > viewR + 2) { target = btns[i]; break; }
           }
           if (!target) target = btns[btns.length - 1];
         } else {
           for (let i = btns.length - 1; i >= 0; i--) {
-            if (Number(btns[i].offsetLeft || 0) + Number(btns[i].offsetWidth || 0) <= viewL + 2) { target = btns[i]; break; }
+            if (inViewPos(btns[i]).l < viewL - 2) { target = btns[i]; break; }
           }
           if (!target) target = btns[0];
         }
-        const l = Number(target.offsetLeft || 0);
-        const w = Number(target.offsetWidth || 0);
+        const p = inViewPos(target);
         const cw = Number(tabs.clientWidth || 0);
-        tabs.scrollLeft = Math.max(0, Math.min(maxScroll(), l - Math.max(0, (cw - w) / 2)));
+        tabs.scrollLeft = Math.max(0, Math.min(maxScroll(), p.l - Math.max(0, (cw - p.w) / 2)));
         appState.bldDongScroll = Number(tabs.scrollLeft || 0);
         updateBldDongNav();
       }
       const saved = Number(appState.bldDongScroll || 0);
       if (saved > 0) { try { tabs.scrollLeft = saved; } catch (e) {} }
-      /* 선택된 탭이 화면 밖이면 보이도록 보정 */
+      /* 선택된 탭이 화면 밖이면 보이도록 보정(가장 끝 탭을 눌렀을 때 처음으로 돌아가지 않고 끝에 붙어 있게) */
       const onTab = tabs.querySelector("[data-blddong].on");
       if (onTab) {
         try {
-          const l = Number(onTab.offsetLeft || 0);
-          const w = Number(onTab.offsetWidth || 0);
+          const p = inViewPos(onTab);
           const cw = Number(tabs.clientWidth || 0);
           const sl = Number(tabs.scrollLeft || 0);
-          if (l < sl + 2) tabs.scrollLeft = Math.max(0, l - 6);
-          else if (l + w > sl + cw - 2) tabs.scrollLeft = Math.min(maxScroll(), l + w - cw + 6);
+          if (p.l < sl + 2) tabs.scrollLeft = Math.max(0, Math.min(maxScroll(), p.l - 6));
+          else if (p.r > sl + cw - 2) tabs.scrollLeft = Math.max(0, Math.min(maxScroll(), p.r - cw + 6));
         } catch (e) {}
       }
       appState.bldDongScroll = Number(tabs.scrollLeft || 0);
       updateBldDongNav();
+      /* 레이아웃(폰트·칩 폭) 확정 뒤 한 번 더 맞춘다 — 첫 프레임 좌표로는 끝 탭이 잘릴 수 있다 */
+      setTimeout(() => {
+        try {
+          const p = inViewPos(onTab || tabs);
+          const cw = Number(tabs.clientWidth || 0);
+          const sl = Number(tabs.scrollLeft || 0);
+          if (onTab && p.r > sl + cw - 1) { tabs.scrollLeft = Math.max(0, Math.min(maxScroll(), p.r - cw + 4)); appState.bldDongScroll = Number(tabs.scrollLeft || 0); updateBldDongNav(); }
+        } catch (e) {}
+      }, 80);
       // 복원 직후 브라우저가 보내는 초기 scroll 이벤트가 저장값을 0으로 덮지 않게 잠시 무시
       setTimeout(() => { restoring = false; updateBldDongNav(); }, 60);
       if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => updateBldDongNav());
