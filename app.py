@@ -8307,6 +8307,70 @@ _OCR_ENGINE = None
 _OCR_LOCK = None
 # 마지막 _pdf_extract_text_auto 실행 때 OCR이 실패한 이유(비민감 진단용, 최대 160자)
 _PDF_LAST_OCR_ERR = ""
+# 마지막 OCR 실행 상세(비민감): 페이지별 예외·반환 형식·단계·RSS 요약만 담는다(원문 글자·개인정보 없음).
+_PDF_LAST_OCR_DIAG = {}
+_OCR_DIAG_FILE = "/tmp/bibi_ocr_last.json"
+_OCR_RUN_LOCK = None
+# 셀프테스트용 합성 한글 문구와 1비트 PNG(1489x2105, 개인정보 없는 테스트 그림 2줄)
+OCR_SELFTEST_TEXT = "등기사항전부증명서 테스트"
+_OCR_SELFTEST_PNG_B64 = (
+    "iVBORw0KGgoAAAANSUhEUgAABdEAAAg5AQAAAADC7hGIAAATPklEQVR42u3dwW7jSH7H8V9RTIsHY0zsqYH0rIlgDzkFPs5hMmb6EOxDBIiBvMDmNLPAZFx2"
+    "Gtg+7KEfwXkTutGH3psfgRoMEN+W7vSBMihWDkVJpETZ7s6aVG++BLptS5T6o9Kf//pXyV1lnL7U4zzQl3tgx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFj"
+    "x44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFj"
+    "x44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs2LFjx44dO3bs/6/tLmr9EEqz5tt5cv+Thj3fjdXu"
+    "V83X3D7uvL+GmLlNh7VfGWNM/ODj5omki+Z0w7X61PZzY0zflbq6+Xb7vovR7I9KFU5SIUkqdlzPi798cO2yLzba99wsTLT3MeOcc8XWrbuy44krp8713DHr"
+    "jy2u1c+zn9VTl3dvqsayf3anPTOS+UlSKUmalovQyN3zgGk5VLtPnCs3r4Id/3j90L9hh4+ZR7ZTsSu6VrHlRoj3x+WJ3O39tbrYdWaWpftu/8Ulneg+cs5Z"
+    "Sc4mTWwcumxHn2tHtl/qpjcl1ia+2fN2d1aVdJ5KUqc4+BhEd/c/tFY2uL1Iu4mwPxe+CUN3f0xUyoeyG2N6qq7KVD6fVN2XsLDPA73uXLtbj33uRyvGmGDg"
+    "mGmsX016W/eVEmPnaXfktdlPFIPHTOedLmOlVpLKzXSe6YEcWfymHP5ate1OMVEinWWS1CkOJtKx19+adPMV+zZ4WQ1pj3oDN5OkIunGzgvpq13lWtw8rB7I"
+    "ftI/9pDkJXmaLccWxkppLpmsL9TOzTK7njtJmjrn6qFixqwrqfYQKO5ExYkkndj2m3PiNjov2XToeLe9FW72+hOzxsdAaT6w3QUb5bfvq877a+O5CZt6ZvOl"
+    "FaGSm8HzTF/GdArvHjnQMEeFJCWR4rtB7DNjjJ/eqMNW6ZVEhdffBYGzzZXnas396a1+OChXI1vf8epYBy4dtt2XSTnOJJep9H1TGRpdPjDJ1K2dlSrQ+4Fj"
+    "xjdm6cvzcO4nta4j2Xsv1r/Z7IiMlbEDx3sZt19C0JyaxjqNe/LpslPYzuDPJKXRsPZimV2KJtmHTW0Q3/uE0YY+fi7pm6aO/Mu+AZv2I+eccy6Xct8f5WHZ"
+    "9DnPJclmOmh1VFN/etm6Ss42nvFU0rN42HZfDqGbpvpGp037T+5LGmWcdtv20EoyT9I57Z4Xsz5lZN9VTQtLkv5Zkp1r4R836V6YJ3syXnVmWVJ1Avibh2aa"
+    "kiQbyr6z3e+CZb5+5NzRVXpYSHm6Y3Q6cQO0+8In8tK/qjqQXQVw0pcmmnl2l+qDpEzDTXls29/5Sr3wKbkK1RTstyY86nmCW+kXSfoguVSyNlpdAx8Ht6f+"
+    "H730aa2MlFw3Q49FKmlmfQS4eupcJV1LC9t0B7kWRuHy+riNh7Yv/B9nfRa/jhWXy9uve54gbQaDl5JuVAUKmuma83jwmKl8Tr9rRv9Z0hQFH9U7q+2W9bE9"
+    "cnmlm1DmyebbH7SXxtXKdLPsvlOF0bJEuOubvTlzWeFfwItacSSdj5Yji69k8pPVi0pPFMSSlB8W82VFNV2nwWpi9U0puYk0kaJYejlenjmW4kLxwWrA3bwD"
+    "x5r2PcGBFFZNI5wpTKTjzRHAYPY89WVvI/i7pppSlkmZ7a2Ug1btm0kHy6Ju+H7VSqEUpaupo/WMR9LzBEkzGRJJSjXZNVNS+0Yy9ZPGTDP8GSpZPIE92D3+"
+    "33u7PtVeSk/1+cbj7fbTEkTu+6dgH9o9yfo/FXbqm59WVDQ55k79vZIfFDrjv9RPm2eupaKnFEnTTGlP2vsofQwl43zJM2q7xx/kkr5k+F5z4wdS7d+FCxdW"
+    "byKfLH8JRrZHzgR9n8Ik897fWwp0bmwsyc5MEo5sD3cklbiZJurrepKm841Gtk+aPz11S68ta/7EalUyy/mNbFj7uiLZfk2/67n9uHmpX21+djNGfv92x6/E"
+    "FJrY5cRZ64RD6VtJMtnOz8ye6jCj/fbL//k453f3sWPHjh07duzYsWPHjh07duzYsWPHjh07duzYsWPHjh07duzYsWPHjh07duzYsWPHjh07duzYsWPHjh07"
+    "duzYsWPHjh07duzYsWPHjh07duzYsWPHjh07duzYsWN/nP3dzrM7m2Yu0vZPP/svt3vQ7vEDj3OdrZhWm2n+/CXEzAe9af30/v0+xMxtexv421R6LV1JumhH"
+    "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"
+    "KTG/N5Ot2ZmZMf7NGWodxsdOmI8YGk8+x7EP9sck563caJxzrj5ybtjl9zftR806u+1sv/lRzJlzzn0xMVNrsRwMPXzMhpoe+2v8XNvkj36Fh2PZH5EjT9zy"
+    "r0cdZrBLwbgvNmTO+R0U7NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27NixY8eOHTt27Nix"
+    "Y8eOHTt27NixP9XxvzMaAkCCY+FsAAAAAElFTkSuQmCC"
+)
 
 
 def _ocr_engine():
@@ -8375,8 +8439,97 @@ def _ocr_clean_text(text):
     return t.strip()
 
 
-def _pdf_ocr_text(raw: bytes):
-    """PDF를 페이지 이미지로 렌더링해 한글 OCR로 읽는다(RapidOCR · PP-OCRv5 Korean). 실패 시 빈 문자열."""
+def _ocr_rss_mb():
+    try:
+        with open("/proc/self/status", "r") as fh:
+            for line in fh:
+                if line.startswith("VmRSS:"):
+                    return round(int(line.split()[1]) / 1024.0, 1)
+    except Exception:
+        pass
+    return None
+
+
+def _ocr_mem_limit_mb():
+    for pth in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            with open(pth, "r") as fh:
+                v = fh.read().strip()
+            if v and v != "max" and v.isdigit() and int(v) < 10 ** 15:
+                return round(int(v) / 1048576.0, 1)
+        except Exception:
+            continue
+    return None
+
+
+def _ocr_diag_save(d):
+    """진행 중 진단을 /tmp에 즉시 기록 — OCR 도중 프로세스가 OOM으로 죽어도 마지막 단계가 남는다."""
+    try:
+        with open(_OCR_DIAG_FILE, "w") as fh:
+            json.dump(d, fh, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def _ocr_diag_load():
+    try:
+        with open(_OCR_DIAG_FILE, "r") as fh:
+            j = json.load(fh)
+        return j if isinstance(j, dict) else {}
+    except Exception:
+        return {}
+
+
+def _ocr_unpack_result(res):
+    """RapidOCR 3.x(RapidOCROutput: .boxes/.txts)와 구버전 튜플/리스트 반환을 모두 (boxes, txts, 타입명)으로 정리."""
+    def _as_list(v):
+        try:
+            return list(v) if v is not None else []
+        except Exception:
+            return []
+
+    if res is None:
+        return [], [], "None"
+    if hasattr(res, "boxes") or hasattr(res, "txts"):
+        return _as_list(getattr(res, "boxes", None)), _as_list(getattr(res, "txts", None)), type(res).__name__
+    seq = res
+    # 구형태: (result, elapse) 튜플
+    if isinstance(seq, tuple) and len(seq) == 2 and isinstance(seq[1], (int, float)):
+        seq = seq[0]
+    if hasattr(seq, "boxes") or hasattr(seq, "txts"):
+        return _as_list(getattr(seq, "boxes", None)), _as_list(getattr(seq, "txts", None)), type(res).__name__
+    boxes, txts = [], []
+    try:
+        for item in (seq or []):
+            if item is None:
+                continue
+            if isinstance(item, dict):
+                bb = item.get("box") or item.get("boxes") or item.get("points")
+                tt = item.get("txt") or item.get("text")
+            elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                bb, tt = item[0], item[1]
+            else:
+                continue
+            if bb is not None and tt is not None:
+                boxes.append(bb)
+                txts.append(tt)
+    except Exception:
+        pass
+    return boxes, txts, type(res).__name__
+
+
+def _pdf_ocr_text(raw: bytes, diag=None):
+    """PDF를 페이지 이미지로 렌더링해 한글 OCR로 읽는다(RapidOCR · PP-OCRv5 Korean). 실패 시 빈 문자열.
+    페이지별 예외는 삼키지 않고 diag(page_errs)와 반환 오류 문자열로 남긴다."""
+    global _OCR_RUN_LOCK
+    if _OCR_RUN_LOCK is None:
+        import threading
+        _OCR_RUN_LOCK = threading.Lock()
+    d = diag if diag is not None else {}
+    d["stage"] = "start"
+    d["rss_before_mb"] = _ocr_rss_mb()
+    d["mem_limit_mb"] = _ocr_mem_limit_mb()
+    _ocr_diag_save(d)
     try:
         import fitz
     except Exception:
@@ -8391,38 +8544,79 @@ def _pdf_ocr_text(raw: bytes):
     try:
         engine = _ocr_engine()
     except Exception as e:
+        d["stage"] = "engine"
+        d["engine_err"] = (type(e).__name__ + ": " + str(e))[:120]
+        _ocr_diag_save(d)
         return "", "OCR 엔진을 불러오지 못했습니다: " + str(e)[:80]
+    d["stage"] = "open"
     parts = []
     try:
         doc = fitz.open(stream=raw, filetype="pdf")
     except Exception as e:
+        d["stage"] = "open_err"
+        d["open_err"] = (type(e).__name__ + ": " + str(e))[:120]
+        _ocr_diag_save(d)
         return "", "PDF를 열지 못했습니다: " + str(e)[:80]
+    page_errs = []
+    pages_info = []
     try:
+        d["page_count"] = int(doc.page_count)
         n = min(doc.page_count, OCR_MAX_PAGES)
+        d["ocr_pages"] = int(n)
         for i in range(n):
+            info = {"i": i + 1}
+            pages_info.append(info)
+            pix = arr = bgr = res = None
+            d["stage"] = "ocr_p%d" % (i + 1)
+            _ocr_diag_save(d)
             try:
-                pix = doc.load_page(i).get_pixmap(dpi=OCR_DPI)
-                arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
-                if pix.n >= 3:
-                    bgr = arr[:, :, :3][:, :, ::-1].copy()
-                else:
-                    bgr = np.repeat(arr[:, :, :1], 3, axis=2).copy()
-                res = engine(bgr)
-                boxes = getattr(res, "boxes", None)
-                txts = getattr(res, "txts", None) or []
-                if boxes is None or len(boxes) == 0:
-                    continue
-                rows = _ocr_rows_from_result(boxes, txts)
-                parts.append("\n".join(rows))
-            except Exception:
-                continue
+                with _OCR_RUN_LOCK:
+                    pix = doc.load_page(i).get_pixmap(dpi=OCR_DPI, alpha=False)
+                    info["pix"] = "%dx%dx%d" % (pix.width, pix.height, pix.n)
+                    arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+                    if pix.n == 1:
+                        bgr = np.repeat(arr[:, :, :1], 3, axis=2).copy()
+                    else:
+                        # n==3(BGR 변환) · n==4(알파 버림)
+                        bgr = arr[:, :, :3][:, :, ::-1].copy()
+                    res = engine(bgr)
+                    boxes, txts, rtype = _ocr_unpack_result(res)
+                    info["res"] = rtype
+                    info["boxes"] = len(boxes)
+                    info["txts"] = len(txts)
+                    if boxes and txts:
+                        rows = _ocr_rows_from_result(boxes, txts)
+                        info["rows"] = len(rows)
+                        parts.append("\n".join(rows))
+                    info["rss_mb"] = _ocr_rss_mb()
+            except Exception as e:
+                msg = "p%d %s: %s" % (i + 1, type(e).__name__, str(e)[:120])
+                page_errs.append(msg)
+                info["error"] = msg
+            finally:
+                pix = arr = bgr = res = None
+                try:
+                    import gc as _gc
+                    _gc.collect()
+                except Exception:
+                    pass
+                d["pages"] = pages_info
+                d["page_errs"] = page_errs
+                _ocr_diag_save(d)
     finally:
         try:
             doc.close()
         except Exception:
             pass
+    d["stage"] = "done"
+    d["pages"] = pages_info
+    d["page_errs"] = page_errs
+    d["rss_after_mb"] = _ocr_rss_mb()
+    _ocr_diag_save(d)
     text = _ocr_clean_text("\n".join(p for p in parts if p))
     if not text:
+        if page_errs:
+            return "", ("OCR 페이지 오류: " + "; ".join(page_errs))[:280]
         return "", "OCR로 글자를 읽지 못했습니다."
     return text, ""
 
@@ -8431,38 +8625,98 @@ def _pdf_extract_text_auto(raw: bytes):
     """일반 텍스트 추출 → 0자·너무 짧으면 자동으로 페이지 이미지 OCR로 전환.
 
     반환: (text, mode) — mode: 'text' | 'ocr' | 'none'
-    OCR 실패 사유(비민감)는 전역 _PDF_LAST_OCR_ERR 에 최대 160자로 남긴다(기존 호출처 2-튜플 호환).
+    OCR 실패 사유(비민감)는 전역 _PDF_LAST_OCR_ERR(최대 280자)와 _PDF_LAST_OCR_DIAG에 남긴다(기존 호출처 2-튜플 호환).
     """
-    global _PDF_LAST_OCR_ERR
+    global _PDF_LAST_OCR_ERR, _PDF_LAST_OCR_DIAG
     _PDF_LAST_OCR_ERR = ""
+    _PDF_LAST_OCR_DIAG = {}
     text = _pdf_extract_text(raw)
     if text and len(text.strip()) >= 40:
+        _PDF_LAST_OCR_DIAG = {"stage": "text", "text_len": len(text.strip())}
+        _ocr_diag_save(_PDF_LAST_OCR_DIAG)
         return text, "text"
-    ocr_text, ocr_err = _pdf_ocr_text(raw)
+    diag = {}
+    ocr_text, ocr_err = _pdf_ocr_text(raw, diag)
+    _PDF_LAST_OCR_DIAG = diag
     if ocr_text and len(ocr_text.strip()) >= 40:
         return ocr_text, "ocr"
     if text and len(text.strip()) >= 20:
         return text, "text"
     if ocr_err:
-        _PDF_LAST_OCR_ERR = str(ocr_err)[:160]
+        _PDF_LAST_OCR_ERR = str(ocr_err)[:280]
         try:
-            app.logger.warning("registry pdf ocr failed: %s", ocr_err[:200])
+            app.logger.warning("registry pdf ocr failed: %s", ocr_err[:240])
         except Exception:
             pass
     elif ocr_text and ocr_text.strip():
-        _PDF_LAST_OCR_ERR = ("OCR 인식 글자가 너무 짧습니다(" + str(len(ocr_text.strip())) + "자)")[:160]
+        _PDF_LAST_OCR_ERR = ("OCR 인식 글자가 너무 짧습니다(" + str(len(ocr_text.strip())) + "자)")[:280]
     return "", "none"
+
+
+def _ocr_selftest():
+    """개인정보 없는 합성 한글 PDF 1장을 실제 _pdf_extract_text_auto() 파이프라인으로 돌려 결과만 요약한다."""
+    out = {
+        "expected": OCR_SELFTEST_TEXT,
+        "matched": False,
+        "mode": "none",
+        "text_len": 0,
+        "err": "",
+        "text_sample": "",
+        "sec": None,
+        "rss_before_mb": _ocr_rss_mb(),
+        "mem_limit_mb": _ocr_mem_limit_mb(),
+    }
+    t0 = time.time()
+    try:
+        import base64
+        import fitz
+    except Exception:
+        try:
+            import pymupdf as fitz
+        except Exception as e:
+            out["err"] = "PDF 라이브러리 없음: " + type(e).__name__
+            return out
+    try:
+        png = base64.b64decode(_OCR_SELFTEST_PNG_B64)
+        doc = fitz.open()
+        page = doc.new_page(width=595, height=842)
+        page.insert_image(page.rect, stream=png)
+        raw = doc.tobytes()
+        doc.close()
+    except Exception as e:
+        out["err"] = ("합성 PDF 생성 실패: " + type(e).__name__ + ": " + str(e))[:200]
+        return out
+    try:
+        text, mode = _pdf_extract_text_auto(raw)
+    except Exception as e:
+        out["err"] = ("파이프라인 예외: " + type(e).__name__ + ": " + str(e))[:200]
+        out["sec"] = round(time.time() - t0, 1)
+        out["diag"] = _PDF_LAST_OCR_DIAG
+        return out
+    text = text or ""
+    out["mode"] = mode
+    out["text_len"] = len(text)
+    out["err"] = (_PDF_LAST_OCR_ERR or "")[:280]
+    out["text_sample"] = text[:140]
+    norm = lambda s: re.sub(r"\s+", "", s or "")
+    out["matched"] = bool(norm(OCR_SELFTEST_TEXT) in norm(text))
+    out["sec"] = round(time.time() - t0, 1)
+    out["rss_after_mb"] = _ocr_rss_mb()
+    out["diag"] = _PDF_LAST_OCR_DIAG
+    return out
 
 
 @app.get("/api/ocr_diag")
 def ocr_diag():
-    """비민감 읽기 전용 OCR 진단 — 파이썬·패키지 import 여부·RapidOCR 초기화(선택). env·개인정보는 반환하지 않는다."""
+    """비민감 읽기 전용 OCR 진단 — 파이썬·패키지 import·RapidOCR 초기화·내장 셀프테스트(선택). env·개인정보는 반환하지 않는다."""
     import sys as _sys
     out = {
         "ok": True,
         "python_version": _sys.version.split()[0],
         "packages": {},
-        "last_ocr_error": (_PDF_LAST_OCR_ERR or "")[:160],
+        "last_ocr_error": (_PDF_LAST_OCR_ERR or "")[:280],
+        "rss_mb": _ocr_rss_mb(),
+        "mem_limit_mb": _ocr_mem_limit_mb(),
     }
     for name in ("fitz", "numpy", "onnxruntime", "rapidocr"):
         try:
@@ -8485,6 +8739,11 @@ def ocr_diag():
             out["rapidocr_init"] = {"ok": bool(eng), "error": "" if eng else "빈 엔진"}
         except Exception as e:
             out["rapidocr_init"] = {"ok": False, "error": str(e)[:180]}
+    if (request.args.get("selftest") or "").strip().lower() in ("1", "true", "yes"):
+        out["selftest"] = _ocr_selftest()
+    out["last_ocr_error"] = (_PDF_LAST_OCR_ERR or "")[:280]
+    out["last_ocr_diag"] = _PDF_LAST_OCR_DIAG or _ocr_diag_load()
+    out["rss_mb"] = _ocr_rss_mb()
     return jsonify(out)
 
 
