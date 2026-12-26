@@ -845,7 +845,41 @@
   "이 매물의 등기부등본 분석·원본 PDF를 삭제할까요?": "Delete this listing's registry analysis and original PDF?",
   "예상 임대수익": "Estimated rental income",
   "법령 기준 보기": "View statutory basis",
-  "토지 매물": "Land listings"
+  "토지 매물": "Land listings",
+  "거래 · 공시가격": "Transactions · Official prices",
+  "최근 실거래가": "Recent transaction price",
+  "전용면적 기준": "Excl. area basis",
+  "공시지가 기준 총액": "Official land price total",
+  "대지면적 × 개별공시지가": "Land area × official land price",
+  "상가주택 구성": "Shop-house composition",
+  "층별 용도 면적": "Floor-by-floor use area",
+  "직방 ↗": "Zigbang ↗",
+  "🏠 아파트": "🏠 Apartment",
+  "🏪 단지 내 상가": "🏪 Shops in complex",
+  "단지 내 상가": "Shops in complex",
+  "단지 내 상가 면적": "In-complex shop area",
+  "입점 업체": "Tenants",
+  "소상공인 상가정보": "SBD shop info",
+  "상가 부분 (근린생활시설 단가)": "Commercial part (neighborhood facility rate)",
+  "주택 부분 (다가구 주택 단가)": "Residential part (multi-household house rate)",
+  "🏪 상가주택": "🏪 Shop-house",
+  "주택": "Residential",
+  "매물 핀 · 시야각": "Listing pin · view cone",
+  "매물 정면 로드뷰를 불러오는 중…": "Loading roadview facing the listing…",
+  "건축물대장 층별 용도에 주거와 상가가 함께 있는 건물": "Building whose floors mix residential and commercial uses",
+  "좌측 매물 목록 너비 조절": "Resize the listing list",
+  "드래그해서 목록·지도 너비 조절": "Drag to resize the list and map",
+  "매물 위치 미니맵 · 시야각": "Listing minimap · view cone",
+  "전체 거래가 없습니다.": "No transactions.",
+  "매매 거래가 없습니다.": "No sale transactions.",
+  "전세 거래가 없습니다.": "No jeonse transactions.",
+  "월세 거래가 없습니다.": "No monthly-rent transactions.",
+  "전체 매물이 없습니다.": "No listings.",
+  "매매 매물이 없습니다.": "No sale listings.",
+  "전세 매물이 없습니다.": "No jeonse listings.",
+  "월세 매물이 없습니다.": "No monthly-rent listings.",
+  "거래가 없습니다.": "No transactions.",
+  "매물이 없습니다.": "No listings."
  },
  "patterns": [
   [
@@ -1059,6 +1093,18 @@
   [
    "^\\(전용 ([\\d.]+)(평|㎡) · 1세대 기준\\)$",
    "($1 $2 exclusive · per unit)"
+  ],
+  [
+   "^전체 동 (\\d+)$",
+   "All dongs $1"
+  ],
+  [
+   "^상가 (.+) \\((.+)\\)$",
+   "Commercial $1 ($2)"
+  ],
+  [
+   "^주택 (.+) \\((.+)\\)$",
+   "Residential $1 ($2)"
   ]
  ]
 }
