@@ -2795,13 +2795,30 @@ document.addEventListener("change", async e => {
   const lid = Number(document.getElementById("fId").value || 0);
   if (!lid || !f) return;
   const hint = document.getElementById("registryHint");
+  const upBtn = document.getElementById("btnRegistryUpload");
+  const upInput = document.getElementById("registryPdfInput");
   if (f.size > 10 * 1024 * 1024) { toast("등기부 PDF는 10MB 이하만 올릴 수 있어요."); return; }
-  if (hint) hint.textContent = "등기부 분석 중…";
+  // ⏳ 분석 중 표시 — 버튼 비활성 + 진행 문구(스캔 PDF는 한글 OCR까지 15~30초 걸림)
+  if (hint) { hint.textContent = "⏳ 등기부 분석 중… (스캔 PDF는 15~30초 걸려요)"; hint.style.color = "var(--accent, #2563eb)"; hint.style.fontWeight = "600"; }
+  if (upBtn) { upBtn.style.pointerEvents = "none"; upBtn.style.opacity = "0.55"; }
+  if (upInput) upInput.disabled = true;
   const fd = new FormData();
   fd.append("file", f);
-  const r = await fetch(`api/manager/listings/${lid}/registry-pdf`, { method: "POST", body: fd }).then(x => x.json()).catch(() => ({ ok: false }));
-  if (hint) hint.textContent = "PDF 10MB 이하 · 올리면 자동 분석";
-  if (!r || !r.ok) { toast((r && r.error) || "등기부 업로드 실패"); return; }
+  let r = null;
+  try {
+    r = await fetch(`api/manager/listings/${lid}/registry-pdf`, { method: "POST", body: fd }).then(x => x.json()).catch(() => ({ ok: false, error: "서버 응답을 받지 못했어요(시간 초과·연결 끊김). 잠시 후 다시 올려 주세요." }));
+  } finally {
+    // 완료·실패와 상관없이 버튼과 기본 안내 문구를 원복
+    if (upInput) upInput.disabled = false;
+    if (upBtn) { upBtn.style.pointerEvents = ""; upBtn.style.opacity = ""; }
+    if (hint) { hint.style.color = ""; hint.style.fontWeight = ""; hint.textContent = "PDF 10MB 이하 · 올리면 자동 분석"; }
+  }
+  if (!r || !r.ok) {
+    const em = (r && r.error) || "등기부 업로드 실패";
+    if (hint) { hint.textContent = "❌ " + em; hint.style.color = "#dc2626"; hint.style.fontWeight = "600"; }
+    toast(em);
+    return;
+  }
   await loadData();
   const it = STATE.listings.find(x => x.id === lid);
   if (it) renderRegistrySection(it, isLegalLocked(it));

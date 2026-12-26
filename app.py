@@ -8301,8 +8301,19 @@ def compute_feasibility_business(zone, lat, lng, buildable):
 
 # ── 등기부 PDF OCR (이미지 조각 PDF 자동 전환) ─────────────────────────────────
 OCR_MAX_PAGES = 6
-OCR_DPI = 180
-OCR_DET_LIMIT_SIDE = 1400
+# 512MB 컨테이너(Cloudtype 프리티어)에서 4쪽 원본이 OOM 없이 통과하도록 렌더 해상도를 낮췄다(180→150 DPI).
+OCR_DPI = 150
+# 렌더 이미지의 최대 변(px) 상한 — 큰 페이지는 이 이하로 다시 렌더해 메모리 폭증을 막는다.
+OCR_MAX_SIDE = 2000
+# 검출(det) 입력의 긴 변 상한 — 이 모델의 메모리 피크를 좌우한다(1400 → 1150: 피크 495 → 390MB).
+OCR_DET_LIMIT_SIDE = 1150
+OCR_DET_THRESH = 0.3
+OCR_DET_BOX_THRESH = 0.4
+# 인식(rec) 배치 크기 — 배치는 그 배치에서 가장 긴 줄의 가로세로비에 맞춰 너비가 늘어나므로(예: 1200x30 → 48x1920),
+# 폭이 넓은 줄이 여러 장 한 배치에 묶이면 메모리가 배수로 늘어난다. 1장씩 처리.
+OCR_REC_BATCH_NUM = 1
+# onnxruntime CPU 메모리 아레나 — False면 호출마다 malloc/free(피크 낮음), True면 재사용 풀(측정 시 피크 더 높았음 555MB)
+OCR_ENABLE_CPU_MEM_ARENA = False
 _OCR_ENGINE = None
 _OCR_LOCK = None
 # 마지막 _pdf_extract_text_auto 실행 때 OCR이 실패한 이유(비민감 진단용, 최대 160자)
@@ -8419,6 +8430,8 @@ def _ocr_engine():
             return _OCR_ENGINE
         from rapidocr import RapidOCR
         from rapidocr.utils.typings import LangRec, ModelType, OCRVersion
+        # onnxruntime 세션 메모리 절약 — RapidOCR 3.x config는 enable_cpu_mem_arena·intra/inter_op_num_threads를
+        # 지원한다(enable_mem_pattern 키는 읽지 않고, 실측으로도 끄면 피크가 오히려 올라 484→522MB라 켜 둔 기본값 유지).
         _OCR_ENGINE = RapidOCR(params={
             "Global.log_level": "error",
             "Global.model_root_dir": _ocr_model_root_dir(),
@@ -8426,11 +8439,15 @@ def _ocr_engine():
             "Det.model_type": ModelType.MOBILE,
             "Det.limit_type": "max",
             "Det.limit_side_len": OCR_DET_LIMIT_SIDE,
+            "Det.thresh": OCR_DET_THRESH,
+            "Det.box_thresh": OCR_DET_BOX_THRESH,
             "Rec.ocr_version": OCRVersion.PPOCRV5,
             "Rec.model_type": ModelType.MOBILE,
             "Rec.lang_type": LangRec.KOREAN,
+            "Rec.rec_batch_num": OCR_REC_BATCH_NUM,
             "EngineConfig.onnxruntime.intra_op_num_threads": 1,
             "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+            "EngineConfig.onnxruntime.enable_cpu_mem_arena": bool(OCR_ENABLE_CPU_MEM_ARENA),
         })
         return _OCR_ENGINE
 
@@ -8483,6 +8500,28 @@ def _ocr_rss_mb():
     except Exception:
         pass
     return None
+
+
+def _ocr_peak_rss_mb():
+    """프로세스 수명 최대 상주메모리(VmHWM) — 512MB 한도 여유 판단용 비민감 수치."""
+    try:
+        with open("/proc/self/status", "r") as fh:
+            for line in fh:
+                if line.startswith("VmHWM:"):
+                    return round(int(line.split()[1]) / 1024.0, 1)
+    except Exception:
+        pass
+    return None
+
+
+def _ocr_malloc_trim():
+    """페이지 처리 후 glibc 힙을 OS에 반납한다(Linux 안전 폴백 · 실패하면 무시)."""
+    try:
+        import ctypes
+        libc = ctypes.CDLL("libc.so.6")
+        libc.malloc_trim(0)
+    except Exception:
+        pass
 
 
 def _ocr_mem_limit_mb():
@@ -8563,7 +8602,10 @@ def _pdf_ocr_text(raw: bytes, diag=None):
     d = diag if diag is not None else {}
     d["stage"] = "start"
     d["rss_before_mb"] = _ocr_rss_mb()
+    d["peak_before_mb"] = _ocr_peak_rss_mb()
     d["mem_limit_mb"] = _ocr_mem_limit_mb()
+    d["dpi"] = OCR_DPI
+    d["max_side"] = OCR_MAX_SIDE
     _ocr_diag_save(d)
     try:
         import fitz
@@ -8601,12 +8643,21 @@ def _pdf_ocr_text(raw: bytes, diag=None):
         for i in range(n):
             info = {"i": i + 1}
             pages_info.append(info)
-            pix = arr = bgr = res = None
+            pix = arr = bgr = res = page = None
             d["stage"] = "ocr_p%d" % (i + 1)
             _ocr_diag_save(d)
             try:
                 with _OCR_RUN_LOCK:
-                    pix = doc.load_page(i).get_pixmap(dpi=OCR_DPI, alpha=False)
+                    page = doc.load_page(i)
+                    pix = page.get_pixmap(dpi=OCR_DPI, alpha=False)
+                    # 최대 변이 OCR_MAX_SIDE를 넘으면 DPI를 낮춰 다시 렌더한다(512MB 컨테이너 메모리 보호).
+                    if max(pix.width, pix.height) > OCR_MAX_SIDE:
+                        try:
+                            dpi2 = max(72, int(OCR_DPI * OCR_MAX_SIDE / float(max(pix.width, pix.height))))
+                            pix = None
+                            pix = page.get_pixmap(dpi=dpi2, alpha=False)
+                        except Exception:
+                            pass
                     info["pix"] = "%dx%dx%d" % (pix.width, pix.height, pix.n)
                     arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
                     if pix.n == 1:
@@ -8624,19 +8675,26 @@ def _pdf_ocr_text(raw: bytes, diag=None):
                         info["rows"] = len(rows)
                         parts.append("\n".join(rows))
                     info["rss_mb"] = _ocr_rss_mb()
+                    info["peak_rss_mb"] = _ocr_peak_rss_mb()
             except Exception as e:
                 msg = "p%d %s: %s" % (i + 1, type(e).__name__, str(e)[:120])
                 page_errs.append(msg)
                 info["error"] = msg
             finally:
-                pix = arr = bgr = res = None
+                try:
+                    del pix, arr, bgr, res, page
+                except Exception:
+                    pass
+                pix = arr = bgr = res = page = None
                 try:
                     import gc as _gc
                     _gc.collect()
                 except Exception:
                     pass
+                _ocr_malloc_trim()
                 d["pages"] = pages_info
                 d["page_errs"] = page_errs
+                d["peak_rss_mb"] = _ocr_peak_rss_mb()
                 _ocr_diag_save(d)
     finally:
         try:
@@ -8647,6 +8705,7 @@ def _pdf_ocr_text(raw: bytes, diag=None):
     d["pages"] = pages_info
     d["page_errs"] = page_errs
     d["rss_after_mb"] = _ocr_rss_mb()
+    d["peak_rss_mb"] = _ocr_peak_rss_mb()
     _ocr_diag_save(d)
     text = _ocr_clean_text("\n".join(p for p in parts if p))
     if not text:
@@ -8699,6 +8758,7 @@ def _ocr_selftest():
         "text_sample": "",
         "sec": None,
         "rss_before_mb": _ocr_rss_mb(),
+        "peak_rss_mb": _ocr_peak_rss_mb(),
         "mem_limit_mb": _ocr_mem_limit_mb(),
     }
     t0 = time.time()
@@ -8737,6 +8797,7 @@ def _ocr_selftest():
     out["matched"] = bool(norm(OCR_SELFTEST_TEXT) in norm(text))
     out["sec"] = round(time.time() - t0, 1)
     out["rss_after_mb"] = _ocr_rss_mb()
+    out["peak_rss_mb"] = _ocr_peak_rss_mb()
     out["diag"] = _PDF_LAST_OCR_DIAG
     return out
 
@@ -8751,6 +8812,7 @@ def ocr_diag():
         "packages": {},
         "last_ocr_error": (_PDF_LAST_OCR_ERR or "")[:280],
         "rss_mb": _ocr_rss_mb(),
+        "peak_rss_mb": _ocr_peak_rss_mb(),
         "mem_limit_mb": _ocr_mem_limit_mb(),
         "ocr_models": _ocr_models_info(),
     }
@@ -8780,6 +8842,9 @@ def ocr_diag():
     out["last_ocr_error"] = (_PDF_LAST_OCR_ERR or "")[:280]
     out["last_ocr_diag"] = _PDF_LAST_OCR_DIAG or _ocr_diag_load()
     out["rss_mb"] = _ocr_rss_mb()
+    out["peak_rss_mb"] = _ocr_peak_rss_mb()
+    out["dpi"] = OCR_DPI
+    out["max_side"] = OCR_MAX_SIDE
     return jsonify(out)
 
 
