@@ -879,7 +879,37 @@
   "전세 매물이 없습니다.": "No jeonse listings.",
   "월세 매물이 없습니다.": "No monthly-rent listings.",
   "거래가 없습니다.": "No transactions.",
-  "매물이 없습니다.": "No listings."
+  "매물이 없습니다.": "No listings.",
+  "🏠 단독 (통건물)": "🏠 Single building",
+  "🏢 공동 (구분)": "🏢 Multi-unit (divided)",
+  "💰 매매(분양)": "💰 Sale (pre-sale)",
+  "🔑 임대": "🔑 Lease",
+  "참고 · 이전 건물": "Ref. · previous building",
+  "전체 임대수익": "Total rental income",
+  "🧮 산식 (면적 × 단가)": "🧮 Formula (area × unit price)",
+  "📚 기준 출처": "📚 Basis & sources",
+  "📌 별도 항목": "📌 Separate items",
+  "층별 현황 · 호실별 시세": "Floor details · unit prices",
+  "동별 현황 · 층별 단면도": "Buildings · floor sections",
+  "🏪 상가": "🏪 Shops",
+  "단지 인근 상가 실거래": "Nearby shop trades",
+  "단지 인근 상가 매물": "Nearby shop listings",
+  "인근 상가 실거래": "Nearby shop trades",
+  "🚫 대상 필지·단지 제외 안내": "🚫 Excluded parcel/complex",
+  "호실 선택 (건축물대장 전유부 · 전용/공용면적 자동 입력)": "Select unit (building ledger unit areas filled in)",
+  "🏢 사무소 정보": "🏢 Office info",
+  "이전 이력 더 보기": "Show older history",
+  "📍 조회 조건": "📍 Search conditions",
+  "⚠️ 주의사항": "⚠️ Notes",
+  "호실을 선택하세요": "Select a unit",
+  "호실별 시세 구분": "Unit price type",
+  "평형별 추정가 비교": "Estimate by unit size",
+  "평형별 추정가": "Estimate by size",
+  "평형 선택": "Select size",
+  "토지+건축비 vs 매각가·개발이익": "Land+cost vs sale price & profit",
+  "공동 (구분) 분석": "Multi-unit analysis",
+  "면적 단위 변경": "Change area unit",
+  "다크 · 라이트 모드 전환": "Toggle dark/light mode"
  },
  "patterns": [
   [
@@ -1105,6 +1135,34 @@
   [
    "^주택 (.+) \\((.+)\\)$",
    "Residential $1 ($2)"
+  ],
+  [
+   "^전용 (\\d+)평$",
+   "$1 pyeong (excl.)"
+  ],
+  [
+   "^이전 이력 더 보기 \\((\\d+)개(?: 남음)?\\)$",
+   "Show older history ($1 more)"
+  ],
+  [
+   "^호실을 선택하세요 \\(총 (\\d+)호\\)$",
+   "Select a unit (total $1)"
+  ],
+  [
+   "^동별 현황 · 층별 단면도 · (.+)$",
+   "Buildings · floor sections · $1"
+  ],
+  [
+   "^층별 현황 · 호실별 시세 (\\d+호)$",
+   "Floor details · unit prices ($1 units)"
+  ],
+  [
+   "^전체 임대수익 (.+)$",
+   "Total rental income $1"
+  ],
+  [
+   "^기준일$",
+   "As of"
   ]
  ]
 }
