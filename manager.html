@@ -682,6 +682,28 @@
   .legal-check-row { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; }
   .legal-check-row label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: 600; cursor: pointer; }
   .legal-check-row input { width: auto; }
+  /* [2026.12.26.7] 법정서식 ①~⑮ 번호 배지 · ⑪~⑬ 클릭 체크박스 · ⑮ 중개보수 자동 계산 */
+  .legal-no { display:inline-flex; align-items:center; justify-content:center; margin-right:4px; font-size:13px; font-weight:900; color:var(--accent-text); }
+  .lchk-field .lchk-groups { display:flex; flex-direction:column; gap:6px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--bg); }
+  .lchk-group { display:flex; flex-wrap:wrap; align-items:center; gap:5px 10px; font-size:12px; }
+  .lchk-glabel { font-size:11.5px; font-weight:800; color:var(--ink); margin-right:2px; }
+  .field .lchk-item, .lchk-item { display:inline-flex; flex-direction:row; align-items:center; gap:4px; font-size:12px; font-weight:600; color:var(--ink); cursor:pointer; white-space:nowrap; }
+  .lchk-item input[type="checkbox"] { width:15px; height:15px; padding:0; margin:0; accent-color:var(--accent); cursor:pointer; }
+  .field input.lchk-free { margin-top:2px; font-size:12px; }
+  .fee-calc { border:1px solid var(--border); border-radius:10px; padding:10px 12px; background:rgba(37,99,235,.05); gap:8px; }
+  .fee-calc-title { font-size:12.5px; font-weight:900; color:var(--ink); display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
+  .fee-calc-title span { font-size:10.5px; font-weight:600; color:var(--muted); }
+  .fee-calc-row { display:flex; gap:8px; flex-wrap:wrap; }
+  .fee-calc-item { flex:1 1 150px; display:flex; flex-direction:column; gap:3px; font-size:11px; font-weight:700; color:var(--muted); }
+  .fee-calc-result { border:1px solid var(--border); border-radius:8px; padding:8px 10px; background:var(--bg); font-size:12px; line-height:1.6; }
+  .fee-calc-err { color:var(--muted); font-size:12px; }
+  .fee-calc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:6px 12px; }
+  .fee-calc-k { font-size:10.5px; font-weight:700; color:var(--muted); }
+  .fee-calc-v { font-size:13px; font-weight:900; color:var(--ink); }
+  .fee-calc-v.accent { color:var(--accent-text); }
+  .fee-calc-sub { font-size:10px; font-weight:600; color:var(--muted); }
+  .fee-calc-actions { display:flex; justify-content:flex-end; }
+  .fee-calc-note { font-size:10.5px; line-height:1.55; color:var(--muted); word-break:keep-all; }
   @media print {
     @page { size: A4; margin: 10mm; }
     body, html { background: #fff !important; color: #000 !important; }
@@ -1620,7 +1642,7 @@ function _bibiDialogCss() {
     + "#bibiDialogInput:focus{border-color:var(--accent,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.18);}"
     + "#bibiDialogBtns{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:19px;}"
     + "#bibiDialogBtns.single{grid-template-columns:1fr;}"
-    + ".bibi-dlg-btn{min-height:44px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
+    + ".bibi-dlg-btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;line-height:1.1;min-height:44px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
     + ".bibi-dlg-btn:active{transform:scale(.97);}"
     + "#bibiDialogCancel{border:1.5px solid var(--border,#cbd5e1);background:transparent;color:var(--ink,#0f172a);}"
     + "#bibiDialogCancel:hover{background:var(--surface-alt,var(--surface-sub,rgba(148,163,184,.12)));}"
@@ -3209,8 +3231,8 @@ async function requestCloseModal(id) {
   if (DIRTY_GUARD_MODALS[id] && isModalDirty(id)) {
     let ok = false;
     try {
-      ok = await bibiConfirm("저장하지 않은 변경 내용이 있어요. 그래도 닫을까요?", {
-        title: "저장하지 않은 변경", okText: "저장 안 하고 닫기", cancelText: "계속 편집", danger: true
+      ok = await bibiConfirm("수정한 내용이 저장되지 않았어요. 그래도 닫을까요?", {
+        title: "저장하지 않고 닫을까요?", okText: "닫기", cancelText: "계속 편집", danger: true
       });
     } catch (e) { ok = false; }
     if (!ok) return;
@@ -4150,6 +4172,18 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.26.7", date: "2026-12-26", title: "확인·설명서 ①~⑮ 번호·체크박스·중개보수 자동계산 + 매물분석 4건", items: [
+    "법정서식 미리보기 중에는 저장 버튼 숨김 (미리보기·인쇄만 표시)",
+    "확인·설명서 입력 라벨에 법정서식 번호 ①~⑮ 표시 — ⑫ 벽면·바닥·도배, ⑬ 환경조건 등 바로 찾기",
+    "⑪~⑬ 시설물·벽면/도배·환경조건 항목을 클릭 체크박스로 입력 + 직접 입력 양방향 동기화 + 인쇄 반영",
+    "⑮ 중개보수 자동 계산 — 매매/교환/임대차 · 주택/오피스텔/주택 외 · 월세 환산(×100, 5천만원 미만 ×70) · 상한요율·한도액·부가세 별도 + 자동 계산 반영 버튼",
+    "매물분석 토지·건물 탭 등기부등본 박스를 각 탭 맨 밑으로 이동",
+    "매물분석 아파트 건물 탭 적정 시세에 층 → 호실 선택 추가 — 선택한 1호실 매매·전세·월세 시세 강조",
+    "매물분석 실거래/매물 탭 헤더([실거래|매물] · [아파트|단지 내 상가]) 스크롤 고정",
+    "직방 아파트 매물 링크를 item-catalog?areaHoId=…&tranType=… 주소로 수정",
+    "건물 동별 현황 탭바 ▾ 드롭다운 대신 ‹ › 좌우 슬라이드 화살표로 변경 (🏪 상가 포함)",
+    "공용 다이얼로그 버튼 글자 정렬 수정 + 미저장 닫기 확인 문구 정리",
+  ] },
   { ver: "2026.12.26.6", date: "2026-12-26", title: "대기 메모 21건 — 테마·밑줄 탭·공급평형·전월세 실거래·등기부 즉시 분석", items: [
     "관리자 화면 다크/라이트 테마 실시간 연동 + 헤더 전환 버튼",
     "테마 버튼 문구를 현재 상태 표시(☀️ 밝게 / 🌙 어둡게)로 통일 + 4개 국어 반영",
@@ -4771,54 +4805,54 @@ function isLegalLocked(it) {
 
 const LEGAL_SCHEMA = {
   disc_1: [
-    { sec: "① 대상물건의 표시 ([Ⅰ] 주거용 건축물 · 별지 제20호서식)", fields: [
+    { sec: "① 대상물건의 표시 ([Ⅰ] 주거용 건축물 · 별지 제20호서식)", tab: "① 대상물건의 표시", fields: [
       ["subtype", "주택 유형", "select", ["단독주택","공동주택","주거용 오피스텔"]],
       ["jimok_pub", "공부상 지목"], ["jimok_act", "실제 이용상태"],
       ["land_share", "대지지분 (㎡)"], ["structure", "구조"],
       ["seismic", "내진설계/내진능력"], ["violation", "위반건축물 여부·내용"],
       ["use_pub", "건축물대장상 용도"], ["use_act", "실제 용도"],
     ]},
-    { sec: "② 권리관계 · 신탁 · 공동담보 · 갱신요구권", fields: [
+    { sec: "② 권리관계 · 신탁 · 공동담보 · 갱신요구권", tab: "② 권리관계", fields: [
       ["owner_rights", "소유권에 관한 사항 (토지/건축물)"], ["other_rights", "소유권 외의 권리사항 (근저당·전세권 등)"],
       ["trust", "신탁등기 여부/수탁자"], ["joint_mort", "공동담보 채권최고액"],
       ["renewal", "계약갱신요구권 행사 여부", "select", ["해당 없음","확인(첨부)","미확인"]],
     ]},
-    { sec: "③ 토지이용계획 · 공법상 제한 · 거래규제", fields: [
+    { sec: "③ 토지이용계획 · 공법상 제한 · 거래규제", tab: "③ 토지이용계획·공법", fields: [
       ["zone", "용도지역/지구/구역"], ["bcr_far", "건폐율 / 용적률 상한 (%)"],
       ["plan_fac", "도시·군계획시설 / 지구단위계획"], ["permit_area", "토지거래허가구역·투기지역 등"],
     ]},
-    { sec: "④ 임대차 확인사항 (주택 임대차 전용)", fields: [
+    { sec: "④ 임대차 확인사항 (주택 임대차 전용)", tab: "④ 임대차 확인사항", fields: [
       ["fixed_date_info", "확정일자 부여현황", "select", ["해당 없음","임대인 자료 제출","열람 동의","미확인"]],
       ["tax_info", "국세·지방세 체납정보", "select", ["해당 없음","임대인 자료 제출","열람 동의","미확인"]],
       ["movein_cert", "전입세대확인서", "select", ["해당 없음","확인(첨부)","미확인(열람 안내)"]],
       ["top_repay", "소액임차인 범위 / 최우선변제금"],
       ["priv_rental", "민간임대 등록 여부·의무기간"],
     ]},
-    { sec: "⑤ 입지조건 · ⑥ 관리 · ⑦ 비선호시설 · ⑧ 공시가격 · ⑨ 조세", fields: [
+    { sec: "⑤ 입지조건 · ⑥ 관리 · ⑦ 비선호시설 · ⑧ 공시가격 · ⑨ 조세", tab: "⑤~⑨ 입지·관리·공시·조세", fields: [
       ["road", "도로와의 관계 (폭×포장·접근성)"], ["transit", "대중교통 (버스/지하철·분)"],
       ["school", "교육시설 (초/중/고·분)"], ["parking_type", "주차장 구분 (전용/공동/없음)"],
       ["security_mgmt", "경비실·관리주체 (위탁/자체)"], ["mgmt_method", "관리비 부과방식·공동관리비"],
       ["dislike_1km", "비선호시설 (1km 이내 유무·위치)"], ["jiga_pub", "개별공시지가 / 주택공시가격"],
       ["taxes", "취득세·농어촌특별세·지방교육세 (%)"],
     ]},
-    { sec: "⑩ 비공시 권리 · ⑪ 시설물 · ⑫ 벽면/도배 · ⑬ 환경 · ⑭ 현장안내 · ⑮ 중개보수", fields: [
+    { sec: "⑩ 비공시 권리 · ⑪ 시설물 · ⑫ 벽면/도배 · ⑬ 환경 · ⑭ 현장안내 · ⑮ 중개보수", tab: "⑩~⑮ 시설물·환경·중개보수", fields: [
       ["undisclosed", "실제 권리관계·공시되지 않은 권리 (유치권·기존임대차 등)", "area"],
-      ["fac_water_elec", "수도·전기·배수 상태"], ["fac_gas_heat", "가스·난방방식/연료/사용연한"],
-      ["fac_fire_elev", "소방(단독경보형 감지기)·승강기·IT시설"],
-      ["wall_floor", "벽면(균열/누수)·바닥면·도배 상태"], ["env", "일조량·소음·진동"],
+      ["fac_water_elec", "내부·외부 시설물 — 수도·전기·배수 상태", "checks"], ["fac_gas_heat", "내부·외부 시설물 — 가스·난방방식/연료/사용연한", "checks"],
+      ["fac_fire_elev", "내부·외부 시설물 — 소방(단독경보형 감지기)·승강기·IT시설", "checks"],
+      ["wall_floor", "벽면·바닥·도배 상태", "checks"], ["env", "환경조건 (일조량·소음·진동)", "checks"],
       ["guide_person", "현장안내자 (개업/소속/중개보조원·신분고지)"],
-      ["broker_fee", "중개보수·실비 금액 및 산출내역"],
+      ["broker_fee", "중개보수·실비 금액 및 산출내역", "fee"],
     ]},
   ],
   disc_2: [
-    { sec: "① 대상물건의 표시 ([Ⅱ] 비주거용·상가 · 별지 제20호의2서식)", fields: [
+    { sec: "① 대상물건의 표시 ([Ⅱ] 비주거용·상가 · 별지 제20호의2서식)", tab: "① 대상물건의 표시", fields: [
       ["subtype", "용도 구분", "select", ["상업용","업무용","공업용"]],
       ["jimok_pub", "공부상 지목"], ["jimok_act", "실제 이용상태"],
       ["land_share", "대지지분 (㎡)"], ["structure", "구조"],
       ["seismic", "내진설계/내진능력"], ["violation", "위반건축물 여부·내용"],
       ["use_pub", "건축물대장상 용도"], ["use_act", "실제 용도"],
     ]},
-    { sec: "② 권리관계 · ③ 공법상 제한 · ④ 입지 · ⑤ 관리 · ⑥ 공시가격 · ⑦ 조세", fields: [
+    { sec: "② 권리관계 · ③ 공법상 제한 · ④ 입지 · ⑤ 관리 · ⑥ 공시가격 · ⑦ 조세", tab: "②~⑦ 권리·공법·입지·조세", fields: [
       ["owner_rights", "소유권에 관한 사항"], ["other_rights", "소유권 외의 권리사항"],
       ["priv_rental", "민간임대 등록 여부"], ["renewal", "계약갱신요구권 행사 여부"],
       ["zone", "용도지역/지구/구역"], ["bcr_far", "건폐율 / 용적률 상한 (%)"],
@@ -4826,51 +4860,51 @@ const LEGAL_SCHEMA = {
       ["parking_type", "주차장 구분"], ["security_mgmt", "경비실·관리주체·관리비"],
       ["jiga_pub", "개별공시지가 / 건물기준시가"], ["taxes", "취득세·농어촌특별세·지방교육세 (%)"],
     ]},
-    { sec: "⑧ 비공시 권리 · ⑨ 시설물 · ⑩ 벽면/바닥 · ⑪ 환경 · ⑫ 현장안내 · ⑬ 중개보수", fields: [
+    { sec: "⑧ 비공시 권리 · ⑨ 시설물 · ⑩ 벽면/바닥 · ⑪ 환경 · ⑫ 현장안내 · ⑬ 중개보수", tab: "⑧~⑬ 시설물·환경·중개보수", fields: [
       ["undisclosed", "실제 권리관계·권리금/기존임대차 등", "area"],
-      ["fac_water_elec", "수도·전기·배수 상태"], ["fac_gas_heat", "가스·난방방식/연료"],
-      ["fac_fire_elev", "소방(소화전·비상벨)·승강기 상태"],
-      ["wall_floor", "벽면(균열/누수)·바닥면 상태"], ["env", "일조·소음·진동"],
-      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역"],
+      ["fac_water_elec", "내부·외부 시설물 — 수도·전기·배수 상태", "checks"], ["fac_gas_heat", "내부·외부 시설물 — 가스·난방방식/연료", "checks"],
+      ["fac_fire_elev", "내부·외부 시설물 — 소방(소화전·비상벨)·승강기 상태", "checks"],
+      ["wall_floor", "벽면·바닥 상태", "checks"], ["env", "환경조건 (일조·소음·진동)", "checks"],
+      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역", "fee"],
     ]},
   ],
   disc_3: [
-    { sec: "① 대상 토지의 표시 ([Ⅲ] 토지 · 별지 제20호의3서식)", fields: [
+    { sec: "① 대상 토지의 표시 ([Ⅲ] 토지 · 별지 제20호의3서식)", tab: "① 대상 토지의 표시", fields: [
       ["jimok_pub", "공부상 지목"], ["jimok_act", "실제 이용상태"],
       ["area_note", "지적·면적 비고"], ["zone", "용도지역/지구/구역"],
       ["bcr_far", "건폐율 / 용적률 상한 (%)"], ["plan_fac", "도시·군계획시설 / 지구단위계획"],
       ["permit_area", "토지거래허가구역·농지취득자격증명 등"],
     ]},
-    { sec: "② 권리관계 · 입지 · 비선호 · 공시지가 · 조세 · 중개보수", fields: [
+    { sec: "② 권리관계 · 입지 · 비선호 · 공시지가 · 조세 · 중개보수", tab: "②~⑨ 권리·입지·공시·중개보수", fields: [
       ["owner_rights", "소유권에 관한 사항"], ["other_rights", "소유권 외의 권리사항"],
       ["road", "도로와의 관계 (폭×포장·접근성)"], ["transit", "대중교통 접근성"],
       ["dislike_1km", "비선호시설 (1km 이내)"], ["jiga_pub", "개별공시지가 (㎡당)"],
       ["taxes", "취득세·농어촌특별세·지방교육세 (%)"],
       ["undisclosed", "법정지상권·유치권·분묘기지권 등 비공시 권리", "area"],
-      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역"],
+      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역", "fee"],
     ]},
   ],
   disc_4: [
-    { sec: "① 대상물건 표시 ([Ⅳ] 입목·광업재단·공장재단 · 별지 제20호의4서식)", fields: [
+    { sec: "① 대상물건 표시 ([Ⅳ] 입목·광업재단·공장재단 · 별지 제20호의4서식)", tab: "① 대상물건 표시", fields: [
       ["subtype", "유형", "select", ["공장재단","광업재단","입목"]],
       ["reg_detail", "등기부 내역 (공장·광업재단 목록 또는 입목 수종·수량·수령)", "area"],
       ["zone", "용도지역/공법상 이용제한"], ["road", "도로·입지조건"],
     ]},
-    { sec: "② 권리관계 · 금액 · 조세 · 비공시 권리 · 중개보수", fields: [
+    { sec: "② 권리관계 · 금액 · 조세 · 비공시 권리 · 중개보수", tab: "②~⑧ 권리·조세·중개보수", fields: [
       ["owner_rights", "소유권에 관한 사항"], ["other_rights", "소유권 외의 권리사항"],
       ["undisclosed", "실제 권리관계·공시되지 않은 권리", "area"],
       ["taxes", "취득 시 부담 조세 및 세율"],
-      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역"],
+      ["guide_person", "현장안내자 (신분고지 여부)"], ["broker_fee", "중개보수·실비 금액 및 산출내역", "fee"],
     ]},
   ],
   contract: [
-    { sec: "거래 당사자 인적사항 (시행령 제22조)", fields: [
+    { sec: "거래 당사자 인적사항 (시행령 제22조)", tab: "당사자 인적사항", fields: [
       ["seller_name", "매도인(임대인) 성명/상호"], ["seller_birth", "생년월일/사업자번호"],
       ["seller_addr", "매도인 주소"], ["seller_phone", "매도인 연락처"],
       ["buyer_name", "매수인(임차인) 성명/상호"], ["buyer_birth", "생년월일/사업자번호"],
       ["buyer_addr", "매수인 주소"], ["buyer_phone", "매수인 연락처"],
     ]},
-    { sec: "계약 내용 · 대금 지급 · 인도 · 교부일자", fields: [
+    { sec: "계약 내용 · 대금 지급 · 인도 · 교부일자", tab: "계약 내용·대금·특약", fields: [
       ["contract_date", "계약일"], ["delivery_date", "물건의 인도일시"],
       ["deposit", "계약금 (금액 · 지급일/수령인)"], ["mid_pay", "중도금 (금액 · 지급일)"],
       ["balance", "잔금 (금액 · 지급일)"], ["rent_pay_day", "차임(월세) 및 지급일"],
@@ -4880,6 +4914,317 @@ const LEGAL_SCHEMA = {
     ]},
   ],
 };
+
+/* ── [2026.12.26.7] 법정서식 항목 번호(①~⑮) — 입력창 라벨 앞 배지 ──
+   별지 제20호서식[Ⅰ] ①~⑮ · 제20호의2서식[Ⅱ] ①~⑬ · 제20호의3서식[Ⅲ] ①~⑨ · 제20호의4서식[Ⅳ] ①~⑧ (법제처 원문 기준) */
+const LEGAL_ITEM_NO = {
+  disc_1: {
+    subtype:"①", jimok_pub:"①", jimok_act:"①", land_share:"①", structure:"①", seismic:"①", violation:"①", use_pub:"①", use_act:"①",
+    owner_rights:"②", other_rights:"②", trust:"②", joint_mort:"②", renewal:"②",
+    zone:"③", bcr_far:"③", plan_fac:"③", permit_area:"③",
+    fixed_date_info:"④", tax_info:"④", movein_cert:"④", top_repay:"④", priv_rental:"④",
+    road:"⑤", transit:"⑤", school:"⑤",
+    security_mgmt:"⑥", mgmt_method:"⑥",
+    dislike_1km:"⑦",
+    jiga_pub:"⑧",
+    taxes:"⑨",
+    undisclosed:"⑩",
+    fac_water_elec:"⑪", fac_gas_heat:"⑪", fac_fire_elev:"⑪",
+    wall_floor:"⑫",
+    env:"⑬",
+    guide_person:"⑭",
+    broker_fee:"⑮",
+  },
+  disc_2: {
+    subtype:"①", jimok_pub:"①", jimok_act:"①", land_share:"①", structure:"①", seismic:"①", violation:"①", use_pub:"①", use_act:"①",
+    owner_rights:"②", other_rights:"②", priv_rental:"②", renewal:"②",
+    zone:"③", bcr_far:"③",
+    road:"④", transit:"④",
+    parking_type:"⑤", security_mgmt:"⑤",
+    jiga_pub:"⑥",
+    taxes:"⑦",
+    undisclosed:"⑧",
+    fac_water_elec:"⑨", fac_gas_heat:"⑨", fac_fire_elev:"⑨",
+    wall_floor:"⑩",
+    env:"⑪",
+    guide_person:"⑫",
+    broker_fee:"⑬",
+  },
+  disc_3: {
+    jimok_pub:"①", jimok_act:"①", area_note:"①",
+    owner_rights:"②", other_rights:"②",
+    zone:"③", bcr_far:"③", plan_fac:"③", permit_area:"③",
+    road:"④", transit:"④",
+    dislike_1km:"⑤",
+    jiga_pub:"⑥",
+    taxes:"⑦",
+    undisclosed:"⑧",
+    guide_person:"",
+    broker_fee:"⑨",
+  },
+  disc_4: {
+    subtype:"①",
+    owner_rights:"②", other_rights:"②",
+    reg_detail:"③",
+    zone:"④", road:"④",
+    taxes:"⑥",
+    undisclosed:"⑦",
+    guide_person:"",
+    broker_fee:"⑧",
+  },
+  contract: {},
+};
+
+/* ⑪~⑬ 클릭형 체크박스 — 저장값은 기존 자유 입력 문자열과 같은 키(양방향 호환) */
+const LEGAL_CHECK_SPEC = {
+  fac_water_elec: [
+    { label: "", single: false, options: ["파손 없음", "파손 있음", "용수량 정상", "전기 공급 정상", "배수 정상"] },
+  ],
+  fac_gas_heat: [
+    { label: "", single: true, options: ["도시가스", "개별공급", "중앙공급", "지역난방"] },
+  ],
+  wall_floor: [
+    { label: "균열", single: true, options: ["없음", "있음"] },
+    { label: "누수", single: true, options: ["없음", "있음"] },
+    { label: "바닥면", single: true, options: ["깨끗함", "보통임"] },
+    { label: "도배", single: true, options: ["깨끗함", "보통임", "필요"] },
+  ],
+  env: [
+    { label: "일조량", single: true, options: ["풍부함", "보통임", "불충분"] },
+    { label: "소음", single: true, options: ["아주 작음", "보통임", "심한 편임"] },
+    { label: "진동", single: true, options: ["아주 작음", "보통임", "심한 편임"] },
+  ],
+};
+function legalCheckGroups(fieldKey, tab) {
+  if (fieldKey === "fac_fire_elev") {
+    return tab === "disc_2"
+      ? [
+          { label: "소화전", single: true, options: ["있음", "없음"] },
+          { label: "비상벨", single: true, options: ["있음", "없음"] },
+          { label: "승강기", single: true, options: ["있음", "없음"] },
+        ]
+      : [
+          { label: "단독경보형 감지기", single: true, options: ["있음", "없음"] },
+          { label: "승강기", single: true, options: ["있음", "없음"] },
+        ];
+  }
+  return LEGAL_CHECK_SPEC[fieldKey] || [];
+}
+function legalCheckToken(g, opt) { return g && g.label ? `${g.label} ${opt}` : String(opt); }
+function legalCheckParse(fieldKey, tab, raw) {
+  const groups = legalCheckGroups(fieldKey, tab);
+  const tokens = [];
+  groups.forEach(g => g.options.forEach(o => tokens.push(legalCheckToken(g, o))));
+  const checked = {};
+  const extra = [];
+  String(raw == null ? "" : raw).split(/[,·|\n]+|\s{2,}/).forEach(seg => {
+    const t = String(seg || "").replace(/[□■☐☑▣✔]/g, "").replace(/\s+/g, " ").trim();
+    if (!t) return;
+    let hit = null;
+    for (let i = 0; i < tokens.length; i++) {
+      const tk = tokens[i];
+      if (t === tk || t.slice(-tk.length) === tk) { hit = tk; break; }
+    }
+    if (hit) checked[hit] = true;
+    else if (extra.indexOf(t) === -1) extra.push(t);
+  });
+  return { checked: checked, extra: extra };
+}
+function legalCheckCompose(fieldKey, tab, checkedMap, extra) {
+  const out = [];
+  legalCheckGroups(fieldKey, tab).forEach(g => g.options.forEach(o => {
+    const tk = legalCheckToken(g, o);
+    if (checkedMap && checkedMap[tk]) out.push(tk);
+  }));
+  (extra || []).forEach(x => { if (x && out.indexOf(x) === -1) out.push(x); });
+  return out.join(", ");
+}
+function legalCheckPrintHtml(fieldKey, tab, raw) {
+  const groups = legalCheckGroups(fieldKey, tab);
+  const parsed = legalCheckParse(fieldKey, tab, raw);
+  const hasChecked = Object.keys(parsed.checked).length > 0;
+  const rawStr = String(raw == null ? "" : raw).trim();
+  if (rawStr && !hasChecked) return esc(rawStr);   // 선택지에 없는 기존 자유 입력은 그대로
+  const lines = groups.map(g => {
+    const opts = g.options.map(o => {
+      const tk = legalCheckToken(g, o);
+      return `<span class="lform-chk">${parsed.checked[tk] ? "■" : "□"} ${esc(o)}</span>`;
+    }).join("");
+    return `${g.label ? `<b>${esc(g.label)}</b> ` : ""}${opts}`;
+  }).join(" &nbsp; ");
+  return lines + (parsed.extra.length ? ` <span class="lform-chk">${esc(parsed.extra.join(", "))}</span>` : "");
+}
+function legalCheckEditorHtml(fieldKey, labelHtml, tab, val) {
+  const groups = legalCheckGroups(fieldKey, tab);
+  const parsed = legalCheckParse(fieldKey, tab, val);
+  const gHtml = groups.map(g => `<div class="lchk-group">${g.label ? `<span class="lchk-glabel">${esc(g.label)}</span>` : ""}${g.options.map(o => {
+    const tk = legalCheckToken(g, o);
+    return `<label class="lchk-item"><input type="checkbox" data-lchk-field="${esc(fieldKey)}" data-lchk-token="${esc(tk)}" data-lchk-single="${g.single ? "1" : "0"}"${parsed.checked[tk] ? " checked" : ""}> ${esc(o)}</label>`;
+  }).join("")}</div>`).join("");
+  return `<div class="field full lchk-field" data-lchk-root="${esc(fieldKey)}">
+    <label>${labelHtml}</label>
+    <div class="lchk-groups">${gHtml}</div>
+    <input class="lchk-free" data-lk="${esc(fieldKey)}" data-lchk-free="${esc(fieldKey)}" value="${esc(val)}" placeholder="체크 결과는 여기에 자동 반영 · 직접 입력도 가능">
+  </div>`;
+}
+
+/* ── [2026.12.26.7] ⑮ 중개보수 자동 계산 ──
+   근거: 공인중개사법 시행규칙 [시행 2026. 8. 28.] 제20조 · 별표 1(주택) · 별표 2(오피스텔)
+   · 주택 매매·교환: 5천만 미만 6/1000(한도 25만) · 5천만~2억 5/1000(80만) · 2억~9억 4/1000 · 9억~12억 5/1000 · 12억~15억 6/1000 · 15억+ 7/1000
+   · 주택 임대차: 5천만 미만 5/1000(한도 20만) · 5천만~1억 4/1000(30만) · 1억~6억 3/1000 · 6억~12억 4/1000 · 12억~15억 5/1000 · 15억+ 6/1000
+   · 오피스텔(전용 85㎡ 이하 + 요건 충족): 매매·교환 5/1000 · 임대차 4/1000 (한도액 없음)
+   · 그 밖(상가·토지 등): 9/1000 이내 협의 (제20조④2호)
+   · 월세 거래금액 = 보증금 + 월차임×100, 그 합이 5천만원 미만이면 보증금 + 월차임×70 (제20조⑤1호)
+   · 금액 단위: 만원 · 부가가치세 10% 별도 · 시·도 조례 상한 이내 협의 */
+const BROKER_FEE_TABLE = {
+  sale: [
+    { limit: 5000, rate: 0.6, cap: 25 },
+    { limit: 20000, rate: 0.5, cap: 80 },
+    { limit: 90000, rate: 0.4, cap: 0 },
+    { limit: 120000, rate: 0.5, cap: 0 },
+    { limit: 150000, rate: 0.6, cap: 0 },
+    { limit: Infinity, rate: 0.7, cap: 0 },
+  ],
+  rent: [
+    { limit: 5000, rate: 0.5, cap: 20 },
+    { limit: 10000, rate: 0.4, cap: 30 },
+    { limit: 60000, rate: 0.3, cap: 0 },
+    { limit: 120000, rate: 0.4, cap: 0 },
+    { limit: 150000, rate: 0.5, cap: 0 },
+    { limit: Infinity, rate: 0.6, cap: 0 },
+  ],
+};
+function calcBrokerFee(opts) {
+  const o = opts || {};
+  const deal = (o.deal === "rent") ? "rent" : (o.deal === "exchange" ? "exchange" : "sale");
+  const prop = (o.prop === "officetel" || o.prop === "other") ? o.prop : "house";
+  const priceMan = Math.max(0, Number(o.priceMan) || 0);
+  const depositMan = Math.max(0, Number(o.depositMan) || 0);
+  const rentMan = Math.max(0, Number(o.rentMan) || 0);
+  const isRent = deal === "rent";
+  const res = {
+    ok: false, kind: deal, prop: prop, dealAmountMan: 0, converted: false, rate: 0, ratePermille: 0,
+    capMan: 0, capApplied: false, rawFeeWon: 0, feeWon: 0, vatWon: 0, totalWon: 0, note: "",
+  };
+  let amountMan = 0;
+  if (isRent) {
+    if (depositMan + rentMan <= 0) { res.note = "보증금(또는 월세)을 입력하면 상한 중개보수를 계산합니다."; return res; }
+    if (rentMan > 0) {
+      const conv100 = depositMan + rentMan * 100;
+      if (conv100 < 5000) { amountMan = depositMan + rentMan * 70; res.converted = true; }
+      else { amountMan = conv100; }
+    } else {
+      amountMan = depositMan;
+    }
+  } else {
+    if (priceMan <= 0) { res.note = (deal === "exchange" ? "교환대상 중 거래금액이 큰 가액을" : "매매가를") + " 입력하면 상한 중개보수를 계산합니다."; return res; }
+    amountMan = priceMan;
+  }
+  res.dealAmountMan = amountMan;
+  if (prop === "house") {
+    const table = isRent ? BROKER_FEE_TABLE.rent : BROKER_FEE_TABLE.sale;
+    let band = table[table.length - 1];
+    for (let i = 0; i < table.length; i++) { if (amountMan < table[i].limit) { band = table[i]; break; } }
+    res.rate = band.rate;
+    res.capMan = band.cap || 0;
+  } else if (prop === "officetel") {
+    res.rate = isRent ? 0.4 : 0.5;
+    res.capMan = 0;
+  } else {
+    res.rate = 0.9;
+    res.capMan = 0;
+  }
+  res.ratePermille = Math.round(res.rate * 10);
+  const rawFeeMan = amountMan * res.rate / 100;
+  res.rawFeeWon = Math.round(rawFeeMan * 10000);
+  const capWon = res.capMan * 10000;
+  res.capApplied = capWon > 0 && res.rawFeeWon > capWon;
+  res.feeWon = res.capApplied ? capWon : res.rawFeeWon;
+  res.vatWon = Math.round(res.feeWon * 0.1);
+  res.totalWon = res.feeWon + res.vatWon;
+  res.ok = true;
+  return res;
+}
+function fmtFeeWon(v) {
+  const n = Math.round(Number(v) || 0);
+  return (n < 0 ? "-" : "") + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function brokerFeeKindLabel(res) {
+  const kindLbl = res.kind === "rent" ? "임대차" : (res.kind === "exchange" ? "교환" : "매매");
+  const propLbl = res.prop === "house" ? "주택" : (res.prop === "officetel" ? "오피스텔(전용 85㎡ 이하·요건 충족)" : "주택 외");
+  return `${propLbl} ${kindLbl}`;
+}
+function brokerFeeCalcText(res, st) {
+  if (!res || !res.ok) return "";
+  const amountTxt = `${fmtPriceMan(Math.round(res.dealAmountMan))}원`;
+  const convTxt = (res.kind === "rent" && Number(st && st.rent) > 0)
+    ? (res.converted ? `(보증금 ${fmtPriceMan(Math.round(Number(st.deposit) || 0))}원 + 월 ${Number(st.rent).toLocaleString()}만원 × 70 환산)` : `(보증금 ${fmtPriceMan(Math.round(Number(st.deposit) || 0))}원 + 월 ${Number(st.rent).toLocaleString()}만원 × 100 환산)`)
+    : "";
+  const calcTxt = res.capApplied
+    ? `거래금액 ${amountTxt} × 상한요율 ${res.rate}%[${res.ratePermille}/1000] = ${fmtFeeWon(res.rawFeeWon)}원 → 한도액 ${fmtFeeWon(res.capMan * 10000)}원 적용`
+    : `거래금액 ${amountTxt} × 상한요율 ${res.rate}%[${res.ratePermille}/1000]`;
+  return `중개보수 ${fmtFeeWon(res.feeWon)}원 (${calcTxt}${convTxt ? " " + convTxt : ""} · ${brokerFeeKindLabel(res)}) · 부가가치세 ${fmtFeeWon(res.vatWon)}원 별도(합계 ${fmtFeeWon(res.totalWon)}원) · 실비 별도 · 시·도 조례 상한 이내 협의`;
+}
+function legalFeeCalcResultHtml(res, st) {
+  if (!res || !res.ok) return `<div class="fee-calc-err">${esc((res && res.note) || "거래금액을 입력하면 상한 중개보수를 계산합니다.")}</div>`;
+  const amount = fmtPriceMan(Math.round(res.dealAmountMan)) + "원";
+  const conv = (res.kind === "rent" && Number(st && st.rent) > 0)
+    ? (res.converted ? " · 월세 × 70 환산(합계 5천만원 미만)" : " · 월세 × 100 환산")
+    : "";
+  const capSub = res.capApplied
+    ? `거래금액 × 요율 ${fmtFeeWon(res.rawFeeWon)}원 → 한도액 적용`
+    : (res.capMan > 0 ? `한도액 ${fmtFeeWon(res.capMan * 10000)}원 이하` : "한도액 없음");
+  return `<div class="fee-calc-grid">
+      <div><div class="fee-calc-k">거래금액</div><div class="fee-calc-v">${esc(amount)}</div><div class="fee-calc-sub">${esc(brokerFeeKindLabel(res) + conv)}</div></div>
+      <div><div class="fee-calc-k">상한요율</div><div class="fee-calc-v">${res.rate}% <span class="fee-calc-sub">(${res.ratePermille}/1000)</span></div><div class="fee-calc-sub">공인중개사법 시행규칙 별표 1·2</div></div>
+      <div><div class="fee-calc-k">산출 중개보수(상한)</div><div class="fee-calc-v accent">${fmtFeeWon(res.feeWon)}원</div><div class="fee-calc-sub">${esc(capSub)}</div></div>
+      <div><div class="fee-calc-k">부가가치세 10% 별도</div><div class="fee-calc-v">${fmtFeeWon(res.vatWon)}원</div><div class="fee-calc-sub">부가세 포함 합계 ${fmtFeeWon(res.totalWon)}원</div></div>
+    </div>`;
+}
+let _legalFeeCalc = {};
+function initLegalFeeCalc(tab) {
+  if (!_legalFeeCalc) _legalFeeCalc = {};
+  if (_legalFeeCalc[tab]) return _legalFeeCalc[tab];
+  const it = _legalItem || {};
+  const deal = (it.deal_type === "월세" || it.deal_type === "단기임대" || it.deal_type === "전세") ? "rent" : (it.deal_type === "교환" ? "exchange" : "sale");
+  const pt = String(it.prop_type || "");
+  const prop = pt === "오피스텔" ? "officetel" : (["아파트", "단독/다가구", "연립/다세대"].indexOf(pt) >= 0 ? "house" : "other");
+  const price = it.price_man ? String(it.price_man) : "";
+  const st = { deal: deal, prop: prop, price: price, deposit: price, rent: it.rent_man ? String(it.rent_man) : "" };
+  _legalFeeCalc[tab] = st;
+  return st;
+}
+function legalFeeCalcHtml(tab) {
+  const st = initLegalFeeCalc(tab);
+  const res = calcBrokerFee({ deal: st.deal, prop: st.prop, priceMan: st.price, depositMan: st.deposit, rentMan: st.rent });
+  const moneyInputs = st.deal === "rent"
+    ? `<label class="fee-calc-item"><span>보증금 (만원)</span><input id="feeDepositIn" type="text" inputmode="numeric" value="${esc(st.deposit)}" placeholder="예: 20000"></label>
+       <label class="fee-calc-item"><span>월세 (만원 · 없으면 비움)</span><input id="feeRentIn" type="text" inputmode="numeric" value="${esc(st.rent)}" placeholder="예: 50"></label>`
+    : `<label class="fee-calc-item"><span>${st.deal === "exchange" ? "교환대상 중 큰 가액 (만원)" : "매매가 (만원)"}</span><input id="feePriceIn" type="text" inputmode="numeric" value="${esc(st.price)}" placeholder="예: 80000"></label>`;
+  return `<div class="field full fee-calc" id="legalFeeCalc">
+    <div class="fee-calc-title">🧮 중개보수 자동 계산 <span>공인중개사법 시행규칙 제20조 · 별표 1·2 [시행 2026. 8. 28.]</span></div>
+    <div class="fee-calc-row">
+      <label class="fee-calc-item"><span>거래유형</span>
+        <select id="feeDealSel">
+          <option value="sale"${st.deal === "sale" ? " selected" : ""}>매매</option>
+          <option value="exchange"${st.deal === "exchange" ? " selected" : ""}>교환</option>
+          <option value="rent"${st.deal === "rent" ? " selected" : ""}>임대차(전세·월세)</option>
+        </select>
+      </label>
+      <label class="fee-calc-item"><span>물건유형</span>
+        <select id="feePropSel">
+          <option value="house"${st.prop === "house" ? " selected" : ""}>주택</option>
+          <option value="officetel"${st.prop === "officetel" ? " selected" : ""}>오피스텔(전용 85㎡ 이하·요건 충족)</option>
+          <option value="other"${st.prop === "other" ? " selected" : ""}>주택 외(상가·토지 등)</option>
+        </select>
+      </label>
+    </div>
+    <div class="fee-calc-row">${moneyInputs}</div>
+    <div id="feeCalcResult" class="fee-calc-result">${legalFeeCalcResultHtml(res, st)}</div>
+    <div class="fee-calc-actions"><button type="button" class="btn btn-primary btn-sm" id="btnFeeApply">자동 계산 반영 → 중개보수 칸</button></div>
+    <div class="fee-calc-note">※ 상한요율·한도액은 공인중개사법 시행규칙 별표 1(주택)·별표 2(오피스텔) 기준이고, 실제 요율은 중개사무소 소재지 시·도 조례에 따릅니다(부산광역시 주택의 중개보수 등에 관한 조례 별표도 같은 요율). 중개보수는 상한 이내에서 중개의뢰인과 협의하여 정하며 부가가치세는 별도입니다. 임대차 월세는 보증금 + 월차임×100(그 합이 5천만원 미만이면 ×70)으로 환산합니다. 주택 면적이 1/2 이상인 건물은 주택 요율, 1/2 미만은 주택 외 요율입니다.</div>
+  </div>`;
+}
 
 function defaultLegalTab(propType) {
   if (["아파트","오피스텔","연립/다세대","단독/다가구"].includes(propType)) return "disc_1";
@@ -5011,6 +5356,7 @@ function openLegalModal(id, mode = "disc") {
   _legalMode = mode === "contract" ? "contract" : "disc";
   const locked = isLegalLocked(it);
   _legalPreview = locked;
+  _legalFeeCalc = {};
   const ex = parseExtra(it);
   _legalDraft = JSON.parse(JSON.stringify(ex.legal || {}));
   _legalTab = _legalMode === "contract" ? "contract" : defaultLegalTab(it.prop_type);
@@ -5147,6 +5493,13 @@ function buildLegalPrintHtml() {
     ? fm.cats.map(c => lchk(c, (d.subtype || "") === c)).join(" ")
     : esc(it.prop_type || "토지");
   const isViol = String(d.violation || "").includes("위반");
+  /* [2026.12.26.7] 서식별 항목 번호(법제처 별지 원문) — ⑩~⑮ 영역이 서식마다 번호가 다르다 */
+  const noUndisc = _legalTab === "disc_1" ? "⑩" : ((_legalTab === "disc_2" || _legalTab === "disc_3") ? "⑧" : "⑦");
+  const noFac = _legalTab === "disc_2" ? "⑨" : "⑪";
+  const noWall = _legalTab === "disc_2" ? "⑩" : "⑫";
+  const noEnv = _legalTab === "disc_2" ? "⑪" : "⑬";
+  const noGuide = _legalTab === "disc_1" ? "⑭" : (_legalTab === "disc_2" ? "⑫" : "");
+  const noFee = _legalTab === "disc_2" ? "⑬" : (_legalTab === "disc_3" ? "⑨" : (_legalTab === "disc_4" ? "⑧" : "⑮"));
 
   return `
     <div class="lform">
@@ -5224,26 +5577,26 @@ function buildLegalPrintHtml() {
       <div class="lform-sec">Ⅱ. 개업공인중개사 세부 확인사항</div>
       <table class="lform-tbl">
         <colgroup><col style="width:16%"><col style="width:84%"></colgroup>
-        <tr><th>⑩ 실제 권리관계<br><span style="font-weight:400;font-size:8.5px;">(비공시 권리)</span></th><td class="pre">${esc(d.undisclosed || "")}</td></tr>
+        <tr><th>${noUndisc} 실제 권리관계<br><span style="font-weight:400;font-size:8.5px;">(비공시 권리)</span></th><td class="pre">${esc(d.undisclosed || "")}</td></tr>
         ${_legalTab === "disc_1" || _legalTab === "disc_2" ? `
-        <tr><th>⑪ 내부·외부<br>시설물의 상태</th><td style="font-size:9.5px;">
-          • 수도·전기·배수: ${esc(d.fac_water_elec || "□ 파손 없음  □ 용수량 정상  □ 전기 공급 정상  □ 배수 정상")}<br>
-          • 가스·난방방식: ${esc(d.fac_gas_heat || "□ 도시가스  □ 개별공급  □ 중앙공급  □ 지역난방")}<br>
-          • 소방·승강기·IT: ${esc(d.fac_fire_elev || (_legalTab==="disc_1" ? "단독경보형 감지기 □ 있음  □ 없음 | 승강기 □ 있음  □ 없음" : "소화전 □ 있음 □ 없음 | 비상벨 □ 있음 □ 없음 | 승강기 □ 있음 □ 없음"))}
+        <tr><th>${noFac} 내부·외부<br>시설물의 상태</th><td style="font-size:9.5px;">
+          • 수도·전기·배수: ${legalCheckPrintHtml("fac_water_elec", _legalTab, d.fac_water_elec)}<br>
+          • 가스·난방방식: ${legalCheckPrintHtml("fac_gas_heat", _legalTab, d.fac_gas_heat)}<br>
+          • 소방·승강기·IT: ${legalCheckPrintHtml("fac_fire_elev", _legalTab, d.fac_fire_elev)}
         </td></tr>
-        <tr><th>⑫ 벽면·바닥·도배</th><td style="font-size:9.5px;">${esc(d.wall_floor || "균열 □ 없음 □ 있음 | 누수 □ 없음 □ 있음 | 바닥면 □ 깨끗함 □ 보통임 | 도배 □ 깨끗함 □ 보통임 □ 도배 필요")}</td></tr>
-        <tr><th>⑬ 환경조건</th><td style="font-size:9.5px;">${esc(d.env || "일조량 □ 풍부함 □ 보통임 □ 불충분 | 소음 □ 아주 작음 □ 보통임 □ 심한 편임 | 진동 □ 아주 작음 □ 보통임 □ 심한 편임")}</td></tr>
+        <tr><th>${noWall} 벽면·바닥·도배</th><td style="font-size:9.5px;">${legalCheckPrintHtml("wall_floor", _legalTab, d.wall_floor)}</td></tr>
+        <tr><th>${noEnv} 환경조건</th><td style="font-size:9.5px;">${legalCheckPrintHtml("env", _legalTab, d.env)}</td></tr>
         ` : _legalTab === "disc_4" ? `
-        <tr><th>등기부 상세내역</th><td class="pre">${esc(d.reg_detail || "")}</td></tr>
+        <tr><th>③ 재단목록·등기부 내역</th><td class="pre">${esc(d.reg_detail || "")}</td></tr>
         ` : ``}
-        <tr><th>⑭ 현장안내자</th><td style="font-size:9.5px;">${esc(d.guide_person || "□ 개업공인중개사  □ 소속공인중개사  □ 중개보조원(신분고지: □ 예 □ 아니오)  □ 해당 없음")}</td></tr>
+        <tr><th>${noGuide ? noGuide + " " : ""}현장안내자</th><td style="font-size:9.5px;">${esc(d.guide_person || "□ 개업공인중개사  □ 소속공인중개사  □ 중개보조원(신분고지: □ 예 □ 아니오)  □ 해당 없음")}</td></tr>
       </table>
       <div style="font-size:8.5px;color:#444;margin:2px 0 6px;">※ 중개보조원은 「공인중개사법」 제18조의4에 따라 현장안내 등 중개업무를 보조하는 경우 본인이 중개보조원이라는 사실을 미리 알려야 합니다.</div>
 
       <div class="lform-sec">Ⅲ. 중개보수 등에 관한 사항</div>
       <table class="lform-tbl">
         <colgroup><col style="width:18%"><col style="width:32%"><col style="width:50%"></colgroup>
-        <tr><th>⑮ 중개보수 및 실비<br>(금액 · 산출내역)</th><td>거래예정금액: <b>${esc(priceText(it))}</b><br>중개보수·실비: ${esc(d.broker_fee || "")}</td><td style="font-size:9px;">※ 중개보수는 시·도 조례로 정한 요율한도에서 중개의뢰인과 개업공인중개사가 협의하여 결정하며, 부가가치세는 별도로 부과될 수 있습니다.</td></tr>
+        <tr><th>${noFee} 중개보수 및 실비<br>(금액 · 산출내역)</th><td>거래예정금액: <b>${esc(priceText(it))}</b><br>중개보수·실비: ${esc(d.broker_fee || "")}</td><td style="font-size:9px;">※ 중개보수는 시·도 조례로 정한 요율한도에서 중개의뢰인과 개업공인중개사가 협의하여 결정하며, 부가가치세는 별도로 부과될 수 있습니다.</td></tr>
       </table>
 
       <div class="lform-box-note">
@@ -5295,7 +5648,7 @@ function renderLegalModal() {
   const printBtn = document.getElementById("btnPrintLegal");
   if (printBtn) printBtn.style.display = (locked || _legalPreview) ? "inline-flex" : "none";
   const saveBtn = document.getElementById("btnSaveLegal");
-  if (saveBtn) saveBtn.style.display = locked ? "none" : "inline-flex";
+  if (saveBtn) saveBtn.style.display = (locked || _legalPreview) ? "none" : "inline-flex";
 
   const subBar = document.getElementById("legalSubTabs");
   const body = document.getElementById("legalFormBody");
@@ -5319,7 +5672,7 @@ function renderLegalModal() {
   if (subBar) {
     subBar.style.display = secs.length > 1 ? "flex" : "none";
     subBar.innerHTML = secs.map((s, i) => {
-      const shortLbl = s.sec.replace(/\s*\(.*?\)\s*/g, "").slice(0, 24);
+      const shortLbl = (s.tab || s.sec.replace(/\s*\(.*?\)\s*/g, "")).slice(0, 26);
       const active = i === _legalSubIdx;
       return `<button type="button" role="tab" aria-selected="${active ? "true" : "false"}" class="ul-tab${active ? " active" : ""}" data-lsub="${i}" style="font-size:11.5px;padding:7px 10px 6px;">${esc(shortLbl)}</button>`;
     }).join("");
@@ -5329,29 +5682,103 @@ function renderLegalModal() {
   }
   const activeSec = secs[_legalSubIdx];
   const data = _legalDraft[_legalTab] || {};
+  const noMap = LEGAL_ITEM_NO[_legalTab] || {};
+  const secNoM = activeSec ? /^([①-⑳])/.exec(activeSec.sec) : null;
+  const secNo = secNoM ? secNoM[1] : "";
+  const fieldNo = k => (Object.prototype.hasOwnProperty.call(noMap, k) ? noMap[k] : ((LEGAL_ITEM_NO[_legalTab] ? "" : secNo)));
+  const lblWithNo = (k, lbl) => { const n = fieldNo(k); return `${n ? `<span class="legal-no">${esc(n)}</span>` : ""}${esc(lbl)}`; };
   body.innerHTML = activeSec ? [activeSec].map(s => `
     <div class="legal-sec" style="margin-bottom:0;">
       <h4>${esc(s.sec)}</h4>
       ${s.fields.map(([k, lbl, kind, opts]) => {
         const val = data[k] || "";
+        const labelHtml = lblWithNo(k, lbl);
         if (kind === "area") {
-          return `<div class="field full"><label>${esc(lbl)}</label><textarea data-lk="${esc(k)}" style="min-height:66px;">${esc(val)}</textarea></div>`;
+          return `<div class="field full"><label>${labelHtml}</label><textarea data-lk="${esc(k)}" style="min-height:66px;">${esc(val)}</textarea></div>`;
         }
         if (kind === "select") {
-          return `<div class="field"><label>${esc(lbl)}</label><select data-lk="${esc(k)}">${opts.map(o => `<option ${val === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></div>`;
+          return `<div class="field"><label>${labelHtml}</label><select data-lk="${esc(k)}">${opts.map(o => `<option ${val === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></div>`;
         }
-        return `<div class="field"><label>${esc(lbl)}</label><input data-lk="${esc(k)}" value="${esc(val)}"></div>`;
+        if (kind === "checks") {
+          return legalCheckEditorHtml(k, labelHtml, _legalTab, val);
+        }
+        if (kind === "fee") {
+          return `<div class="field full"><label>${labelHtml}</label><input data-lk="${esc(k)}" value="${esc(val)}" placeholder="자동 계산 결과를 반영하거나 직접 입력"></div>`;
+        }
+        return `<div class="field"><label>${labelHtml}</label><input data-lk="${esc(k)}" value="${esc(val)}"></div>`;
       }).join("")}
+      ${s.fields.some(f => f[0] === "broker_fee") ? legalFeeCalcHtml(_legalTab) : ""}
     </div>
   `).join("") : "";
   body.querySelectorAll("[data-lk]").forEach(el => {
     const sync = () => {
       if (!_legalDraft[_legalTab]) _legalDraft[_legalTab] = {};
       _legalDraft[_legalTab][el.dataset.lk] = el.value;
+      if (el.dataset.lchkFree) {
+        const parsed = legalCheckParse(el.dataset.lchkFree, _legalTab, el.value);
+        body.querySelectorAll(`input[data-lchk-field="${el.dataset.lchkFree}"]`).forEach(cb => { cb.checked = !!parsed.checked[cb.dataset.lchkToken]; });
+      }
     };
     el.addEventListener("input", sync);
     el.addEventListener("change", sync);
   });
+  /* [2026.12.26.7] ⑪~⑬ 클릭 체크박스 — 체크하면 같은 필드의 문자열(자유 입력 칸)을 다시 구성 */
+  body.querySelectorAll("input[data-lchk-field]").forEach(cb => {
+    cb.addEventListener("change", () => {
+      const fk = cb.dataset.lchkField;
+      const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
+      const freeEls = body.querySelectorAll(`input[data-lchk-free="${fk}"]`);
+      const freeEl = (freeEls && freeEls.length) ? freeEls[0] : null;
+      const parsed = legalCheckParse(fk, _legalTab, freeEl ? freeEl.value : (draft[fk] || ""));
+      const tok = cb.dataset.lchkToken;
+      if (cb.checked) {
+        parsed.checked[tok] = true;
+        if (cb.dataset.lchkSingle === "1") {
+          legalCheckGroups(fk, _legalTab).forEach(g => {
+            if (!g.single || !g.options.some(o => legalCheckToken(g, o) === tok)) return;
+            g.options.forEach(o => { const t2 = legalCheckToken(g, o); if (t2 !== tok) delete parsed.checked[t2]; });
+          });
+        }
+      } else {
+        delete parsed.checked[tok];
+      }
+      const nextStr = legalCheckCompose(fk, _legalTab, parsed.checked, parsed.extra);
+      draft[fk] = nextStr;
+      if (freeEl) freeEl.value = nextStr;
+      body.querySelectorAll(`input[data-lchk-field="${fk}"]`).forEach(x => { x.checked = !!parsed.checked[x.dataset.lchkToken]; });
+    });
+  });
+  /* [2026.12.26.7] ⑮ 중개보수 자동 계산 패널 */
+  if (document.getElementById("legalFeeCalc")) {
+    const fst = initLegalFeeCalc(_legalTab);
+    const refreshFee = () => {
+      const r = calcBrokerFee({ deal: fst.deal, prop: fst.prop, priceMan: fst.price, depositMan: fst.deposit, rentMan: fst.rent });
+      const out = document.getElementById("feeCalcResult");
+      if (out) out.innerHTML = legalFeeCalcResultHtml(r, fst);
+      return r;
+    };
+    const dealSel = document.getElementById("feeDealSel");
+    if (dealSel) dealSel.addEventListener("change", () => { fst.deal = dealSel.value; renderLegalModal(); });
+    const propSel = document.getElementById("feePropSel");
+    if (propSel) propSel.addEventListener("change", () => { fst.prop = propSel.value; refreshFee(); });
+    const priceIn = document.getElementById("feePriceIn");
+    if (priceIn) priceIn.addEventListener("input", () => { fst.price = priceIn.value; refreshFee(); });
+    const depIn = document.getElementById("feeDepositIn");
+    if (depIn) depIn.addEventListener("input", () => { fst.deposit = depIn.value; refreshFee(); });
+    const rentIn = document.getElementById("feeRentIn");
+    if (rentIn) rentIn.addEventListener("input", () => { fst.rent = rentIn.value; refreshFee(); });
+    const applyBtn = document.getElementById("btnFeeApply");
+    if (applyBtn) applyBtn.addEventListener("click", () => {
+      const r = refreshFee();
+      if (!r || !r.ok) { toast((r && r.note) || "거래금액을 먼저 입력해 주세요."); return; }
+      const txt = brokerFeeCalcText(r, fst);
+      const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
+      draft.broker_fee = txt;
+      const feeInputs = body.querySelectorAll('input[data-lk="broker_fee"]');
+      if (feeInputs && feeInputs.length) feeInputs[0].value = txt;
+      toast("중개보수 계산 결과를 반영했어요. 저장을 눌러야 반영됩니다.");
+    });
+  }
 }
 
 async function saveLegalModal() {

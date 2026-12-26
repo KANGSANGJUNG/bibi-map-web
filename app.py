@@ -5119,14 +5119,17 @@ def _zigbang_house_listings(lat, lng, prop_kind, target_pnu="", umd="", radius=3
 
 
 def _zb_item_url_from_list(it, did=None):
-    """직방 아파트 카탈로그 항목의 itemIdList → 개별 매물 상세 URL (없으면 단지 페이지)."""
-    ids = it.get("itemIdList") or []
-    iid = None
-    if isinstance(ids, list) and ids:
-        first = ids[0] or {}
-        iid = first.get("itemId") if isinstance(first, dict) else first
-    if iid:
-        return f"https://www.zigbang.com/home/apt/items/{iid}"
+    """직방 아파트 카탈로그 항목 → 실제 작동하는 매물 카탈로그 URL.
+
+    [2026.12.26.7] /home/apt/items/{itemId} 는 작동하지 않는 주소라,
+    item에 들어 있는 areaHoId·tranType으로
+    https://www.zigbang.com/home/apt/item-catalog?areaHoId={areaHoId}&tranType={tranType}
+    를 만든다. areaHoId가 없을 때만 단지 페이지로 안전 폴백.
+    """
+    area_ho_id = it.get("areaHoId")
+    tran = str(it.get("tranType") or "trade").strip() or "trade"
+    if area_ho_id:
+        return f"https://www.zigbang.com/home/apt/item-catalog?areaHoId={area_ho_id}&tranType={tran}"
     if did:
         return f"https://www.zigbang.com/home/apt/danjis/{did}"
     return ""

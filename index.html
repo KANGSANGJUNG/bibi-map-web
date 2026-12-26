@@ -2689,19 +2689,36 @@ html[data-view-mode="pc"] .modal-card,
 .apt-sub-switch.ul-tabs { gap:2px; }
 .apt-sub-switch .ul-tab { flex:1; text-align:center; justify-content:center; padding:8px 10px 7px; font-size:12px; }
 .deal-sub-tabs .ul-tab { flex:1; text-align:center; justify-content:center; font-size:12.5px; }
-/* 건물 탭 동별 밑줄 탭바 + 넘칠 때 ▾ 드롭다운 */
+/* 건물 탭 동별 밑줄 탭바 + 좌·우 ‹ › 슬라이드 화살표 [2026.12.26.7] */
 .bld-dong-tabbar { position:relative; display:flex; align-items:stretch; gap:2px; margin-bottom:8px; }
 .bld-dong-tabbar .bld-dong-tabs { flex:1 1 auto; min-width:0; margin-bottom:0; }
 .bld-dong-tabs.ul-tabs { gap:2px; padding-bottom:0; }
 .bld-dong-tab.ul-tab { min-height:0; padding:8px 10px 7px; border-radius:0; border:0; border-bottom:2px solid transparent; background:transparent; font-size:12px; }
 .bld-dong-tab.ul-tab.on, .bld-dong-tab.ul-tab.active { border-color:transparent; border-bottom-color:var(--accent); background:transparent; color:var(--accent); }
-.bld-dong-more { flex:0 0 auto; align-self:flex-end; margin-bottom:-1px; min-width:30px; height:32px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--accent); font-size:13px; font-weight:900; cursor:pointer; }
-.bld-dong-more:hover { background:var(--accent-soft); }
-.bld-dong-menu { position:absolute; right:0; top:calc(100% + 2px); z-index:30; min-width:130px; max-height:240px; overflow-y:auto; background:var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:var(--shadow); padding:4px; display:flex; flex-direction:column; gap:2px; }
-.bld-dong-menu[hidden] { display:none; }
-.bld-dong-menu button { text-align:left; padding:7px 10px; border-radius:7px; border:0; background:transparent; color:var(--ink); font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; }
-.bld-dong-menu button:hover { background:var(--surface-alt); }
-.bld-dong-menu button.on { color:var(--accent); font-weight:800; background:var(--accent-soft); }
+.bld-dong-nav { flex:0 0 auto; align-self:flex-end; margin-bottom:-1px; width:28px; height:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-bottom:2px solid transparent; border-radius:6px 6px 0 0; background:transparent; color:var(--accent); font-size:17px; font-weight:900; line-height:1; cursor:pointer; }
+.bld-dong-nav:hover:not(:disabled) { background:var(--accent-soft); }
+.bld-dong-nav:disabled { color:var(--border); cursor:default; opacity:.5; }
+/* 실거래/매물 탭 헤더([실거래|매물] · [아파트|단지 내 상가]) 스크롤 고정 [2026.12.26.7] */
+.deal-sticky-head { position:sticky; top:0; z-index:24; background:var(--surface); margin:-10px -16px 8px; padding:10px 16px 4px; border-bottom:1px solid var(--border); }
+.deal-sticky-head .deal-sub-tabs { margin-bottom:0 !important; border-bottom:0; }
+.deal-sticky-head .apt-sub-switch { margin:8px 0 2px; border-bottom:0; }
+/* 아파트 적정 매매·전세·월세 시세 — 층 → 호실 선택 · 1호실 시세 강조 [2026.12.26.7] */
+.apt-room-pick { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:2px 0 8px; padding:7px 8px; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+.apt-room-pick .arp-lbl { font-size:11px; font-weight:800; color:var(--ink-muted); white-space:nowrap; }
+.apt-room-pick select { flex:1 1 96px; min-width:0; padding:6px 8px; border-radius:8px; border:1px solid var(--border); background:var(--surface-alt); color:var(--ink); font-size:11.5px; font-weight:700; font-family:inherit; }
+.apt-room-pick .arp-arrow { color:var(--ink-muted); font-weight:900; font-size:12px; }
+.apt-room-pick .arp-msg { flex:1 1 100%; font-size:10.5px; color:var(--ink-muted); line-height:1.5; word-break:keep-all; }
+.apt-room-est { margin:8px 0 4px; padding:10px 11px; border:1.5px solid var(--accent); border-radius:12px; background:var(--accent-soft); }
+.apt-room-est-head { font-size:12px; font-weight:800; color:var(--ink); line-height:1.5; word-break:keep-all; }
+.apt-room-est-head small { font-weight:600; color:var(--ink-muted); font-size:10.5px; }
+.apt-room-est-grid { display:grid; grid-template-columns:1fr; gap:5px; margin-top:7px; }
+.apt-room-est-row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:5px 8px; border-radius:8px; background:var(--surface); border:1px solid transparent; }
+.apt-room-est-row.on { border-color:var(--accent); }
+.apt-room-est-row .are-k { font-size:11px; font-weight:800; color:var(--ink-muted); white-space:nowrap; }
+.apt-room-est-row .are-v { font-size:13.5px; font-weight:900; color:var(--ink); text-align:right; }
+.apt-room-est-row.on .are-v { color:var(--accent); }
+.apt-room-est-row .are-s { display:block; font-size:10px; font-weight:600; color:var(--ink-muted); }
+.apt-room-est-note { margin-top:6px; font-size:10px; color:var(--ink-muted); line-height:1.5; word-break:keep-all; }
 .vi-card { border:1px solid var(--border); border-radius:12px; overflow:hidden; margin-bottom:10px; background:var(--surface); }
 .vi-card-head { display:flex; align-items:center; gap:6px; padding:8px 12px; font-size:12.5px; font-weight:800; border-bottom:1px solid var(--border); background:var(--surface-alt); }
 .vi-card-body { padding:9px 12px; font-size:12px; line-height:1.65; word-break:keep-all; }
@@ -3148,8 +3165,12 @@ let appState = {
   listingDong: "전체",
   bldDong: "",
   bldDongParc: "",
+  bldDongScroll: 0,
   bldRentTab: "sale",
   aptRentTab: "sale",
+  aptRoomKey: "",
+  aptRoomFloor: "",
+  aptRoomHo: "",
   pyeongKey: null,
   feasTab: "single",
   feasRentMode: "sale",
@@ -4173,6 +4194,66 @@ function aptRentUnitPrices(p, mode) {
   }
   return out;
 }
+/* [2026.12.26.7] 아파트 건물 탭 적정 시세 — 층 → 호실 선택(전유부 지연 조회·캐시) + 선택한 1호실 시세 강조 */
+function aptRoomPickerState(p, dongName) {
+  const pnu = (p && (p.pnu || p.storePnu)) || "";
+  const key = pnu + "|" + String(dongName || "");
+  if (appState.aptRoomKey !== key) {
+    appState.aptRoomKey = key;
+    appState.aptRoomFloor = "";
+    appState.aptRoomHo = "";
+  }
+  const cacheKey = shopExclCacheKey(p, dongName);
+  let data = (pnu && dongName) ? (SHOP_EXCL.data[cacheKey] || null) : null;
+  let loading = false;
+  if (pnu && dongName && !data) {
+    data = ensureShopExcl(p, dongName);   // 미조회 동이면 지연 조회 시작(완료 후 사이드바 재렌더)
+    loading = !SHOP_EXCL.tried[cacheKey];
+  }
+  const rooms = (data && Array.isArray(data.rooms)) ? data.rooms : [];
+  const floors = [];
+  rooms.forEach(r => { const f = String((r && r.floor) || "").trim(); if (f && floors.indexOf(f) === -1) floors.push(f); });
+  floors.sort((a, b) => floorSortRank(b) - floorSortRank(a));
+  const selFloor = floors.indexOf(appState.aptRoomFloor) >= 0 ? appState.aptRoomFloor : "";
+  const floorRooms = selFloor
+    ? rooms.filter(r => String((r && r.floor) || "").trim() === selFloor).slice().sort((a, b) => String(a.ho).localeCompare(String(b.ho), "ko", { numeric: true }))
+    : [];
+  const selHo = floorRooms.some(r => String(r.ho) === String(appState.aptRoomHo)) ? String(appState.aptRoomHo) : "";
+  const selRoom = selHo ? (floorRooms.find(r => String(r.ho) === selHo) || null) : null;
+  const errMsg = (!pnu || !dongName) ? ""
+    : (loading ? "호실(전유부) 정보를 불러오는 중…"
+      : (rooms.length ? "" : (SHOP_EXCL.err[cacheKey] || "이 동의 호실(전유부) 정보가 없습니다.")));
+  return { pnu, key, cacheKey, rooms, floors, selFloor, floorRooms, selHo, selRoom, loading, errMsg };
+}
+function renderAptRoomEstHtml(p, dongName, selRoom) {
+  if (!selRoom) return "";
+  const excl = Number(selRoom.exclusive_m2) || 0;
+  const sup = Number(selRoom.supply_m2) || 0;
+  const roomPy = excl > 0 ? excl / PYEONG_SQM : 0;
+  const curMode = ["sale", "jeonse", "monthly"].indexOf(appState.aptRentTab) >= 0 ? appState.aptRentTab : "sale";
+  const saleP = aptRentUnitPrices(p, "sale");
+  const jeonseP = aptRentUnitPrices(p, "jeonse");
+  const monthlyP = aptRentUnitPrices(p, "monthly");
+  const row = (mode, label, valHtml, subHtml) => `<div class="apt-room-est-row${curMode === mode ? " on" : ""}"><span class="are-k">${label}</span><span class="are-v">${valHtml}${subHtml ? `<span class="are-s">${subHtml}</span>` : ""}</span></div>`;
+  let saleVal = "표본 없음", saleSub = "";
+  if (saleP.unit > 0 && roomPy > 0) { saleVal = `약 ${fmtManShort(roomPy * saleP.unit)}`; saleSub = `${roomPy.toFixed(1)}평 × ${Math.round(saleP.unit).toLocaleString()}만원/평 (추정가)`; }
+  let jeonseVal = "표본 없음", jeonseSub = "";
+  if (jeonseP.unit > 0 && roomPy > 0) { jeonseVal = `보증금 약 ${fmtManShort(roomPy * jeonseP.unit)}`; jeonseSub = `${roomPy.toFixed(1)}평 × ${Math.round(jeonseP.unit).toLocaleString()}만원/평 (전세 실거래)`; }
+  let monthlyVal = "표본 없음", monthlySub = "";
+  if (monthlyP.monthRent > 0 && roomPy > 0) {
+    monthlyVal = `보증금 ${fmtManShort(roomPy * monthlyP.monthDep)} / 월 ${Math.round(roomPy * monthlyP.monthRent).toLocaleString()}만원`;
+    monthlySub = `${roomPy.toFixed(1)}평 × 월 ${Number(monthlyP.monthRent).toLocaleString()}만원/평 · 보증금 ${Number(monthlyP.monthDep).toLocaleString()}만원/평`;
+  }
+  const head = `<div class="apt-room-est-head">📍 ${escapeHtml(dongName)} ${escapeHtml(String(selRoom.ho))}호 <small>· ${escapeHtml(String(selRoom.floor || ""))} · 전용 ${fmtSqm(excl)}${sup > 0 ? ` · 공급 ${fmtSqm(sup)}` : ""}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · 1호실 기준</small></div>`;
+  return `<div class="apt-room-est" id="aptRoomEst">${head}
+    <div class="apt-room-est-grid">
+      ${row("sale", "💰 매매(추정가)", saleVal, saleSub)}
+      ${row("jeonse", "🔑 전세보증금", jeonseVal, jeonseSub)}
+      ${row("monthly", "🔑 월세", monthlyVal, monthlySub)}
+    </div>
+    <div class="apt-room-est-note">※ 선택한 1호실의 전용면적 × ${escapeHtml(dongName)} 평당 시세(보는 탭 강조) · 실제 거래가·호가 아님 · 참고용</div>
+  </div>`;
+}
 function renderAptRentCrossHtml(p) {
   const rm = p.rentMarket || null;
   const mode = ["sale", "jeonse", "monthly"].indexOf(appState.aptRentTab) >= 0 ? appState.aptRentTab : "sale";
@@ -4189,6 +4270,16 @@ function renderAptRentCrossHtml(p) {
   if (!dongName || !dongs.some(d => d.name === dongName)) dongName = dongs.length ? dongs[0].name : "";
   const rows = ((dd && dd.floors_by_dong && dd.floors_by_dong[dongName]) || []).slice();
   const prices = aptRentUnitPrices(p, mode);
+  const rp = aptRoomPickerState(p, dongName);
+  const floorOpts = `<option value="">층 선택</option>` + rp.floors.map(f => `<option value="${escapeHtml(f)}"${rp.selFloor === f ? " selected" : ""}>${escapeHtml(f)}</option>`).join("");
+  const hoOpts = `<option value="">호실 선택</option>` + rp.floorRooms.map(r => `<option value="${escapeHtml(String(r.ho))}"${rp.selHo === String(r.ho) ? " selected" : ""}>${escapeHtml(String(r.ho))}호${Number(r.exclusive_m2) > 0 ? ` · 전용 ${fmtSqm(r.exclusive_m2)}` : ""}</option>`).join("");
+  const pickerHtml = dongName ? `<div class="apt-room-pick" id="aptRoomPick">
+    <span class="arp-lbl">층 → 호실</span>
+    <select id="aptRoomFloorSel" aria-label="층 선택"${rp.floors.length ? "" : " disabled"}>${floorOpts}</select>
+    <span class="arp-arrow">→</span>
+    <select id="aptRoomHoSel" aria-label="호실 선택"${rp.selFloor ? "" : " disabled"}>${hoOpts}</select>
+    ${rp.errMsg ? `<div class="arp-msg">${escapeHtml(rp.errMsg)}</div>` : ""}
+  </div>${renderAptRoomEstHtml(p, dongName, rp.selRoom)}` : "";
   const byFloor = {};
   rows.forEach(r => { const k = r.floor || "-"; (byFloor[k] = byFloor[k] || []).push(r); });
   const fls = Object.keys(byFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
@@ -4218,6 +4309,7 @@ function renderAptRentCrossHtml(p) {
   return `<div class="info-card" id="rentMarketCard">
     <h3>적정 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${escapeHtml(areaTxt)} 기준</span>` : ""}</h3>
     ${tabsHtml}
+    ${pickerHtml}
     <div class="floor-summary"><span>🏢 ${escapeHtml(dongName || "아파트")} 층별 단면도 <strong>${fls.length}개 층</strong></span><span>${escapeHtml(unitTxt)}</span></div>
     ${section}
     <div class="floor-source">출처: ${escapeHtml(prices.source || "추정가·전·월세 실거래")} · 층 면적(건축물대장 층별개요) × 평당 시세 = 그 층 전체 세대 합계 참고 추정치입니다.</div>
@@ -5057,7 +5149,6 @@ function renderSidebar() {
     const jigaTotalWon = (Number(p.officialWon) > 0 && Number(p.landSqm) > 0) ? Number(p.officialWon) * Number(p.landSqm) : 0;
     const jigaTotalTxt = jigaTotalWon > 0 ? fmtWonBig(jigaTotalWon) : "-";
     body.innerHTML = `
-      ${registryQuickBarHtml(p)}
       <div class="info-card">
         <h3>거래 · 공시가격</h3>
         <div class="kv-grid">
@@ -5084,6 +5175,7 @@ function renderSidebar() {
         </div>
       </div>
       ${renderLandPlanSection(p)}
+      ${registryQuickBarHtml(p)}
     `;
     bindLandPlanEvents();
     bindJigaChartEvents();
@@ -5101,7 +5193,7 @@ function renderSidebar() {
     const ac = p.aptCommercial || null;
     const hasShopTab = !!(ac && ac.available && (((ac.shop_floors || []).length) || ((ac.stores || []).length) || ((ac.listings || []).length) || ((ac.trades || []).length)));
     const dongParcKey = (p.pnu || p.jibun || "");
-    if (appState.bldDongParc !== dongParcKey) { appState.bldDong = ""; appState.bldDongParc = dongParcKey; }
+    if (appState.bldDongParc !== dongParcKey) { appState.bldDong = ""; appState.bldDongParc = dongParcKey; appState.bldDongScroll = 0; appState.aptRoomKey = ""; appState.aptRoomFloor = ""; appState.aptRoomHo = ""; }
     const isCoHouse = ["아파트", "연립·다세대", "오피스텔"].indexOf(p.propKind || "") >= 0;
     const legacyStoreCard = `
       <div class="info-card" id="floorStoreCardOld">
@@ -5115,12 +5207,11 @@ function renderSidebar() {
       if (cur !== "__shop__" && !dongs.some(d => d.name === cur)) cur = dongs[0].name;
       const dongTabBtns = dongs.map(d => `<button type="button" role="tab" aria-selected="${cur === d.name ? "true" : "false"}" class="ul-tab bld-dong-tab${cur === d.name ? " on" : ""}" data-blddong="${escapeHtml(d.name)}">${escapeHtml(d.name)}</button>`).join("") +
         (hasShopTab ? `<button type="button" role="tab" aria-selected="${cur === "__shop__" ? "true" : "false"}" class="ul-tab bld-dong-tab${cur === "__shop__" ? " on" : ""}" data-blddong="__shop__">🏪 상가</button>` : "");
-      const dongMenuBtns = dongs.map(d => `<button type="button" role="menuitem" class="${cur === d.name ? "on" : ""}" data-blddong-menu="${escapeHtml(d.name)}">${escapeHtml(d.name)}</button>`).join("") +
-        (hasShopTab ? `<button type="button" role="menuitem" class="${cur === "__shop__" ? "on" : ""}" data-blddong-menu="__shop__">🏪 상가</button>` : "");
+      /* [2026.12.26.7] ▾ 드롭다운 대신 좌·우 ‹ › 화살표 슬라이드 탭바 */
       const tabsHtml = `<div class="bld-dong-tabbar" id="bldDongTabbar">` +
+        `<button type="button" class="bld-dong-nav" id="bldDongPrev" aria-label="이전 동" title="이전 동" style="display:none;" disabled>‹</button>` +
         `<div class="bld-dong-tabs ul-tabs" id="bldDongTabs" role="tablist" aria-label="동별 보기" data-tabcount="${dongs.length + (hasShopTab ? 1 : 0)}">` + dongTabBtns + `</div>` +
-        `<button type="button" class="bld-dong-more" id="bldDongMore" aria-haspopup="menu" aria-expanded="false" title="전체 동 목록" aria-label="전체 동 목록">▾</button>` +
-        `<div class="bld-dong-menu" id="bldDongMenu" role="menu" hidden>` + dongMenuBtns + `</div>` +
+        `<button type="button" class="bld-dong-nav" id="bldDongNext" aria-label="다음 동" title="다음 동" style="display:none;" disabled>›</button>` +
         `</div>`;
       floorCard = `<div class="info-card" id="floorStoreCard">
         <h3>동별 현황 · 층별 단면도 ${cur === "__shop__" ? "· 🏪 상가" : `· ${escapeHtml(cur)}`}</h3>
@@ -5137,7 +5228,6 @@ function renderSidebar() {
       floorCard = legacyStoreCard;
     }
     body.innerHTML = `
-      ${registryQuickBarHtml(p)}
       <div class="info-card">
         <h3>건축물 대장 요약${shopHouseBadgeHtml(p)}</h3>
         ${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}
@@ -5163,28 +5253,62 @@ function renderSidebar() {
         <h3>층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span></h3>
         ${renderFloorRentHtml(p)}
       </div>` : ""}
+      ${registryQuickBarHtml(p)}
     `;
-    body.querySelectorAll("[data-blddong], [data-blddong-menu]").forEach(btn => {
-      btn.addEventListener("click", () => { appState.bldDong = btn.dataset.blddong || btn.dataset.blddongMenu; renderSidebar(); });
+    body.querySelectorAll("[data-blddong]").forEach(btn => {
+      btn.addEventListener("click", () => { appState.bldDong = btn.dataset.blddong; renderSidebar(); });
     });
-    (function bindBldDongMore() {
+    /* [2026.12.26.7] 동별 탭바 좌·우 ‹ › 슬라이드 — 스크롤 위치에 따라 노출·비활성 갱신 */
+    (function bindBldDongNav() {
       const tabs = document.getElementById("bldDongTabs");
-      const more = document.getElementById("bldDongMore");
-      const menu = document.getElementById("bldDongMenu");
-      if (!tabs || !more || !menu) return;
-      const cnt = Number(tabs.dataset.tabcount || 0);
-      const over = cnt > 5 || (Number(tabs.scrollWidth || 0) > Number(tabs.clientWidth || 0) + 4);
-      more.style.display = over ? "inline-flex" : "none";
-      if (!over) { menu.hidden = true; return; }
-      more.addEventListener("click", ev => {
-        ev.stopPropagation();
-        const willOpen = menu.hidden;
-        menu.hidden = !willOpen;
-        more.setAttribute("aria-expanded", String(willOpen));
+      const prev = document.getElementById("bldDongPrev");
+      const next = document.getElementById("bldDongNext");
+      if (!tabs || !prev || !next) return;
+      const saved = Number(appState.bldDongScroll || 0);
+      if (saved > 0) { try { tabs.scrollLeft = saved; } catch (e) {} }
+      const maxScroll = () => Math.max(0, Number(tabs.scrollWidth || 0) - Number(tabs.clientWidth || 0));
+      function updateBldDongNav() {
+        const max = maxScroll();
+        const over = max > 2;
+        const sl = Number(tabs.scrollLeft || 0);
+        const canPrev = over && sl > 2;
+        const canNext = over && sl < max - 2;
+        prev.disabled = !canPrev;
+        next.disabled = !canNext;
+        prev.style.display = canPrev ? "inline-flex" : "none";
+        next.style.display = canNext ? "inline-flex" : "none";
+      }
+      function stepBldDong(dir) {
+        const btns = Array.prototype.slice.call(tabs.querySelectorAll("[data-blddong]"));
+        if (!btns.length) return;
+        const viewL = Number(tabs.scrollLeft || 0);
+        const viewR = viewL + Number(tabs.clientWidth || 0);
+        let target = null;
+        if (dir > 0) {
+          for (let i = 0; i < btns.length; i++) {
+            if (Number(btns[i].offsetLeft || 0) >= viewR - 2) { target = btns[i]; break; }
+          }
+          if (!target) target = btns[btns.length - 1];
+        } else {
+          for (let i = btns.length - 1; i >= 0; i--) {
+            if (Number(btns[i].offsetLeft || 0) + Number(btns[i].offsetWidth || 0) <= viewL + 2) { target = btns[i]; break; }
+          }
+          if (!target) target = btns[0];
+        }
+        const l = Number(target.offsetLeft || 0);
+        const w = Number(target.offsetWidth || 0);
+        const cw = Number(tabs.clientWidth || 0);
+        tabs.scrollLeft = Math.max(0, Math.min(maxScroll(), l - Math.max(0, (cw - w) / 2)));
+        appState.bldDongScroll = Number(tabs.scrollLeft || 0);
+        updateBldDongNav();
+      }
+      tabs.addEventListener("scroll", () => {
+        appState.bldDongScroll = Number(tabs.scrollLeft || 0);
+        updateBldDongNav();
       });
-      menu.querySelectorAll("[data-blddong-menu]").forEach(b => {
-        b.addEventListener("click", ev => { ev.stopPropagation(); menu.hidden = true; });
-      });
+      prev.addEventListener("click", ev => { if (ev && ev.preventDefault) ev.preventDefault(); if (ev && ev.stopPropagation) ev.stopPropagation(); stepBldDong(-1); });
+      next.addEventListener("click", ev => { if (ev && ev.preventDefault) ev.preventDefault(); if (ev && ev.stopPropagation) ev.stopPropagation(); stepBldDong(1); });
+      updateBldDongNav();
     })();
     body.querySelectorAll("[data-bldrent]").forEach(btn => {
       btn.addEventListener("click", () => { appState.bldRentTab = btn.dataset.bldrent; renderSidebar(); });
@@ -5192,6 +5316,11 @@ function renderSidebar() {
     body.querySelectorAll("[data-aptrent]").forEach(btn => {
       btn.addEventListener("click", () => { appState.aptRentTab = btn.dataset.aptrent; renderSidebar(); });
     });
+    /* [2026.12.26.7] 아파트 적정 시세 — 층 → 호실 드롭다운 */
+    const aptFloorSel = document.getElementById("aptRoomFloorSel");
+    if (aptFloorSel) aptFloorSel.addEventListener("change", () => { appState.aptRoomFloor = aptFloorSel.value || ""; appState.aptRoomHo = ""; renderSidebar(); });
+    const aptHoSel = document.getElementById("aptRoomHoSel");
+    if (aptHoSel) aptHoSel.addEventListener("change", () => { appState.aptRoomHo = aptHoSel.value || ""; renderSidebar(); });
     bindMapRegistryUI(p);
   } else if (appState.dtab === "deals") {
     const exactItems = p.exactTradeItems || [];
@@ -5320,7 +5449,6 @@ function renderSidebar() {
           ${nearbyShown.length ? nearbyShown.map(tradeCard).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;">${escapeHtml(appState.dealsTypeFilter)} 거래가 없습니다.</div>`}
         </div>` : ""}
       `;
-      subHtml = switchHtml + subHtml;
     } else {
       const dongList = [];
       if (aptView === "apt") {
@@ -5381,12 +5509,14 @@ function renderSidebar() {
             `}
           </div>`;
       }
-      subHtml = switchHtml + subHtml;
     }
     body.innerHTML = `
-      <div class="deal-sub-tabs ul-tabs" id="dealSubTabs" role="tablist" style="margin-bottom:10px;">
-        <button type="button" role="tab" aria-selected="${isTrade}" class="ul-tab${isTrade ? " active" : ""}" data-dealsub="trade">실거래 <strong>${exactItems.length}</strong></button>
-        <button type="button" role="tab" aria-selected="${!isTrade}" class="ul-tab${!isTrade ? " active" : ""}" data-dealsub="listing">매물 <strong>${listingItems.length}</strong></button>
+      <div class="deal-sticky-head" id="dealStickyHead">
+        <div class="deal-sub-tabs ul-tabs" id="dealSubTabs" role="tablist">
+          <button type="button" role="tab" aria-selected="${isTrade}" class="ul-tab${isTrade ? " active" : ""}" data-dealsub="trade">실거래 <strong>${exactItems.length}</strong></button>
+          <button type="button" role="tab" aria-selected="${!isTrade}" class="ul-tab${!isTrade ? " active" : ""}" data-dealsub="listing">매물 <strong>${listingItems.length}</strong></button>
+        </div>
+        ${switchHtml}
       </div>
       ${subHtml}
     `;
@@ -6485,16 +6615,7 @@ document.querySelectorAll(".d-tab").forEach(btn => {
   });
 });
 
-/* 건물 동별 탭 ▾ 드롭다운: 바깥 클릭으로 닫기 */
-document.addEventListener("click", e => {
-  const menu = document.getElementById("bldDongMenu");
-  if (!menu || menu.hidden) return;
-  const t = e.target;
-  if (t && t.closest && (t.closest("#bldDongMenu") || t.closest("#bldDongMore"))) return;
-  menu.hidden = true;
-  const more = document.getElementById("bldDongMore");
-  if (more) more.setAttribute("aria-expanded", "false");
-});
+/* 건물 동별 탭바: ▾ 드롭다운을 좌·우 ‹ › 슬라이드로 바꿈(2026.12.26.7) — 바깥 클릭 닫기 핸들러 제거 */
 
 document.querySelectorAll("[data-layer]").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -7551,7 +7672,7 @@ function _bibiDialogCss() {
     + "#bibiDialogInput:focus{border-color:var(--accent,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.18);}"
     + "#bibiDialogBtns{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:19px;}"
     + "#bibiDialogBtns.single{grid-template-columns:1fr;}"
-    + ".bibi-dlg-btn{min-height:44px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
+    + ".bibi-dlg-btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;line-height:1.1;min-height:44px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
     + ".bibi-dlg-btn:active{transform:scale(.97);}"
     + "#bibiDialogCancel{border:1.5px solid var(--border,#cbd5e1);background:transparent;color:var(--ink,#0f172a);}"
     + "#bibiDialogCancel:hover{background:var(--surface-alt,var(--surface-sub,rgba(148,163,184,.12)));}"
