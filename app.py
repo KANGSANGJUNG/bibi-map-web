@@ -7671,7 +7671,7 @@ def _bldhub_get(op, key, sigungu, bjdong, plat_gb, bun, ji, page_no, num_rows=10
     return [it for it in items if isinstance(it, dict)], total
 
 
-def _bldhub_get_retry(op, key, sigungu, bjdong, plat_gb, bun, ji, page_no, tries=3):
+def _bldhub_get_retry(op, key, sigungu, bjdong, plat_gb, bun, ji, page_no, tries=4):
     items, total = [], 0
     for t in range(tries):
         try:
@@ -7680,7 +7680,7 @@ def _bldhub_get_retry(op, key, sigungu, bjdong, plat_gb, bun, ji, page_no, tries
             items, total = [], 0
         if items:
             return items, total
-        time.sleep(0.4 * (t + 1))
+        time.sleep(0.35 * (t + 1))
     return items, total
 
 
@@ -7697,6 +7697,9 @@ def _dong_data(pnu):
     hit = _cache_read(ck, DONG_TTL_SEC)
     if hit is not None:
         return hit
+    phit = _cache_read(ck + ":partial", 600)
+    if phit is not None:
+        return phit
     sigungu, bjdong = pnu[:5], pnu[5:10]
     plat_gb = "1" if pnu[10] == "2" else "0"
     bun, ji = pnu[11:15], pnu[15:19]
@@ -7779,6 +7782,9 @@ def _dong_data(pnu):
     out["note"] = "건축물대장 표제부(동별 규모) · 층별개요(동별 층별 용도·면적)입니다."
     if not out["floors_partial"]:
         _cache_write(ck, out)
+    else:
+        # 부분 수집은 10분만 캐시(곧 다시 시도해 전체를 채운다)
+        _cache_write(ck + ":partial", out)
     return out
 
 
