@@ -779,7 +779,37 @@
   "관리자 페이지": "Admin page",
   "설정": "Settings",
   "예: 비비 부동산 공인중개사사무소": "e.g. Bibi Realty Licensed Brokerage Office",
-  "✕ 중지": "✕ Stop"
+  "✕ 중지": "✕ Stop",
+  "로드뷰": "Roadview",
+  "최대화": "Maximize",
+  "원래 크기": "Original size",
+  "⤢ 최대화": "⤢ Maximize",
+  "⤡ 원래 크기": "⤡ Original size",
+  "매매 평균 단가": "Sale average unit price",
+  "유사거래 출처 · 안내": "Similar trades: sources & notes",
+  "유사거래 출처·안내 보기": "View similar trades sources & notes",
+  "건축 이력 · 리모델링": "Building history · Remodeling",
+  "건축 인허가 이력 없음": "No building permit history",
+  "증축·대수선·개축·용도변경 이력 없음": "No extension, major alteration, rebuild or use-change history",
+  "조회 불가": "Unavailable",
+  "업데이트 이력": "Update history",
+  "📜 업데이트 이력": "📜 Update history",
+  "버전 형식 YYYY.MM.DD.N — 비비맵 - 매물관리 · 매물분석 주요 배포 기록입니다.": "Version format YYYY.MM.DD.N — major releases of BibiMap Manager & Explorer.",
+  "사무소명·등록번호 등 사무소 정보를 먼저 입력해 주세요.": "Please enter your office info (office name, registration number, etc.) first.",
+  "사진 추가": "Add photos",
+  "등기부 PDF 올리기": "Upload registry PDF",
+  "등기부 삭제": "Delete registry",
+  "사진 삭제": "Delete photo",
+  "증축": "Extension",
+  "대수선": "Major alteration",
+  "개축": "Rebuild",
+  "용도변경": "Use change",
+  "리모델링": "Remodeling",
+  "신축": "New construction",
+  "허가": "Permit",
+  "철거멸실": "Demolition",
+  "가설건축물": "Temporary building",
+  "2026.12.26.1": "2026.12.26.1"
  },
  "patterns": [
   [
@@ -985,6 +1015,10 @@
   [
    "^사직동 일대 지도 \\(확대 (\\d+)\\)$",
    "Sajik-dong area map (zoom $1)"
+  ],
+  [
+   "^⚠ 노후 건물 .*$",
+   "⚠ Old building — residual value floor 20% applied. Actual value may differ with condition or remodeling"
   ]
  ]
 }
