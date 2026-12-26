@@ -2514,6 +2514,7 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
     jeonse = [x for _, x in pairs if x["monthlyRent"] <= 0 and x["deposit"] > 0]
     monthly = [x for _, x in pairs if x["monthlyRent"] > 0]
     rent_source = "국토교통부 전·월세 실거래가 (핀테이트 제공)"
+    zb_used = False
     if not jeonse and not monthly and rent_trades:
         # 직방 단지 전세·월세 실거래(rt-prices?dealType=rent) 보완 — 전용면적당 보증금·월세
         zb_j, zb_m = [], []
@@ -2536,15 +2537,16 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
             jeonse, monthly = zb_j, zb_m
             rent_source = "직방 단지 전세·월세 실거래"
             radius = 0
+            zb_used = True
     kst = time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() + 9 * 3600))
     out = {
         "available": bool(jeonse or monthly),
         "prop_kind": prop_kind,
         "source": rent_source,
         "radius": radius,
-        "expanded": radius != 500,
+        "expanded": (False if zb_used else (radius != 500)),
         "basisTime": kst,
-        "sampleN": len(pairs),
+        "sampleN": (len(jeonse) + len(monthly)) if zb_used else len(pairs),
         "jeonseN": len(jeonse),
         "monthlyN": len(monthly),
         "target_area_m2": round(area, 2) if area > 0 else None,

@@ -2669,7 +2669,7 @@ html[data-view-mode="pc"] .modal-card,
 .pyeong-chip.on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
 .pyeong-table { width:100%; border-collapse:collapse; margin-top:6px; font-size:11.5px; }
 .pyeong-table th, .pyeong-table td { padding:5px 6px; border-bottom:1px solid var(--border); text-align:right; word-break:keep-all; }
-.pyeong-table th { white-space:nowrap; font-size:11px; }
+.pyeong-table th { font-size:11px; line-height:1.25; }
 .pyeong-table th:first-child, .pyeong-table td:first-child { text-align:left; }
 .pyeong-table tr.on td { background:var(--accent-soft); font-weight:800; }
 .prev-bldg-badge { display:inline-flex; align-items:center; padding:1px 7px; border-radius:999px; border:1px solid var(--amber); background:var(--amber-soft); color:var(--amber-ink); font-size:10px; font-weight:800; white-space:nowrap; }
@@ -4125,7 +4125,8 @@ function renderRentMarketBodyHtml(p) {
   const jTxt = j ? `약 ${fmtEokShort(j.amount)}` : "-";
   const mTxt = m ? `${fmtKoreanWonMan(m.deposit_man)} / 월 ${Number(m.rent_man).toLocaleString()}만원` : "-";
   const ratioTxt = (rm.jeonse_ratio_pct !== null && rm.jeonse_ratio_pct !== undefined) ? `${rm.jeonse_ratio_pct}%` : "-";
-  const meta = `반경 ${rm.radius}m${rm.expanded ? " (확대)" : ""} · 전·월세 실거래 ${rm.sampleN || 0}건 (전세 ${rm.jeonseN || 0} · 월세 ${rm.monthlyN || 0}) · ${escapeHtml(rm.source || "")} · 기준 ${escapeHtml(rm.basisTime || "")}`;
+  const scopeTxt = Number(rm.radius) > 0 ? `반경 ${rm.radius}m${rm.expanded ? " (확대)" : ""}` : "이 단지";
+  const meta = `${scopeTxt} · 전·월세 실거래 ${rm.sampleN || 0}건 (전세 ${rm.jeonseN || 0} · 월세 ${rm.monthlyN || 0}) · ${escapeHtml(rm.source || "")} · 기준 ${escapeHtml(rm.basisTime || "")}`;
   if (!rm.available) {
     return `<div style="font-size:12px;color:var(--ink-muted);line-height:1.6;word-break:keep-all;">${escapeHtml(rm.note || "주변 전·월세 실거래 표본이 없어 적정 전세·월세를 계산하지 않았습니다.")}</div>`;
   }
@@ -4204,7 +4205,7 @@ function renderAptRentCrossHtml(p) {
     const kind = bldKindOf(f);
     const body = `<div class="floor-body">
       <div class="floor-use">${escapeHtml(useTxt)} <span class="floor-area">· ${fmtSqm(areaM2)}</span></div>
-      <div class="floor-est" style="display:flex;justify-content:space-between;gap:8px;font-size:11.5px;"><span style="color:var(--ink-muted);">${escapeHtml(mode === "sale" ? "매매 추정" : (mode === "jeonse" ? "전세 추정" : "월세 추정"))}</span><span style="font-weight:800;color:var(--accent);">${valHtml}</span></div>
+      <div class="floor-est" style="display:flex;justify-content:space-between;gap:8px;font-size:11.5px;"><span style="color:var(--ink-muted);">${escapeHtml(mode === "sale" ? "매매 추정(층 전체)" : (mode === "jeonse" ? "전세 추정(층 전체)" : "월세 추정(층 전체)"))}</span><span style="font-weight:800;color:var(--accent);">${valHtml}</span></div>
     </div>`;
     return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${useTxt}|${Math.round(areaM2)}|${mode}|${valHtml}`, sigLabel: `${useTxt} · ${fmtSqm(areaM2)}` };
   });
@@ -4219,7 +4220,7 @@ function renderAptRentCrossHtml(p) {
     ${tabsHtml}
     <div class="floor-summary"><span>🏢 ${escapeHtml(dongName || "아파트")} 층별 단면도 <strong>${fls.length}개 층</strong></span><span>${escapeHtml(unitTxt)}</span></div>
     ${section}
-    <div class="floor-source">출처: ${escapeHtml(prices.source || "추정가·전·월세 실거래")} · 층별 면적(건축물대장 층별개요) × 평당 시세의 참고 추정치입니다.</div>
+    <div class="floor-source">출처: ${escapeHtml(prices.source || "추정가·전·월세 실거래")} · 층 면적(건축물대장 층별개요) × 평당 시세 = 그 층 전체 세대 합계 참고 추정치입니다.</div>
     <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);">${renderRentMarketBodyHtml(p)}</div>
   </div>`;
 }
