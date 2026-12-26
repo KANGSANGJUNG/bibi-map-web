@@ -2613,7 +2613,16 @@ html[data-view-mode="pc"] .modal-card,
 .sim-filter-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
 .sim-filter-btn { min-height: 26px; padding: 0 9px; font-size: 11px; font-weight: 800; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--ink-muted); cursor: pointer; }
 .sim-filter-btn.on { border-color: var(--accent); background: var(--accent); color: #fff; }
-.sim-info-btn { width: 22px; height: 22px; border-radius: 999px; border: 0; background: transparent; color: var(--accent); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.sim-info-btn { width: 22px; height: 22px; border-radius: 999px; border: 0; background: transparent; color: var(--accent); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; opacity: .92; transition: transform .12s, opacity .12s; }
+.sim-info-btn:hover { transform: scale(1.12); opacity: 1; }
+/* ? 도움말 풍선 (사업성 분석 · 지금 새로 지으면 드는 비용 등) */
+.val-help { position: relative; display: inline-flex; vertical-align: middle; margin-left: 4px; }
+.val-help-btn { width: 18px; height: 18px; border-radius: 999px; border: 0; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 900; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.val-help-bubble { display: none; position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: 260px; padding: 9px 11px; border-radius: 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--border); box-shadow: 0 10px 26px rgba(15,23,42,.22); font-size: 11.5px; font-weight: 600; line-height: 1.55; text-align: left; white-space: normal; word-break: keep-all; z-index: 20; }
+.val-help-bubble::after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: 6px solid transparent; border-top-color: var(--surface); }
+.val-help:hover .val-help-bubble, .val-help:focus-within .val-help-bubble, .val-help.open .val-help-bubble { display: block; }
+/* 집합건물 추정가 1세대 기준 안내 */
+.val-basis-area { font-size: 11px; color: var(--ink-muted); font-weight: 700; }
 /* 🛣️ 로드뷰 아이콘 버튼 · 아이콘 커서 · 크기조절 모달 */
 .rv-icon-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; min-width: 34px; padding: 0 8px; }
 .rv-icon-btn svg { display: block; width: 17px; height: 17px; }
@@ -3099,8 +3108,12 @@ function parseTradeItem(t) {
   }
 
   const manVal = Number(rawAmt.replace(/[^\d]/g, "")) || 0;
+  const _dealTypeRaw = t.deal_type || t.trade_type || t.dealType || "매매";
+  const _rentMan = Number(t.rent_man || 0);
   amountText = fmtKoreanWonMan(manVal);
-  if (manVal > 0 && areaSqm > 0) {
+  if (_dealTypeRaw === "월세" && _rentMan > 0) {
+    amountText = `보증금 ${fmtKoreanWonMan(manVal)} / 월 ${_rentMan.toLocaleString()}만원`;
+  } else if (manVal > 0 && areaSqm > 0) {
     unitManPy = Math.round(manVal / (areaSqm / PYEONG_SQM));
   }
   if (Number(t.unit_man_py) > 0) unitManPy = Number(t.unit_man_py);
@@ -3180,6 +3193,7 @@ function applyTradeData(p, data) {
   p.listingMeta = data.listing_meta || null;
   if (data.floor_rent !== undefined) p.floorRent = data.floor_rent;
   if (data.valuation) p.valuation = data.valuation;
+  if (data.rent_market !== undefined) p.rentMarket = data.rent_market;
   if (data.building_history !== undefined) p.buildingHistory = data.building_history;
   const exact = (data.exact_trades || []).map(parseTradeItem);
   p.exactTradeItems = exact;
@@ -3726,6 +3740,42 @@ function frFmtPy(v) {
   return fmtUnitManPerPyeong(n, "-");
 }
 
+function renderRentMarketHtml(p) {
+  const pk = p.propKind || "";
+  if (["연립·다세대", "아파트", "오피스텔"].indexOf(pk) < 0) return "";
+  const rm = p.rentMarket;
+  if (!rm) return "";
+  const v = p.valuation || {};
+  const saleEst = Number(rm.sale_est || (v.ok ? v.est_total : 0) || 0);
+  const saleTxt = saleEst > 0 ? `약 ${fmtEokShort(saleEst)}` : "-";
+  const j = rm.jeonse || null;
+  const m = rm.monthly || null;
+  const jTxt = j ? `약 ${fmtEokShort(j.amount)}` : "-";
+  const mTxt = m ? `${fmtKoreanWonMan(m.deposit_man)} / 월 ${Number(m.rent_man).toLocaleString()}만원` : "-";
+  const ratioTxt = (rm.jeonse_ratio_pct !== null && rm.jeonse_ratio_pct !== undefined) ? `${rm.jeonse_ratio_pct}%` : "-";
+  const areaTxt = rm.target_area_m2
+    ? (isPyeongUnit() ? `전용 ${(rm.target_area_m2 / PYEONG_SQM).toFixed(1)}평` : `전용 ${Number(rm.target_area_m2).toFixed(1)}㎡`)
+    : "";
+  const meta = `반경 ${rm.radius}m${rm.expanded ? " (확대)" : ""} · 전·월세 실거래 ${rm.sampleN || 0}건 (전세 ${rm.jeonseN || 0} · 월세 ${rm.monthlyN || 0}) · ${escapeHtml(rm.source || "")} · 기준 ${escapeHtml(rm.basisTime || "")}`;
+  if (!rm.available) {
+    return `<div class="info-card" id="rentMarketCard">
+      <h3>적정 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span></h3>
+      <div style="font-size:12px;color:var(--ink-muted);line-height:1.6;word-break:keep-all;">${escapeHtml(rm.note || "주변 전·월세 실거래 표본이 없어 적정 전세·월세를 계산하지 않았습니다.")}</div>
+    </div>`;
+  }
+  const cell = (label, val, sub) => `<div><div class="kv-label">${label}</div><div class="kv-val" style="color:var(--accent);">${val}</div>${sub ? `<div style="font-size:10.5px;color:var(--ink-muted);font-weight:600;margin-top:2px;">${sub}</div>` : ""}</div>`;
+  return `<div class="info-card" id="rentMarketCard">
+    <h3>적정 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${escapeHtml(areaTxt)} 기준</span>` : ""}</h3>
+    <div class="kv-grid">
+      ${cell("매매 추정가", escapeHtml(saleTxt), "이 필지 실거래 기반")}
+      ${cell("적정 전세", escapeHtml(jTxt), j ? `${fmtUnitManPerPyeong(j.unit_man_py)} · ${j.n}건` : "전세 표본 없음")}
+      ${cell("적정 월세", escapeHtml(mTxt), m ? `범위 월 ${m.rent_low_man}~${m.rent_high_man}만원 · ${m.n}건` : "월세 표본 없음")}
+      ${cell("전세가율", escapeHtml(ratioTxt), "적정 전세 ÷ 매매 추정가")}
+    </div>
+    <div style="font-size:10.5px;color:var(--ink-muted);line-height:1.55;margin-top:6px;word-break:keep-all;">${meta}<br>※ ${escapeHtml(rm.note || "")}</div>
+  </div>`;
+}
+
 function renderFloorRentHtml(p) {
   const fr = p.floorRent;
   if (p.propKind === "아파트" || !fr) return "";
@@ -3914,6 +3964,10 @@ function renderValuationHero(p) {
     unitMan = Math.round(Number(use.est_pyeong) / PYEONG_SQM / 10000);
   }
   const areaTxt = `${isJiga ? "대지 " : ""}${unitWord()} ${unitMan > 0 ? `${unitMan.toLocaleString()}만원` : "-"}`;
+  const isUnitHouse = ["연립·다세대", "아파트", "오피스텔"].indexOf(p.propKind || "") >= 0 && Number(use.target_area) > 0;
+  const basisAreaTxt = isUnitHouse
+    ? (isPyeongUnit() ? `${(Number(use.target_area) / PYEONG_SQM).toFixed(1)}평` : `${Math.round(Number(use.target_area) * 10) / 10}㎡`)
+    : "";
   return `
     <div class="val-hero">
       <div class="val-hero-top">
@@ -3928,7 +3982,7 @@ function renderValuationHero(p) {
         <span class="val-hero-amount">약 ${escapeHtml(fmtEokShort(use.est_total))}</span>
         <span class="val-hero-range">범위 ${escapeHtml(fmtEokShort(use.est_low))} ~ ${escapeHtml(fmtEokShort(use.est_high))}</span>
       </div>
-      <div class="val-hero-sub">${escapeHtml(areaTxt)}</div>
+      <div class="val-hero-sub">${escapeHtml(areaTxt)}${isUnitHouse ? ` <span class="val-basis-area">(전용 ${escapeHtml(basisAreaTxt)} · 1세대 기준)</span>` : ""}</div>
       ${renderValuationSplit(use)}
     </div>`;
 }
@@ -4198,18 +4252,27 @@ function renderSidebar() {
         }
 
         if (sp && sp.bld_new_cost > 0) {
+          const bldHelpTip = `<span class="val-help"><button type="button" class="val-help-btn" aria-label="지금 새로 지으면 드는 비용 계산식 보기">?</button><span class="val-help-bubble">현재 건물 연면적 ${escapeHtml(sp.bld_tot_area ? `${Number(sp.bld_tot_area).toLocaleString()}㎡` : "-")} × 한국부동산원 2025년 건물신축단가표 근린생활시설 평균 ${escapeHtml(`${Number(sp.bld_unit_man_py || 635).toLocaleString()}만원/평`)}<br>설계·감리·철거·지하층·부가세 별도</span></span>`;
           const bldRows = [
             rowHtml("건물 구조 · 지은 연도", `${escapeHtml(sp.bld_strct || "-")} · ${sp.bld_approval_year || "-"}년`, 0),
             rowHtml("사용한 기간 / 보통 수명", `${sp.bld_age_years || 0}년 / ${sp.bld_useful_life || 0}년`, 1),
-            rowHtml("지금 새로 지으면 드는 비용", `약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}`, 2),
+            rowHtml(`지금 새로 지으면 드는 비용${bldHelpTip}`, `약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}`, 2),
             rowHtml("오래된 만큼 빼고 남은 비율", `${Number(sp.bld_remain_pct || 0).toFixed(1)}% 남음`, 3, cAmbTx),
             rowHtml("계산한 지금 건물값", `약 ${escapeHtml(fmtEokShort(sp.bld_est))}`, 4, cAmbTx),
           ];
-          bodyHtml += secCard("🟠 건물값은 이렇게 계산했어요", cAmbBg, cAmbBd, cAmbTx, bldRows, `<b>새로 지을 때 드는 돈</b>에서, 지어진 지 오래된 만큼 값을 깎아(감가상각) 지금 남은 가치를 구했어요.<br><b>‘지금 새로 지으면 드는 비용’</b> = 현재 건물 연면적(${escapeHtml(sp.bld_tot_area ? `${Number(sp.bld_tot_area).toLocaleString()}㎡` : "-")}) × 한국부동산원 2025년 건물신축단가표 근린생활시설 평균 ${escapeHtml(`${Number(sp.bld_unit_man_py || 635).toLocaleString()}만원/평`)}입니다. <b>사업성 분석의 신축 건축비</b>는 이 필지에 최대로 새로 지을 수 있는 연면적(건폐율·용적률 기준)을 기준으로 한 값이라 서로 달라요.`);
+          bodyHtml += secCard("🟠 건물값은 이렇게 계산했어요", cAmbBg, cAmbBd, cAmbTx, bldRows, `<b>새로 지을 때 드는 돈</b>에서, 지어진 지 오래된 만큼 값을 깎아(감가상각) 지금 남은 가치를 구했어요.`);
         }
 
         bodyHtml += `<div style="font-size:11.5px;color:var(--ink-muted);line-height:1.5;padding:0 2px;">※ 공인 감정평가액이 아닌 참고용 추정가예요. 실제 거래 가격은 건물 상태·위치·협상 조건에 따라 달라질 수 있어요.</div>`;
         openModal("추정가 산정 기준", bodyHtml);
+        document.querySelectorAll("#modalContent .val-help-btn").forEach(btn => {
+          btn.addEventListener("click", ev => {
+            ev.stopPropagation();
+            const wrap = btn.closest ? btn.closest(".val-help") : null;
+            document.querySelectorAll("#modalContent .val-help.open").forEach(x => { if (x !== wrap) x.classList.remove("open"); });
+            if (wrap) wrap.classList.toggle("open");
+          });
+        });
       });
     }
     const compSel = document.getElementById("compSortSelect");
@@ -4297,12 +4360,13 @@ function renderSidebar() {
         <div style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;margin-top:6px;word-break:keep-all;">※ 건축HUB 건축물대장 API에는 위반건축물 여부 항목이 없어, 지자체 공개자료 연동 전까지는 '확인 불가'로 표시합니다.</div>
       </div>
       ${renderBuildingHistoryCard(p)}
+      ${renderRentMarketHtml(p)}
       <div class="info-card" id="floorStoreCard">
         <h3>층별현황 · 입점 업체${(p.stores && p.stores.length) ? ` <span style="font-weight:700;color:var(--accent);">${p.stores.length}곳</span>` : ""}</h3>
         ${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}
         ${renderFloorStoreHtml(p)}
       </div>
-      ${(p.propKind !== "아파트" && p.floorRent) ? `
+      ${(p.propKind !== "아파트" && p.propKind !== "토지" && p.floorRent) ? `
       <div class="info-card" id="floorRentCard">
         <h3>층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span></h3>
         ${renderFloorRentHtml(p)}
@@ -4445,7 +4509,7 @@ function renderSidebar() {
     body.innerHTML = `
       <div class="info-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;">
         <span class="pill-toggle on" style="min-height:24px;padding:0 9px;font-size:11.5px;${propKind === "상업·업무" ? "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);" : ""}">${propKind ? `유형: ${escapeHtml(kindLabel)} 거래만` : "유형 미확인 · 전체 거래"}</span>
-        <button type="button" class="sim-info-btn" id="btnSimInfoModal" title="유사거래 출처·안내 보기" aria-label="유사거래 출처·안내 보기" style="font-weight:900;font-size:13px;">(!)</button>
+        <button type="button" class="sim-info-btn" id="btnSimInfoModal" title="유사거래 출처·안내 보기" aria-label="유사거래 출처·안내 보기" style="width:22px;height:22px;border-radius:999px;border:0;background:transparent;color:var(--accent);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;opacity:.92;transition:transform .12s,opacity .12s;" onmouseover="this.style.transform='scale(1.12)';this.style.opacity='1';" onmouseout="this.style.transform='';this.style.opacity='.92';"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12.5"/><circle cx="12" cy="16" r="0.8" fill="currentColor" stroke="none"/></svg></button>
       </div>
       <div class="info-card" style="padding:10px 12px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
@@ -4567,6 +4631,9 @@ function ensureLandPlan(pnu, p) {
   params.set("pnu", pnu);
   if (p && p.zone) params.set("zone", p.zone);
   if (p && p.landSqm > 0) params.set("area", String(p.landSqm));
+  if (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))) {
+    params.set("lat", String(p.lat)); params.set("lng", String(p.lng));
+  }
   fetch(`api/land_plan_detail?${params.toString()}`)
     .then(r => r.json())
     .then(data => {
@@ -4678,9 +4745,22 @@ function renderBuildFeasibilityHtml(p, d) {
         <div class="lp-note">※ ${escapeHtml(bc.note || "")}</div>
         ${sources.length ? `<ul class="lp-src-list">${sources.map(s => `<li><button type="button" class="ext-link-btn" data-ext-url="${escapeHtml(s.url)}" data-ext-label="${escapeHtml(s.name)}" style="color:var(--accent);text-decoration:underline;">${escapeHtml(s.name)}</button></li>`).join("")}</ul>` : ""}
       </div>` : "";
+    const ry = b.rent_yield || null;
+    const ryHtml = (ry && ry.available) ? `
+      <div class="lp-block" id="landRentYield">
+        <div class="lp-block-title">예상 임대수익 · 수익률 <span class="lp-src">${escapeHtml(ry.basis || ry.market || "")}</span></div>
+        <div class="kv-grid">
+          <div><div class="kv-label">월 임대수익 <small>최대 연면적 ${Number(ry.gfa_pyeong).toLocaleString()}평 × 월 ${ry.unit_rent_man_py}만원/평</small></div><div class="kv-val" style="color:var(--accent);">약 ${Number(ry.est_monthly_man).toLocaleString()}만원</div></div>
+          <div><div class="kv-label">연 임대수익</div><div class="kv-val">약 ${fmtKoreanWonMan(ry.est_annual_man)}</div></div>
+          <div><div class="kv-label">수익률 <small>연 임대수익 ÷ 예상 건축비 중간값 ${ry.cost_mid_man ? fmtKoreanWonMan(ry.cost_mid_man) : "-"}</small></div><div class="kv-val" style="color:var(--accent);">${ry.yield_pct !== null && ry.yield_pct !== undefined ? `${ry.yield_pct}%` : "-"}</div></div>
+          <div><div class="kv-label">평균 보증금 <small>${escapeHtml(ry.market || "")}</small></div><div class="kv-val">${ry.unit_deposit_man_py ? `월 ${ry.unit_deposit_man_py}만원/평` : "-"}</div></div>
+        </div>
+        <div class="lp-note">※ ${escapeHtml(ry.note || "")}</div>
+      </div>` : (ry && ry.note ? `<div class="lp-note">${escapeHtml(ry.note)}</div>` : "");
     return `
       <div class="info-card" id="landBuildCard" style="margin-top:10px;">
         <h3>신축 가능 규모 · 예상 건축비 <span class="val-badge" style="margin-left:4px;">참고</span></h3>
+        ${lim.fallback ? `<div class="lp-warn" style="margin-bottom:8px;">${escapeHtml(lim.fallback_note || "※ 토지이음 장애로 법령 기준 참고 상한 표시 (지자체 조례 별도 확인)")}</div>` : ""}
         <div class="kv-grid">
           <div><div class="kv-label">대지면적</div><div class="kv-val">${fmtAreaFrom(b.land_area_m2, b.land_area_pyeong)}</div></div>
           <div><div class="kv-label">최대 건축면적 <small>대지면적 × 건폐율 ${b.bcr_pct}%</small></div><div class="kv-val" style="color:var(--accent);">${fmtAreaFrom(b.max_footprint_m2, b.max_footprint_pyeong)}</div></div>
@@ -4692,6 +4772,7 @@ function renderBuildFeasibilityHtml(p, d) {
         ${bh ? `<div class="lp-hl-row">다른 법령 제한: <strong>최고높이 ${bh.meters}m</strong> <span>(${escapeHtml(bh.text)})</span></div>` : ""}
         ${parkingHtml}
         ${costHtml}
+        ${ryHtml}
       </div>`;
   }
   if (!okLimits) {
@@ -4717,19 +4798,21 @@ function renderLandPlanCards(p, d) {
   const otherLaws = d.other_laws || [];
   const ezItems = d.ez_items || [];
 
+  const limSrc = lim.fallback ? "법령" : "조례";
   let limitInner = "";
   if (okLimits) {
     limitInner = `
+      ${lim.fallback ? `<div class="lp-warn" style="margin-top:8px;">${escapeHtml(lim.fallback_note || "※ 토지이음 장애로 법령 기준 참고 상한 표시 (지자체 조례 별도 확인)")}</div>` : ""}
       <div class="lp-kv" style="margin-top:8px;">
         <div class="lp-stat">
-          <span class="lp-stat-label">건폐율 상한</span>
+          <span class="lp-stat-label">건폐율 상한${lim.fallback ? " (참고)" : ""}</span>
           <strong>${lim.bcr.pct}%</strong>
-          <span class="lp-stat-sub">조례 ${escapeHtml(lim.bcr.article || "")}${lim.bcr.title ? ` · ${escapeHtml(lim.bcr.title)}` : ""}</span>
+          <span class="lp-stat-sub">${limSrc} ${escapeHtml(lim.bcr.article || "")}${lim.bcr.title ? ` · ${escapeHtml(lim.bcr.title)}` : ""}</span>
         </div>
         <div class="lp-stat">
-          <span class="lp-stat-label">용적률 상한</span>
+          <span class="lp-stat-label">용적률 상한${lim.fallback ? " (참고)" : ""}</span>
           <strong>${lim.far.pct}%</strong>
-          <span class="lp-stat-sub">조례 ${escapeHtml(lim.far.article || "")}${lim.far.title ? ` · ${escapeHtml(lim.far.title)}` : ""}</span>
+          <span class="lp-stat-sub">${limSrc} ${escapeHtml(lim.far.article || "")}${lim.far.title ? ` · ${escapeHtml(lim.far.title)}` : ""}</span>
         </div>
       </div>
       ${renderLedgerCompare(p, lim)}
@@ -4737,10 +4820,10 @@ function renderLandPlanCards(p, d) {
         ${lim.bcr.note ? `건폐율 · ${escapeHtml(lim.bcr.note)}<br>` : ""}${lim.far.note ? `용적률 · ${escapeHtml(lim.far.note)}<br>` : ""}${escapeHtml(lim.note || "")}
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;">
-        <span class="ord-meta" style="margin-top:0;">${ordLine}</span>${ordLink}
+        <span class="ord-meta" style="margin-top:0;">${lim.fallback ? escapeHtml((lim.law && lim.law.law_name) || "국토의 계획 및 이용에 관한 법률 시행령") + " 제84조 · 제85조" : ordLine}</span>${lim.fallback ? `<button type="button" class="ord-link ext-link-btn" data-ext-url="${escapeHtml((lim.law && lim.law.url) || "https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령")}" data-ext-label="국토계획법 시행령 원문">법제처 원문 ↗</button>` : ordLink}
       </div>
       <details class="lp-details">
-        <summary>조례 조문 보기 · ${escapeHtml(lim.bcr.article || "")} 건폐율 / ${escapeHtml(lim.far.article || "")} 용적률</summary>
+        <summary>${lim.fallback ? `법령 기준 보기 · 국토계획법 시행령 제84조 건폐율 / 제85조 용적률` : `조례 조문 보기 · ${escapeHtml(lim.bcr.article || "")} 건폐율 / ${escapeHtml(lim.far.article || "")} 용적률`}</summary>
         <div class="lp-ordinance">
           <div class="lp-ordinance-title">건폐율 · ${escapeHtml(lim.bcr.article || "")}${lim.bcr.title ? ` <small>${escapeHtml(lim.bcr.title)}</small>` : ""}${lim.bcr.pct ? ` <span style="color:var(--accent);">→ ${escapeHtml(String(lim.bcr.pct))}%</span>` : ""}</div>
           ${lim.bcr.text ? `<div class="lp-ordinance-text">${formatOrdinanceText(lim.bcr.text + (lim.bcr.note ? ` (${lim.bcr.note})` : ""))}</div>` : ""}
@@ -6206,7 +6289,7 @@ function openFeasibilityModal(p) {
   }
   const lim = pnu && LAND_PLAN.cache[pnu] && LAND_PLAN.cache[pnu].limits;
   const bcrFarText = (lim && lim.bcr && lim.far)
-    ? `${lim.bcr.pct}% / ${lim.far.pct}% (조례 상한)`
+    ? `${lim.bcr.pct}% / ${lim.far.pct}% (${lim.fallback ? "법령 기준 참고 상한 · 조례 별도 확인" : "조례 상한"})`
     : `${p.feasibility.bcr} / ${p.feasibility.far}`;
   appState.feasibilityModalPnu = pnu || null;
   openModal(`사업성 분석 · ${p.jibun}`, `
@@ -6323,6 +6406,95 @@ function showBibiToast(msg) {
   el.classList.add("show");
   clearTimeout(showBibiToast._t);
   showBibiToast._t = setTimeout(() => el.classList.remove("show"), 2800);
+}
+
+/* ── 비비맵 공용 커스텀 다이얼로그 (기본 alert/confirm/prompt 대체) ──
+   Promise 기반 · ESC/배경 클릭 취소 · 다크/라이트 테마 대응 */
+function _bibiDialogEl() {
+  var bg = document.getElementById("bibiDialogBg");
+  if (bg) return bg;
+  bg = document.createElement("div");
+  bg.id = "bibiDialogBg";
+  bg.setAttribute("role", "dialog");
+  bg.setAttribute("aria-modal", "true");
+  bg.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);";
+  bg.innerHTML = '<div id="bibiDialogCard" style="width:100%;max-width:360px;background:var(--card,var(--surface,#ffffff));color:var(--ink,#0f172a);border:1px solid var(--border,#e2e8f0);border-radius:16px;box-shadow:0 20px 50px rgba(2,6,23,.35);overflow:hidden;font-family:inherit;">'
+    + '<div id="bibiDialogTitle" style="padding:16px 18px 2px;font-size:15px;font-weight:800;"></div>'
+    + '<div id="bibiDialogMsg" style="padding:6px 18px 4px;font-size:13px;line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;"></div>'
+    + '<div id="bibiDialogInputWrap" style="display:none;padding:10px 18px 0;"><input id="bibiDialogInput" type="text" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:var(--surface,var(--card,#ffffff));color:var(--ink,#0f172a);font-size:14px;outline:none;"></div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;padding:14px 18px 16px;">'
+    + '<button type="button" id="bibiDialogCancel" style="min-height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:transparent;color:var(--ink,#0f172a);font-size:13px;font-weight:700;cursor:pointer;">취소</button>'
+    + '<button type="button" id="bibiDialogOk" style="min-height:36px;padding:0 16px;border-radius:10px;border:0;background:var(--accent,#2563eb);color:#fff;font-size:13px;font-weight:800;cursor:pointer;">확인</button>'
+    + '</div></div>';
+  document.body.appendChild(bg);
+  return bg;
+}
+function _bibiDialog(opts) {
+  opts = opts || {};
+  return new Promise(function (resolve) {
+    var bg = _bibiDialogEl();
+    var tEl = document.getElementById("bibiDialogTitle");
+    var mEl = document.getElementById("bibiDialogMsg");
+    var iWrap = document.getElementById("bibiDialogInputWrap");
+    var iEl = document.getElementById("bibiDialogInput");
+    var okBtn = document.getElementById("bibiDialogOk");
+    var cancelBtn = document.getElementById("bibiDialogCancel");
+    var kind = opts.kind || "alert";
+    tEl.textContent = opts.title || "비비맵";
+    mEl.textContent = opts.message || "";
+    mEl.style.display = opts.message ? "block" : "none";
+    okBtn.textContent = opts.okText || "확인";
+    okBtn.style.background = opts.danger ? "#dc2626" : "var(--accent,#2563eb)";
+    cancelBtn.style.display = kind === "alert" ? "none" : "inline-flex";
+    cancelBtn.textContent = opts.cancelText || "취소";
+    if (kind === "prompt") {
+      iWrap.style.display = "block";
+      iEl.value = opts.defaultValue || "";
+      iEl.placeholder = opts.placeholder || "";
+    } else {
+      iWrap.style.display = "none";
+    }
+    bg.style.display = "flex";
+    var prevKey = bg._bibiKey;
+    if (prevKey) { try { document.removeEventListener("keydown", prevKey); } catch (e) {} }
+    function close(val) {
+      bg.style.display = "none";
+      try { document.removeEventListener("keydown", onKey); } catch (e) {}
+      bg._bibiKey = null;
+      bg.onclick = null;
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      iEl.onkeydown = null;
+      resolve(val);
+    }
+    function onKey(ev) {
+      if (!ev) return;
+      if (ev.key === "Escape") {
+        if (ev.preventDefault) ev.preventDefault();
+        close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
+      } else if (ev.key === "Enter" && kind === "prompt") {
+        if (ev.preventDefault) ev.preventDefault();
+        close(iEl.value);
+      }
+    }
+    bg._bibiKey = onKey;
+    try { document.addEventListener("keydown", onKey); } catch (e) {}
+    bg.onclick = function (ev) {
+      if (ev && ev.target === bg) close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
+    };
+    okBtn.onclick = function () { close(kind === "alert" ? true : (kind === "prompt" ? iEl.value : true)); };
+    cancelBtn.onclick = function () { close(kind === "prompt" ? null : false); };
+    try { if (kind !== "alert" && cancelBtn.focus) cancelBtn.focus(); } catch (e) {}
+  });
+}
+function bibiAlert(message, opts) {
+  return _bibiDialog(Object.assign({ kind: "alert", title: "알림", message: message }, opts || {})).then(function () { return true; });
+}
+function bibiConfirm(message, opts) {
+  return _bibiDialog(Object.assign({ kind: "confirm", title: "확인", message: message }, opts || {}));
+}
+function bibiPrompt(message, opts) {
+  return _bibiDialog(Object.assign({ kind: "prompt", title: "입력", message: message }, opts || {}));
 }
 
 function copyTextFallback(text) {
@@ -6497,7 +6669,7 @@ function updateZoomLabel() {
 }
 
 /* 현재 필지 압정 핀 (📍 모양) — 작은 붉은 머리 + 짧은 금속 핀대가 기울어져 바늘 끝이 필지 좌표에 닿는다 */
-const ACTIVE_PIN_SVG = `<svg viewBox="0 0 40 50" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><line x1="23.5" y1="22.5" x2="11.5" y2="47" stroke="#64748B" stroke-width="3.2" stroke-linecap="round"/><line x1="23.5" y1="22.5" x2="11.5" y2="47" stroke="#E2E8F0" stroke-width="1.5" stroke-linecap="round"/><circle cx="11.2" cy="47.6" r="1.4" fill="#475569"/><rect x="17.8" y="19.2" width="8.4" height="5.8" rx="2" fill="#991B1B" transform="rotate(-27 22 22.1)"/><circle cx="24.2" cy="13.2" r="7.8" fill="#B91C1C" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="23.7" cy="12.7" r="6.5" fill="#E03131"/><ellipse cx="20.9" cy="9.8" rx="3.0" ry="1.9" fill="#FFFFFF" opacity="0.62" transform="rotate(-32 20.9 9.8)"/></svg>`;
+const ACTIVE_PIN_SVG = `<svg viewBox="0 0 40 50" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><line x1="21.6" y1="21.5" x2="11.5" y2="47.2" stroke="#DC2626" stroke-width="3.6" stroke-linecap="round"/><circle cx="11.5" cy="47.4" r="1.7" fill="#DC2626"/><rect x="16.4" y="18.6" width="10.4" height="6" rx="3" fill="#DC2626" transform="rotate(-27 21.6 21.6)"/><circle cx="22.6" cy="15.2" r="8.2" fill="#DC2626"/></svg>`;
 
 function renderMapPins(W, H, topLeftX, topLeftY) {
   const layer = document.getElementById("pinLayer");
