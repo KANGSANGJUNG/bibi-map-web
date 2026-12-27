@@ -985,7 +985,9 @@
     "※ 선택한 호실의 면적은 건축물대장 전유부 기준, 임대 시세는 인근 상가 호가 중앙값을 해당 층·면적에 적용한 참고치입니다.": "※ The selected unit area is from the building ledger; rent is a reference applying nearby commercial asking-rent medians to that floor and area.",
     "층별 임대 시세": "Floor rent estimate",
     "상가층 임대 호가 정보 없음": "No commercial floor rent asking data",
-    "해당 층 임대 호가 표본 없음": "No asking-rent samples for this floor"
+    "해당 층 임대 호가 표본 없음": "No asking-rent samples for this floor",
+    "📱 폰": "📱 Phone",
+    "🖥️ PC": "🖥️ PC"
   },
   "patterns": [
     [
