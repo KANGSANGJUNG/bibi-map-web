@@ -764,6 +764,14 @@ def _cm_floors(d):
     return out
 
 
+_SAN_JIBUN_RE = re.compile(r"(?:동|읍|면|리)\s*산\s*\d")
+
+
+def _is_san_jibun_text(text: str) -> bool:
+    """주소 문자열의 지번이 산(임야) 필지인지 — 예: '사직동 산 14', '사직동 산22-6번지'."""
+    return bool(_SAN_JIBUN_RE.search(str(text or "")))
+
+
 def find_building(query: str, resolved_addr: str):
     pub = load_public()
     blds = pub.get("buildings", [])
@@ -774,14 +782,19 @@ def find_building(query: str, resolved_addr: str):
         scoped_blds = blds
 
     jkey = extract_jibun(query) or extract_jibun(resolved_addr)
+    # [2026.12.28] extract_jibun 은 '산'을 떼어 내므로 산 필지(사직동 산 14)와 같은 번지의
+    # 일반 필지(사직동 14 삼익아파트)가 같은 지번 키가 된다 → 주소의 산 여부로 한 번 더 거른다.
+    q_san = _is_san_jibun_text(query) or _is_san_jibun_text(resolved_addr)
     building = None
     if jkey:
-        matches = [b for b in scoped_blds if b.get("jibun_key") == jkey]
+        matches = [b for b in scoped_blds
+                   if b.get("jibun_key") == jkey
+                   and _is_san_jibun_text(b.get("plat_plc") or b.get("new_plat_plc")) == q_san]
         if matches:
             matches.sort(key=lambda x: x.get("tot_area") or 0, reverse=True)
             building = matches[0]
 
-    if not building:
+    if not building and not q_san:
         clean_q = re.sub(r"부산광역시|경상남도|양산시|동래구|[가-힣0-9]+(?:동|읍|면)", "", query or "").strip()
         if clean_q and len(clean_q) >= 2 and not re.fullmatch(r"[\d\-]+", clean_q):
             matches = [
