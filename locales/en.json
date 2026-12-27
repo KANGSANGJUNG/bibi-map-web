@@ -406,7 +406,7 @@
     "비비 지도탐색 구글 지도": "Bibi map – Google Maps",
     "카카오 지도": "Kakao map",
     "내장 지도 범위(사직동 일대) 밖 위치입니다 · 네이버/콘마켓 지도 버튼으로 확인": "This location is outside the built-in map range (Sajik-dong area) · Check via Naver/Conmarket map buttons",
-    "현재 필지": "Current parcel",
+    "현재 필지": "This parcel",
     "구글지도(앱)": "Google Maps (app)",
     "지적도 겹쳐 보기": "Overlay cadastral map",
     "외부 부동산 지도 바로가기": "Open external real-estate map",
@@ -894,7 +894,7 @@
     "층별 현황 · 호실별 시세": "Floor details · unit prices",
     "동별 현황 · 층별 단면도": "Buildings · floor sections",
     "🏪 상가": "🏪 Shops",
-    "단지 인근 상가 실거래": "Nearby shop trades",
+    "단지 인근 상가 실거래": "Nearby commercial transactions",
     "단지 인근 상가 매물": "Nearby shop listings",
     "인근 상가 실거래": "Nearby shop trades",
     "🚫 대상 필지·단지 제외 안내": "🚫 Excluded parcel/complex",
@@ -989,7 +989,35 @@
     "상가층 임대 호가 정보 없음": "No commercial floor rent asking data",
     "해당 층 임대 호가 표본 없음": "No asking-rent samples for this floor",
     "📱 폰": "📱 Phone",
-    "🖥️ PC": "🖥️ PC"
+    "🖥️ PC": "🖥️ PC",
+    "부동산 유형": "Property type",
+    "부동산 유형 안내": "Property type guide",
+    "부동산 유형 안내 보기": "View property type guide",
+    "현재 조회 중인 필지의 부동산 유형": "Property type of the current parcel",
+    "판별": "How it's determined",
+    "자료": "Data",
+    "연립·다세대": "Row houses / multi-household",
+    "상가주택": "Shop-house",
+    "이 필지 상가 실거래": "Commercial transactions at this parcel",
+    "부동산 유형은 건축물대장 주용도와 토지이음 지목을 바탕으로 앱이 자동 판별합니다. 같은 필지라도 건축물대장이 바뀌면 유형이 달라질 수 있습니다.": "Property type is determined automatically from the main use in the building ledger and the land category from Eum. The type may change for the same parcel if the building ledger changes.",
+    "건축물대장 주용도에 '공동주택·아파트'가 포함된 공동주택 단지(직방 단지 매칭 포함). 층별 주용도가 연립·다세대·오피스텔로 확인되면 그 유형으로 세분합니다.": "A complex whose building-ledger main use includes '공동주택' (common housing) or '아파트' (apartment) (including matches via Zigbang complexes). If the floor-by-floor main use shows row house/multi-household or officetel, it is reclassified to that type.",
+    "실거래 — 국토교통부 아파트 실거래 + 직방 단지 실거래(매매·전세·월세) / 추정가 — 전용면적 평당 실거래 중앙값(평형별) / 매물 — 직방 단지 매물": "Transactions — MOLIT apartment transactions + Zigbang complex transactions (sale/jeonse/monthly) / Estimate — median price per pyeong of exclusive area from transactions (by unit size) / Listings — Zigbang complex listings",
+    "건축물대장 주용도에 '다세대·연립주택·연립'이 포함. 주용도가 '공동주택'처럼 뭉뚱그려진 건물은 기타용도·층별 주용도로 세분합니다.": "The building-ledger main use includes '다세대' (multi-household), '연립주택' (row house) or '연립'. Buildings whose main use is lumped as '공동주택' are refined using the other-use field and floor-by-floor main use.",
+    "실거래 — 핀테이트 필지거래(국토부 원본) + 콘마켓(매매), 전·월세는 핀테이트 주변 거래(반경 500m) / 추정가 — 전용면적 평당 실거래 중앙값 / 매물 — 직방 빌라·원룸 임대 매물": "Transactions — Fintate parcel transactions (MOLIT source) + Conmarket (sale); jeonse/monthly from Fintate nearby (500m) / Estimate — median price per pyeong of exclusive area / Listings — Zigbang villa/one-room rentals",
+    "건축물대장 주용도에 '오피스텔'이 포함. 주용도가 '업무시설'인 건물도 기타용도·층별 주용도가 오피스텔이면 오피스텔로 세분합니다.": "The building-ledger main use includes '오피스텔' (officetel). A building whose main use is '업무시설' (business facility) is classified as officetel when its other-use or floor-by-floor main use is officetel.",
+    "실거래 — 핀테이트 필지거래(국토부 원본) + 콘마켓(매매), 전·월세는 핀테이트 주변 거래(반경 500m) / 추정가 — 전용면적 평당 실거래 중앙값 / 매물 — 직방 오피스텔 매물": "Transactions — Fintate parcel transactions (MOLIT source) + Conmarket (sale); jeonse/monthly from Fintate nearby (500m) / Estimate — median price per pyeong of exclusive area / Listings — Zigbang officetel listings",
+    "건축물대장 주용도에 '단독주택·다가구·다중주택'이 포함.": "The building-ledger main use includes '단독주택' (detached house), '다가구' (multi-household) or '다중주택'.",
+    "실거래 — 핀테이트 필지거래(국토부 단독·다가구) + 콘마켓(매매, 반경 500m) / 추정가 — 적산법(공시지가 배수 + 건물 원가법) / 매물 — 직방 원룸·빌라 임대 매물": "Transactions — Fintate parcel transactions (MOLIT detached/multi-household) + Conmarket (sale, 500m) / Estimate — summation method (official land price multiple + building cost approach) / Listings — Zigbang one-room/villa rentals",
+    "'상업·업무' 건물 중 건축물대장 층별 용도에 주거(다가구·주택)와 상가(근린생활시설 등)가 함께 있는 건물에 붙는 보조 유형.": "A sub-type for '상업·업무' (commercial/business) buildings whose floor-by-floor use mixes residential (multi-household/house) and commercial (neighborhood living facility, etc.).",
+    "추정가 — 적산법 건물값을 층별 용도 면적 비율로 상가·주택 단가 분리 / 매물 — 직방 상가 매물과 원룸·빌라 임대 매물을 함께 표시(배지로 구분)": "Estimate — summation method; building value split into commercial/residential unit costs by floor-use area ratio / Listings — Zigbang commercial listings and one-room/villa rentals shown together (distinguished by badge)",
+    "건축물대장 주용도에 '근린생활·업무·판매·숙박·위락·운동·의료·교육연구·문화·종교·상가·소매·자동차·장례·동물'이 포함. 지목이 '대'여도 건축물대장이 없거나 면적·층수가 0인 나대지는 '토지'로 분류합니다.": "The building-ledger main use includes '근린생활' (neighborhood living), '업무' (business), '판매' (sales), '숙박' (lodging), '위락' (amusement), '운동' (sports), '의료' (medical), '교육연구' (education/research), '문화' (culture), '종교' (religious), '상가' (shops), '소매' (retail), '자동차' (automotive), '장례' (funeral) or '동물' (animal). A vacant lot (no building ledger, or area/floors all 0) is classified as '토지' (land) even if the land category is '대'.",
+    "실거래 — 핀테이트 필지거래(국토부 상업·업무) + 콘마켓(매매, 반경 500m). 상업·업무는 매매만 공개되어 전·월세는 없습니다 / 추정가 — 적산법 / 매물 — 직방 상가·점포 매물(반경 700m, 매매 우선·가까운 순 최대 10건; 25m 안은 '이 필지(추정)', 그 밖은 '주변 상가 · 거리')": "Transactions — Fintate parcel transactions (MOLIT commercial/business) + Conmarket (sale, 500m). Only sales are public for commercial/business, so no jeonse/monthly. / Estimate — summation method / Listings — Zigbang shop/store listings (700m radius, sale first · nearest first, up to 10; within 25m 'This parcel (estimated)', otherwise 'Nearby shop · distance')",
+    "건축물대장이 없거나 건물 면적·층수가 모두 0인 나대지, 또는 건축물대장 없이 토지이음 지목이 '대' 외(전·답·임야 등)인 필지.": "A vacant lot with no building ledger or with building area/floors all 0, or a parcel without a building ledger whose Eum land category is other than '대' (paddy, field, forest, etc.).",
+    "실거래 — 핀테이트 필지거래(국토부 토지) + 콘마켓(반경 500m) / 추정가 — 적산법(공시지가 배수) / 매물 — 공개 토지 매물 연동 없음(네이버 부동산·콘마켓 안내)": "Transactions — Fintate parcel transactions (MOLIT land) + Conmarket (500m) / Estimate — summation method (official land price multiple) / Listings — no public land listings linked (Naver Real Estate / Conmarket guidance)",
+    "건축물대장 주용도에 '공장·창고·위험물저장·분뇨·자원순환·운수'가 포함.": "The building-ledger main use includes '공장' (factory), '창고' (warehouse), '위험물저장' (hazardous materials storage), '분뇨' (night soil), '자원순환' (resource recycling) or '운수' (transport).",
+    "실거래 — 핀테이트 필지거래(국토부 원본) + 콘마켓(매매, 반경 500m) / 추정가 — 적산법 / 매물 — 공개 매물 연동 전(네이버 부동산·콘마켓 안내)": "Transactions — Fintate parcel transactions (MOLIT source) + Conmarket (sale, 500m) / Estimate — summation method / Listings — no public listings linked yet (Naver Real Estate / Conmarket guidance)",
+    "건축물대장 주용도·지목·층별 용도로 어느 유형에도 해당하지 않는 경우.": "Cases where the building-ledger main use, land category and floor uses do not match any type.",
+    "국토교통부 실거래가 등 공개 자료를 기준으로 조회합니다.": "Searched using public data such as MOLIT transactions."
   },
   "patterns": [
     [
@@ -1319,6 +1347,14 @@
     [
       "^📍 (.+) (\\d+)호$",
       "📍 $1 · Unit $2"
+    ],
+    [
+      "^판별 근거: (.+)$",
+      "Basis: $1"
+    ],
+    [
+      "^반경 (\\d+)m$",
+      "Radius $1m"
     ]
   ]
 }
