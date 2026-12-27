@@ -2729,6 +2729,12 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.27.6", date: "2026-12-27", title: "대기 메모 4건 — 보기 전환 단일 버튼 · 라이트 제목 색 · 폰 버튼 위치 · 실거래/매물 탭 분리", items: [
+    "매물분석·매물관리의 PC | 폰 2버튼 전환을 현재 상태를 보여 주는 단일 버튼(📱 폰 ↔ 🖥️ PC)으로 변경 — 면적단위(평)·밝게/어둡게 버튼과 통일된 모양, 누르면 반대 모드로 전환(저장 키·동작 유지)",
+    "밝게(라이트) 모드의 제목·섹션 헤더·카드/모달 타이틀·브랜드 제목 글자색을 노란/골드에서 눈에 띄는 딥 네이비(#1E3A5F)로 통일 (다크 모드 색상은 그대로)",
+    "매물분석 화면(폰 보기)에서 폰/PC 전환 버튼을 헤더의 밝게/어둡게 버튼 바로 뒤로 이동",
+    "매물분석 탭을 추정가·토지·건물·실거래·유사거래·매물·행위제한 7개로 분리 — 실거래/매물 탭 안의 [실거래|매물] 서브탭을 없애고 실거래·매물을 각각 독립 탭으로 배치(아파트 [🏠 아파트|🏪 단지 내 상가] 전환·sticky 헤더·필터 유지)",
+  ] },
   { ver: "2026.12.27.5", date: "2026-12-27", title: "2단계 소스 정리 (map.js·manager.js 및 백엔드 모듈 분리, 기능 동일)", items: [
     "매물분석(index.html)·매물관리(manager.html) 인라인 스크립트를 외부 JS(map.js · manager.js)로 분리 — 화면·동작 변경 없음",
     "서버 app.py에서 건축물대장·건축 인허가(building_api.py)와 입지·비선호시설·사업자 상태(legal_api.py)를 별도 모듈로 분리 — API·응답·캐시 동일",
@@ -4521,7 +4527,7 @@ function legalPostcodeTheme() {
     textColor: "#f8fafc", queryTextColor: "#cbd5e1", postcodeTextColor: "#60a5fa", emphTextColor: "#fcd34d", outlineColor: "#334155"
   } : {
     bgColor: "#ffffff", searchBgColor: "#f1f5f9", contentBgColor: "#ffffff", pageBgColor: "#f8fafc",
-    textColor: "#0f172a", queryTextColor: "#475569", postcodeTextColor: "#1d4ed8", emphTextColor: "#8A5A00", outlineColor: "#cbd5e1"
+    textColor: "#0f172a", queryTextColor: "#475569", postcodeTextColor: "#1d4ed8", emphTextColor: "#1E3A5F", outlineColor: "#cbd5e1"
   };
 }
 function openPostcodeModal(k) {
@@ -5698,6 +5704,13 @@ document.querySelectorAll("[data-pw-toggle]").forEach(btn => {
 document.getElementById("fApproval").addEventListener("blur", e => {
   e.target.value = fmtDateStr(e.target.value);
 });
+function updateViewModeButton(mode) {
+  const sw = document.getElementById("viewModeSwitch");
+  if (!sw) return;
+  const isPc = mode === "pc";
+  sw.textContent = isPc ? "🖥️ PC" : "📱 폰";
+  sw.setAttribute("aria-checked", isPc ? "true" : "false");
+}
 function applyViewMode(mode, save = true) {
   const m = mode === "pc" ? "pc" : "mobile";
   const vp = document.getElementById("bibiViewportMeta");
@@ -5710,8 +5723,7 @@ function applyViewMode(mode, save = true) {
     );
   }
   document.documentElement.setAttribute("data-view-mode", m);
-  const sw = document.getElementById("viewModeSwitch");
-  if (sw) sw.setAttribute("aria-checked", m === "pc" ? "true" : "false");
+  updateViewModeButton(m);
   if (save) {
     try { localStorage.setItem("bibi_view_mode_v1", m); } catch (e) {}
     window.location.reload();
@@ -5734,7 +5746,7 @@ function applyViewMode(mode, save = true) {
   try { saved = localStorage.getItem("bibi_view_mode_v1") === "pc" ? "pc" : "mobile"; } catch (e) {}
   const sw = document.getElementById("viewModeSwitch");
   if (sw) {
-    sw.setAttribute("aria-checked", saved === "pc" ? "true" : "false");
+    updateViewModeButton(saved);
     sw.addEventListener("click", () => {
       const cur = document.documentElement.getAttribute("data-view-mode") === "pc" ? "pc" : "mobile";
       applyViewMode(cur === "pc" ? "mobile" : "pc", true);

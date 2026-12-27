@@ -227,7 +227,6 @@ function fmtBasisText(text) {
 let appState = {
   selectedId: "p1",
   dtab: "valuation",
-  dealSubTab: "trade",
   dealsTypeFilter: "전체",
   dealAptView: "apt",
   listingDong: "전체",
@@ -2283,7 +2282,9 @@ function renderSidebar() {
   }
 
   const body = document.getElementById("sidebarBody");
-  if (body && body.classList && body.classList.toggle) body.classList.toggle("deals-mode", appState.dtab === "deals");
+  const isDealsTab = appState.dtab === "deals" || appState.dtab === "listings";
+  const hasAptSwitch = !!(p.propKind === "아파트" && p.aptCommercial && p.aptCommercial.available);
+  if (body && body.classList && body.classList.toggle) body.classList.toggle("deals-mode", isDealsTab && hasAptSwitch);
   const heroHtml = renderValuationHero(p);
   if (appState.dtab === "valuation") {
     const v = p.valuation || null;
@@ -2663,11 +2664,11 @@ function renderSidebar() {
       });
     });
     bindMapRegistryUI(p);
-  } else if (appState.dtab === "deals") {
+  } else if (appState.dtab === "deals" || appState.dtab === "listings") {
     const exactItems = p.exactTradeItems || [];
     const nearbyItems = p.nearbyItems || [];
     const listingItems = p.listingItems || [];
-    const isTrade = appState.dealSubTab !== "listing";
+    const isTrade = appState.dtab !== "listings";
     const meta = p.tradesMeta || null;
     const aptCom = p.aptCommercial || null;
     const showAptSwitch = !!(p.propKind === "아파트" && aptCom && aptCom.available);
@@ -2852,21 +2853,9 @@ function renderSidebar() {
       }
     }
     body.innerHTML = `
-      <div class="deal-sticky-head" id="dealStickyHead">
-        <div class="deal-sub-tabs ul-tabs" id="dealSubTabs" role="tablist">
-          <button type="button" role="tab" aria-selected="${isTrade}" class="ul-tab${isTrade ? " active" : ""}" data-dealsub="trade">실거래 <strong>${exactItems.length}</strong></button>
-          <button type="button" role="tab" aria-selected="${!isTrade}" class="ul-tab${!isTrade ? " active" : ""}" data-dealsub="listing">매물 <strong>${listingItems.length}</strong></button>
-        </div>
-        ${switchHtml}
-      </div>
+      ${switchHtml ? `<div class="deal-sticky-head" id="dealStickyHead">${switchHtml}</div>` : ""}
       ${subHtml}
     `;
-    body.querySelectorAll("[data-dealsub]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        appState.dealSubTab = btn.dataset.dealsub;
-        renderSidebar();
-      });
-    });
     body.querySelectorAll("[data-dealtype]").forEach(btn => {
       btn.addEventListener("click", () => {
         appState.dealsTypeFilter = btn.dataset.dealtype;
@@ -3004,7 +2993,7 @@ function renderSidebar() {
           <div class="vi-card">
             <div class="vi-card-head">🚫 대상 필지·단지 제외 안내</div>
             <div class="vi-card-body">
-              <div class="vi-warn" style="margin:0;">해당 필지(단지) 본인의 거래는 '실거래/매물' 탭에 표시되며, 유사거래에서는 주변 비교 사례만 보여 드립니다.</div>
+              <div class="vi-warn" style="margin:0;">해당 필지(단지) 본인의 거래는 '실거래' 탭에, 매물은 '매물' 탭에 표시되며, 유사거래에서는 주변 비교 사례만 보여 드립니다.</div>
             </div>
           </div>`;
         openModal("유사거래 출처 · 안내", html);
@@ -7658,6 +7647,13 @@ if (_btnRefreshParcel) {
     runAddressLookup(q, false, null, true);
   });
 }
+function updateViewModeButton(mode) {
+  const sw = document.getElementById("viewModeSwitch");
+  if (!sw) return;
+  const isPc = mode === "pc";
+  sw.textContent = isPc ? "🖥️ PC" : "📱 폰";
+  sw.setAttribute("aria-checked", isPc ? "true" : "false");
+}
 function applyViewMode(mode, save = true) {
   const m = mode === "pc" ? "pc" : "mobile";
   const vp = document.getElementById("bibiViewportMeta");
@@ -7670,8 +7666,7 @@ function applyViewMode(mode, save = true) {
     );
   }
   document.documentElement.setAttribute("data-view-mode", m);
-  const sw = document.getElementById("viewModeSwitch");
-  if (sw) sw.setAttribute("aria-checked", m === "pc" ? "true" : "false");
+  updateViewModeButton(m);
   if (save) {
     try { localStorage.setItem("bibi_view_mode_v1", m); } catch (e) {}
     window.location.reload();
@@ -7690,7 +7685,7 @@ function applyViewMode(mode, save = true) {
   try { saved = localStorage.getItem("bibi_view_mode_v1") === "pc" ? "pc" : "mobile"; } catch (e) {}
   const sw = document.getElementById("viewModeSwitch");
   if (sw) {
-    sw.setAttribute("aria-checked", saved === "pc" ? "true" : "false");
+    updateViewModeButton(saved);
     sw.addEventListener("click", () => {
       const cur = document.documentElement.getAttribute("data-view-mode") === "pc" ? "pc" : "mobile";
       applyViewMode(cur === "pc" ? "mobile" : "pc", true);
