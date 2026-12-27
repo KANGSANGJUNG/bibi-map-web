@@ -361,7 +361,10 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
     if not pid:
         raise ValueError("Missing provider_id")
     email_norm = (email or "").strip().lower()
-    phone_norm = (phone or "").strip()
+    # [2026.12.27.7 핫픽스] users 테이블에는 phone 컬럼이 없다(실제 컬럼은 office_phone) —
+    # PostgREST 가 PGRST204 "Could not find the 'phone' column" 로 거부하므로 phone 인자는
+    # 호출부 시그니처 호환을 위해 받기만 하고 PATCH/POST 본문에는 절대 넣지 않는다.
+    phone_norm = (phone or "").strip()  # noqa: F841 — Supabase로 전송하지 않음
     row = find_user_by_provider(provider, pid)
     ts = now_iso()
     if row:
@@ -374,8 +377,6 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
             patch["broker_name"] = name.strip()
         if (avatar_url or "").strip() and not row.get("profile_img"):
             patch["profile_img"] = avatar_url.strip()
-        if phone_norm and not row.get("phone"):
-            patch["phone"] = phone_norm
         rows = _req(
             "PATCH",
             "users",
@@ -396,8 +397,6 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
                 patch["broker_name"] = name.strip()
             if not by_email.get("profile_img") and (avatar_url or "").strip():
                 patch["profile_img"] = avatar_url.strip()
-            if not by_email.get("phone") and phone_norm:
-                patch["phone"] = phone_norm
             return update_user_fields(by_email["id"], patch)
 
     is_admin = (not has_any_admin()) or (bool(email_norm) and email_norm in ADMIN_EMAILS)
@@ -414,7 +413,6 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
             "role": role,
             "status": status,
             "broker_name": (name or "").strip(),
-            "phone": phone_norm,
             "profile_img": (avatar_url or "").strip(),
             "created_at": ts,
             "last_login_at": ts,
