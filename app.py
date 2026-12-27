@@ -1230,7 +1230,7 @@ def _legal_place_info(lat, lng):
         for x in (arr or []):
             nm = str(x.get("name") or "")
             cat = str(x.get("category") or "")
-            if any(bad in nm for bad in ("학원", "교습소", "동창회", "재단", "주차장", "정류장", "부동산", "공인중개", "ATM", "은행", "편의점", "약국")):
+            if any(bad in nm for bad in ("학원", "교습소", "동창회", "재단", "주차장", "정류장", "부동산", "공인중개", "ATM", "은행", "편의점", "약국", "강당", "체육관", "운동장", "별관", "후문", "정문", "교문")):
                 continue
             if k == "elem" and not ("초등학교" in nm or "초교" in nm or "초등학교" in cat):
                 continue
