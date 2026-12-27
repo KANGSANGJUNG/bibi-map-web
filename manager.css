@@ -900,7 +900,9 @@
 /* 인쇄(→ PDF로 저장): 리포트 슬라이드만 가로형 PPT 한 장씩 출력 */
 @media print {
   @page { size: A4 landscape; margin: 0; }
-  html, body { background: #fff !important; height: auto !important; overflow: visible !important; }
+  html, body { background: #fff !important; height: auto !important; overflow: visible !important; margin: 0 !important; }
+  /* 화면 앱 레이아웃(숨김)이 앞 페이지를 차지하지 않게 — 리포트 모달만 인쇄 흐름에 남긴다 */
+  body > *:not(#reportModal) { display: none !important; }
   body * { visibility: hidden !important; }
   #reportModal, #reportModal * { visibility: visible !important; }
   #reportModal { position: static !important; display: block !important; background: none !important; padding: 0 !important; inset: auto !important; }
@@ -909,7 +911,8 @@
   #reportModal .modal-body { display: block !important; overflow: visible !important; padding: 0 !important; }
   #reportModal .rep-preview-wrap { background: transparent !important; padding: 0 !important; border-radius: 0 !important; overflow: visible !important; }
   #reportModal .rep-slides { display: block !important; }
-  #reportModal .rep-slide { width: 297mm !important; height: 209.5mm !important; max-width: none !important; aspect-ratio: auto !important; border-radius: 0 !important; box-shadow: none !important; page-break-after: always; break-after: page; margin: 0 !important; }
+  #reportModal .rep-slide { width: 297mm !important; height: 208mm !important; max-width: none !important; aspect-ratio: auto !important; border-radius: 0 !important; box-shadow: none !important; box-sizing: border-box !important; overflow: hidden !important; page-break-after: always; break-after: page; page-break-inside: avoid; break-inside: avoid; margin: 0 !important; }
+  #reportModal .rep-slide-inner { box-sizing: border-box !important; height: 100% !important; }
   #reportModal .rep-slide:last-child { page-break-after: auto; break-after: auto; }
   #reportModal .rep-slide-inner { padding: 16mm 18mm 12mm !important; }
   #reportModal .rep-print-only { display: block !important; }
