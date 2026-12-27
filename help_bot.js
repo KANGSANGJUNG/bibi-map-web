@@ -8,7 +8,7 @@
   "use strict";
   if (global.HelpBot) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.13";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.14";
 
   var CATS = [
     { key: "valuation", label: "추정가" },
@@ -948,52 +948,28 @@
 })(window);
 
 /* ═══════════════════════════════════════════════════════════════════════
- * [2026.12.27.13] 비비맵 `사용법 따라하기` — 스포트라이트 튜토리얼 (BibiTour)
- *   · 외부 라이브러리 없이 비용 0원 · 순수 프론트엔드
- *   · 화면을 어둡게 덮고(box-shadow 스포트라이트) 타깃에 빛나는 펄스 링 표시
- *   · BB 캐릭터 아바타 말풍선 카드(라이트 = 딥 네이비 · 다크 = 골드) · 1/N · 진행 바
- *   · 이전 · 다음 · 건너뛰기 · 완료 · Esc 닫기 · 키보드 ←/→ · 폰(≤640px) 위치 자동 보정
- *   · /map(매물분석) · /manager(매물관리) 각각 첫 방문 1회 자동 실행
- *       localStorage: bibi_tour_done_map_v1 · bibi_tour_done_manager_v1
- *   · 로그인 오버레이 위에서는 자동 실행하지 않고 로그인 후에만 1회 실행
- *   · 도움말 창 헤더의 `▶ 사용법 따라하기` 버튼으로 언제든 다시 실행
+ * [2026.12.27.14] 비비맵 `사용법 따라하기` — 게임식 체험형 인터랙티브 온보딩 (BibiTour)
+ *   · 긴 설명 없이 말풍선 한 줄 액션 안내 + 스포트라이트 구멍 안의 실제 요소를 직접 클릭·입력
+ *   · 실제 동작을 감지(입력·클릭·탭 전환·조회 완료·모달 열림/닫힘)하면 자동으로 다음 단계
+ *   · Day-1 동선: 설정 창(사무소 검색→선택→저장→닫기) → 빈 매물관리(매물분석으로 이동)
+ *                → 매물분석(주소 조회→탭 체험→세금 계산→사업성 분석) → 매물관리(첫 매물 등록)
+ *   · 구석에 작은 `건너뛰기` 와 보조 `다음` 링크 — 막히지 않게
+ *   · localStorage: bibi_tour_done_map_v1 · bibi_tour_done_manager_v1 · bibi_tour_resume_manager_v1
+ *   · 도움말 헤더의 `▶ 사용법 따라하기` 버튼으로 언제든 다시 실행
  * ═══════════════════════════════════════════════════════════════════════ */
 (function (global) {
   "use strict";
   if (global.BibiTour) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.13";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.14";
   var DONE_KEY = { map: "bibi_tour_done_map_v1", manager: "bibi_tour_done_manager_v1" };
+  var RESUME_KEY = "bibi_tour_resume_manager_v1";
 
-  var STEPS = {
-    map: [
-      { sel: "#searchInput", t: "주소·지번 검색", b: "지번·도로명·단지명을 입력하고 🔍 조회를 누르면 이 필지의 추정가·토지·건물·실거래를 한 번에 분석해 드려요." },
-      { sel: ".tab-strip", t: "7개 분석 탭", b: "추정가 · 토지 · 건물 · 실거래 · 유사거래 · 매물 · 행위제한 — 궁금한 항목을 눌러 바로 확인하세요. 탭은 좌우로 밀어서 넘길 수 있어요." },
-      { sel: "#btnTaxCalc", t: "🧮 세금 계산", b: "양도소득세·취득세를 계산해 보세요. 등기부등본 PDF를 올리면 소유자·취득가액이 자동으로 채워집니다." },
-      { sel: "#btnFeasibility", t: "📊 사업성 분석", b: "신축 가능 규모와 예상 공사비·임대수익에 더해 대출 이자·자기자본 수익률(ROE)까지 한눈에 계산해 드려요." },
-      { sel: "#btnUnitToggle", t: "평 ↔ ㎡", b: "면적 단위를 평과 제곱미터(㎡)로 바꿔 볼 수 있어요." },
-      { sel: "#btnThemeToggle", t: "밝게 / 어둡게", b: "라이트 모드와 다크 모드를 바꿉니다. 고른 테마는 이 기기에 저장돼요." },
-      { sel: "#viewModeSwitch", t: "폰 / PC 보기", b: "휴대폰 화면과 PC 화면(1280px) 중 편한 쪽으로 바꿔 볼 수 있어요. 누르면 화면이 한 번 새로고침됩니다.", noClick: true },
-      { sel: "#btnHelpBot", t: "도움말", b: "궁금할 때 언제든 도움말을 여세요. 도움말 창 위쪽의 사용법 따라하기 버튼으로 이 안내를 다시 볼 수 있어요.", noClick: true },
-      { sel: ".map-float-links", t: "외부 지도 바로가기", b: "네이버 부동산과 콘마켓에서 같은 필지를 바로 열어 볼 수 있어요." },
-      { sel: null, t: "준비 완료!", b: "주소를 검색해 필지를 골라 보세요. 추정가 탭에서 이 땅·건물의 값어치를 바로 확인할 수 있어요." }
-    ],
-    manager: [
-      { sel: "#btnAdd", t: "매물 등록", b: "새 매물을 등록합니다. 소재지를 입력하고 조회를 누르면 대지면적·연면적·사용승인일이 공적 자료에서 자동으로 채워져요.", noClick: true },
-      { sel: "#qInput", t: "매물 검색", b: "매물명·주소·종류로 등록한 매물을 빠르게 찾아볼 수 있어요.", noClick: true },
-      { sel: "#statusChips", t: "상태 필터", b: "접수 · 광고중 · 가계약 · 계약진행 · 거래완료 · 보류 — 상태별로 매물을 모아 볼 수 있어요." },
-      { sel: "#btnBibiLinkTop", t: "매물분석 바로가기", b: "매물관리에서 보던 필지를 매물분석에서 바로 열어 추정가·토지·건물을 확인해요.", noClick: true },
-      { sel: "#btnUnitToggle", t: "평 ↔ ㎡", b: "면적 단위를 평과 제곱미터(㎡)로 바꿔 볼 수 있어요." },
-      { sel: "#btnThemeToggle", t: "밝게 / 어둡게", b: "라이트 모드와 다크 모드를 바꿉니다. 고른 테마는 이 기기에 저장돼요." },
-      { sel: "#viewModeSwitch", t: "폰 / PC 보기", b: "휴대폰 화면과 PC 화면(1280px) 중 편한 쪽으로 바꿔 볼 수 있어요. 누르면 화면이 한 번 새로고침됩니다.", noClick: true },
-      { sel: ".bibi-lang-btn", t: "4개 국어 선택", b: "한국어 · English · 中文 · 日本語 중 고를 수 있어요. 화면 문구가 새로고침 없이 바로 번역됩니다.", noClick: true },
-      { sel: "#btnSettings", t: "설정 — 중개사무소 등록", b: "오른쪽 톱니바퀴를 누르면 설정이 열려요. 🏢 사무소 정보 탭에서 사무소명·대표 공인중개사·등록번호·연락처를 입력하고, 검색으로 공공데이터에서 사무소를 찾아 자동으로 채울 수 있어요. 📜 업데이트 이력도 여기 있습니다.", noClick: true },
-      { sel: "#btnHelpBot", t: "도움말", b: "궁금할 때 언제든 도움말을 여세요. 도움말 창 위쪽의 사용법 따라하기 버튼으로 이 안내를 다시 볼 수 있어요.", noClick: true },
-      { sel: null, t: "준비 완료!", b: "매물을 등록하면 지도에 핀으로 표시되고, 확인·설명서와 거래계약서도 자동으로 채워집니다. 오른쪽 위 매물분석 버튼으로 같은 필지를 분석해 보세요." }
-    ]
+  var S = {
+    active: false, page: null, items: [], idx: 0, el: null, hotEl: null, prevFocus: null,
+    stepEnteredAt: 0, lastClickAt: 0, lastClickTarget: null, advancing: false,
+    flags: {}, stepOfficeInit: "", tickTimer: 0, autoTimer: 0, _raf: 0, autoStarted: false
   };
-
-  var S = { active: false, page: null, items: [], idx: 0, el: null, prevFocus: null, _raf: 0 };
   var R = {};
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -1003,10 +979,27 @@
     return setTimeout(fn, 16);
   }
   function el(sel) { try { return document.querySelector(sel); } catch (e) { return null; } }
+  function byId(id) { try { return document.getElementById(id); } catch (e) { return null; } }
+  function hasClass(node, cls) { return !!(node && node.classList && node.classList.contains(cls)); }
+  function now() { return Date.now(); }
+
+  function forceParam() {
+    try { return /[?&]tour=1(?:&|$)/.test(String(global.location.search || "")); } catch (e) { return false; }
+  }
+  function clearForceParam() {
+    try {
+      if (!forceParam() || !global.history || typeof global.history.replaceState !== "function") return;
+      var qs = String(global.location.search || "")
+        .replace(/([?&])tour=1&/, "$1")
+        .replace(/[?&]tour=1$/, "")
+        .replace(/[?&]$/, "");
+      global.history.replaceState(null, "", String(global.location.pathname || "") + (qs === "?" ? "" : qs));
+    } catch (e) {}
+  }
 
   function detectPage() {
-    if (document.getElementById("authOverlay") || document.getElementById("listingList")) return "manager";
-    if (document.getElementById("sidebarBody")) return "map";
+    if (byId("authOverlay") || byId("listingList")) return "manager";
+    if (byId("sidebarBody")) return "map";
     return null;
   }
 
@@ -1020,6 +1013,257 @@
       if (cs && (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0")) return false;
     } catch (e) { return false; }
     return true;
+  }
+  function modalOpen(id) {
+    var m = byId(id);
+    return !!(m && (hasClass(m, "open") || hasClass(m, "show")));
+  }
+  function resolveTarget(item) {
+    if (!item || !item.sel) return null;
+    if (typeof item.sel === "function") {
+      try { return item.sel() || null; } catch (e) { return null; }
+    }
+    return el(item.sel);
+  }
+  function selKey(sel) {
+    if (!sel) return null;
+    if (typeof sel === "string") return sel;
+    return null;
+  }
+
+  /* ── 실제 동작 감지 헬퍼 ───────────────────────────────────────────── */
+  function clickedIn(sel) {
+    var t = S.lastClickTarget;
+    if (!t || !sel || (S.lastClickAt || 0) < S.stepEnteredAt) return false;
+    try {
+      if (typeof sel === "string") {
+        if (t.closest) { var hit = t.closest(sel); if (hit) return true; }
+        var nodes = document.querySelectorAll(sel);
+        for (var i = 0; i < (nodes.length || 0); i++) {
+          var n = nodes[i];
+          if (n === t || (n.contains && n.contains(t))) return true;
+        }
+        return false;
+      }
+      return false;
+    } catch (e) { return false; }
+  }
+  function mapTabActive(dtab) {
+    var b = el('.d-tab[data-dtab="' + dtab + '"]');
+    return !!(b && (hasClass(b, "active") || (b.getAttribute && b.getAttribute("aria-selected") === "true")));
+  }
+  function mapInfoModalOpen() { return modalOpen("infoModal"); }
+  function lookupOverlayShown() { return hasClass(byId("lookupOverlay"), "show"); }
+  function modalTitleText() { var t = byId("modalTitle"); return String((t && t.textContent) || ""); }
+  function managerState() {
+    var hasListings = false;
+    try {
+      if (typeof STATE !== "undefined" && STATE && Array.isArray(STATE.listings)) hasListings = STATE.listings.length > 0;
+    } catch (e) {}
+    if (!hasListings) {
+      var ct = byId("countText");
+      if (ct && /매물\s*[1-9]/.test(String(ct.textContent || ""))) hasListings = true;
+    }
+    return { hasListings: hasListings, settingsOpen: modalOpen("settingsModal"), formOpen: modalOpen("formModal") };
+  }
+
+  /* ── 단계 정의 — 실제 동작을 하면 done() 이 true 가 되어 자동으로 다음 단계 ── */
+  function settingsSteps() {
+    return [
+      {
+        id: "set-search", sel: "#sOfficeQuery", title: "중개사무소 검색",
+        text: "사무소명이나 대표자명을 입력해 보세요.",
+        onEnter: function () {
+          var inp = byId("sOfficeQuery");
+          S.stepOfficeInit = inp ? String(inp.value || "").trim() : "";
+        },
+        done: function () {
+          var inp = byId("sOfficeQuery");
+          var v = inp ? String(inp.value || "").trim() : "";
+          return v.length >= 2 && v !== (S.stepOfficeInit || "");
+        }
+      },
+      {
+        id: "set-pick", sel: function () {
+          return (isVisible(byId("officeSuggestDd")) ? byId("officeSuggestDd") : null)
+            || (isVisible(byId("officeSearchResult")) ? byId("officeSearchResult") : null)
+            || byId("sOfficeName");
+        }, selLabel: "#officeSuggestDd|#officeSearchResult|#sOfficeName",
+        title: "사무소 선택 · 상태 확인",
+        text: "목록에서 내 사무소를 눌러 자동으로 채워요.",
+        onEnter: function () {
+          var nm = byId("sOfficeName");
+          S.flags.officeNameInit = nm ? String(nm.value || "").trim() : "";
+        },
+        done: function () {
+          if (clickedIn("#officeSuggestDd") || clickedIn("#officeSearchResult") || clickedIn("[data-sug-office]") || clickedIn("[data-pick-office]")) return true;
+          var nm = byId("sOfficeName");
+          var cur = nm ? String(nm.value || "").trim() : "";
+          return !!cur && cur !== (S.flags.officeNameInit || "");
+        }
+      },
+      {
+        id: "set-save", sel: "#btnSaveSettings", title: "저장",
+        text: "다 채웠으면 저장을 눌러요.",
+        done: function () {
+          if (S.flags.settingsSaved && S.flags.settingsSavedAt >= S.stepEnteredAt) return true;
+          return clickedIn("#btnSaveSettings") && (now() - S.lastClickAt) > 300;
+        }
+      },
+      {
+        id: "set-close", sel: '[data-close="settingsModal"]', title: "설정 창 닫기",
+        text: "✕를 눌러 설정 창을 닫아요.",
+        done: function () { return !modalOpen("settingsModal") && (now() - S.stepEnteredAt) > 150; }
+      }
+    ];
+  }
+
+  function addSteps() {
+    return [
+      {
+        id: "mgr-add", sel: "#btnAdd", title: "매물 등록",
+        text: "매물 등록을 눌러 첫 매물을 올려요.",
+        done: function () { return modalOpen("formModal") || (clickedIn("#btnAdd") && (now() - S.lastClickAt) > 120); }
+      },
+      {
+        id: "mgr-form", sel: function () { return byId("fAddress") || el("#formModal .modal"); }, selLabel: "#fAddress",
+        title: "매물 정보 입력",
+        text: "소재지·가격을 넣고 저장을 누르면 돼요.",
+        onEnter: function () { S.flags.formOpened = modalOpen("formModal"); },
+        done: function () {
+          if (clickedIn("#btnSave") && (now() - S.lastClickAt) > 300) return true;
+          return !!(S.flags.formOpened && !modalOpen("formModal"));
+        }
+      },
+      { id: "mgr-done", sel: null, title: "준비 완료!", text: "등록한 매물은 지도에 핀으로 바로 보여요.", nextLabel: "완료" }
+    ];
+  }
+
+  function toMapSteps() {
+    return [
+      {
+        id: "mgr-to-map", sel: "#btnBibiLinkTop", title: "매물분석 먼저 볼까요?",
+        text: "매물이 없어요. 매물분석을 눌러 시세부터 봐요.",
+        onEnter: function () {
+          var a = byId("btnBibiLinkTop");
+          if (a && a.setAttribute) a.setAttribute("href", "map?tour=1");
+        },
+        done: function () { return clickedIn("#btnBibiLinkTop") && (now() - S.lastClickAt) > 150; }
+      }
+    ];
+  }
+
+  function managerSteps() {
+    var st = managerState();
+    var items = [];
+    var tourParam = forceParam();
+    var afterMap = lsGet(RESUME_KEY) === "1";
+    if (st.settingsOpen) items = items.concat(settingsSteps());
+    if (tourParam || afterMap || st.hasListings) {
+      items = items.concat(addSteps());
+    } else {
+      items = items.concat(toMapSteps());
+    }
+    return items;
+  }
+
+  function mapSteps() {
+    return [
+      {
+        id: "map-search", sel: "#searchForm", title: "주소를 입력하고 조회",
+        text: "주소·지번을 치고 🔍 조회를 눌러 보세요.",
+        onEnter: function () {
+          S.flags.lookupDone = false; S.flags.lookupAt = 0; S.flags.lookupOk = false; S.flags.lookupSawOverlay = false;
+          var pt = byId("pTitle");
+          S.flags.pTitleStart = String((pt && pt.textContent) || "");
+        },
+        done: function () {
+          if (lookupOverlayShown()) S.flags.lookupSawOverlay = true;
+          var pt = byId("pTitle");
+          var cur = String((pt && pt.textContent) || "");
+          if (S.flags.lookupSawOverlay && !lookupOverlayShown() && cur && cur !== S.flags.pTitleStart) {
+            if (!S.flags.lookupDone) { S.flags.lookupDone = true; S.flags.lookupAt = now(); S.flags.lookupOk = true; }
+          }
+          return !!(S.flags.lookupDone && S.flags.lookupAt >= S.stepEnteredAt);
+        }
+      },
+      {
+        id: "map-tab-valuation", sel: '.d-tab[data-dtab="valuation"]', title: "추정가",
+        text: "지금 보이는 추정가 — 이 땅·건물의 값어치예요.",
+        info: true, autoMs: 1600
+      },
+      {
+        id: "map-tab-land", sel: '.d-tab[data-dtab="land"]', title: "토지 탭",
+        text: "토지를 눌러 땅 정보를 봐요.",
+        done: function () { return mapTabActive("land") || clickedIn('.d-tab[data-dtab="land"]'); }
+      },
+      {
+        id: "map-tab-building", sel: '.d-tab[data-dtab="building"]', title: "건물 탭",
+        text: "이번엔 건물을 눌러 보세요.",
+        done: function () { return mapTabActive("building") || clickedIn('.d-tab[data-dtab="building"]'); }
+      },
+      {
+        id: "map-tab-deals", sel: '.d-tab[data-dtab="deals"]', title: "실거래 탭",
+        text: "실거래를 눌러 실제 거래를 봐요.",
+        done: function () { return mapTabActive("deals") || clickedIn('.d-tab[data-dtab="deals"]'); }
+      },
+      {
+        id: "map-tab-similar", sel: '.d-tab[data-dtab="similar"]', title: "유사거래 탭",
+        text: "유사거래를 눌러 보세요.",
+        done: function () { return mapTabActive("similar") || clickedIn('.d-tab[data-dtab="similar"]'); }
+      },
+      {
+        id: "map-tab-listings", sel: '.d-tab[data-dtab="listings"]', title: "매물 탭",
+        text: "매물을 눌러 중개 매물을 봐요.",
+        done: function () { return mapTabActive("listings") || clickedIn('.d-tab[data-dtab="listings"]'); }
+      },
+      {
+        id: "map-tab-act", sel: '.d-tab[data-dtab="act"]', title: "행위제한 탭",
+        text: "행위제한을 눌러 규제를 확인해요.",
+        done: function () { return mapTabActive("act") || clickedIn('.d-tab[data-dtab="act"]'); }
+      },
+      {
+        id: "map-tax-open", sel: "#btnTaxCalc", title: "세금 계산",
+        text: "세금 계산을 눌러 양도세·취득세를 봐요.",
+        done: function () { return mapInfoModalOpen() && !!byId("taxModalBody"); }
+      },
+      {
+        id: "map-tax-close", sel: "#closeModal", title: "닫기",
+        text: "다 봤으면 ✕로 닫아요.",
+        done: function () { return !mapInfoModalOpen() && (now() - S.stepEnteredAt) > 150; }
+      },
+      {
+        id: "map-feas-open", sel: "#btnFeasibility", title: "사업성 분석",
+        text: "사업성 분석도 눌러 보세요.",
+        done: function () { return mapInfoModalOpen() && modalTitleText().indexOf("사업성 분석") >= 0; }
+      },
+      {
+        id: "map-feas-close", sel: "#closeModal", title: "닫기",
+        text: "확인했으면 ✕로 닫아요.",
+        done: function () { return !mapInfoModalOpen() && (now() - S.stepEnteredAt) > 150; }
+      },
+      {
+        id: "map-done", sel: null, title: "준비 완료!",
+        text: "이제 매물관리에서 첫 매물을 등록해 볼까요?",
+        nextLabel: "매물관리로 가기 →",
+        onNext: function () {
+          lsSet(RESUME_KEY, "1");
+          finish(true);
+          try {
+            var w = global.open("manager?tour=1", "bibi_manager");
+            if (w && w.focus) w.focus();
+          } catch (e) {
+            try { global.location.href = "manager?tour=1"; } catch (e2) {}
+          }
+        }
+      }
+    ];
+  }
+
+  function buildSteps(page) {
+    if (page === "map") return mapSteps();
+    if (page === "manager") return managerSteps();
+    return [];
   }
 
   /* ── 말풍선 · 스포트라이트 DOM ─────────────────────────────────────── */
@@ -1040,63 +1284,66 @@
           '</div>' +
         '</header>' +
         '<div class="bt-body" id="bibiTourBody"></div>' +
-        '<div class="bt-progress" id="bibiTourBar" role="progressbar" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"><div class="bt-progress-fill" id="bibiTourFill"></div></div>' +
         '<footer class="bt-foot">' +
           '<button type="button" class="bt-btn bt-skip" id="bibiTourSkip">건너뛰기</button>' +
-          '<div class="bt-nav">' +
-            '<button type="button" class="bt-btn bt-prev" id="bibiTourPrev">이전</button>' +
-            '<button type="button" class="bt-btn bt-next" id="bibiTourNext">다음</button>' +
-          '</div>' +
+          '<button type="button" class="bt-btn bt-next" id="bibiTourNext">다음</button>' +
         '</footer>' +
       '</section>';
     document.body.appendChild(root);
     R.root = root;
-    R.ring = document.getElementById("bibiTourRing");
-    R.arrow = document.getElementById("bibiTourArrow");
-    R.bubble = document.getElementById("bibiTourBubble");
-    R.count = document.getElementById("bibiTourCount");
-    R.title = document.getElementById("bibiTourTitle");
-    R.body = document.getElementById("bibiTourBody");
-    R.bar = document.getElementById("bibiTourBar");
-    R.fill = document.getElementById("bibiTourFill");
-    R.skip = document.getElementById("bibiTourSkip");
-    R.prev = document.getElementById("bibiTourPrev");
-    R.next = document.getElementById("bibiTourNext");
-    R.skip.addEventListener("click", function () { finish(false); });
-    R.prev.addEventListener("click", function () { go(-1); });
-    R.next.addEventListener("click", function () {
-      if (!S.active) return;
-      if (S.idx >= S.items.length - 1) finish(true); else go(1);
-    });
+    R.ring = byId("bibiTourRing");
+    R.arrow = byId("bibiTourArrow");
+    R.bubble = byId("bibiTourBubble");
+    R.count = byId("bibiTourCount");
+    R.title = byId("bibiTourTitle");
+    R.body = byId("bibiTourBody");
+    R.skip = byId("bibiTourSkip");
+    R.next = byId("bibiTourNext");
+    if (R.skip && R.skip.addEventListener) R.skip.addEventListener("click", function () { finish(false); });
+    if (R.next && R.next.addEventListener) R.next.addEventListener("click", function () { onNextClick(); });
   }
 
   var bound = false;
   function bind() {
     if (bound) return;
     bound = true;
+    document.addEventListener("click", function (e) {
+      if (!S.active) return;
+      var t = e && e.target;
+      if (R.bubble && R.bubble.contains && R.bubble.contains(t)) return;
+      S.lastClickAt = now();
+      S.lastClickTarget = t || null;
+      scheduleCheck();
+    }, true);
+    document.addEventListener("input", function () { if (S.active) scheduleCheck(); }, true);
+    document.addEventListener("change", function () { if (S.active) scheduleCheck(); }, true);
     document.addEventListener("keydown", function (e) {
       if (!S.active) return;
-      var k = e.key;
-      if (k === "Escape" || k === "Esc") { e.preventDefault(); finish(false); }
-      else if (k === "ArrowRight") { e.preventDefault(); if (S.idx >= S.items.length - 1) finish(true); else go(1); }
-      else if (k === "ArrowLeft") { e.preventDefault(); go(-1); }
+      if (e.key === "Escape" || e.key === "Esc") { e.preventDefault(); finish(false); }
     }, true);
-    document.addEventListener("click", function (e) {
-      if (!S.active || !S.el) return;
-      var t = e.target;
-      if (!t || (R.bubble && R.bubble.contains && R.bubble.contains(t))) return;
-      var cur = S.items[S.idx];
-      if (!cur || cur.noClick) return;
-      if (t === S.el || (S.el.contains && S.el.contains(t))) {
-        setTimeout(function () {
-          if (!S.active) return;
-          if (S.idx >= S.items.length - 1) finish(true); else go(1);
-        }, 240);
-      }
-    }, true);
-    global.addEventListener("resize", function () { if (S.active) schedulePlace(); });
-    global.addEventListener("scroll", function () { if (S.active) schedulePlace(); }, true);
-    global.addEventListener("orientationchange", function () { if (S.active) schedulePlace(); });
+    if (global.addEventListener) {
+      global.addEventListener("bibi:lookup-done", function (ev) {
+        if (!S.active || S.page !== "map") return;
+        var d = (ev && ev.detail) || {};
+        S.flags.lookupDone = true;
+        S.flags.lookupAt = now();
+        S.flags.lookupOk = d.ok !== false;
+        scheduleCheck();
+      });
+      global.addEventListener("bibi:settings-saved", function () {
+        if (!S.active || S.page !== "manager") return;
+        S.flags.settingsSaved = true;
+        S.flags.settingsSavedAt = now();
+        scheduleCheck();
+      });
+      global.addEventListener("resize", function () { if (S.active) schedulePlace(); });
+      global.addEventListener("scroll", function () { if (S.active) schedulePlace(); }, true);
+      global.addEventListener("orientationchange", function () { if (S.active) schedulePlace(); });
+    }
+  }
+  function scheduleCheck() {
+    if (!S.active) return;
+    setTimeout(function () { checkDone(); }, 0);
   }
 
   /* ── 위치 계산 ─────────────────────────────────────────────────────── */
@@ -1107,20 +1354,17 @@
 
   function place(first) {
     if (!R.root || !S.active) return;
-    var item = S.items[S.idx];
-    if (!item) return;
-    var target = item.sel ? el(item.sel) : null;
-    if (item.sel && !isVisible(target)) { show(S.idx); return; }
-    S.el = target;
+    var target = S.el;
     var vw = global.innerWidth || document.documentElement.clientWidth || 390;
     var vh = global.innerHeight || document.documentElement.clientHeight || 640;
     var margin = 10, gap = 14, pad = 6;
     var bubble = R.bubble, ring = R.ring, arrow = R.arrow;
+    if (!bubble || !ring) return;
     var bw = bubble.offsetWidth || 320;
-    var bh = bubble.offsetHeight || 200;
+    var bh = bubble.offsetHeight || 160;
     var left, top, cx = 0, hole = null, mode = "center";
 
-    if (target) {
+    if (target && isVisible(target)) {
       var r = target.getBoundingClientRect();
       var x1 = Math.max(4, Math.min(vw - 4, r.left - pad));
       var y1 = Math.max(4, Math.min(vh - 4, r.top - pad));
@@ -1132,7 +1376,7 @@
       ring.style.top = Math.round(hole.y) + "px";
       ring.style.width = Math.round(hole.w) + "px";
       ring.style.height = Math.round(hole.h) + "px";
-      ring.classList.remove("bt-no-hole");
+      if (ring.classList) ring.classList.remove("bt-no-hole");
       if (first) raf(function () { if (R.ring) R.ring.style.transition = ""; });
       cx = hole.cx;
       var belowTop = hole.bottom + gap;
@@ -1158,7 +1402,7 @@
         }
       }
     } else {
-      ring.classList.add("bt-no-hole");
+      if (ring.classList) ring.classList.add("bt-no-hole");
       if (arrow) arrow.style.display = "none";
       left = (vw - bw) / 2;
       top = (vh - bh) / 2;
@@ -1171,32 +1415,57 @@
   }
 
   /* ── 단계 표시 ─────────────────────────────────────────────────────── */
+  function stopAutoTimer() {
+    if (S.autoTimer) { try { clearTimeout(S.autoTimer); } catch (e) {} S.autoTimer = 0; }
+  }
+
   function show(i) {
+    if (!S.active) return;
+    if (i < 0) i = 0;
     var item = S.items[i];
     if (!item) { finish(true); return; }
-    var target = item.sel ? el(item.sel) : null;
+    var target = resolveTarget(item);
     if (item.sel && !isVisible(target)) {
-      // 타깃이 사라졌으면(미조회·숨김) 다음 보이는 단계로 건너뜀
+      // 타깃이 지금 화면에 없으면(이미 닫힌 모달 등) 다음 보이는 단계로 건너뜀
       var n = i + 1;
-      while (n < S.items.length && S.items[n].sel && !isVisible(el(S.items[n].sel))) n++;
+      while (n < S.items.length) {
+        var ni = S.items[n];
+        var nt = resolveTarget(ni);
+        if (!ni.sel || isVisible(nt)) break;
+        n++;
+      }
       if (n >= S.items.length) { finish(true); return; }
-      i = n; item = S.items[i]; target = item.sel ? el(item.sel) : null;
+      i = n; item = S.items[i]; target = resolveTarget(item);
     }
+    stopAutoTimer();
     S.idx = i; S.el = target;
-    R.bubble.style.visibility = "hidden";
+    S.stepEnteredAt = now();
+    S.lastClickAt = 0; S.lastClickTarget = null;
+    S.advancing = false;
+    if (S.hotEl && S.hotEl.classList) { try { S.hotEl.classList.remove("bt-target"); } catch (e) {} }
+    S.hotEl = target || null;
+    if (target && target.classList) { try { target.classList.add("bt-target"); } catch (e) {} }
+    if (typeof item.onEnter === "function") { try { item.onEnter(); } catch (e) {} }
+    if (R.bubble) R.bubble.style.visibility = "hidden";
     try {
       R.bubble.classList.remove("bt-in");
       void R.bubble.offsetWidth;
       R.bubble.classList.add("bt-in");
     } catch (e) {}
-    R.title.textContent = item.t;
-    R.body.textContent = item.b;
-    R.count.textContent = (i + 1) + " / " + S.items.length;
-    R.bar.setAttribute("aria-valuemax", String(S.items.length));
-    R.bar.setAttribute("aria-valuenow", String(i + 1));
-    R.fill.style.width = Math.round(((i + 1) / S.items.length) * 100) + "%";
-    R.prev.style.display = (i === 0) ? "none" : "";
-    R.next.textContent = (i === S.items.length - 1) ? "완료" : "다음";
+    if (R.title) R.title.textContent = item.title || "";
+    if (R.body) R.body.textContent = item.text || "";
+    if (R.count) R.count.textContent = (i + 1) + " / " + S.items.length;
+    var isLast = (i === S.items.length - 1);
+    if (R.next) {
+      R.next.textContent = isLast ? (item.nextLabel || "완료") : (item.nextLabel || "다음");
+      if (R.next.classList) {
+        try {
+          R.next.classList.toggle("bt-next-primary", isLast);
+          R.next.classList.toggle("bt-next-link", !isLast);
+        } catch (e) {}
+      }
+    }
+    if (R.root && R.root.classList) { try { R.root.classList.add("bt-live"); } catch (e) {} }
     if (target && target.scrollIntoView) {
       try {
         var vr = target.getBoundingClientRect();
@@ -1209,74 +1478,130 @@
     }
     place(true);
     raf(function () { if (S.active) place(false); });
+    if (item.info && item.autoMs) {
+      var autoIdx = i;
+      S.autoTimer = setTimeout(function () {
+        if (!S.active || S.idx !== autoIdx) return;
+        if (S.idx >= S.items.length - 1) finish(true); else show(S.idx + 1);
+      }, item.autoMs);
+    }
   }
 
-  function go(dir) {
+  function onNextClick() {
     if (!S.active) return;
-    var next = S.idx + dir;
-    if (next < 0) return;
-    if (next >= S.items.length) { finish(true); return; }
-    show(next);
+    var item = S.items[S.idx];
+    if (!item) return;
+    if (typeof item.onNext === "function") { item.onNext(); return; }
+    if (S.idx >= S.items.length - 1) { finish(true); return; }
+    show(S.idx + 1);
+  }
+
+  function stopTicker() {
+    if (S.tickTimer) { try { clearInterval(S.tickTimer); } catch (e) {} S.tickTimer = 0; }
+  }
+  function startTicker() {
+    stopTicker();
+    if (typeof setInterval === "function") {
+      S.tickTimer = setInterval(function () { if (S.active) checkDone(); }, 180);
+    }
+  }
+
+  /* 실제 동작 완료 감지 → 자동으로 다음 단계 */
+  function checkDone() {
+    if (!S.active || S.advancing) return false;
+    var item = S.items[S.idx];
+    if (!item || item.info || typeof item.done !== "function") return false;
+    var ok = false;
+    try { ok = !!item.done(); } catch (e) { ok = false; }
+    if (!ok) return false;
+    S.advancing = true;
+    var lockedIdx = S.idx;
+    setTimeout(function () {
+      if (!S.active || S.idx !== lockedIdx) { S.advancing = false; return; }
+      S.advancing = false;
+      if (S.idx >= S.items.length - 1) finish(true); else show(S.idx + 1);
+    }, 240);
+    return true;
   }
 
   function finish(completed) {
     if (!S.active) return;
     var page = S.page;
+    stopTicker(); stopAutoTimer();
     if (page && DONE_KEY[page]) lsSet(DONE_KEY[page], "1");
+    if (page === "manager") lsSet(RESUME_KEY, "0");
     S.active = false; S.el = null;
+    if (S.hotEl && S.hotEl.classList) { try { S.hotEl.classList.remove("bt-target"); } catch (e) {} }
+    S.hotEl = null;
     if (R.root) {
       R.root.hidden = true;
-      if (R.ring) R.ring.classList.add("bt-no-hole");
+      try { R.root.classList.remove("bt-live"); } catch (e) {}
+      if (R.ring && R.ring.classList) R.ring.classList.add("bt-no-hole");
       if (R.arrow) R.arrow.style.display = "none";
       if (R.bubble) R.bubble.style.visibility = "hidden";
     }
     var pf = S.prevFocus; S.prevFocus = null;
     if (pf && pf.focus) { try { pf.focus(); } catch (e) {} }
-    try { global.dispatchEvent(new CustomEvent("bibitour:end", { detail: { page: page, completed: !!completed } })); } catch (e) {}
+    try {
+      if (global.dispatchEvent && typeof CustomEvent === "function") {
+        global.dispatchEvent(new CustomEvent("bibitour:end", { detail: { page: page, completed: !!completed } }));
+      }
+    } catch (e) {}
   }
 
   function start(opts) {
     opts = opts || {};
     if (S.active) return true;
     var page = opts.page || detectPage();
-    if (!page || !STEPS[page]) return false;
-    var items = STEPS[page].filter(function (s) { return !s.sel || isVisible(el(s.sel)); });
+    if (!page) return false;
+    var items = buildSteps(page);
     if (!items.length) return false;
     ensureDom();
     bind();
-    S.active = true; S.page = page; S.items = items; S.idx = 0; S.el = null;
+    clearForceParam();
+    S.active = true; S.page = page; S.items = items; S.idx = 0; S.el = null; S.hotEl = null;
+    S.flags = {};
     S.prevFocus = document.activeElement || null;
-    R.root.hidden = false;
-    R.bubble.style.visibility = "hidden";
+    if (R.root) R.root.hidden = false;
+    if (R.bubble) R.bubble.style.visibility = "hidden";
+    startTicker();
     show(0);
-    try { R.bubble.focus({ preventScroll: true }); } catch (e) { try { R.bubble.focus(); } catch (e2) {} }
-    try { global.dispatchEvent(new CustomEvent("bibitour:start", { detail: { page: page, auto: !!opts.auto } })); } catch (e) {}
+    try { if (R.bubble && R.bubble.focus) R.bubble.focus({ preventScroll: true }); } catch (e) { try { R.bubble && R.bubble.focus && R.bubble.focus(); } catch (e2) {} }
+    try {
+      if (global.dispatchEvent && typeof CustomEvent === "function") {
+        global.dispatchEvent(new CustomEvent("bibitour:start", { detail: { page: page, auto: !!opts.auto } }));
+      }
+    } catch (e) {}
     return true;
   }
 
-  /* ── 첫 접속 1회 자동 실행 (로그인·조회 중에는 기다림) ───────────────── */
+  /* ── 첫 접속 1회 자동 실행 (로그인·조회 중에는 기다림 · ?tour=1 로 강제 연결) ── */
   var watchTimer = null;
-  function anyModalOpen() {
-    try { return !!document.querySelector(".modal-bg.open, .modal-backdrop.open, .modal-bg.show, .modal-backdrop.show"); } catch (e) { return false; }
-  }
-  function helpPanelOpen() {
-    var p = document.getElementById("helpBotPanel");
-    return !!(p && !p.hidden);
+  function helpPanelOpen() { var p = byId("helpBotPanel"); return !!(p && !p.hidden); }
+  function blockingModalOpen(page) {
+    try {
+      var mods = document.querySelectorAll(".modal-bg.open, .modal-bg.show, .modal-backdrop.open, .modal-backdrop.show");
+      for (var i = 0; i < (mods.length || 0); i++) {
+        var m = mods[i];
+        if (page === "manager" && m && m.id === "settingsModal") continue;
+        return true;
+      }
+    } catch (e) {}
+    return false;
   }
   function isReady(page) {
     if (S.active) return false;
     if (helpPanelOpen()) return false;
-    if (anyModalOpen()) return false;
+    if (blockingModalOpen(page)) return false;
     if (page === "map") {
-      var ov = document.getElementById("lookupOverlay");
-      if (ov && ov.classList && ov.classList.contains("show")) return false;
-      if (document.getElementById("initAddrLoading")) return false;
+      if (lookupOverlayShown()) return false;
+      if (byId("initAddrLoading")) return false;
       return true;
     }
     if (page === "manager") {
-      var ao = document.getElementById("authOverlay");
-      if (!ao || (ao.classList && ao.classList.contains("open"))) return false;
-      var ub = document.getElementById("userBadge");
+      var ao = byId("authOverlay");
+      if (!ao || hasClass(ao, "open")) return false;
+      var ub = byId("userBadge");
       if (!ub || !ub.style || ub.style.display !== "inline-flex") return false;
       return true;
     }
@@ -1287,19 +1612,25 @@
     var page = detectPage();
     if (!page) return;
     var key = DONE_KEY[page];
-    if (!key || lsGet(key)) return;
+    if (!key) return;
+    var forced = forceParam() || (page === "manager" && lsGet(RESUME_KEY) === "1");
+    if (lsGet(key) && !forced) return;
+    if (S.autoStarted && !forced) return;
     var ok = 0;
     watchTimer = setInterval(function () {
-      if (lsGet(key) || S.active) { clearInterval(watchTimer); watchTimer = null; return; }
+      if (S.active) { clearInterval(watchTimer); watchTimer = null; return; }
+      var stillForced = forceParam() || (page === "manager" && lsGet(RESUME_KEY) === "1");
+      if (lsGet(key) && !stillForced) { clearInterval(watchTimer); watchTimer = null; return; }
       if (isReady(page)) {
         ok += 1;
         if (ok >= 2) {
           clearInterval(watchTimer); watchTimer = null;
           setTimeout(function () {
-            if (S.active || lsGet(key)) return;
+            if (S.active) return;
             if (!isReady(page)) { watch(); return; }
+            S.autoStarted = true;
             start({ page: page, auto: true });
-          }, page === "manager" ? 700 : 500);
+          }, page === "manager" ? 600 : 400);
         }
       } else ok = 0;
     }, 350);
@@ -1316,10 +1647,25 @@
     isDone: function (p) { var k = DONE_KEY[p || detectPage()]; return !!(k && lsGet(k)); },
     reset: function (p) { var k = DONE_KEY[p || detectPage()]; if (k) { try { localStorage.removeItem(k); } catch (e) {} } },
     page: detectPage,
-    STEPS: STEPS,
+    buildSteps: buildSteps,
+    STEPS: { map: mapSteps() },
     DONE_KEY: DONE_KEY,
+    RESUME_KEY: RESUME_KEY,
     current: function () {
-      return S.active ? { page: S.page, idx: S.idx, total: S.items.length, sel: S.items[S.idx] ? S.items[S.idx].sel : null } : null;
-    }
+      if (!S.active) return null;
+      var it = S.items[S.idx] || {};
+      return {
+        page: S.page, idx: S.idx, total: S.items.length, id: it.id || "",
+        title: it.title || "", text: it.text || "",
+        sel: (typeof it.sel === "string") ? it.sel : (it.selLabel || null),
+        info: !!it.info
+      };
+    },
+    next: onNextClick,
+    tick: checkDone,
+    _show: show,
+    _finish: finish,
+    _refs: function () { return R; },
+    _state: function () { return S; }
   };
 })(window);

@@ -257,6 +257,7 @@ let appState = {
   dealAptView: "apt",
   similarAptView: "apt",
   modalEscClose: false,
+  modalCloseLock: false,
   listingDong: "전체",
   bldDong: "",
   bldDongParc: "",
@@ -4758,9 +4759,14 @@ let _lastLookedUpKey = "";
 function _normAddrKey(s) {
   return String(s || "").trim().replace(/\s+/g, " ");
 }
+/* [2026.12.27.14] 조회 완료 알림 — 인터랙티브 사용법 따라하기(BibiTour)가 자동으로 다음 단계로 넘어간다 */
+function notifyLookupDone(ok, jibun, q) {
+  try { window.dispatchEvent(new CustomEvent("bibi:lookup-done", { detail: { q: q || "", ok: ok !== false, jibun: jibun || "" } })); } catch (e) {}
+}
 async function runAddressLookup(q, showCandidates = true, hint = null, forceRefresh = false) {
   const qKey = _normAddrKey(q);
   if (!forceRefresh && qKey && _lastLookedUpKey && qKey === _lastLookedUpKey) {
+    notifyLookupDone(true, "", q);
     return;
   }
   if (_activeLookupAbort) {
@@ -4932,6 +4938,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       clearKakaoTempPin();
       renderAll();
       LookupProgress.finish(loadToken, true, `${custom.jibun || q} 정보를 반영했어요`);
+      notifyLookupDone(true, custom.jibun || "", q);
     } else {
       hideSearchDropdown();
       const custom = buildCustomParcel(q, hint);
@@ -4940,6 +4947,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       clearKakaoTempPin();
       renderAll();
       LookupProgress.finish(loadToken, false, "정확한 필지를 찾지 못해 기본 화면을 표시했어요");
+      notifyLookupDone(false, "", q);
     }
   } catch (err) {
     if (err && err.name === "AbortError") {
@@ -4982,11 +4990,13 @@ document.getElementById("searchForm").addEventListener("submit", async e => {
         const hp = PARCELS.find(x => x.id === picked.id);
         saveSearchHistory({ query: picked.title, address: picked.title, name: (hp && hp.road) || "", kind: (hp && hp.type) || "", ts: Date.now() });
         renderAll();
+        notifyLookupDone(true, picked.title, picked.title);
       }
     );
     appState.customParcel = null;
     appState.selectedId = hits[0].id;
     renderAll();
+    notifyLookupDone(true, hits[0].jibun || q, q);
     return;
   }
   if (hits.length === 1) {
@@ -4996,29 +5006,230 @@ document.getElementById("searchForm").addEventListener("submit", async e => {
     const hitParcel = hits[0];
     saveSearchHistory({ query: q, address: hitParcel.jibun, name: hitParcel.road || "", kind: hitParcel.type || "", ts: Date.now() });
     renderAll();
+    notifyLookupDone(true, hitParcel.jibun || q, q);
     return;
   }
   await runAddressLookup(q, true);
 });
 
+/* ── [2026.12.27.14] 주소 검색창 실시간 초고속 자동완성 ─────────────────────────────
+ *  · 입력 130ms 디바운스 · 2글자 이상이면 /api/addr_suggest 호출(AbortController 로 이전 요청 취소)
+ *  · 최근 검색(0ms, localStorage) + 실시간 추천 주소(지번·도로명·단지/건물명)를 한 드롭다운에 함께 표시
+ *  · ↑/↓ + Enter · 마우스 클릭으로 선택하면 즉시 조회 · Esc/바깥 클릭 시 닫힘
+ * ─────────────────────────────────────────────────────────────────────────── */
+const AddrSuggest = { timer: 0, abort: null, seq: 0, items: [], q: "", loading: false, ms: null, active: -1, rows: [] };
+
+function sugHistoryRows(q) {
+  const list = loadSearchHistory();
+  const qq = String(q || "").trim().toLowerCase();
+  const out = [];
+  list.forEach((it, idx) => {
+    if (out.length >= (qq ? 3 : 5)) return;
+    const hay = [it.address, it.query, it.name, it.kind].join(" ").toLowerCase();
+    if (qq && !hay.includes(qq)) return;
+    out.push({
+      type: "history",
+      title: it.address || it.query,
+      sub: [it.name, it.kind, fmtHistoryTime(it.ts)].filter(Boolean).join(" · "),
+      query: it.address || it.query,
+      historyIdx: idx
+    });
+  });
+  return out;
+}
+
+function scrollActiveSugIntoView() {
+  const dd = document.getElementById("searchDropdown");
+  if (!dd) return;
+  const el = dd.querySelector(".search-opt.active");
+  if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: "nearest" }); } catch (e) {} }
+}
+
+function renderAddrSuggestDropdown() {
+  const dd = document.getElementById("searchDropdown");
+  if (!dd) return;
+  const q = (AddrSuggest.q || "").trim();
+  const histRows = sugHistoryRows(q);
+  const sugRows = (AddrSuggest.items || []).map(it => ({
+    type: "suggest",
+    title: it.title || it.address || "",
+    sub: it.sub || it.address || "",
+    kind: it.kind || "주소",
+    query: it.address || it.title || "",
+    raw: it
+  }));
+  const rows = histRows.concat(sugRows);
+  AddrSuggest.rows = rows;
+  if (AddrSuggest.active >= rows.length) AddrSuggest.active = rows.length - 1;
+  if (!rows.length && !q && !AddrSuggest.loading) { hideSearchDropdown(); return; }
+  let html = "";
+  if (histRows.length) {
+    html += `<div class="sug-section-head"><span>최근 검색</span><span class="sug-ms">0ms</span><button type="button" class="hist-clear" id="histClearBtn">전체 삭제</button></div>`;
+    html += histRows.map((r, i) => `<button type="button" class="search-opt hist-opt${AddrSuggest.active === i ? " active" : ""}" data-sug-idx="${i}">
+        <span class="hist-main"><span class="search-opt-title">${escapeHtml(r.title)}</span><span class="search-opt-sub">${escapeHtml(r.sub)}</span></span>
+        <span class="hist-del" data-sug-del="${r.historyIdx}" role="button" aria-label="최근 검색 삭제">×</span>
+      </button>`).join("");
+  }
+  if (q) {
+    const msTxt = AddrSuggest.loading ? "검색 중" : (AddrSuggest.ms != null ? `${Math.round(AddrSuggest.ms)}ms` : "");
+    html += `<div class="sug-section-head"><span>추천 주소</span><span class="sug-ms">${escapeHtml(msTxt)}</span></div>`;
+    if (AddrSuggest.loading && !sugRows.length) {
+      html += `<div class="sug-hint loading">주소를 찾는 중</div>`;
+    } else if (!sugRows.length && !AddrSuggest.loading) {
+      html += `<div class="sug-hint">추천 주소가 없어요. 🔍 조회를 눌러 그대로 검색해 보세요.</div>`;
+    } else {
+      html += sugRows.map((r, j) => {
+        const flatIdx = histRows.length + j;
+        const kcls = r.kind === "지번" ? "jibun" : (r.kind === "도로명" ? "road" : "place");
+        return `<button type="button" class="search-opt sug-opt${AddrSuggest.active === flatIdx ? " active" : ""}" data-sug-idx="${flatIdx}">
+          <span class="sug-kind ${kcls}">${escapeHtml(r.kind)}</span>
+          <span class="sug-txt"><span class="search-opt-title">${escapeHtml(r.title)}</span><span class="search-opt-sub">${escapeHtml(r.sub)}</span></span>
+        </button>`;
+      }).join("");
+    }
+  }
+  dd.innerHTML = html;
+  dd.hidden = false;
+  dd.querySelectorAll("[data-sug-idx]").forEach(btn => {
+    btn.addEventListener("click", e => {
+      if (e.target && e.target.closest && e.target.closest("[data-sug-del]")) return;
+      const row = AddrSuggest.rows[Number(btn.dataset.sugIdx)];
+      if (row) pickAddrSuggestRow(row);
+    });
+  });
+  dd.querySelectorAll("[data-sug-del]").forEach(btn => {
+    btn.addEventListener("click", e => {
+      e.stopPropagation(); e.preventDefault();
+      removeSearchHistory(Number(btn.dataset.sugDel));
+      renderAddrSuggestDropdown();
+      if (!AddrSuggest.rows.length) hideSearchDropdown();
+    });
+  });
+  const clearBtn = dd.querySelector("#histClearBtn");
+  if (clearBtn) clearBtn.addEventListener("click", e => {
+    e.stopPropagation(); e.preventDefault();
+    persistSearchHistory([]);
+    renderAddrSuggestDropdown();
+  });
+}
+
+function pickAddrSuggestRow(row) {
+  if (!row) return;
+  const q = row.query || row.title;
+  if (!q) return;
+  hideSearchDropdown();
+  const input = document.getElementById("searchInput");
+  if (input) input.value = q;
+  runAddressLookup(q, false);
+}
+
+function addrSuggestOnInput() {
+  const input = document.getElementById("searchInput");
+  const q = (input ? input.value : "").trim();
+  AddrSuggest.q = q;
+  AddrSuggest.active = -1;
+  clearTimeout(AddrSuggest.timer);
+  AddrSuggest.timer = 0;
+  if (AddrSuggest.abort) { try { AddrSuggest.abort.abort(); } catch (e) {} AddrSuggest.abort = null; }
+  const mySeq = ++AddrSuggest.seq;
+  if (q.length < 2) {
+    AddrSuggest.items = [];
+    AddrSuggest.loading = false;
+    AddrSuggest.ms = null;
+    if (q.length === 0 && !loadSearchHistory().length) { hideSearchDropdown(); return; }
+    renderAddrSuggestDropdown(); /* 최근 검색(0ms)만 즉시 표시 */
+    return;
+  }
+  AddrSuggest.items = [];
+  AddrSuggest.ms = null;
+  AddrSuggest.loading = true;
+  renderAddrSuggestDropdown(); /* 최근 검색 먼저 0ms · 추천 주소는 130ms 뒤 호출 */
+  AddrSuggest.timer = setTimeout(async () => {
+    if (mySeq !== AddrSuggest.seq) return;
+    const cur = (document.getElementById("searchInput")?.value || "").trim();
+    if (cur !== q) return;
+    const ac = new AbortController();
+    AddrSuggest.abort = ac;
+    const t0 = (performance && performance.now) ? performance.now() : Date.now();
+    try {
+      const d = await fetch(`api/addr_suggest?q=${encodeURIComponent(q)}`, { signal: ac.signal, cache: "no-store" }).then(r => r.json());
+      if (mySeq !== AddrSuggest.seq) return;
+      if ((document.getElementById("searchInput")?.value || "").trim() !== q) return;
+      AddrSuggest.items = (d && Array.isArray(d.items)) ? d.items : [];
+      AddrSuggest.ms = (d && typeof d.ms === "number") ? d.ms : Math.round(((performance && performance.now) ? performance.now() : Date.now()) - t0);
+      AddrSuggest.loading = false;
+      renderAddrSuggestDropdown();
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      if (mySeq !== AddrSuggest.seq) return;
+      AddrSuggest.loading = false;
+      AddrSuggest.items = [];
+      renderAddrSuggestDropdown();
+    } finally {
+      if (AddrSuggest.abort === ac) AddrSuggest.abort = null;
+    }
+  }, 130);
+}
+
 const searchInputEl = document.getElementById("searchInput");
 if (searchInputEl) {
   searchInputEl.addEventListener("focus", () => {
     if (appState.composing) return;
-    showHistoryDropdown();
+    /* 포커스 시에는 최근 검색(0ms)만 보여준다 — 글자를 치면 그때 추천 주소를 불러온다 */
+    AddrSuggest.q = "";
+    AddrSuggest.items = [];
+    AddrSuggest.loading = false;
+    AddrSuggest.ms = null;
+    AddrSuggest.active = -1;
+    if (loadSearchHistory().length) renderAddrSuggestDropdown();
   });
   searchInputEl.addEventListener("click", () => {
-    if (!(searchInputEl.value || "").trim()) showHistoryDropdown();
+    if (!(searchInputEl.value || "").trim() && loadSearchHistory().length) {
+      AddrSuggest.q = "";
+      AddrSuggest.items = [];
+      AddrSuggest.active = -1;
+      renderAddrSuggestDropdown();
+    }
   });
   searchInputEl.addEventListener("compositionstart", () => {
     appState.composing = true;
   });
   searchInputEl.addEventListener("compositionend", () => {
     appState.composing = false;
+    addrSuggestOnInput();
   });
   searchInputEl.addEventListener("input", () => {
     if (appState.composing) return;
-    hideSearchDropdown();
+    addrSuggestOnInput();
+  });
+  searchInputEl.addEventListener("keydown", e => {
+    const dd = document.getElementById("searchDropdown");
+    const open = !!(dd && !dd.hidden);
+    if (e.key === "Escape" || e.key === "Esc") {
+      if (open) { e.preventDefault(); e.stopPropagation(); hideSearchDropdown(); }
+      return;
+    }
+    if (!open) return;
+    const rows = AddrSuggest.rows || [];
+    if (!rows.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      AddrSuggest.active = (AddrSuggest.active + 1) % rows.length;
+      renderAddrSuggestDropdown();
+      scrollActiveSugIntoView();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      AddrSuggest.active = (AddrSuggest.active - 1 + rows.length) % rows.length;
+      renderAddrSuggestDropdown();
+      scrollActiveSugIntoView();
+    } else if (e.key === "Enter") {
+      if (AddrSuggest.active >= 0 && AddrSuggest.active < rows.length) {
+        e.preventDefault();
+        e.stopPropagation();
+        pickAddrSuggestRow(rows[AddrSuggest.active]);
+      }
+      /* active 가 없으면 기본 동작(폼 submit → 🔍 조회)으로 진행 */
+    }
   });
 }
 
@@ -5172,6 +5383,7 @@ function openModal(title, html) {
   document.getElementById("modalTitle").textContent = title;
   document.getElementById("modalContent").innerHTML = html;
   appState.modalEscClose = false;
+  appState.modalCloseLock = false;
   /* [2026.12.27.3] 창 모드(크기조절·최대화)를 매번 초기화한다 — 사업성 분석·로드뷰는 openModal 직후 각자 다시 붙인다.
      드래그로 찍힌 인라인 width/height 가 다음 창에 남아 깨지지 않게 하고, 크기조절 핸들도 기본 창에는 붙이지 않는다. */
   const card = document.querySelector("#infoModal .modal-card");
@@ -5367,6 +5579,18 @@ const FeasLoans = { byKey: {}, rates: null, ratesLoading: false, showBanks: fals
 
 function feasLoanKey(p) { return String((p && (p.pnu || p.jibun)) || ""); }
 function feasNum(v, d) { const n = Number(String(v == null ? "" : v).replace(/,/g, "")); return isFinite(n) ? n : d; }
+/* [2026.12.27.14] 금액 입력·표시 천 단위 콤마 포맷 */
+function feasDigits(v) { return String(v == null ? "" : v).replace(/[^\d]/g, ""); }
+function feasFmtAmt(v) {
+  const d = feasDigits(v);
+  if (!d) return "";
+  return d.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function feasFmtWonMan(v) {
+  const n = Math.round(Number(v) || 0);
+  return (n < 0 ? "-" : "") + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "만원";
+}
+const FEAS_MONEY_KEYS = { mAmt: 1, landAmt: 1, bldAmt: 1 };
 function feasAvgRate() {
   const r = FeasLoans.rates;
   const avg = (r && r.ok && r.summary) ? Number(r.summary.avg) : 0;
@@ -5435,7 +5659,8 @@ function feasLoanCalc(fp, st, feasTab) {
 }
 function renderFeasLoanResultHtml(fp, st, feasTab) {
   const c = feasLoanCalc(fp, st, feasTab);
-  const mw = v => { const n = Math.round(Number(v) || 0); return (n < 0 ? "-" : "") + fmtKoreanWonMan(Math.abs(n)); };
+  /* [2026.12.27.14] 결과 금액도 천 단위 콤마 포맷으로 통일(예: 41,511만원) */
+  const mw = v => feasFmtWonMan(v);
   const pctTxt = v => (v === null || v === undefined || !isFinite(v)) ? "-" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
   const row = (k, v, cls) => `<div class="fl-res-row${cls ? " " + cls : ""}"><span>${k}</span><b>${v}</b></div>`;
   return `
@@ -5497,7 +5722,13 @@ function renderFeasLoanSectionHtml(p, fp, feasTab) {
     ? `<div class="fl-reg-ref"><b>📄 등기부 을구 근저당권 참고</b> — 채권최고액 합계 <b>${escapeHtml(fmtRegWon(maxClaim))}</b> (${mortgages.length}건: ${mortgages.map(m => `${m.rank ? escapeHtml(String(m.rank)) + "순위 " : ""}${escapeHtml(m.creditor || "채권자 미상")} ${escapeHtml(fmtRegWon(m.max_claim))}`).join(" / ")})<br><span class="fl-note">※ 채권최고액은 등기부상 한도액(대출 원금의 약 110~120% 수준)이라 실제 대출금과 다릅니다.</span></div>`
     : `<div class="fl-reg-ref off">📄 등기부 을구가 분석돼 있으면 <b>근저당권 채권최고액</b>을 여기 참고로 표시합니다.</div>`;
   const banksOpen = !!FeasLoans.showBanks;
-  const field = (label, sub, key, val, step) => `<label class="fl-field"><span>${label}${sub ? ` <small>${sub}</small>` : ""}</span><input type="number" inputmode="decimal" step="${step || "any"}" min="0" data-feasloan="${key}" value="${escapeHtml(String(val == null ? "" : val))}"></label>`;
+  /* [2026.12.27.14] 금액 입력칸(대출금액)은 type=text + inputmode=numeric + 천 단위 콤마 실시간 포맷 */
+  const field = (label, sub, key, val, step) => {
+    if (FEAS_MONEY_KEYS[key]) {
+      return `<label class="fl-field"><span>${label}${sub ? ` <small>${sub}</small>` : ""}</span><input type="text" inputmode="numeric" autocomplete="off" data-feasloan="${key}" data-feasmoney="1" value="${escapeHtml(feasFmtAmt(val))}"></label>`;
+    }
+    return `<label class="fl-field"><span>${label}${sub ? ` <small>${sub}</small>` : ""}</span><input type="number" inputmode="decimal" step="${step || "any"}" min="0" data-feasloan="${key}" value="${escapeHtml(String(val == null ? "" : val))}"></label>`;
+  };
   return `
     <div class="fl-section" id="feasLoanMortgage">
       <div class="fl-title">🏦 일반 주택담보대출 (금감원 공시 금리)</div>
@@ -5506,7 +5737,7 @@ function renderFeasLoanSectionHtml(p, fp, feasTab) {
         ${field("대출금액", "만원 · 기본 추정가의 70%", "mAmt", st.mAmt, "1")}
         ${field("금리", "연 % · 평균 기본값", "mRate", st.mRate, "0.01")}
         ${field("기간", "년", "mYears", st.mYears, "1")}
-        <div class="fl-field fl-btn-field"><span>&nbsp;</span><button type="button" class="btn btn-outline fl-banks-btn" id="btnFeasBanksToggle">${banksOpen ? "은행별 금리 닫기 ▴" : "은행별 금리 보기 ▾"}</button></div>
+        <div class="fl-field fl-btn-field"><span>&nbsp;</span><button type="button" class="ord-link fl-banks-btn" id="btnFeasBanksToggle" aria-expanded="${banksOpen ? "true" : "false"}">${banksOpen ? "은행별 금리 닫기 ▴" : "은행별 금리 보기 ▾"}</button></div>
       </div>
       ${banksOpen ? renderFeasBankListHtml() : ""}
       ${regRefHtml}
@@ -5556,18 +5787,34 @@ function bindFeasLoanEvents(p, dObj) {
     if (rb) rb.innerHTML = renderFeasLoanResultHtml(fp, st, feasTab);
   };
   mc.querySelectorAll("[data-feasloan]").forEach(el => {
+    const k = el.dataset.feasloan;
+    const isMoney = !!el.dataset.feasmoney || !!FEAS_MONEY_KEYS[k];
     const handler = () => {
-      const k = el.dataset.feasloan;
-      const v = el.value;
+      let v = el.value;
+      if (isMoney) {
+        v = feasDigits(el.value);
+        const formatted = feasFmtAmt(v);
+        if (el.value !== formatted) {
+          /* 콤마를 끼워 넣어도 커서가 끝/중간 위치를 유지하도록 보정 */
+          const prevLen = String(el.value || "").length;
+          const caret = (typeof el.selectionStart === "number") ? el.selectionStart : prevLen;
+          const fromEnd = prevLen - caret;
+          el.value = formatted;
+          try {
+            const pos = Math.max(0, formatted.length - fromEnd);
+            el.setSelectionRange(pos, pos);
+          } catch (e) {}
+        }
+      }
       st[k] = v;
       if (k === "landLtv") {
         st.landAmtTouched = false;
         st.landAmt = String(Math.round((Number(fp.landMan) || 0) * (feasNum(v, 0) / 100)));
-        const a = mc.querySelector('[data-feasloan="landAmt"]'); if (a) a.value = st.landAmt;
+        const a = mc.querySelector('[data-feasloan="landAmt"]'); if (a) a.value = feasFmtAmt(st.landAmt);
       } else if (k === "bldRatio") {
         st.bldAmtTouched = false;
         st.bldAmt = String(Math.round((Number(fp.costMid) || 0) * (feasNum(v, 0) / 100)));
-        const a = mc.querySelector('[data-feasloan="bldAmt"]'); if (a) a.value = st.bldAmt;
+        const a = mc.querySelector('[data-feasloan="bldAmt"]'); if (a) a.value = feasFmtAmt(st.bldAmt);
       } else if (k === "landAmt") st.landAmtTouched = true;
       else if (k === "bldAmt") st.bldAmtTouched = true;
       else if (k === "mAmt") st.mAmtTouched = true;
@@ -5596,6 +5843,7 @@ function openFeasibilityModal(p) {
   const _ex0 = (p && p.feasibilityExcluded && p.feasibilityExcluded.text) ? p.feasibilityExcluded : feasibilityExclusion(p);
   if (_ex0 && _ex0.text) {
     openModal(`사업성 분석 · ${(p && p.jibun) || ""}`, `<div class="info-card"><div class="lp-warn">${escapeHtml(_ex0.text)}</div></div>`);
+    appState.modalCloseLock = true; /* [2026.12.27.14] 사업성 분석 창은 배경 클릭·Esc 로 닫히지 않고 ✕ 버튼으로만 닫힘 */
     return;
   }
   /* [2026.12.27.3] 다시 그리기(탭 전환) 전 사업성 분석 창 크기·최대화 상태 백업 */
@@ -5660,10 +5908,11 @@ function openFeasibilityModal(p) {
     </table>
     ${detailHtml}
     ${dObj ? `<div style="margin-top:12px;">${feasTabsHtml}${feasModeHtml}</div>` : ""}
-    ${dObj ? `<div id="feasLoanSection" style="margin-top:12px;">${feasLoanHtml}</div>` : `<div id="feasLoanSection"></div>`}
     <div style="margin-top:12px;">${registryQuickBarHtml(p, "feasReg", { label: "📄 등기부등본", sub: "을구 근저당권 참고 · PDF 즉시 분석 · 서버 미저장" })}</div>
+    ${dObj ? `<div id="feasLoanSection" style="margin-top:12px;">${feasLoanHtml}</div>` : `<div id="feasLoanSection"></div>`}
   `);
   applyFeasModalChrome(_prevFeas);
+  appState.modalCloseLock = true; /* [2026.12.27.14] 사업성 분석 창은 배경 클릭·Esc 로 닫히지 않고 ✕ 버튼으로만 닫힘 */
   const mc = document.getElementById("modalContent");
   if (mc) {
     mc.querySelectorAll("[data-feastab]").forEach(btn => btn.addEventListener("click", () => {
@@ -5704,11 +5953,14 @@ let modalPrevState = null;
 
 function closeInfoModal() {
   appState.modalEscClose = false;
+  const _restoreLock = appState.modalCloseLock;
+  appState.modalCloseLock = false;
   if (modalPrevState) {
     const prev = modalPrevState;
     modalPrevState = null;
     appState.feasibilityModalPnu = prev.feasibilityModalPnu;
     openModal(prev.title, prev.html);
+    appState.modalCloseLock = !!(prev.modalCloseLock || _restoreLock);
     return;
   }
   appState.feasibilityModalPnu = null;
@@ -5740,7 +5992,8 @@ function showExtUrlModal(url, label) {
     modalPrevState = {
       title: document.getElementById("modalTitle").textContent,
       html: document.getElementById("modalContent").innerHTML,
-      feasibilityModalPnu: appState.feasibilityModalPnu
+      feasibilityModalPnu: appState.feasibilityModalPnu,
+      modalCloseLock: appState.modalCloseLock
     };
   }
   appState.feasibilityModalPnu = null;
@@ -6734,7 +6987,10 @@ function openTaxCalcModal(p) {
 document.getElementById("closeModal").addEventListener("click", closeInfoModal);
 
 document.getElementById("infoModal").addEventListener("click", (e) => {
-  if (e.target === e.currentTarget) closeInfoModal();
+  if (e.target !== e.currentTarget) return;
+  /* [2026.12.27.14] 사업성 분석 창은 배경 클릭으로 닫히지 않는다 — 닫기(✕) 버튼으로만 닫힘 */
+  if (appState.modalCloseLock) return;
+  closeInfoModal();
 });
 
 /* ── 사직동 내장 타일 지도 뷰어 (외부망·백엔드 없이 동작) ─────────── */
@@ -9059,6 +9315,8 @@ document.addEventListener("keydown", (e) => {
   if (dlg && dlg.classList.contains("open")) return;
   const infoModal = document.getElementById("infoModal");
   if (infoModal && infoModal.classList.contains("open")) {
+    /* [2026.12.27.14] 사업성 분석 창은 Esc 로 닫히지 않는다 — 닫기(✕) 버튼으로만 닫힘 */
+    if (appState.modalCloseLock) return;
     if (appState.roadviewModalOpen || appState.modalEscClose) { e.preventDefault(); closeInfoModal(); }
     return;
   }

@@ -302,6 +302,22 @@ button:active { transform: scale(0.98); }
 }
 .hist-del:active { background: var(--surface-alt); }
 
+/* [2026.12.27.14] 주소 검색창 실시간 자동완성 — 최근 검색 + 추천 주소(지번·도로명·장소) */
+.sug-section-head { display: flex; align-items: center; gap: 6px; padding: 7px 12px 5px; font-size: 11px; font-weight: 800; color: var(--ink-muted); background: var(--surface-alt); border-bottom: 1px solid var(--border); }
+.sug-section-head .sug-ms { margin-left: auto; font-weight: 700; font-size: 10px; opacity: .75; font-variant-numeric: tabular-nums; }
+.search-opt.sug-opt { flex-direction: row; align-items: center; gap: 8px; }
+.search-opt.sug-opt .sug-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.search-opt.sug-opt .search-opt-title, .search-opt.sug-opt .search-opt-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sug-kind { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 20px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-alt); color: var(--ink-muted); font-size: 10px; font-weight: 800; white-space: nowrap; }
+.sug-kind.jibun { border-color: rgba(37,99,235,.45); background: rgba(37,99,235,.10); color: var(--accent); }
+.sug-kind.road { border-color: rgba(16,185,129,.45); background: rgba(16,185,129,.10); color: #059669; }
+.sug-kind.place { border-color: rgba(245,158,11,.5); background: rgba(245,158,11,.12); color: var(--amber-ink, #b45309); }
+.search-opt.active, .search-opt.sug-opt.active, .hist-opt.active { background: var(--surface-alt); outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+.sug-hint { padding: 9px 12px; font-size: 11.5px; font-weight: 600; color: var(--ink-muted); }
+.sug-hint.loading::after { content: "…"; }
+:root[data-theme="dark"] .sug-kind.road { color: #34d399; }
+:root[data-theme="dark"] .sug-kind.place { color: #fcd34d; }
+
 /* 추정가 (참고용) */
 .val-hero {
   background: var(--surface-alt);
@@ -2763,7 +2779,8 @@ html[data-view-mode="pc"] .modal-card,
 .theme-pill:hover { color:var(--ink); border-color:var(--ink-muted); background:var(--surface-alt); }
 .modal-card.rv-modal.rv-max { position: fixed !important; inset: 10px !important; margin: 0 !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; transform: none !important; }
 /* [2026.12.27.3] 사업성 분석 창 크기 조절 + 최대화/복원 — 로드뷰·법정서식 창과 같은 패턴 */
-.modal-card.feas-modal { width: min(560px, 94vw); max-width: 94vw; height: 82vh; min-width: min(320px, 92vw); min-height: 300px; max-height: 92vh; resize: both; overflow: auto; }
+/* [2026.12.27.14] 사업성 분석 창 기본 너비 확대(560px → 780px) — 닫기(✕)·최대화·크기조절 유지 */
+.modal-card.feas-modal { width: min(780px, 96vw); max-width: 96vw; height: 82vh; min-width: min(320px, 92vw); min-height: 300px; max-height: 92vh; resize: both; overflow: auto; }
 .modal-card.feas-modal.feas-max { position: fixed !important; inset: 10px !important; margin: 0 !important; width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; transform: none !important; resize: none; overflow: auto; }
 .map-pin-label { display: none; }
 .map-pin:hover .map-pin-label { display: block; }
@@ -2919,7 +2936,12 @@ html[data-view-mode="pc"] .modal-card,
 .fl-field input { width:100%; min-width:0; box-sizing:border-box; border:1px solid var(--border); border-radius:8px; background:var(--surface-alt); color:var(--ink); padding:6px 8px; font-size:12px; font-weight:800; font-family:inherit; font-variant-numeric:tabular-nums; }
 .fl-field input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); }
 .fl-btn-field { justify-content:flex-end; }
-.fl-banks-btn { min-height:32px; font-size:11.5px; font-weight:800; padding:0 10px; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; }
+/* [2026.12.27.14] `은행별 금리 보기` 버튼 — `조례 조문 보기`·`법령 근거·시행일`(.ord-link)과 같은 알약/테두리 버튼으로 통일 */
+.fl-banks-btn, .fl-banks-btn.ord-link { min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--accent); font-family: inherit; font-size: 11.5px; font-weight: 700; line-height: 1.2; cursor: pointer; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; text-decoration: none; transition: background .12s, color .12s, border-color .12s; }
+.fl-banks-btn:hover, .fl-banks-btn.ord-link:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fl-banks-btn[aria-expanded="true"] { border-color: var(--accent); }
+:root[data-theme="dark"] .fl-banks-btn:hover, :root[data-theme="dark"] .fl-banks-btn.ord-link:hover { color: #0F141B; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fl-banks-btn:hover, :root:not([data-theme="light"]) .fl-banks-btn.ord-link:hover { color: #0F141B; } }
 .fl-sub { font-size:11.5px; font-weight:900; color:var(--ink); margin:9px 0 5px; display:flex; align-items:center; gap:5px; }
 .fl-sub small { font-size:10px; font-weight:700; color:var(--ink-muted); }
 .fl-bank-list { margin-top:8px; border:1px solid var(--border); border-radius:10px; padding:8px 9px; background:var(--surface-alt); }

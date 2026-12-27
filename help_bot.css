@@ -300,10 +300,11 @@ html[data-theme="dark"] .hb-tour-btn:hover { background: #FCD34D; border-color: 
 }
 
 /* ══════════════════════════════════════════════════════════════════════
- * [2026.12.27.13] 비비맵 `사용법 따라하기` — 스포트라이트 튜토리얼 (BibiTour, tour_block)
- *   · 화면을 어둡게 덮는 스포트라이트(.bt-ring box-shadow) + 빛나는 펄스 링
- *   · BB 캐릭터 아바타 말풍선 카드(.bt-bubble)
- *       라이트: 딥 네이비(#1E3A5F) 포인트 + 화이트 카드 / 다크: 골드(#FCD34D) + 다크 글래스 카드
+ * [2026.12.27.14] 비비맵 `사용법 따라하기` — 게임식 체험형 인터랙티브 온보딩 (BibiTour)
+ *   · 화면을 어둡게 덮는 스포트라이트(.bt-ring box-shadow) 구멍 안의 실제 요소를 직접 클릭·입력
+ *     → .bt-root/.bt-ring 은 pointer-events:none 이라 클릭을 가로채지 않고,
+ *       타깃(.bt-target)은 pointer-events:auto 로 실제 클릭·입력을 그대로 받는다.
+ *   · BB 캐릭터 아바타 + 한 줄 액션 말풍선 카드(.bt-bubble) · 1/N · 구석에 작은 건너뛰기/다음
  * ══════════════════════════════════════════════════════════════════════ */
 .bt-root {
   --bt-card: #ffffff;
@@ -322,8 +323,9 @@ html[data-theme="dark"] .hb-tour-btn:hover { background: #FCD34D; border-color: 
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
 .bt-root[hidden] { display: none; }
+.bt-root.bt-live { pointer-events: none; }
 
-/* 스포트라이트 — 타깃 주위만 밝게 뚫고 나머지는 어둡게 */
+/* 스포트라이트 — 타깃 주위만 밝게 뚫고 나머지는 어둡게 (클릭·입력은 그대로 통과) */
 .bt-ring {
   position: fixed; left: 0; top: 0; width: 0; height: 0; border-radius: 14px; pointer-events: none; opacity: 1;
   box-shadow: 0 0 0 3px var(--bt-ring), 0 0 0 9999px var(--bt-scrim), 0 0 26px 5px var(--bt-glow);
@@ -348,6 +350,9 @@ html[data-theme="dark"] .hb-tour-btn:hover { background: #FCD34D; border-color: 
 }
 @keyframes btSheen { 0% { background-position: 120% 0; } 100% { background-position: -120% 0; } }
 
+/* 스포트라이트 구멍 안의 실제 요소 — 오버레이 위에서도 클릭·입력이 그대로 들어간다 */
+.bt-target { pointer-events: auto !important; }
+
 /* 말풍선 꼬리 */
 .bt-arrow {
   position: fixed; left: -9999px; top: -9999px; width: 14px; height: 14px; display: none; pointer-events: none;
@@ -355,12 +360,12 @@ html[data-theme="dark"] .hb-tour-btn:hover { background: #FCD34D; border-color: 
   border-radius: 2px; box-shadow: 0 0 0 0 transparent;
 }
 
-/* 말풍선 카드 */
+/* 말풍선 카드 — 긴 설명 없이 한 줄 액션 안내 */
 .bt-bubble {
-  position: fixed; left: -9999px; top: -9999px; z-index: 2; width: min(368px, calc(100vw - 20px));
+  position: fixed; left: -9999px; top: -9999px; z-index: 2; width: min(336px, calc(100vw - 20px));
   box-sizing: border-box; pointer-events: auto; visibility: hidden; outline: none;
-  background: var(--bt-card); color: var(--bt-ink); border: 1px solid var(--bt-border); border-radius: 20px;
-  padding: 14px 16px 12px; font-size: 12.8px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere;
+  background: var(--bt-card); color: var(--bt-ink); border: 1px solid var(--bt-border); border-radius: 18px;
+  padding: 11px 14px 9px; font-size: 12.5px; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere;
   box-shadow: 0 24px 58px rgba(15, 23, 42, .34), 0 4px 14px rgba(15, 23, 42, .16);
   transition: left .24s cubic-bezier(.2, .8, .2, 1), top .24s cubic-bezier(.2, .8, .2, 1), opacity .16s;
 }
@@ -368,47 +373,47 @@ html[data-theme="dark"] .hb-tour-btn:hover { background: #FCD34D; border-color: 
 .bt-bubble.bt-in { animation: btIn .24s ease-out; }
 @keyframes btIn { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
 
-.bt-head { display: flex; align-items: flex-start; gap: 10px; }
+.bt-head { display: flex; align-items: flex-start; gap: 9px; }
 .bt-avatar-ring {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  width: 42px; height: 42px; border-radius: 50%; padding: 2px;
+  width: 36px; height: 36px; border-radius: 50%; padding: 2px;
   background: linear-gradient(135deg, #FCD34D, #ffffff 72%);
   box-shadow: 0 3px 10px rgba(15, 23, 42, .22), 0 0 0 1px rgba(30, 58, 95, .10);
 }
 .bt-avatar { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; background: #D2EDDE; }
 .bt-head-txt { min-width: 0; flex: 1 1 auto; }
-.bt-kicker { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .02em; color: var(--bt-muted); line-height: 1.2; }
+.bt-kicker { display: flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 800; letter-spacing: .02em; color: var(--bt-muted); line-height: 1.2; }
 .bt-count {
-  display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px;
+  display: inline-flex; align-items: center; height: 17px; padding: 0 7px; border-radius: 999px;
   background: rgba(30, 58, 95, .10); color: var(--bt-navy);
-  font-size: 10px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: 0;
+  font-size: 9.5px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: 0;
 }
-.bt-title { margin-top: 3px; font-size: 15px; font-weight: 900; letter-spacing: -.02em; line-height: 1.32; color: var(--bt-navy); }
-.bt-body { margin-top: 8px; color: var(--bt-ink); }
+.bt-title { margin-top: 2px; font-size: 14px; font-weight: 900; letter-spacing: -.02em; line-height: 1.3; color: var(--bt-navy); }
+.bt-body { margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: var(--bt-ink); }
 
-.bt-progress { margin-top: 12px; height: 5px; border-radius: 999px; background: var(--bt-soft); overflow: hidden; }
-.bt-progress-fill { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #1E3A5F, #3A6AA6 70%, #F59E0B); transition: width .28s ease; }
-
-.bt-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 11px; }
-.bt-nav { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.bt-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; min-height: 28px; }
 .bt-btn {
-  height: 32px; padding: 0 13px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  height: 28px; padding: 0 11px; border-radius: 999px; cursor: pointer; white-space: nowrap;
   border: 1px solid var(--bt-border); background: var(--bt-card); color: var(--bt-navy);
-  font-size: 12px; font-weight: 800; letter-spacing: .01em; line-height: 1;
+  font-size: 11.5px; font-weight: 800; letter-spacing: .01em; line-height: 1;
   transition: border-color .12s, background .12s, color .12s, transform .08s, filter .12s;
   -webkit-tap-highlight-color: transparent;
 }
 .bt-btn:hover { border-color: var(--bt-navy); }
 .bt-btn:active { transform: scale(.97); }
 .bt-btn:focus-visible { outline: 2px solid var(--bt-ring); outline-offset: 2px; }
-.bt-skip { border-color: transparent; background: transparent; color: var(--bt-muted); padding: 0 7px; font-weight: 700; }
+.bt-skip { border-color: transparent; background: transparent; color: var(--bt-muted); padding: 0 6px; font-size: 11px; font-weight: 700; }
 .bt-skip:hover { border-color: transparent; color: var(--bt-ink); text-decoration: underline; }
-.bt-next {
-  border: 0; padding: 0 17px; color: var(--bt-btn-ink);
+/* 보조 `다음` 링크 — 구석에 작게 */
+.bt-next.bt-next-link { border: 0; background: transparent; color: var(--bt-navy); padding: 0 6px; height: 26px; font-size: 11.5px; font-weight: 800; text-decoration: underline; text-underline-offset: 2px; box-shadow: none; }
+.bt-next.bt-next-link:hover { filter: none; opacity: .78; }
+/* 마지막 단계 기본 버튼 */
+.bt-next.bt-next-primary {
+  border: 0; padding: 0 15px; height: 31px; color: var(--bt-btn-ink);
   background: linear-gradient(135deg, #1E3A5F, #2F5C9A);
   box-shadow: 0 4px 12px rgba(30, 58, 95, .30);
 }
-.bt-next:hover { border-color: transparent; filter: brightness(1.08); }
+.bt-next.bt-next-primary:hover { border-color: transparent; filter: brightness(1.08); }
 
 /* 다크 테마 — 골드 포인트 + 다크 글래스 카드 */
 html[data-theme="dark"] .bt-root {
@@ -432,12 +437,12 @@ html[data-theme="dark"] .bt-bubble {
 }
 html[data-theme="dark"] .bt-avatar-ring { background: linear-gradient(135deg, #FCD34D, #8A6A1E 85%); box-shadow: 0 3px 12px rgba(252, 211, 77, .22); }
 html[data-theme="dark"] .bt-count { background: rgba(252, 211, 77, .14); color: #FCD34D; }
-html[data-theme="dark"] .bt-progress-fill { background: linear-gradient(90deg, #FCD34D, #F59E0B); }
 html[data-theme="dark"] .bt-btn { color: #FCD34D; background: transparent; border-color: #2C3D54; }
 html[data-theme="dark"] .bt-btn:hover { border-color: #FCD34D; }
 html[data-theme="dark"] .bt-skip { color: #93A1B5; border-color: transparent; }
 html[data-theme="dark"] .bt-skip:hover { color: #E6EBF2; }
-html[data-theme="dark"] .bt-next {
+html[data-theme="dark"] .bt-next.bt-next-link { color: #FCD34D; border-color: transparent; background: transparent; }
+html[data-theme="dark"] .bt-next.bt-next-primary {
   border: 0; color: #0F141B;
   background: linear-gradient(135deg, #FCD34D, #F59E0B);
   box-shadow: 0 4px 14px rgba(252, 211, 77, .24);
@@ -446,11 +451,10 @@ html[data-theme="dark"] .bt-arrow { background: rgba(15, 24, 36, .95); border-co
 
 /* 폰(≤640px) — 화면 밖으로 잘리지 않게 여백·글자 크기 조정 */
 @media (max-width: 640px) {
-  .bt-bubble { width: calc(100vw - 16px); padding: 12px 13px 10px; border-radius: 18px; font-size: 12.5px; }
-  .bt-title { font-size: 14px; }
-  .bt-avatar-ring { width: 38px; height: 38px; }
-  .bt-btn { height: 36px; padding: 0 14px; font-size: 12.5px; }
-  .bt-next { padding: 0 18px; }
+  .bt-bubble { width: calc(100vw - 16px); padding: 10px 12px 8px; border-radius: 16px; font-size: 12px; }
+  .bt-title { font-size: 13.5px; }
+  .bt-avatar-ring { width: 34px; height: 34px; }
+  .bt-btn { height: 32px; padding: 0 13px; font-size: 12px; }
   .bt-arrow { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {

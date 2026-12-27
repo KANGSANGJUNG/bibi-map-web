@@ -471,6 +471,73 @@ function fitAllMarkers(list) {
   STATE.map.setBounds(bounds, 60, 60, 60, 60);
 }
 
+/* ── [2026.12.27.14] 매물관리 첫 진입 지도 위치 3단 자동 맞춤 ────────────────────
+ *  1) 매물 1건 이상(좌표 있는 매물) → 전체 버튼처럼 모든 핀이 보이게 setBounds
+ *  2) 매물 0건 + 등록된 중개사무소 주소 있음 → 사무소 주소를 지도 가운데에(level 4)
+ *  3) 매물 0건 + 사무소 미등록/지오코딩 실패 → 기본값 `부산광역시 동래구 사직동 98-8` 가운데(level 4)
+ * ──────────────────────────────────────────────────────────────────────────── */
+const MANAGER_DEFAULT_ADDR = "부산광역시 동래구 사직동 98-8";
+const MGR_GEOCODE_CACHE_KEY = "bibi_mgr_geocode_cache_v1";
+const _mgrGeocodeMem = {};
+function managerGeocodeCacheLoad() {
+  try { return JSON.parse(localStorage.getItem(MGR_GEOCODE_CACHE_KEY) || "{}") || {}; } catch (e) { return {}; }
+}
+function managerGeocodeCacheSave(map) {
+  try { localStorage.setItem(MGR_GEOCODE_CACHE_KEY, JSON.stringify(map)); } catch (e) {}
+}
+async function managerGeocodeAddress(addr) {
+  const q = String(addr || "").trim();
+  if (!q) return null;
+  const key = normAddr(q);
+  if (_mgrGeocodeMem[key]) return _mgrGeocodeMem[key];
+  const ck = q.replace(/\s+/g, " ");
+  const cache = managerGeocodeCacheLoad();
+  const hit = cache[ck];
+  if (hit && Number.isFinite(Number(hit.lat)) && Number.isFinite(Number(hit.lng))) {
+    const out = { lat: Number(hit.lat), lng: Number(hit.lng), address: hit.address || q };
+    _mgrGeocodeMem[key] = out;
+    return out;
+  }
+  try {
+    const d = await fetch(`api/manager/geocode?q=${encodeURIComponent(q)}`).then(r => r.json());
+    if (d && d.ok && Number.isFinite(Number(d.lat)) && Number.isFinite(Number(d.lng))) {
+      const out = { lat: Number(d.lat), lng: Number(d.lng), address: d.address || q };
+      _mgrGeocodeMem[key] = out;
+      cache[ck] = out;
+      managerGeocodeCacheSave(cache);
+      return out;
+    }
+  } catch (e) {}
+  return null;
+}
+async function applyInitialManagerMapView(list) {
+  if (!STATE.map || !window.kakao || !kakao.maps) return;
+  const seq = (STATE._initialMapViewSeq = (STATE._initialMapViewSeq || 0) + 1);
+  const src = list || [];
+  const pts = src.filter(x => x.lat != null && x.lng != null);
+  if (pts.length > 0) {
+    STATE._initialMapTier = "listings";
+    fitAllMarkers(src);
+    updateExtMapLinks(pts[0].address, pts[0].lat, pts[0].lng, "");
+    return;
+  }
+  const s = STATE.settings || {};
+  const officeAddr = String(s.office_addr || "").trim();
+  let center = null, tier = "default", addrUsed = MANAGER_DEFAULT_ADDR;
+  if (officeAddr) {
+    center = await managerGeocodeAddress(officeAddr);
+    if (center) { tier = "office"; addrUsed = officeAddr; }
+  }
+  if (!center) center = await managerGeocodeAddress(MANAGER_DEFAULT_ADDR);
+  if (seq !== STATE._initialMapViewSeq || STATE.activeId) return;
+  const lat = center ? center.lat : DEFAULT_CENTER.lat;
+  const lng = center ? center.lng : DEFAULT_CENTER.lng;
+  STATE.map.setCenter(new kakao.maps.LatLng(lat, lng));
+  STATE.map.setLevel(4);
+  updateExtMapLinks(addrUsed, lat, lng, "");
+  STATE._initialMapTier = tier;
+}
+
 async function focusListing(id) {
   STATE.activeId = id;
   closeParcelOverlay();
@@ -783,15 +850,8 @@ function renderMapMarkers(list) {
   });
   if (!STATE.activeId && !STATE._didInitialMapCenter) {
     STATE._didInitialMapCenter = true;
-    if (count > 0) {
-      fitAllMarkers(list);
-      const firstValid = list.find(x => x.lat != null && x.lng != null);
-      if (firstValid) updateExtMapLinks(firstValid.address, firstValid.lat, firstValid.lng, "");
-    } else {
-      STATE.map.setCenter(new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng));
-      STATE.map.setLevel(3);
-      updateExtMapLinks(DEFAULT_CENTER.addr, DEFAULT_CENTER.lat, DEFAULT_CENTER.lng, "");
-    }
+    /* [2026.12.27.14] 첫 진입 3단 자동 맞춤 — 매물 있으면 전체 보기, 없으면 사무소 주소(미등록 시 사직동 98-8) 가운데 */
+    applyInitialManagerMapView(list);
   }
   renderOfficePin();
 }
@@ -2644,6 +2704,17 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.27.14", date: "2026-12-27", title: "9건 수정 — 사업성 분석 창 확대·✕ 전용 닫힘·등기부 위로·알약 버튼·금액 콤마·사직동 1041 호실 복구·체험형 따라하기·매물관리 첫 지도 맞춤·주소 실시간 자동완성·사무소 검색 속도", items: [
+    "사업성 분석 창 기본 너비 확대(560px → 780px, 좁은 화면은 96vw) — 배경 클릭·Esc 로는 닫히지 않고 오직 닫기(✕) 버튼으로만 닫힘(크기조절·최대화 유지)",
+    "사업성 분석 창의 등기부등본(을구) 위젯을 일반 주택담보대출 섹션 바로 위로 이동",
+    "'은행별 금리 보기' 버튼을 '조례 조문 보기'·'법령 근거·시행일'과 같은 알약/테두리(.ord-link) 버튼 디자인으로 통일(열림/닫힘 화살표 유지, 라이트·다크 대응)",
+    "사업성 분석 창 금액 입력칸(주담대·토지대출·건축대출 금액)을 천 단위 콤마 실시간 포맷(type=text·inputmode=numeric)으로 전환하고 결과 금액 표시도 콤마 포맷으로 통일",
+    "사직동 1041 아파트 호실 정보 복구: 전유부 동명을 원문('104동')→'동' 뗀 후보('104')로 자동 폴백 조회(초읍동 505 '1호동'은 원문 그대로) — 호실 0건 빈 응답은 7일 캐시하지 않고 캐시 키를 expos:v5·expos_dong:v6로 갱신",
+    "'사용법 따라하기'를 게임식 체험형 인터랙티브 온보딩으로 개편: 말풍선 한 줄 안내 + 스포트라이트 구멍 안의 실제 요소를 직접 입력·클릭하면 실제 동작을 감지해 자동으로 다음 단계(설정 창 사무소 검색·선택·저장 → 빈 매물관리에서 매물분석 이동 → 주소 조회·탭 전환·세금 계산·사업성 분석 체험 → 매물관리 첫 매물 등록)",
+    "매물관리 첫 진입 지도 위치 3단 자동 맞춤: 매물 있으면 전체 버튼처럼 모든 핀 보기 → 매물 0건이면 등록한 중개사무소 주소 가운데(level 4) → 사무소 미등록이면 기본값 '부산광역시 동래구 사직동 98-8' 가운데",
+    "매물분석 주소 검색창 실시간 자동완성 추가: 입력 130ms 디바운스로 /api/addr_suggest 호출(병렬 조회·10분 캐시·최대 500건·상위 8건, AbortController 이전 요청 취소) — 최근 검색(0ms) + 지번·도로명·장소 추천, ↑/↓·Enter·클릭 선택 즉시 조회, Esc·바깥 클릭 닫힘",
+    "설정의 중개사무소 자동 검색 속도 개선: 서버 인메모리 캐시(TTL 10분·최대 500건)와 실시간 API 병렬 조회·타임아웃 단축, 프론트 디바운스 150ms + AbortController 이전 요청 취소"
+  ] },
   { ver: "2026.12.27.13", date: "2026-12-27", title: "게임식 스포트라이트 사용법 따라하기 튜토리얼 · 도움말 챗봇 Q&A 21개 대폭 보강(설정·사무소·매물관리·화면·계정·서식)", items: [
     "게임식 스포트라이트 '사용법 따라하기' 튜토리얼 추가(매물분석 · 매물관리 공용): 화면을 어둡게 덮고 가리키는 버튼에 빛나는 펄스 링을 띄우는 말풍선 카드(BB 캐릭터 아바타) — 단계 표시(1/N)·진행 바·이전/다음/건너뛰기/완료·키보드 ←/→·Esc 닫기·폰(≤640px) 위치 자동 보정, 라이트는 딥 네이비 · 다크는 골드 테마",
     "매물분석 따라하기 10단계: 주소 검색 → 7개 분석 탭 → 세금 계산 → 사업성 분석 → 평↔㎡ → 밝게/어둡게 → 폰/PC 보기 → 도움말 → 네이버 부동산·콘마켓 바로가기 → 완료",
@@ -3141,6 +3212,8 @@ async function saveSettings() {
   if (res.user) { STATE.user = res.user; renderUserHeader(); }
   clearModalDirty("settingsModal");
   toast("내 정보·사무소 정보를 저장했어요!");
+  /* [2026.12.27.14] 실제 저장 완료 알림 — 인터랙티브 사용법 따라하기(BibiTour) 다음 단계 감지용 */
+  try { window.dispatchEvent(new CustomEvent("bibi:settings-saved")); } catch (e) {}
 }
 
 async function exportJson() {
@@ -5528,7 +5601,7 @@ if (_officeQInp) {
       } finally {
         if (_suggestAbort === ac) _suggestAbort = null;
       }
-    }, 280);
+    }, 150);
   };
   _officeQInp.addEventListener("input", _runSuggest);
   _officeQInp.addEventListener("compositionend", _runSuggest);
