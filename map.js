@@ -4422,7 +4422,10 @@ const LookupProgress = (() => {
       const dot = el.querySelector(".lookup-step-dot");
       if (dot) dot.textContent = isDone ? "✓" : String(i + 1);
       const det = el.querySelector(".lookup-step-detail");
-      if (det) det.textContent = isDone ? `✓ ${Number(ev.sec || 0).toFixed(1)}초` : (STEPS[i] ? STEPS[i].detail : "");
+      if (det) {
+        if (i === doneIdx) det.textContent = `✓ ${Number(ev.sec || 0).toFixed(1)}초`;
+        else if (!isDone) det.textContent = STEPS[i] ? STEPS[i].detail : "";
+      }
     });
     setElapsed(ev.total_sec);
     const next = STEPS[doneIdx + 1];
@@ -5918,7 +5921,7 @@ const TaxCalc = (() => {
     if (s instanceof Date && !isNaN(s.getTime())) return s;
     const str = String(s == null ? "" : s).trim();
     if (!str) return null;
-    let m = str.match(/(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
+    let m = str.match(/(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/) || str.match(/^(\d{4})(\d{2})(\d{2})$/);
     if (!m) return null;
     const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
     return isNaN(d.getTime()) ? null : d;
@@ -6139,7 +6142,7 @@ function taxTransferFormHtml(p) {
       <td><input type="text" data-owner-idx="${i}" data-owner-field="name" value="${escapeHtml(o.name || "")}" placeholder="성명"></td>
       <td><input type="text" data-owner-idx="${i}" data-owner-field="share" value="${escapeHtml(o.share || "")}" placeholder="1/4"></td>
       <td><select data-owner-idx="${i}" data-owner-field="cause">${taxCauseOptions(o.cause)}</select></td>
-      <td><input type="date" data-owner-idx="${i}" data-owner-field="acquireDate" value="${escapeHtml(String(o.acquireDate || "").slice(0, 10))}"></td>
+      <td><input type="text" inputmode="numeric" data-owner-idx="${i}" data-owner-field="acquireDate" value="${escapeHtml(String(o.acquireDate || "").slice(0, 10))}" placeholder="YYYY-MM-DD" autocomplete="off"></td>
       <td><input type="text" data-owner-idx="${i}" data-owner-field="acquisitionCost" value="${escapeHtml(o.acquisitionCost || "")}" placeholder="예: 1.3억"></td>
       <td><input type="text" data-owner-idx="${i}" data-owner-field="expense" value="${escapeHtml(o.expense || "")}" placeholder="0원"></td>
       <td><button type="button" class="tax-row-del" data-owner-del="${i}" aria-label="소유자 삭제" title="소유자 삭제">✕</button></td>
@@ -6151,8 +6154,8 @@ function taxTransferFormHtml(p) {
     <div class="tax-field-grid">
       <label class="tax-field"><span>양도가액 <small>기본값: 현재 추정가</small></span>
         <input type="text" data-tax-field="saleInput" value="${escapeHtml(taxState.saleInput || "")}" placeholder="예: 26억" autocomplete="off"></label>
-      <label class="tax-field"><span>양도일</span>
-        <input type="date" data-tax-field="saleDate" value="${escapeHtml(taxState.saleDate || TaxCalc.todayIso())}"></label>
+      <label class="tax-field"><span>양도일 <small>YYYY-MM-DD</small></span>
+        <input type="text" inputmode="numeric" data-tax-field="saleDate" value="${escapeHtml(taxState.saleDate || TaxCalc.todayIso())}" placeholder="예: 2026-12-27" autocomplete="off"></label>
       <label class="tax-field"><span>토지 비율(%) <small>추정가 분리 비중</small></span>
         <input type="number" step="0.1" min="0" max="100" data-tax-field="landPct" value="${escapeHtml(taxState.landPct || "")}" placeholder="예: 84.3"></label>
       <label class="tax-field"><span>건물 비율(%)</span>
