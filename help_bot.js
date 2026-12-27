@@ -8,7 +8,7 @@
   "use strict";
   if (global.HelpBot) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.14";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.15";
 
   var CATS = [
     { key: "valuation", label: "추정가" },
@@ -961,15 +961,19 @@
   "use strict";
   if (global.BibiTour) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.14";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.15";
   var DONE_KEY = { map: "bibi_tour_done_map_v1", manager: "bibi_tour_done_manager_v1" };
   var RESUME_KEY = "bibi_tour_resume_manager_v1";
 
   var S = {
-    active: false, page: null, items: [], idx: 0, el: null, hotEl: null, prevFocus: null,
+    active: false, page: null, modalKey: "", items: [], idx: 0, el: null, hotEl: null, prevFocus: null,
     stepEnteredAt: 0, lastClickAt: 0, lastClickTarget: null, advancing: false,
-    flags: {}, stepOfficeInit: "", tickTimer: 0, autoTimer: 0, _raf: 0, autoStarted: false
+    flags: {}, stepOfficeInit: "", tickTimer: 0, autoTimer: 0, _raf: 0, autoStarted: false,
+    /* [2026.12.27.15] 실시간 위치 추적 — 스크롤·리사이즈·ResizeObserver·rAF 스로틀 */
+    _restoreTimer: 0, ro: null, observedEls: [], _lastRectKey: "", _lastBubblePos: null,
+    instantUntil: 0, _pendingModal: null
   };
+  var MODAL_DONE_KEY = "bibi_tour_done_modal_v1";
   var R = {};
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -1100,6 +1104,16 @@
           var nm = byId("sOfficeName");
           var cur = nm ? String(nm.value || "").trim() : "";
           return !!cur && cur !== (S.flags.officeNameInit || "");
+        }
+      },
+      {
+        id: "set-biz", sel: function () { return byId("btnBizStatus") || byId("sBizNo"); }, selLabel: "#btnBizStatus",
+        title: "사업자번호 상태조회",
+        text: "사업자등록번호 10자리를 넣고 상태조회를 눌러 국세청에 확인해 봐요.",
+        onEnter: function () { S.flags.bizAt = now(); S.flags.bizDoneAt = 0; },
+        done: function () {
+          if (S.flags.bizDoneAt && S.flags.bizDoneAt >= S.stepEnteredAt) return true;
+          return clickedIn("#btnBizStatus") && (now() - S.lastClickAt) > 400;
         }
       },
       {
@@ -1260,6 +1274,190 @@
     ];
   }
 
+  /* ── [2026.12.27.15] 입력 창(모달) 체험 가이드 — 매물 등록 · 세금 계산 · 사업성 분석 · 확인·설명서 · 거래계약서 ── */
+  function modalDoneAll() {
+    try { var o = JSON.parse(lsGet(MODAL_DONE_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (e) { return {}; }
+  }
+  function modalDoneHas(k) { return !!modalDoneAll()[k]; }
+  function modalDoneMark(k) {
+    try { var o = modalDoneAll(); o[k] = "1"; lsSet(MODAL_DONE_KEY, JSON.stringify(o)); } catch (e) {}
+  }
+  function legalActiveTab() {
+    try {
+      var b = document.querySelector("#legalTabs [data-ltab].active");
+      return b ? String(b.getAttribute("data-ltab") || "") : "";
+    } catch (e) { return ""; }
+  }
+  function detectModalTour() {
+    if (modalOpen("infoModal")) {
+      if (byId("taxModalBody")) return "tax";
+      if (modalTitleText().indexOf("사업성 분석") >= 0) return "feas";
+      return null;
+    }
+    if (modalOpen("legalModal")) {
+      var t = legalActiveTab();
+      if (t === "contract") return "contract";
+      if (t) return "disc";
+      return null;
+    }
+    if (modalOpen("formModal")) return "form";
+    return null;
+  }
+
+  function modalTourSteps(key) {
+    if (key === "form") {
+      return [
+        {
+          id: "form-addr", sel: "#fAddress", title: "소재지 입력",
+          text: "주소·지번을 치면 추천 주소가 떠요. 고르거나 직접 입력해 보세요.",
+          onEnter: function () { var i = byId("fAddress"); S.flags.formAddrStart = i ? String(i.value || "").trim() : ""; },
+          done: function () {
+            var i = byId("fAddress"); var v = i ? String(i.value || "").trim() : "";
+            if (v.length >= 3 && v !== (S.flags.formAddrStart || "")) return true;
+            return clickedIn("#btnGeocode") && (now() - S.lastClickAt) > 150;
+          }
+        },
+        {
+          id: "form-geocode", sel: "#btnGeocode", title: "공적자료 불러오기",
+          text: "조회를 누르면 토지·건물·공시지가·추정가가 자동으로 채워져요.",
+          onEnter: function () { S.flags.formGeocodedAt = 0; },
+          done: function () {
+            if (S.flags.formGeocodedAt && S.flags.formGeocodedAt >= S.stepEnteredAt) return true;
+            return clickedIn("#btnGeocode") && (now() - S.lastClickAt) > 400;
+          }
+        },
+        {
+          id: "form-price", sel: "#fPrice", title: "가격 입력",
+          text: "매매가(또는 보증금)를 만원 단위로 넣어 보세요.",
+          onEnter: function () { var i = byId("fPrice"); S.flags.formPriceStart = i ? String(i.value || "").trim() : ""; },
+          done: function () {
+            var i = byId("fPrice"); var v = i ? String(i.value || "").trim() : "";
+            if (!v) return false;
+            var digits = v.replace(/[^0-9]/g, "");
+            if (!digits || digits === "0") return false;
+            return v !== (S.flags.formPriceStart || "");
+          }
+        },
+        {
+          id: "form-save", sel: "#btnSave", title: "저장",
+          text: "저장을 눌러 매물을 저장해요.",
+          done: function () {
+            if (S.flags.listingSavedAt && S.flags.listingSavedAt >= S.stepEnteredAt) return true;
+            return clickedIn("#btnSave") && (now() - S.lastClickAt) > 400;
+          }
+        }
+      ];
+    }
+    if (key === "tax") {
+      return [
+        {
+          id: "tax-acq-tab", sel: '#taxTabs [data-taxtab="acq"]', title: "취득세 탭",
+          text: "취득세 탭을 눌러 취득세 계산도 볼 수 있어요.",
+          done: function () {
+            return clickedIn('#taxTabs [data-taxtab="acq"]') || !!(byId("taxTabs") && byId("taxTabs").querySelector('[data-taxtab="acq"].active'));
+          }
+        },
+        {
+          id: "tax-acq-kind", sel: '#taxModalBody [data-tax-field="acqKind"]', title: "취득 유형",
+          text: "취득 유형(매매·상속·증여 등)을 골라 보세요.",
+          onEnter: function () { var e = el('#taxModalBody [data-tax-field="acqKind"]'); S.flags.acqKindStart = e ? String(e.value || "") : ""; },
+          done: function () { var e = el('#taxModalBody [data-tax-field="acqKind"]'); return !!(e && String(e.value || "") !== (S.flags.acqKindStart || "")); }
+        },
+        {
+          id: "tax-transfer-tab", sel: '#taxTabs [data-taxtab="transfer"]', title: "양도소득세 탭",
+          text: "양도소득세 탭으로 돌아가요.",
+          done: function () {
+            return clickedIn('#taxTabs [data-taxtab="transfer"]') || !!(byId("taxTabs") && byId("taxTabs").querySelector('[data-taxtab="transfer"].active'));
+          }
+        },
+        {
+          id: "tax-sale", sel: '#taxModalBody [data-tax-field="saleInput"]', title: "양도가액",
+          text: "양도가액을 고치면 예상 세액이 바로 다시 계산돼요.",
+          onEnter: function () { var e = el('#taxModalBody [data-tax-field="saleInput"]'); S.flags.saleInputStart = e ? String(e.value || "") : ""; },
+          done: function () {
+            var e = el('#taxModalBody [data-tax-field="saleInput"]');
+            return !!(e && String(e.value || "").trim() && String(e.value || "") !== (S.flags.saleInputStart || ""));
+          }
+        },
+        {
+          id: "tax-close", sel: "#closeModal", title: "닫기", text: "다 봤으면 ✕로 닫아요.",
+          done: function () { return !modalOpen("infoModal"); }
+        }
+      ];
+    }
+    if (key === "feas") {
+      return [
+        {
+          id: "feas-divided", sel: '#feasModeTabs [data-feastab="divided"]', title: "공동(구분) 구조",
+          text: "공동(구분) 구조를 눌러 나눠 볼 수 있어요.",
+          done: function () { return clickedIn('#feasModeTabs [data-feastab="divided"]') || !!(el('#feasModeTabs [data-feastab="divided"].active')); }
+        },
+        {
+          id: "feas-banks", sel: "#btnFeasBanksToggle", title: "은행별 금리",
+          text: "은행별 금리 보기를 눌러 금감원 공시 금리를 펼쳐 보세요.",
+          done: function () { return clickedIn("#btnFeasBanksToggle") || !!byId("feasBankList"); }
+        },
+        {
+          id: "feas-rate", sel: ".fl-rate-row", title: "금리 적용",
+          text: "마음에 드는 상품을 누르면 금리가 자동으로 적용돼요.",
+          done: function () { return clickedIn(".fl-rate-row") || clickedIn("[data-feasrate-apply]"); }
+        },
+        {
+          id: "feas-close", sel: "#closeModal", title: "닫기", text: "확인했으면 ✕로 닫아요.",
+          done: function () { return !modalOpen("infoModal"); }
+        }
+      ];
+    }
+    if (key === "disc") {
+      return [
+        {
+          id: "disc-edit", sel: "#legalFormBody [data-lk]", title: "확인·설명서 입력",
+          text: "칸을 눌러 내용을 확인·수정해 보세요.",
+          done: function () { return clickedIn("#legalFormBody [data-lk]") && (now() - S.lastClickAt) > 300; }
+        },
+        {
+          id: "disc-save", sel: "#btnSaveLegal", title: "저장",
+          text: "저장을 눌러 확인·설명서를 보관해요.",
+          done: function () {
+            if (S.flags.legalSavedAt && S.flags.legalSavedAt >= S.stepEnteredAt) return true;
+            return clickedIn("#btnSaveLegal") && (now() - S.lastClickAt) > 300;
+          }
+        },
+        {
+          id: "disc-preview", sel: "#btnPreviewLegal", title: "미리보기",
+          text: "미리보기를 눌러 완성된 서식을 확인해요.",
+          done: function () { return clickedIn("#btnPreviewLegal") && (now() - S.lastClickAt) > 150; }
+        }
+      ];
+    }
+    if (key === "contract") {
+      return [
+        {
+          id: "contract-seller", sel: '#legalFormBody [data-lk="seller_name"]', title: "계약 당사자 입력",
+          text: "매도인(임대인) 성명부터 입력해 보세요.",
+          onEnter: function () { var e = el('#legalFormBody [data-lk="seller_name"]'); S.flags.sellerNameStart = e ? String(e.value || "") : ""; },
+          done: function () {
+            var e = el('#legalFormBody [data-lk="seller_name"]');
+            if (!e) return false;
+            var v = String(e.value || "").trim();
+            return v.length >= 2 && v !== (S.flags.sellerNameStart || "");
+          }
+        },
+        {
+          id: "contract-terms", sel: '#legalFormBody [data-lk="special_terms"]', title: "특약사항",
+          text: "특약사항 칸을 눌러 필요한 약정을 적어 보세요.",
+          done: function () { return clickedIn('#legalFormBody [data-lk="special_terms"]') && (now() - S.lastClickAt) > 250; }
+        },
+        {
+          id: "contract-preview", sel: "#btnPreviewLegal", title: "미리보기",
+          text: "미리보기를 눌러 계약서 완성본을 확인해요.",
+          done: function () { return clickedIn("#btnPreviewLegal") && (now() - S.lastClickAt) > 150; }
+        }
+      ];
+    }
+    return [];
+  }
+
   function buildSteps(page) {
     if (page === "map") return mapSteps();
     if (page === "manager") return managerSteps();
@@ -1336,10 +1534,68 @@
         S.flags.settingsSavedAt = now();
         scheduleCheck();
       });
-      global.addEventListener("resize", function () { if (S.active) schedulePlace(); });
-      global.addEventListener("scroll", function () { if (S.active) schedulePlace(); }, true);
-      global.addEventListener("orientationchange", function () { if (S.active) schedulePlace(); });
+      global.addEventListener("bibi:biz-status", function () {
+        if (!S.active) return;
+        S.flags.bizDone = true;
+        S.flags.bizDoneAt = now();
+        scheduleCheck();
+      });
+      global.addEventListener("bibi:form-geocoded", function () {
+        if (!S.active || S.modalKey !== "form") return;
+        S.flags.formGeocodedAt = now();
+        scheduleCheck();
+      });
+      global.addEventListener("bibi:listing-saved", function () {
+        if (!S.active) return;
+        S.flags.listingSaved = true;
+        S.flags.listingSavedAt = now();
+        scheduleCheck();
+      });
+      global.addEventListener("bibi:legal-saved", function () {
+        if (!S.active) return;
+        S.flags.legalSaved = true;
+        S.flags.legalSavedAt = now();
+        scheduleCheck();
+      });
+      /* [2026.12.27.15] 실시간 위치 추적 — 창 resize · 페이지/모달 내부 스크롤(capture) · visualViewport · ResizeObserver */
+      var _onViewChange = function () { if (S.active) schedulePlace(true); };
+      global.addEventListener("resize", _onViewChange);
+      global.addEventListener("scroll", _onViewChange, true);
+      global.addEventListener("orientationchange", _onViewChange);
+      try { document.addEventListener("scroll", _onViewChange, true); } catch (e) {}
+      try {
+        if (global.visualViewport && global.visualViewport.addEventListener) {
+          global.visualViewport.addEventListener("resize", _onViewChange);
+          global.visualViewport.addEventListener("scroll", _onViewChange);
+        }
+      } catch (e) {}
+      ensureResizeObserver();
     }
+  }
+  function ensureResizeObserver() {
+    if (S.ro || typeof global.ResizeObserver !== "function") return;
+    try {
+      S.ro = new global.ResizeObserver(function () { if (S.active) schedulePlace(false); });
+      S.ro.observe(document.documentElement);
+      if (document.body) S.ro.observe(document.body);
+    } catch (e) { S.ro = null; }
+  }
+  function observeTargetChain(target) {
+    if (!S.ro) return;
+    try {
+      for (var i = 0; i < S.observedEls.length; i++) { try { S.ro.unobserve(S.observedEls[i]); } catch (e) {} }
+      S.observedEls = [];
+      var node = target;
+      var depth = 0;
+      while (node && node.nodeType === 1 && depth < 7) {
+        S.ro.observe(node);
+        S.observedEls.push(node);
+        node = node.parentElement;
+        depth++;
+      }
+      if (document.documentElement) { try { S.ro.observe(document.documentElement); S.observedEls.push(document.documentElement); } catch (e) {} }
+      if (document.body) { try { S.ro.observe(document.body); S.observedEls.push(document.body); } catch (e) {} }
+    } catch (e) {}
   }
   function scheduleCheck() {
     if (!S.active) return;
@@ -1347,13 +1603,51 @@
   }
 
   /* ── 위치 계산 ─────────────────────────────────────────────────────── */
-  function schedulePlace() {
+  function schedulePlace(instant) {
+    if (instant) S.instantUntil = now() + 220;
     if (S._raf) return;
-    S._raf = raf(function () { S._raf = 0; if (S.active) place(false); });
+    S._raf = 1;
+    raf(function () { S._raf = 0; if (S.active) place(false); });
+  }
+  function setTrackingTransitions(off) {
+    if (R.ring) R.ring.style.transition = off ? "none" : "";
+    if (R.bubble) R.bubble.style.transition = off ? "none" : "";
+  }
+  function restoreTransitionsSoon() {
+    if (S._restoreTimer) { try { clearTimeout(S._restoreTimer); } catch (e) {} }
+    S._restoreTimer = setTimeout(function () {
+      S._restoreTimer = 0;
+      if (S.active && now() >= S.instantUntil) setTrackingTransitions(false);
+    }, 280);
+  }
+  function rectKey(target) {
+    if (!target || !isVisible(target)) return "none";
+    var vw = global.innerWidth || document.documentElement.clientWidth || 390;
+    var vh = global.innerHeight || document.documentElement.clientHeight || 640;
+    var r = target.getBoundingClientRect();
+    return [r.left, r.top, r.width, r.height, vw, vh].map(Math.round).join(",");
+  }
+  /* 180ms 티커에서 타깃 위치가 바뀌었는지(드래그 이동·애니메이션·내용 변경) 확인해 즉시 따라간다 */
+  function trackDrift() {
+    if (!S.active) return;
+    if (S.el && S.el.isConnected === false) { schedulePlace(false); return; }
+    var key = rectKey(S.el);
+    if (key !== S._lastRectKey) schedulePlace(false);
   }
 
   function place(first) {
     if (!R.root || !S.active) return;
+    var item = S.items[S.idx] || {};
+    // 타깃이 DOM에서 교체됐으면(모달 다시 그리기·탭 전환) 현재 단계의 타깃을 다시 찾는다
+    if (!S.el || S.el.isConnected === false) {
+      var re = resolveTarget(item);
+      if (re) {
+        if (S.hotEl && S.hotEl.classList && S.hotEl !== re) { try { S.hotEl.classList.remove("bt-target"); } catch (e) {} }
+        S.el = re; S.hotEl = re;
+        try { re.classList.add("bt-target"); } catch (e) {}
+        observeTargetChain(re);
+      }
+    }
     var target = S.el;
     var vw = global.innerWidth || document.documentElement.clientWidth || 390;
     var vh = global.innerHeight || document.documentElement.clientHeight || 640;
@@ -1363,21 +1657,39 @@
     var bw = bubble.offsetWidth || 320;
     var bh = bubble.offsetHeight || 160;
     var left, top, cx = 0, hole = null, mode = "center";
+    var instant = !!first || now() < S.instantUntil;
+    if (instant) { setTrackingTransitions(true); restoreTransitionsSoon(); }
 
-    if (target && isVisible(target)) {
+    var visibleTarget = !!(target && isVisible(target));
+    if (visibleTarget) {
       var r = target.getBoundingClientRect();
-      var x1 = Math.max(4, Math.min(vw - 4, r.left - pad));
-      var y1 = Math.max(4, Math.min(vh - 4, r.top - pad));
-      var x2 = Math.max(4, Math.min(vw - 4, r.right + pad));
-      var y2 = Math.max(4, Math.min(vh - 4, r.bottom + pad));
-      hole = { x: x1, y: y1, w: Math.max(8, x2 - x1), h: Math.max(8, y2 - y1), cx: (x1 + x2) / 2, top: y1, bottom: Math.max(y1 + 8, y2) };
-      if (first) ring.style.transition = "none";
+      // 뷰포트 안에 보이는 부분만 스포트라이트 구멍으로 (스크롤로 잘린 타깃이 화면 끝에 붙지 않게)
+      var x1 = Math.max(4, r.left - pad);
+      var y1 = Math.max(4, r.top - pad);
+      var x2 = Math.min(vw - 4, r.right + pad);
+      var y2 = Math.min(vh - 4, r.bottom + pad);
+      if (x2 - x1 < 6 || y2 - y1 < 6) {
+        // 타깃이 뷰포트 밖으로 완전히 벗어남 → 스포트라이트·화살표만 숨기고 말풍선은 그 자리에 둔다
+        if (ring.classList) ring.classList.add("bt-no-hole");
+        if (arrow) arrow.style.display = "none";
+        if (first || !S._lastBubblePos) {
+          left = (vw - bw) / 2; top = (vh - bh) / 2;
+          left = Math.max(margin, Math.min(vw - bw - margin, left));
+          top = Math.max(margin, Math.min(vh - bh - margin, top));
+          bubble.style.left = Math.round(left) + "px";
+          bubble.style.top = Math.round(top) + "px";
+          bubble.style.visibility = "visible";
+          S._lastBubblePos = { left: left, top: top };
+        }
+        S._lastRectKey = rectKey(target);
+        return;
+      }
+      hole = { x: x1, y: y1, w: Math.max(8, x2 - x1), h: Math.max(8, y2 - y1), cx: (x1 + x2) / 2, top: y1, bottom: y2 };
       ring.style.left = Math.round(hole.x) + "px";
       ring.style.top = Math.round(hole.y) + "px";
       ring.style.width = Math.round(hole.w) + "px";
       ring.style.height = Math.round(hole.h) + "px";
       if (ring.classList) ring.classList.remove("bt-no-hole");
-      if (first) raf(function () { if (R.ring) R.ring.style.transition = ""; });
       cx = hole.cx;
       var belowTop = hole.bottom + gap;
       var aboveTop = hole.top - gap - bh;
@@ -1404,14 +1716,21 @@
     } else {
       if (ring.classList) ring.classList.add("bt-no-hole");
       if (arrow) arrow.style.display = "none";
-      left = (vw - bw) / 2;
-      top = (vh - bh) / 2;
+      if (first || !S._lastBubblePos) {
+        left = (vw - bw) / 2;
+        top = (vh - bh) / 2;
+      } else {
+        left = S._lastBubblePos.left;
+        top = S._lastBubblePos.top;
+      }
     }
     left = Math.max(margin, Math.min(vw - bw - margin, left));
     top = Math.max(margin, Math.min(vh - bh - margin, top));
     bubble.style.left = Math.round(left) + "px";
     bubble.style.top = Math.round(top) + "px";
     bubble.style.visibility = "visible";
+    S._lastBubblePos = { left: left, top: top };
+    S._lastRectKey = rectKey(target);
   }
 
   /* ── 단계 표시 ─────────────────────────────────────────────────────── */
@@ -1442,9 +1761,11 @@
     S.stepEnteredAt = now();
     S.lastClickAt = 0; S.lastClickTarget = null;
     S.advancing = false;
+    S._lastRectKey = ""; S._lastBubblePos = null;
     if (S.hotEl && S.hotEl.classList) { try { S.hotEl.classList.remove("bt-target"); } catch (e) {} }
     S.hotEl = target || null;
     if (target && target.classList) { try { target.classList.add("bt-target"); } catch (e) {} }
+    observeTargetChain(target);
     if (typeof item.onEnter === "function") { try { item.onEnter(); } catch (e) {} }
     if (R.bubble) R.bubble.style.visibility = "hidden";
     try {
@@ -1502,7 +1823,13 @@
   function startTicker() {
     stopTicker();
     if (typeof setInterval === "function") {
-      S.tickTimer = setInterval(function () { if (S.active) checkDone(); }, 180);
+      S.tickTimer = setInterval(function () {
+        if (!S.active) return;
+        /* 모달 투어 중 그 모달이 닫히거나 다른 창으로 바뀌면 종료 */
+        if (S.modalKey && detectModalTour() !== S.modalKey) { finish(false); return; }
+        trackDrift();
+        checkDone();
+      }, 180);
     }
   }
 
@@ -1527,10 +1854,17 @@
   function finish(completed) {
     if (!S.active) return;
     var page = S.page;
+    var modalKey = S.modalKey || "";
     stopTicker(); stopAutoTimer();
-    if (page && DONE_KEY[page]) lsSet(DONE_KEY[page], "1");
-    if (page === "manager") lsSet(RESUME_KEY, "0");
-    S.active = false; S.el = null;
+    if (S._restoreTimer) { try { clearTimeout(S._restoreTimer); } catch (e) {} S._restoreTimer = 0; }
+    setTrackingTransitions(false);
+    if (modalKey) {
+      modalDoneMark(modalKey);
+    } else {
+      if (page && DONE_KEY[page]) lsSet(DONE_KEY[page], "1");
+      if (page === "manager") lsSet(RESUME_KEY, "0");
+    }
+    S.active = false; S.el = null; S.modalKey = "";
     if (S.hotEl && S.hotEl.classList) { try { S.hotEl.classList.remove("bt-target"); } catch (e) {} }
     S.hotEl = null;
     if (R.root) {
@@ -1544,7 +1878,7 @@
     if (pf && pf.focus) { try { pf.focus(); } catch (e) {} }
     try {
       if (global.dispatchEvent && typeof CustomEvent === "function") {
-        global.dispatchEvent(new CustomEvent("bibitour:end", { detail: { page: page, completed: !!completed } }));
+        global.dispatchEvent(new CustomEvent("bibitour:end", { detail: { page: page, modal: modalKey, completed: !!completed } }));
       }
     } catch (e) {}
   }
@@ -1559,8 +1893,10 @@
     ensureDom();
     bind();
     clearForceParam();
-    S.active = true; S.page = page; S.items = items; S.idx = 0; S.el = null; S.hotEl = null;
+    S.active = true; S.page = page; S.modalKey = ""; S.items = items; S.idx = 0; S.el = null; S.hotEl = null;
     S.flags = {};
+    S._lastRectKey = ""; S._lastBubblePos = null;
+    ensureResizeObserver();
     S.prevFocus = document.activeElement || null;
     if (R.root) R.root.hidden = false;
     if (R.bubble) R.bubble.style.visibility = "hidden";
@@ -1607,6 +1943,56 @@
     }
     return false;
   }
+  /* ── [2026.12.27.15] 입력 창(모달) 열림 시 1회 체험 가이드 자동 시작 ─────────── */
+  function startModalTour(key) {
+    if (S.active) return false;
+    var items = modalTourSteps(key);
+    if (!items.length) return false;
+    ensureDom(); bind(); ensureResizeObserver();
+    clearForceParam();
+    S.active = true;
+    S.page = (key === "tax" || key === "feas") ? "map" : "manager";
+    S.modalKey = key;
+    S.items = items; S.idx = 0; S.el = null; S.hotEl = null;
+    S.flags = {};
+    S._lastRectKey = ""; S._lastBubblePos = null;
+    S.prevFocus = document.activeElement || null;
+    if (R.root) R.root.hidden = false;
+    if (R.bubble) R.bubble.style.visibility = "hidden";
+    startTicker();
+    show(0);
+    try { if (R.bubble && R.bubble.focus) R.bubble.focus({ preventScroll: true }); } catch (e) {}
+    try {
+      if (global.dispatchEvent && typeof CustomEvent === "function") {
+        global.dispatchEvent(new CustomEvent("bibitour:start", { detail: { page: S.page, modal: key, auto: true } }));
+      }
+    } catch (e) {}
+    return true;
+  }
+  function modalWatchTick() {
+    if (S.active) return;
+    var key = detectModalTour();
+    if (!key || modalDoneHas(key)) return;
+    if (helpPanelOpen()) return;
+    var pg = detectPage();
+    /* 첫 방문 메인 투어가 아직 안 끝났으면 메인 투어를 먼저 하도록 양보 */
+    if (pg && !lsGet(DONE_KEY[pg]) && !forceParam()) return;
+    if (S._pendingModal === key) return;
+    S._pendingModal = key;
+    setTimeout(function () {
+      if (S.active) { S._pendingModal = null; return; }
+      if (S._pendingModal !== key) return;
+      if (detectModalTour() !== key || modalDoneHas(key)) { S._pendingModal = null; return; }
+      S._pendingModal = null;
+      startModalTour(key);
+    }, 500);
+  }
+  var modalWatchTimer = null;
+  function startModalWatch() {
+    if (modalWatchTimer || typeof setInterval !== "function") return;
+    modalWatchTimer = setInterval(modalWatchTick, 500);
+  }
+
   function watch() {
     if (watchTimer) return;
     var page = detectPage();
@@ -1636,7 +2022,7 @@
     }, 350);
   }
 
-  function initTour() { watch(); }
+  function initTour() { watch(); startModalWatch(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initTour);
   else initTour();
 
@@ -1645,12 +2031,30 @@
     stop: function () { finish(false); },
     isActive: function () { return S.active; },
     isDone: function (p) { var k = DONE_KEY[p || detectPage()]; return !!(k && lsGet(k)); },
-    reset: function (p) { var k = DONE_KEY[p || detectPage()]; if (k) { try { localStorage.removeItem(k); } catch (e) {} } },
+    reset: function (p) {
+      var k = DONE_KEY[p || detectPage()]; if (k) { try { localStorage.removeItem(k); } catch (e) {} }
+      try { localStorage.removeItem(MODAL_DONE_KEY); } catch (e) {}
+    },
+    resetModal: function (k) {
+      try {
+        var o = modalDoneAll();
+        if (k) delete o[k]; else o = {};
+        localStorage.setItem(MODAL_DONE_KEY, JSON.stringify(o));
+      } catch (e) {}
+    },
+    modalDone: modalDoneHas,
+    detectModal: detectModalTour,
+    modalSteps: modalTourSteps,
+    startModal: startModalTour,
+    place: function (first) { place(first); },
+    track: trackDrift,
     page: detectPage,
     buildSteps: buildSteps,
     STEPS: { map: mapSteps() },
     DONE_KEY: DONE_KEY,
+    RESUMED_KEY: RESUME_KEY,
     RESUME_KEY: RESUME_KEY,
+    MODAL_DONE_KEY: MODAL_DONE_KEY,
     current: function () {
       if (!S.active) return null;
       var it = S.items[S.idx] || {};

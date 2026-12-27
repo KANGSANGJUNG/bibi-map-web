@@ -1515,16 +1515,111 @@ def _addr_suggest_score(q, it):
     return score
 
 
-def _addr_suggest_dedupe(items):
-    seen = set()
+# [2026.12.27.15] 주소 표기 정규화 — 시도 약칭↔정식명 통일 · 괄호 부기 제거 · 번지/공백 제거
+_SIDO_OLD_ALIAS = {
+    "강원도": "강원특별자치도", "전라북도": "전북특별자치도", "제주도": "제주특별자치도",
+    "충청북도": "충청북도", "충청남도": "충청남도", "경상북도": "경상북도", "경상남도": "경상남도", "전라남도": "전라남도",
+}
+
+
+def _addr_canon(s):
+    """같은 주소를 가리키는 서로 다른 표기를 하나의 키로 만든다.
+    예) '부산 동래구 사직동 98-8' == '부산광역시 동래구 사직동 98-8번지' == '부산광역시 동래구 사직동 98-8 (사직동)'. """
+    t = str(s or "").strip().lower()
+    if not t:
+        return ""
+    t = re.sub(r"\([^)]*\)", " ", t)          # '(사직동, 사직 쌍예가)' 같은 부기 제거
+    t = re.sub(r"\s+", " ", t).strip()
+    toks = t.split(" ")
+    if toks:
+        head = toks[0]
+        # '부산' → '부산광역시', '서울' → '서울특별시', '경기' → '경기도' …
+        for short, full in _SIDO_SHORT_FULL.items():
+            if head == short or head == full.lower():
+                toks[0] = full.lower()
+                break
+        else:
+            for old, new in _SIDO_OLD_ALIAS.items():
+                if head == old:
+                    toks[0] = new.lower()
+                    break
+    t = " ".join(toks)
+    t = re.sub(r"번지$", "", t)
+    t = re.sub(r"\s+", "", t)
+    t = re.sub(r"[·,]", "", t)
+    # '098' 같은 선행 0 정리 (지번·도로명 번호)
+    t = re.sub(r"(?<!\d)0+(\d)", r"\1", t)
+    return t
+
+
+def _addr_rep_score(it):
+    """같은 주소의 여러 표기 중 화면에 남길 대표 항목 점수(높을수록 좋다)."""
+    title = str(it.get("title") or "")
+    s = 0
+    if not re.search(r"\([^)]*\)", title):
+        s += 2
+    if any(title.startswith(x) for x in _SIDO_SHORT_FULL.values()):
+        s += 2
+    elif any(title.startswith(x) for x in _SIDO_SHORT_FULL.keys()):
+        s += 1
+    if it.get("lat") not in (None, "", 0) and it.get("lng") not in (None, "", 0):
+        s += 1
+    if it.get("kind") == "지번":
+        s += 1
+    return s
+
+
+def _addr_suggest_dedupe(items, q=""):
+    """[2026.12.27.15] 시도 표기 통일 + 괄호/번지/공백 제거 + PNU 정규화 키로 같은 주소는 1줄만.
+    · 주소 항목(지번·도로명): 정규화 주소(또는 PNU)가 같으면 대표 표기 1개만 남긴다.
+    · 장소 항목: 이름이 질의와 맞으면 유지, 같은 주소의 주소 항목이 이미 있으면 제거한다."""
+    qn = re.sub(r"\s+", "", str(q or "")).lower()
+    seen = {}
     out = []
     for it in items:
-        key = (re.sub(r"\s+", "", str(it.get("title") or "")).lower()
-               + "|" + re.sub(r"\s+", "", str(it.get("address") or "")).lower())
-        if key in seen:
+        kind = it.get("kind")
+        addr = str(it.get("address") or "").strip()
+        title = str(it.get("title") or "").strip()
+        name = str(it.get("name") or "").strip()
+        pnu = str(it.get("pnu") or "").strip()
+        if kind == "장소":
+            nm_flat = re.sub(r"\s+", "", name).lower()
+            canon = _addr_canon(addr)
+            name_hit = bool(nm_flat and qn and (nm_flat in qn or qn in nm_flat))
+            pkey = "P|" + (canon or nm_flat) + "|" + nm_flat
+            if pkey in seen:
+                continue
+            # 같은 주소의 주소 항목이 이미 있는데 장소 이름이 질의와 무관하면 숨긴다(같은 주소 1줄)
+            if canon and not name_hit and (("A|" + canon) in seen or ("N|" + canon) in seen):
+                continue
+            seen[pkey] = it
+            if canon:
+                seen["N|" + canon] = it
+            out.append(it)
             continue
-        seen.add(key)
-        out.append(it)
+        # 주소 항목 — PNU가 있으면 PNU를 우선 키로, 없으면 정규화 주소 키
+        canon = _addr_canon(addr or title)
+        keys = []
+        if pnu:
+            keys.append("U|" + pnu)
+        keys.append("A|" + (canon or re.sub(r"\s+", "", title).lower()))
+        prev = None
+        for k in keys:
+            v = seen.get(k)
+            if v is not None and v in out:
+                prev = v
+                break
+        if prev is None:
+            for k in keys:
+                seen[k] = it
+            out.append(it)
+        elif _addr_rep_score(it) > _addr_rep_score(prev):
+            out[out.index(prev)] = it
+            for k, v in list(seen.items()):
+                if v is prev:
+                    seen[k] = it
+            for k in keys:
+                seen[k] = it
     return out
 
 
@@ -1603,7 +1698,7 @@ def _addr_suggest_build(q):
             "sub": f"{kind} 주소 · 사직동 내장 지번좌표", "lat": c.get("lat"), "lng": c.get("lng"),
             "source": "사직동 내장 지번좌표",
         })
-    items = _addr_suggest_dedupe(items)
+    items = _addr_suggest_dedupe(items, q)
     # 관련도 높은 순(동점이면 지번·도로명 주소를 장소보다 앞에)
     kind_rank = {"지번": 0, "도로명": 1, "장소": 2}
     items.sort(key=lambda x: (-_addr_suggest_score(q, x), kind_rank.get(x.get("kind"), 3)))
@@ -8520,6 +8615,21 @@ def _lookup_pipeline(q, host_url=""):
             land["limitations"] = None
     building = find_building(q, found["address"])
     pnu_guess = (found.get("pnu") or "") or (land or {}).get("pnu") or pnu_from_query(found.get("address") or "") or pnu_from_query(q) or ""
+    # [2026.12.27.15] 토지소유정보(VWorld getPossessionAttr) — 실패·키누락·timeout에도 조회 전체는 정상 진행
+    land_ownership = None
+    road_ownership = None
+    if len(pnu_guess) == 19 and pnu_guess.isdigit():
+        try:
+            land_ownership = _vworld_land_ownership(pnu_guess, host_url, (land or {}).get("jimok") or "")
+        except Exception:
+            land_ownership = {"available": False, "pnu": pnu_guess, "reason": "error"}
+        try:
+            road_ownership = _road_owner_note((land or {}).get("jimok") or "", land_ownership)
+        except Exception:
+            road_ownership = None
+    if isinstance(land, dict):
+        land["ownership"] = land_ownership
+        land["road_ownership"] = road_ownership
     building_source = "국토교통부 건축HUB 건축물대장 색인" if building else ""
     building_source_note = ""
     cm_bld = None
@@ -8654,6 +8764,8 @@ def _lookup_pipeline(q, host_url=""):
         "place": found,
         "places": places,
         "land": land,
+        "land_ownership": land_ownership,
+        "road_ownership": road_ownership,
         "building": building,
         "building_history": building_history,
         "building_source": building_source,
@@ -9389,6 +9501,24 @@ def api_broker_index_status():
     return jsonify({"ok": True, **st})
 
 
+# ── [2026.12.27.15] 중개사무소 색인 상태 15초 캐시 — COUNT(*) 풀스캔을 자동완성 응답에서 뗀다 ──
+_BROKER_STATUS_CACHE = {"ts": 0.0, "val": None}
+_BROKER_STATUS_LOCK = threading.Lock()
+
+
+def _broker_status_cached(ttl: float = 15.0):
+    import broker_index
+    now = time.time()
+    with _BROKER_STATUS_LOCK:
+        if _BROKER_STATUS_CACHE["val"] is not None and (now - _BROKER_STATUS_CACHE["ts"]) < ttl:
+            return dict(_BROKER_STATUS_CACHE["val"])
+    st = broker_index.status()
+    with _BROKER_STATUS_LOCK:
+        _BROKER_STATUS_CACHE["ts"] = time.time()
+        _BROKER_STATUS_CACHE["val"] = dict(st)
+    return dict(st)
+
+
 def _live_broker_query(api_key: str, params_extra: dict) -> list[dict]:
     import broker_index
     params = {
@@ -9450,28 +9580,32 @@ def _broker_cache_put(key, payload):
 
 @app.get("/api/broker_suggest")
 def api_broker_suggest():
-    """Fast partial-match autocomplete across office_name, broker_name(개공), reg_no, and agent names."""
+    """[2026.12.27.15] 초고속 자동완성 — 로컬 FTS5 bigram 색인만 즉시 조회(느린 data.go.kr live 폴백 절대 금지)."""
     import broker_index
+    t0 = time.time()
     q = (request.args.get("q") or "").strip()
     if not q:
-        return jsonify({"ok": True, "items": [], "index": broker_index.status()})
+        return jsonify({"ok": True, "items": [], "source": "empty", "fallback_blocked": True, "index": _broker_status_cached()})
     ck = "suggest:" + q
     hit = _broker_cache_get(ck)
     if hit is not None:
-        return jsonify({"ok": True, "items": hit, "source": "vworld" if hit else "empty", "cached": True, "index": broker_index.status()})
+        return jsonify({"ok": True, "items": hit, "source": "vworld" if hit else "empty", "cached": True,
+                        "fallback_blocked": True, "ms": round((time.time() - t0) * 1000, 1), "index": _broker_status_cached()})
     items = broker_index.search(q, limit=15, include_agents=False)
     # [2026.12.27.14] 색인 준비 중(빈 결과)은 캐시하지 않는다 — 색인이 준비되면 바로 보이게.
     if items:
         _broker_cache_put(ck, items)
-    st = broker_index.status()
-    return jsonify({"ok": True, "items": items, "source": "vworld" if items else "empty", "cached": False, "index": st})
+    return jsonify({"ok": True, "items": items, "source": "vworld" if items else "empty", "cached": False,
+                    "fallback_blocked": True, "ms": round((time.time() - t0) * 1000, 1), "index": _broker_status_cached()})
 
 
 @app.get("/api/broker_search")
 def api_broker_search():
-    """공인중개사 사무소 + 개공/소공/보조원 검색 (브이월드 전국 105,740개 사무소 + 177,976명 종사자)"""
+    """공인중개사 사무소 + 개공/소공/보조원 검색 (브이월드 전국 105,740개 사무소 + 177,976명 종사자).
+    [2026.12.27.15] 로컬 FTS5 색인 우선 → 로컬 0건일 때만 data.go.kr live 폴백."""
     import re
     import broker_index
+    t0 = time.time()
     q = (request.args.get("q") or "").strip()
     live_only = request.args.get("live") == "1"
     if not q:
@@ -9479,31 +9613,27 @@ def api_broker_search():
     ck = "search:" + ("live:" if live_only else "idx:") + q
     hit = _broker_cache_get(ck)
     if hit is not None:
-        return jsonify({"ok": True, "items": hit.get("items") or [], "source": hit.get("source") or "vworld", "cached": True, "index": broker_index.status()})
+        return jsonify({"ok": True, "items": hit.get("items") or [], "source": hit.get("source") or "vworld", "cached": True,
+                        "ms": round((time.time() - t0) * 1000, 1), "index": _broker_status_cached()})
     try:
         is_reg = bool(re.search(r"\d{4,}-\d{2,}-\d{2,}", q) or re.match(r"^[가-힣A-Za-z]?\d{3,}-\d{2,}", q))
         if is_reg:
             one = broker_index.get_office(q)
             if one:
                 _broker_cache_put(ck, {"items": [one], "source": "vworld"})
-                return jsonify({"ok": True, "items": [one], "source": "vworld", "cached": False, "index": broker_index.status()})
+                return jsonify({"ok": True, "items": [one], "source": "vworld", "cached": False,
+                                "ms": round((time.time() - t0) * 1000, 1), "index": _broker_status_cached()})
 
-        if not live_only:
-            idx_items = broker_index.search(q, limit=20, include_agents=True)
-            if idx_items:
-                _broker_cache_put(ck, {"items": idx_items, "source": "vworld"})
-                return jsonify({"ok": True, "items": idx_items, "source": "vworld", "cached": False, "index": broker_index.status()})
-        else:
-            # live=1이라도 브이월드 DB에 등록번호가 있으면 개별 구성원(agents) 포함해 우선 반환
-            idx_items = broker_index.search(q, limit=10, include_agents=True)
-            if idx_items:
-                _broker_cache_put(ck, {"items": idx_items, "source": "vworld"})
-                return jsonify({"ok": True, "items": idx_items, "source": "vworld", "cached": False, "index": broker_index.status()})
+        idx_items = broker_index.search(q, limit=(10 if live_only else 20), include_agents=True)
+        if idx_items:
+            _broker_cache_put(ck, {"items": idx_items, "source": "vworld"})
+            return jsonify({"ok": True, "items": idx_items, "source": "vworld", "cached": False,
+                            "ms": round((time.time() - t0) * 1000, 1), "index": _broker_status_cached()})
 
-        # Fallback: data.go.kr live API (신규 개설 사무소 대비)
+        # Fallback: data.go.kr live API — 로컬 색인 0건일 때만(수동 검색 전용, 자동완성은 호출하지 않는다)
         api_key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
         if not api_key:
-            return jsonify({"ok": True, "items": [], "source": "vworld", "index": broker_index.status()})
+            return jsonify({"ok": True, "items": [], "source": "vworld", "ms": round((time.time() - t0) * 1000, 1), "index": _broker_status_cached()})
         if is_reg:
             items = _live_broker_query(api_key, {"estblRegNo": q})
             src_live = "live"
@@ -9531,7 +9661,8 @@ def api_broker_search():
             src_live = "live"
         if items:
             _broker_cache_put(ck, {"items": items, "source": src_live})
-        return jsonify({"ok": True, "items": items, "source": src_live, "cached": False, "index": broker_index.status()})
+        return jsonify({"ok": True, "items": items, "source": src_live, "cached": False,
+                        "ms": round((time.time() - t0) * 1000, 1), "index": _broker_status_cached()})
     except Exception as e:
         return jsonify({"ok": False, "error": f"사무소 조회 중 오류: {e}", "items": []}), 200
 
@@ -9616,6 +9747,221 @@ def _vworld_parcel_at(lat, lng, host_url=""):
     except Exception:
         pass
     return out
+
+
+# ── [2026.12.27.15] 토지소유정보 (브이월드 국가중점 API getPossessionAttr) ──────────────
+LAND_OWNERSHIP_TTL_SEC = 30 * 86400
+LAND_OWNERSHIP_EMPTY_TTL_SEC = 6 * 3600
+
+
+def _vworld_domain(host_url=""):
+    domain = (
+        os.environ.get("VWORLD_DOMAIN")
+        or (host_url or "").rstrip("/")
+        or "https://port-0-bibi-map-web-my178dkee9a4d1e2.sel3.cloudtype.app"
+    ).strip()
+    if domain.startswith("http://") and ".cloudtype.app" in domain:
+        domain = "https://" + domain[len("http://"):]
+    return domain
+
+
+def _landown_walk_fields(obj, depth=0):
+    """응답 JSON에서 소유정보 목록(field 배열)을 방어적으로 찾는다(응답 래퍼 구조가 바뀌어도 동작)."""
+    if depth > 6 or obj is None:
+        return None
+    if isinstance(obj, list):
+        for x in obj:
+            got = _landown_walk_fields(x, depth + 1)
+            if got is not None:
+                return got
+        return None
+    if not isinstance(obj, dict):
+        return None
+    for k in ("field", "fields", "items", "item", "resultList"):
+        v = obj.get(k)
+        if isinstance(v, list) and v and isinstance(v[0], dict):
+            if any(kk in v[0] for kk in ("posesnSeCodeNm", "posesnSeCode", "ownshipChgCauseCodeNm", "ownshipChgDe", "cnrsPsnCo", "pnu", "lndcgrCodeNm")):
+                return v
+        if isinstance(v, dict):
+            got = _landown_walk_fields(v, depth + 1)
+            if got is not None:
+                return got
+    for k, v in obj.items():
+        if k in ("field", "fields", "items", "item", "resultList"):
+            continue
+        if isinstance(v, (dict, list)):
+            got = _landown_walk_fields(v, depth + 1)
+            if got is not None:
+                return got
+    return None
+
+
+def _landown_fmt_date(raw):
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    digits = re.sub(r"[^0-9]", "", s)
+    if len(digits) == 8:
+        return f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}"
+    if len(digits) == 4 and digits.isdigit():
+        return digits
+    return s
+
+
+def _landown_classify(owner_kind):
+    """소유구분 문자열 → 공공(국·공유지) / 개인 / 법인 / 기타 판별."""
+    s = str(owner_kind or "").replace(" ", "")
+    if not s:
+        return {"is_public": None, "owner_class": "unknown", "label": ""}
+    pub_keys = ("국유", "국가", "정부", "공유", "시도유지", "시·도유지", "시군구유", "시·군·구유", "구유", "군유", "도유", "지자체", "공공", "한국토지주택공사", "LH", "한국도로공사")
+    if any(k in s for k in pub_keys):
+        return {"is_public": True, "owner_class": "public", "label": f"{s} · 국·공유지"}
+    if "개인" in s:
+        return {"is_public": False, "owner_class": "private", "label": f"{s} · 사유지"}
+    if any(k in s for k in ("법인", "종교", "학교", "사단", "재단", "회사", "단체")):
+        return {"is_public": False, "owner_class": "corporate", "label": f"{s} · 민간(법인·단체)"}
+    if "외국" in s:
+        return {"is_public": False, "owner_class": "foreign", "label": s}
+    return {"is_public": False, "owner_class": "other", "label": s}
+
+
+def _vworld_land_ownership(pnu, host_url="", jimok=""):
+    """[2026.12.27.15] 토지소유정보 — 소유구분·소유권변동일자·변동원인·공유인수·거주지구분.
+    개인 실명 등 개인정보는 API가 제공하지 않는다. 실패·키누락·timeout 시에도 예외를 밖으로 내지 않는다."""
+    pnu = str(pnu or "").strip()
+    out = {"available": False, "pnu": pnu, "reason": ""}
+    if len(pnu) != 19 or not pnu.isdigit():
+        out["reason"] = "no_pnu"
+        return out
+    key = f"landown:v1:{pnu}"
+    hit = _cache_read(key, LAND_OWNERSHIP_TTL_SEC)
+    if isinstance(hit, dict) and hit.get("available"):
+        return hit
+    ehit = _cache_read(key + ":empty", LAND_OWNERSHIP_EMPTY_TTL_SEC)
+    if isinstance(ehit, dict):
+        return ehit
+    vkey = (os.environ.get("VWORLD_API_KEY") or "").strip()
+    if not vkey:
+        out["reason"] = "no_key"
+        return out
+    try:
+        domain = _vworld_domain(host_url)
+        r = requests.get(
+            "https://api.vworld.kr/ned/data/getPossessionAttr",
+            params={
+                "key": vkey,
+                "domain": domain,
+                "pnu": pnu,
+                "format": "json",
+                "numOfRows": "20",
+                "pageNo": "1",
+            },
+            headers={"Referer": domain + "/", "User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+            timeout=6,
+        )
+        if r.status_code != 200:
+            out["reason"] = f"http_{r.status_code}"
+            return out
+        try:
+            data = r.json()
+        except Exception:
+            out["reason"] = "bad_json"
+            return out
+        fields = _landown_walk_fields(data)
+        if not fields:
+            res_code = ""
+            try:
+                res_code = str(((data.get("response") or {}).get("status")) or data.get("resultCode") or "")
+            except Exception:
+                pass
+            if res_code and res_code not in ("OK", "00", "0", "NORMAL_CODE"):
+                out["reason"] = "api_" + res_code[:20]
+            else:
+                out["reason"] = "empty"
+                _cache_write(key + ":empty", out)  # 빈 응답은 6시간만 캐시
+            return out
+        rows = []
+        for f in fields:
+            if not isinstance(f, dict):
+                continue
+            rows.append({
+                "소유구분": str(f.get("posesnSeCodeNm") or "").strip(),
+                "소유권변동일자": _landown_fmt_date(f.get("ownshipChgDe")),
+                "소유권변동원인": str(f.get("ownshipChgCauseCodeNm") or "").strip(),
+                "공유인수": str(f.get("cnrsPsnCo") if f.get("cnrsPsnCo") is not None else "").strip(),
+                "거주지구분": str(f.get("resdncSeCodeNm") or "").strip(),
+                "국가기관구분": str(f.get("nationInsttSeCodeNm") or "").strip(),
+                "공유인일련번호": str(f.get("cnrsPsnSn") or "").strip(),
+                "지목": str(f.get("lndcgrCodeNm") or "").strip(),
+                "면적": str(f.get("ndpclAr") if f.get("ndpclAr") is not None else "").strip(),
+                "대장구분": str(f.get("regstrSeCodeNm") or "").strip(),
+                "기준일": _landown_fmt_date(f.get("lastUpdtDt")),
+            })
+        first = rows[0]
+        owner_kind = first["소유구분"]
+        cls = _landown_classify(owner_kind)
+        cnrs_list = []
+        try:
+            cnrs_list = sorted({int(float(x["공유인수"])) for x in rows if str(x.get("공유인수") or "").strip() not in ("",) and float(x["공유인수"]) > 0})
+        except Exception:
+            cnrs_list = []
+        cnrs_n = max(cnrs_list) if cnrs_list else (len(rows) if len(rows) > 1 else 0)
+        out = {
+            "available": True,
+            "pnu": pnu,
+            "source": "VWorld 국가중점 API getPossessionAttr (국토교통부 토지소유정보)",
+            "소유구분": owner_kind,
+            "소유권변동일자": first["소유권변동일자"],
+            "소유권변동원인": first["소유권변동원인"],
+            "공유인수": first["공유인수"] or (str(cnrs_n) if cnrs_n else "0"),
+            "공유인수합계": cnrs_n,
+            "거주지구분": first["거주지구분"],
+            "국가기관구분": first["국가기관구분"],
+            "지목": first["지목"],
+            "면적": first["면적"],
+            "대장구분": first["대장구분"],
+            "기준일": first["기준일"],
+            "is_public": cls["is_public"],
+            "owner_class": cls["owner_class"],
+            "owner_label": cls["label"],
+            "rows": rows[:20],
+            "row_count": len(rows),
+            "identity_note": "개인 실명은 공개되지 않습니다(토지소유정보 API).",
+        }
+        _cache_write(key, out)
+        return out
+    except requests.Timeout:
+        out["reason"] = "timeout"
+        return out
+    except Exception as e:
+        out["reason"] = "error:" + str(e)[:60]
+        return out
+
+
+def _road_owner_note(jimok, ownership):
+    """지목이 도로인 필지: 개인 사도 vs 국·공유지 판별 안내(토지소유정보 기반)."""
+    jk = str(jimok or "").strip()
+    if jk not in ("도로", "도") and not jk.startswith("도로"):
+        return None
+    if not isinstance(ownership, dict) or not ownership.get("available"):
+        return {"kind": "road", "verdict": "unknown", "text": "지목이 도로인 필지 — 토지소유정보를 불러오지 못해 국·공유지/개인 사도 여부는 확인하지 못했습니다."}
+    cls = ownership.get("owner_class")
+    owner = ownership.get("소유구분") or "-"
+    if ownership.get("is_public") is True:
+        return {"kind": "road", "verdict": "public", "owner": owner, "text": f"국·공유지(소유구분: {owner}) — 개인 사도가 아닌 공공 도로로 보입니다."}
+    if cls in ("private", "corporate", "foreign", "other"):
+        return {"kind": "road", "verdict": "private", "owner": owner, "text": f"개인/민간 소유(소유구분: {owner}) — 개인 사도(사유 도로)일 수 있어 통행권·진입로 확인이 필요합니다."}
+    return {"kind": "road", "verdict": "unknown", "owner": owner, "text": f"소유구분 {owner} — 도로 통행권 확인이 필요합니다."}
+
+
+@app.get("/api/land_ownership")
+def api_land_ownership():
+    """[2026.12.27.15] 토지소유정보 단독 조회(선택 · /api/lookup 실패 시 보완용)."""
+    pnu = (request.args.get("pnu") or "").strip()
+    if len(pnu) != 19 or not pnu.isdigit():
+        return jsonify({"ok": False, "error": "PNU(19자리)가 필요합니다."}), 400
+    o = _vworld_land_ownership(pnu, request.host_url)
+    return jsonify({"ok": True, "pnu": pnu, "ownership": o, "road_ownership": _road_owner_note(request.args.get("jimok") or "", o)})
 
 
 @app.get("/api/manager/geocode")

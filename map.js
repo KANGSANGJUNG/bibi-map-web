@@ -588,6 +588,8 @@ function buildCustomParcel(query, hint) {
     listingMeta: null,
     aptCommercial: null,
     shopHouse: null,
+    landOwnership: null,
+    roadOwnership: null,
     feasibility: { far: "-", bcr: "-", estFloor: "용도지역 기준 확인 필요", yield: "개별 검토 필요" }
   };
 }
@@ -2674,7 +2676,9 @@ function renderSidebar() {
           <div><div class="kv-label">용도지역</div><div class="kv-val">${p.zone}</div></div>
           <div><div class="kv-label">접도 조건</div><div class="kv-val">${p.roadCond}</div></div>
         </div>
+        ${renderRoadOwnershipNote(p)}
       </div>
+      ${renderLandOwnershipCard(p)}
       ${renderLandPlanSection(p)}
       ${isBuildingOnlyRegistry(p) ? "" : registryQuickBarHtml(p)}
     `;
@@ -3617,6 +3621,61 @@ function renderLandPlanCards(p, d) {
       <button type="button" class="ord-link ext-link-btn" data-ext-url="${escapeHtml(d.eum_url || p.eumUrl || "https://www.eum.go.kr/web/ar/lu/luLandDet.jsp")}" data-ext-label="토지이음 토지이용계획 원문">토지이음 토지이용계획 원문 ↗</button>
       <div class="lp-note">※ 토지이음·지자체 공부는 법적 효력이 없는 참고 자료입니다. 토지이용계획확인서 발급(정부24) 또는 해당 구청 건축과·도시계획과에서 최종 확인하세요. 자료원: 토지이음(eum.go.kr) · 법제처 OPEN LAW MCP(law.go.kr)</div>
     </div>`;
+}
+
+/* ── [2026.12.27.15] 토지 탭 토지소유정보 카드 (VWorld getPossessionAttr) ── */
+function renderRoadOwnershipNote(p) {
+  const ro = p && p.roadOwnership;
+  if (!ro || !ro.text) return "";
+  const cls = ro.verdict === "public" ? "public" : (ro.verdict === "private" ? "private" : "unknown");
+  const icon = ro.verdict === "public" ? "🏛️" : (ro.verdict === "private" ? "⚠" : "☐");
+  return `<div class="road-owner-note ${cls}">${icon} 도로 필지 소유 판별: ${escapeHtml(ro.text)}</div>`;
+}
+
+function renderLandOwnershipCard(p) {
+  const o = p && p.landOwnership;
+  const ro = p && p.roadOwnership;
+  const roadTxt = (ro && ro.text) ? `<div class="lp-owner-road">${escapeHtml(ro.text)}</div>` : "";
+  if (!o || !o.available) {
+    const reasonMap = {
+      no_key: "서버에 브이월드 인증키(VWORLD_API_KEY)가 없어 토지소유정보를 조회하지 못했습니다.",
+      timeout: "브이월드 토지소유정보 응답이 늦어 시간 초과되었습니다.",
+      empty: "이 필지의 토지소유정보가 브이월드에 등록되어 있지 않습니다.",
+      no_pnu: "필지번호(PNU)를 확인하지 못해 토지소유정보를 조회하지 못했습니다.",
+    };
+    const reason = (o && o.reason) || "";
+    const msg = reasonMap[reason] || ((o && o.reason && String(o.reason).indexOf("http_") === 0 || String(reason).indexOf("api_") === 0)
+      ? "브이월드 토지소유정보를 불러오지 못했습니다. 잠시 후 ↻ 새로고침으로 다시 시도해 보세요."
+      : (reason ? "토지소유정보를 불러오지 못했습니다." : "토지소유정보가 없습니다."));
+    return `<div class="info-card" id="landOwnCard">
+      <h3>토지소유정보 <small>국토교통부 토지소유정보</small></h3>
+      <div class="lp-owner-empty">${escapeHtml(msg)}</div>
+      ${roadTxt}
+      <div class="lp-note">자료원: VWorld 국가중점 API getPossessionAttr · 개인 실명은 공개되지 않습니다.</div>
+    </div>`;
+  }
+  const ownerKind = String(o["소유구분"] || "").trim() || "확인 안 됨";
+  const cls = o.owner_class === "public" ? "public" : (o.owner_class === "private" ? "private" : (o.owner_class === "corporate" ? "corporate" : "other"));
+  const badge = o.is_public === true ? "국·공유지" : (o.is_public === false ? "사유지" : "구분 확인 필요");
+  const cn = Number(o["공유인수합계"] || o["공유인수"] || 0);
+  const cnText = cn > 1 ? `${cn}명 공유` : (cn === 1 ? "1인 단독 소유" : ((o.row_count || 0) > 1 ? `${o.row_count}명 공유` : "단독 소유(공유인수 0)"));
+  const chgDate = o["소유권변동일자"] || "-";
+  const chgCause = o["소유권변동원인"] || "-";
+  const resdnc = o["거주지구분"] || "-";
+  const etc = [o["대장구분"], o["지목"]].filter(Boolean).join(" · ");
+  return `<div class="info-card" id="landOwnCard">
+    <h3>토지소유정보 <small>국토교통부 · 브이월드</small></h3>
+    <div class="kv-grid">
+      <div><div class="kv-label">소유구분</div><div class="kv-val">${escapeHtml(ownerKind)} <span class="owner-badge ${cls}">${badge}</span></div></div>
+      <div><div class="kv-label">소유권 변동일자</div><div class="kv-val">${escapeHtml(chgDate)}</div></div>
+      <div><div class="kv-label">소유권 변동원인</div><div class="kv-val">${escapeHtml(chgCause)}</div></div>
+      <div><div class="kv-label">공유인수 <small>공유자 수</small></div><div class="kv-val">${escapeHtml(cnText)}</div></div>
+      <div><div class="kv-label">거주지구분</div><div class="kv-val">${escapeHtml(resdnc)}</div></div>
+      ${etc ? `<div><div class="kv-label">대장구분 · 지목</div><div class="kv-val">${escapeHtml(etc)}</div></div>` : ""}
+    </div>
+    ${roadTxt}
+    <div class="lp-note">자료원: VWorld 국가중점 API getPossessionAttr(국토교통부 토지소유정보)${o["기준일"] ? ` · 기준일 ${escapeHtml(o["기준일"])}` : ""} · ${escapeHtml(o.identity_note || "개인 실명은 공개되지 않습니다.")}</div>
+  </div>`;
 }
 
 function renderLandPlanSection(p) {
@@ -4883,6 +4942,9 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
         if (ld.trend) custom.trend = ld.trend;
         if (ld.trend_labels) custom.trendLabels = ld.trend_labels;
       }
+      /* [2026.12.27.15] 토지소유정보(VWorld getPossessionAttr) + 도로 필지 국·공유지/개인 사도 판별 */
+      custom.landOwnership = data.land_ownership || (ld && ld.ownership) || null;
+      custom.roadOwnership = data.road_ownership || (ld && ld.road_ownership) || null;
       if (!custom.pnu && typeof data.pnu === "string" && /^\d{19}$/.test(data.pnu)) custom.pnu = data.pnu;
       if (!custom.pnu && data.place && typeof data.place.pnu === "string" && /^\d{19}$/.test(data.place.pnu)) custom.pnu = data.place.pnu;
       const qpForPnu = quickResolved || _pendingQuickParcel;

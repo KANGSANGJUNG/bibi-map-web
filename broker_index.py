@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import io
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -23,7 +24,8 @@ DATA_DIR = os.path.join(BASE_DIR, "data")
 OFFICES_ZIP = os.path.join(DATA_DIR, "vworld_offices.zip")
 AGENTS_ZIP = os.path.join(DATA_DIR, "vworld_agents.zip")
 INDEX_PATH = os.environ.get("BROKER_INDEX_PATH") or "/tmp/bibi_broker_index.sqlite"
-INDEX_SCHEMA_VER = "vworld-2"
+# [2026.12.27.15] vworld-3: FTS5 문자 2-gram(bigram) 색인 추가 — 부분 일치(2글자 포함) 초고속 검색
+INDEX_SCHEMA_VER = "vworld-3-fts"
 
 _lock = threading.Lock()
 _sync_state: dict[str, Any] = {
@@ -82,6 +84,13 @@ def _connect() -> sqlite3.Connection:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_brokers_broker ON brokers(broker_name)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_agents_reg ON broker_agents(reg_no)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_agents_name ON broker_agents(name)")
+    # [2026.12.27.15] 초고속 부분일치 검색용 FTS5 bigram 색인 (FTS5 미지원 SQLite면 조용히 건너뛴다)
+    try:
+        conn.execute(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS broker_fts USING fts5(reg_no UNINDEXED, grams, tokenize='unicode61 remove_diacritics 0')"
+        )
+    except Exception:
+        pass
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS meta (
@@ -231,18 +240,54 @@ def _read_csv_from_zip(path: str):
         yield row
 
 
+def _bigrams(s: str) -> str:
+    """[2026.12.27.15] 문자열 → 겹치는 문자 2-gram 토큰열 (예: '비비공인' → '비비 비공 공인')."""
+    t = re.sub(r"[^0-9a-z가-힣]", "", str(s or "").lower())
+    if len(t) < 2:
+        return ""
+    return " ".join(t[i:i + 2] for i in range(len(t) - 1))
+
+
+def _fts_query(q: str) -> str:
+    """질의 → FTS5 구문(phrase) 질의. 공백으로 나뉜 각 단어는 bigram 구문으로 묶고 AND 로 연결한다."""
+    q = re.sub(r"\s+", " ", str(q or "").strip().lower())
+    phrases = []
+    for tok in q.split(" "):
+        ph = _bigrams(tok)
+        if not ph:
+            continue
+        # _bigrams 결과는 [0-9a-z가-힣]{2} 토큰만 포함하므로 따옴표 안전
+        phrases.append('"' + ph + '"')
+    return " AND ".join(phrases)
+
+
 def _build_from_vworld_zips() -> None:
     if not (os.path.exists(OFFICES_ZIP) and os.path.exists(AGENTS_ZIP)):
         raise FileNotFoundError("vworld_offices.zip / vworld_agents.zip missing")
 
     conn = _connect()
+    fts_enabled = True
+    try:
+        try:
+            conn.execute(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS broker_fts USING fts5(reg_no UNINDEXED, grams, tokenize='unicode61 remove_diacritics 0')"
+            )
+        except Exception:
+            fts_enabled = False
+    finally:
+        pass
     try:
         conn.execute("DELETE FROM brokers")
         conn.execute("DELETE FROM broker_agents")
+        try:
+            conn.execute("DELETE FROM broker_fts")
+        except Exception:
+            pass
         conn.commit()
 
         # 1) Load agents first to aggregate counts & representative broker_type
         agent_rows = []
+        agent_names_by_reg: dict[str, list[str]] = {}
         aff_map: dict[str, int] = {}
         ast_map: dict[str, int] = {}
         rep_type_map: dict[str, str] = {}
@@ -270,6 +315,8 @@ def _build_from_vworld_zips() -> None:
             elif role_label == "중개보조원":
                 ast_map[reg_no] = ast_map.get(reg_no, 0) + 1
             agent_rows.append((reg_no, name, role_label, kind_name, pos_name, cert_no, cert_ymd, ref_date))
+            if name:
+                agent_names_by_reg.setdefault(reg_no, []).append(name)
 
         conn.executemany(
             """
@@ -284,6 +331,7 @@ def _build_from_vworld_zips() -> None:
 
         # 2) Load offices
         office_rows = []
+        fts_by_reg: dict[str, str] = {}
         for row in _read_csv_from_zip(OFFICES_ZIP):
             if len(row) < 14:
                 continue
@@ -323,6 +371,15 @@ def _build_from_vworld_zips() -> None:
                 "",
                 ref_date,
             ))
+            # [2026.12.27.15] bigram 검색 문자열: 사무소명 · 대표자명 · 종사자명 (각각 'sep' 토큰으로 분리)
+            if fts_enabled:
+                parts = [_bigrams(office_name), _bigrams(broker_name)]
+                for nm in agent_names_by_reg.get(reg_no, []):
+                    parts.append(_bigrams(nm))
+                grams = " sep ".join(p for p in parts if p)
+                if grams:
+                    # [2026.12.27.15] 같은 등록번호가 중복 행으로 들어와도 FTS 문서는 1개만 (사무소 수 = 문서 수)
+                    fts_by_reg[reg_no] = grams
 
         conn.executemany(
             """
@@ -334,12 +391,25 @@ def _build_from_vworld_zips() -> None:
             """,
             office_rows,
         )
+        fts_rows = list(fts_by_reg.items())
+        if fts_enabled and fts_rows:
+            conn.executemany("INSERT INTO broker_fts(reg_no, grams) VALUES(?, ?)", fts_rows)
+            try:
+                conn.execute("INSERT INTO broker_fts(broker_fts) VALUES('optimize')")
+            except Exception:
+                pass
         _set_meta(conn, "schema_ver", INDEX_SCHEMA_VER)
         _set_meta(conn, "source", "vworld")
         _set_meta(conn, "ref_date", newest_ref)
         _set_meta(conn, "last_sync_ts", str(time.time()))
         _set_meta(conn, "agent_count", str(len(agent_rows)))
         conn.commit()
+        # [2026.12.27.15] 적재 직후 WAL 을 본 DB 로 합쳐 첫 검색(콜드) 지연을 줄인다
+        try:
+            conn.execute("PRAGMA optimize")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
         with _lock:
             _sync_state["progress"] = len(office_rows)
             _sync_state["total"] = len(office_rows)
@@ -459,50 +529,199 @@ def get_office(reg_no: str) -> dict[str, Any] | None:
         conn.close()
 
 
+def _agents_for_regs(conn: sqlite3.Connection, regs: list[str]) -> dict[str, list[dict[str, str]]]:
+    """여러 사무소의 종사자 명단을 한 번에 조회한다(등록번호 IN ...)."""
+    out: dict[str, list[dict[str, str]]] = {}
+    if not regs:
+        return out
+    marks = ",".join("?" for _ in regs)
+    rows = conn.execute(
+        f"""
+        SELECT reg_no, name, role_label, kind_name, position_name, cert_no, cert_ymd
+        FROM broker_agents
+        WHERE reg_no IN ({marks})
+        ORDER BY
+            CASE role_label
+                WHEN '대표(개공)' THEN 0
+                WHEN '소속공인중개사' THEN 1
+                WHEN '중개보조원' THEN 2
+                ELSE 3
+            END,
+            name ASC
+        """,
+        tuple(regs),
+    ).fetchall()
+    for r in rows:
+        out.setdefault(r["reg_no"], []).append({
+            "name": r["name"] or "",
+            "role": r["role_label"] or "",
+            "kind": r["kind_name"] or "",
+            "position": r["position_name"] or "",
+            "cert_no": r["cert_no"] or "",
+            "cert_ymd": r["cert_ymd"] or "",
+        })
+    return out
+
+
+def _search_like(conn: sqlite3.Connection, q: str, limit: int, include_agents: bool) -> list[dict[str, Any]]:
+    """FTS5를 쓸 수 없을 때의 기존 LIKE 검색(폴백)."""
+    like = f"%{q}%"
+    prefix = f"{q}%"
+    rows = conn.execute(
+        """
+        SELECT b.*,
+            (
+                SELECT GROUP_CONCAT(DISTINCT a2.name || '(' || a2.role_label || ')')
+                FROM broker_agents a2
+                WHERE a2.reg_no = b.reg_no AND a2.name LIKE ?
+            ) AS matched_agents,
+            CASE
+                WHEN b.office_name = ? THEN 0
+                WHEN b.broker_name = ? THEN 1
+                WHEN b.reg_no = ? THEN 2
+                WHEN b.office_name LIKE ? THEN 3
+                WHEN b.office_name LIKE ? THEN 4
+                WHEN b.broker_name LIKE ? THEN 5
+                WHEN b.broker_name LIKE ? THEN 6
+                WHEN b.reg_no LIKE ? THEN 7
+                ELSE 8
+            END AS rank_score,
+            CASE WHEN b.status_name = '영업중' THEN 0 ELSE 1 END AS st_score
+        FROM brokers b
+        WHERE b.office_name LIKE ?
+           OR b.broker_name LIKE ?
+           OR b.reg_no LIKE ?
+           OR EXISTS (SELECT 1 FROM broker_agents a WHERE a.reg_no = b.reg_no AND a.name LIKE ?)
+        ORDER BY st_score ASC, rank_score ASC, b.office_name ASC
+        LIMIT ?
+        """,
+        (like, q, q, q, prefix, like, prefix, like, like, like, like, like, like, max(1, min(limit, 50))),
+    ).fetchall()
+    out = []
+    for r in rows:
+        item = _row_to_item(conn, r, include_agents=include_agents)
+        ma = r["matched_agents"] or ""
+        if ma and q not in (item["office_name"] + item["broker_name"] + item["reg_no"]):
+            item["matched_agents"] = ma
+        out.append(item)
+    return out
+
+
+def _candidate_regs(conn: sqlite3.Connection, q: str, limit_c: int = 500) -> list[str]:
+    """FTS5 bigram 색인으로 후보 등록번호를 모은다(초고속). 등록번호 질의는 PK 범위 검색도 함께."""
+    regs: list[str] = []
+    seen: set[str] = set()
+    fq = _fts_query(q)
+    if fq:
+        try:
+            for (rn,) in conn.execute(
+                "SELECT reg_no FROM broker_fts WHERE broker_fts MATCH ? LIMIT ?", (fq, limit_c)
+            ).fetchall():
+                rn = str(rn or "")
+                if rn and rn not in seen:
+                    seen.add(rn)
+                    regs.append(rn)
+        except Exception:
+            return []
+    # 등록번호 접두·부분 일치 (예: 26260, 26260-2026)
+    qflat = re.sub(r"\s+", "", q)
+    if re.search(r"\d", qflat):
+        try:
+            upper = qflat[:-1] + chr(ord(qflat[-1]) + 1) if qflat else qflat
+            for (rn,) in conn.execute(
+                "SELECT reg_no FROM brokers WHERE reg_no >= ? AND reg_no < ? LIMIT 200", (qflat, upper)
+            ).fetchall():
+                rn = str(rn or "")
+                if rn and rn not in seen:
+                    seen.add(rn)
+                    regs.append(rn)
+        except Exception:
+            pass
+    return regs
+
+
 def search(q: str, limit: int = 20, include_agents: bool = False) -> list[dict[str, Any]]:
+    """[2026.12.27.15] FTS5 bigram 색인 기반 부분 일치 검색 (사무소명·대표자명·등록번호·종사자명)."""
     q = (q or "").strip()
     if not q:
         return []
     ensure_loaded_sync()
-    like = f"%{q}%"
-    prefix = f"{q}%"
     conn = _connect()
     try:
+        # 표(FTS5)가 없거나 1글자 질의면 기존 LIKE 폴백
+        has_fts = False
+        try:
+            has_fts = bool(conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='broker_fts'"
+            ).fetchone())
+        except Exception:
+            has_fts = False
+        qflat_chk = re.sub(r"\s+", "", q)
+        if not has_fts or len(qflat_chk) < 2:
+            return _search_like(conn, q, limit, include_agents)
+
+        qn = re.sub(r"\s+", " ", q.lower()).strip()
+        terms = [t for t in qn.split(" ") if t]
+        qflat = re.sub(r"\s+", "", qn)
+        regs = _candidate_regs(conn, q)
+        if not regs:
+            return []
+        regs = regs[:500]
+        marks = ",".join("?" for _ in regs)
         rows = conn.execute(
-            """
-            SELECT b.*,
-                (
-                    SELECT GROUP_CONCAT(DISTINCT a2.name || '(' || a2.role_label || ')')
-                    FROM broker_agents a2
-                    WHERE a2.reg_no = b.reg_no AND a2.name LIKE ?
-                ) AS matched_agents,
-                CASE
-                    WHEN b.office_name = ? THEN 0
-                    WHEN b.broker_name = ? THEN 1
-                    WHEN b.reg_no = ? THEN 2
-                    WHEN b.office_name LIKE ? THEN 3
-                    WHEN b.office_name LIKE ? THEN 4
-                    WHEN b.broker_name LIKE ? THEN 5
-                    WHEN b.broker_name LIKE ? THEN 6
-                    WHEN b.reg_no LIKE ? THEN 7
-                    ELSE 8
-                END AS rank_score,
-                CASE WHEN b.status_name = '영업중' THEN 0 ELSE 1 END AS st_score
-            FROM brokers b
-            WHERE b.office_name LIKE ?
-               OR b.broker_name LIKE ?
-               OR b.reg_no LIKE ?
-               OR EXISTS (SELECT 1 FROM broker_agents a WHERE a.reg_no = b.reg_no AND a.name LIKE ?)
-            ORDER BY st_score ASC, rank_score ASC, b.office_name ASC
-            LIMIT ?
-            """,
-            (like, q, q, q, prefix, like, prefix, like, like, like, like, like, like, max(1, min(limit, 50))),
+            f"SELECT * FROM brokers WHERE reg_no IN ({marks})", tuple(regs)
         ).fetchall()
-        out = []
+        agents_map = _agents_for_regs(conn, [r["reg_no"] for r in rows])
+
+        def _has_all(val: str) -> bool:
+            v = re.sub(r"\s+", "", str(val or "").lower())
+            if not v:
+                return False
+            if qflat and qflat in v:
+                return True
+            return all(t in v for t in terms)
+
+        scored = []
+        max_limit = max(1, min(limit, 50))
         for r in rows:
-            item = _row_to_item(conn, r, include_agents=include_agents)
-            ma = r["matched_agents"] or ""
-            if ma and q not in (item["office_name"] + item["broker_name"] + item["reg_no"]):
+            on = str(r["office_name"] or "")
+            bn = str(r["broker_name"] or "")
+            rn = str(r["reg_no"] or "")
+            onl = re.sub(r"\s+", "", on.lower())
+            bnl = re.sub(r"\s+", "", bn.lower())
+            ags = agents_map.get(rn, [])
+            agent_hit = [a["name"] for a in ags if _has_all(a.get("name") or "")]
+            if onl == qflat:
+                rank = 0
+            elif bnl == qflat:
+                rank = 1
+            elif rn.lower() == qflat:
+                rank = 2
+            elif onl.startswith(qflat) or (terms and all(onl.startswith(t) or t in onl for t in terms) and _has_all(on)):
+                rank = 3 if onl.startswith(qflat) else 4
+            elif _has_all(on):
+                rank = 4
+            elif bnl.startswith(qflat):
+                rank = 5
+            elif _has_all(bn):
+                rank = 6
+            elif qflat and qflat in rn.lower():
+                rank = 7
+            elif agent_hit:
+                rank = 8
+            else:
+                rank = 8
+            st_score = 0 if str(r["status_name"] or "") == "영업중" else 1
+            scored.append((st_score, rank, on, r, agent_hit))
+        scored.sort(key=lambda x: (x[0], x[1], x[2]))
+        out = []
+        for st_score, rank, on, r, agent_hit in scored[:max_limit]:
+            rn = r["reg_no"]
+            item = _row_to_item(conn, r, include_agents=False)
+            if include_agents:
+                item["agents"] = agents_map.get(rn, [])
+            ma = ", ".join(f"{a['name']}({a['role']})" for a in (agents_map.get(rn, []) if agent_hit else []) if a.get("name") in agent_hit)
+            if ma and agent_hit and not (_has_all(item["office_name"]) or _has_all(item["broker_name"]) or (qflat and qflat in str(rn).lower())):
                 item["matched_agents"] = ma
             out.append(item)
         return out

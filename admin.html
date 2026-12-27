@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>비비 매물관리 · 관리자 콘솔</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.14">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.14">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.14">
-<link rel="manifest" href="/manifest.json?v=2026.12.27.14">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.15">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.15">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.15">
+<link rel="manifest" href="/manifest.json?v=2026.12.27.15">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <script>
@@ -34,6 +34,11 @@
     --heading: #1E3A5F; --accent-text: #1d4ed8;
   }
   html[data-theme="light"] .brand { color: var(--heading); }
+  /* [2026.12.27.15] 라이트 모드 제목성 글자 미세 3D/그림자 — 딥 네이비 제목만 입체감, 다크 모드는 기존 유지 */
+  html[data-theme="light"] h1, html[data-theme="light"] h2, html[data-theme="light"] h3, html[data-theme="light"] h4,
+  html[data-theme="light"] .brand, html[data-theme="light"] .kpi-val, html[data-theme="light"] .rep-title {
+    text-shadow: 0 1px 0 rgba(255, 255, 255, .95), 0 2px 3px rgba(30, 58, 95, .20);
+  }
   html[data-theme="light"] .st-pending { background: rgba(245,158,11,.16); color: #92400e; }
   html[data-theme="light"] .st-active { background: rgba(16,185,129,.14); color: #065f46; }
   html[data-theme="light"] .st-suspended { background: rgba(239,68,68,.12); color: #991b1b; }
@@ -128,7 +133,7 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.14" alt="비비맵" width="28" height="28">
+    <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.15" alt="비비맵" width="28" height="28">
     <span>비비 매물관리</span>
     <span class="badge-admin">관리자</span>
   </div>

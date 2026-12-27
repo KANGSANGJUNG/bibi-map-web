@@ -2997,3 +2997,47 @@ html[data-view-mode="pc"] .modal-card,
 .kakao-temp-pin .ktp-dot svg { width:26px; height:26px; display:block; }
 .kakao-temp-pin .ktp-label { position:relative; margin-top:2px; padding:1px 7px; border-radius:999px; background:rgba(37,99,235,.92); color:#fff; font-size:10px; font-weight:800; white-space:nowrap; box-shadow:0 2px 6px rgba(15,23,42,.25); }
 @keyframes ktpPulse { 0% { transform:scale(.6); opacity:.75; } 100% { transform:scale(1.7); opacity:0; } }
+
+/* ── [2026.12.27.15] 토지 탭 토지소유정보 카드 (VWorld getPossessionAttr) ── */
+#landOwnCard h3 small { font-size: 10.5px; font-weight: 700; color: var(--ink-muted); margin-left: 4px; letter-spacing: 0; }
+.owner-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); font-size: 10px; font-weight: 800; line-height: 1.6; white-space: nowrap; vertical-align: middle; }
+.owner-badge.public { border-color: rgba(14,165,233,.55); background: rgba(14,165,233,.12); color: #0369a1; }
+.owner-badge.private { border-color: rgba(217,119,6,.55); background: rgba(217,119,6,.12); color: #b45309; }
+.owner-badge.corporate { border-color: rgba(124,58,237,.5); background: rgba(124,58,237,.10); color: #6d28d9; }
+.owner-badge.other { color: var(--ink-muted); }
+.lp-owner-road { margin-top: 8px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-alt); font-size: 11.5px; font-weight: 700; line-height: 1.5; word-break: keep-all; }
+.lp-owner-empty { padding: 6px 0 2px; font-size: 12px; color: var(--ink-muted); line-height: 1.5; word-break: keep-all; }
+.road-owner-note { margin-top: 8px; padding: 7px 10px; border-radius: 9px; font-size: 11.5px; font-weight: 800; line-height: 1.5; word-break: keep-all; border: 1px solid var(--border); background: var(--surface-alt); }
+.road-owner-note.public { border-color: rgba(14,165,233,.5); background: rgba(14,165,233,.10); color: #0369a1; }
+.road-owner-note.private { border-color: rgba(217,119,6,.55); background: rgba(217,119,6,.12); color: #b45309; }
+.road-owner-note.unknown { color: var(--ink-muted); }
+:root[data-theme="dark"] .owner-badge.public { color: #7dd3fc; }
+:root[data-theme="dark"] .owner-badge.private { color: #fcd34d; }
+:root[data-theme="dark"] .owner-badge.corporate { color: #c4b5fd; }
+:root[data-theme="dark"] .road-owner-note.public { color: #7dd3fc; }
+:root[data-theme="dark"] .road-owner-note.private { color: #fcd34d; }
+
+/* ── [2026.12.27.15] 라이트 모드 제목성 글자 미세 3D/그림자 — 딥 네이비 제목만 입체감, 다크 모드는 기존 유지 ── */
+:root h1, :root h2, :root h3, :root h4,
+:root .val-hero-title, :root .comp-map-title, :root .lookup-title,
+:root .brand-title, :root .sec-title, :root .section-title,
+:root .card-title, :root .detail-title, :root .panel-title,
+:root .info-card h3, :root .sidebar-head h2 {
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .95), 0 2px 3px rgba(30, 58, 95, .20);
+}
+:root[data-theme="dark"] h1, :root[data-theme="dark"] h2, :root[data-theme="dark"] h3, :root[data-theme="dark"] h4,
+:root[data-theme="dark"] .val-hero-title, :root[data-theme="dark"] .comp-map-title, :root[data-theme="dark"] .lookup-title,
+:root[data-theme="dark"] .brand-title, :root[data-theme="dark"] .sec-title, :root[data-theme="dark"] .section-title,
+:root[data-theme="dark"] .card-title, :root[data-theme="dark"] .detail-title, :root[data-theme="dark"] .panel-title,
+:root[data-theme="dark"] .info-card h3, :root[data-theme="dark"] .sidebar-head h2 {
+  text-shadow: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) h1, :root:not([data-theme="light"]) h2, :root:not([data-theme="light"]) h3, :root:not([data-theme="light"]) h4,
+  :root:not([data-theme="light"]) .val-hero-title, :root:not([data-theme="light"]) .comp-map-title, :root:not([data-theme="light"]) .lookup-title,
+  :root:not([data-theme="light"]) .brand-title, :root:not([data-theme="light"]) .sec-title, :root:not([data-theme="light"]) .section-title,
+  :root:not([data-theme="light"]) .card-title, :root:not([data-theme="light"]) .detail-title, :root:not([data-theme="light"]) .panel-title,
+  :root:not([data-theme="light"]) .info-card h3, :root:not([data-theme="light"]) .sidebar-head h2 {
+    text-shadow: none;
+  }
+}
