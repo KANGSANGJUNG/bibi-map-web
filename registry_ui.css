@@ -1,0 +1,84 @@
+/* [2026.12.27.12] 등기부등본 공통 위젯(registry_ui.js) 스타일 — 매물분석 · 매물관리 공용
+   색상 변수는 두 앱의 CSS 변수 이름이 달라 폴백으로 맞춘다(map: --ink-muted/--surface · manager: --muted/--card). */
+.regui-box {
+  --ru-ink: var(--ink, #0f172a);
+  --ru-muted: var(--ink-muted, var(--muted, #64748b));
+  --ru-border: var(--border, #cbd5e1);
+  --ru-accent: var(--accent, #2563eb);
+  --ru-accent-soft: var(--accent-soft, rgba(37, 99, 235, .10));
+  --ru-surface: var(--surface, var(--card, #ffffff));
+  --ru-alt: var(--surface-alt, var(--card-hover, var(--card, #f1f5f9)));
+  --ru-red: var(--red, #ef4444);
+  --ru-green: var(--green, #059669);
+  --ru-amber: var(--amber, #d97706);
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px; border: 1px solid var(--ru-border); border-radius: 12px;
+  background: var(--ru-surface); color: var(--ru-ink);
+  font-size: 12px; line-height: 1.5;
+}
+.regui-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.regui-label { font-size: 12.5px; font-weight: 800; color: var(--ru-ink); word-break: keep-all; }
+.regui-label small { font-size: 10.5px; font-weight: 600; color: var(--ru-muted); }
+.regui-head-btns { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.regui-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: 30px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid var(--ru-border); background: var(--ru-surface); color: var(--ru-accent);
+  font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  transition: background .12s, color .12s, border-color .12s, transform .08s;
+}
+.regui-btn:hover { background: var(--ru-accent); border-color: var(--ru-accent); color: #fff; }
+.regui-btn:active { transform: scale(.97); }
+.regui-drop {
+  border: 1.5px dashed var(--ru-border); border-radius: 8px; padding: 7px 10px;
+  font-size: 11px; color: var(--ru-muted); text-align: center; word-break: keep-all;
+  transition: border-color .12s, background .12s, color .12s;
+}
+.regui-drop.drop-hot { border-color: var(--ru-accent); color: var(--ru-accent); background: var(--ru-accent-soft); }
+.regui-progress { height: 6px; border-radius: 999px; background: var(--ru-alt); overflow: hidden; }
+.regui-progress[hidden] { display: none; }
+.regui-progress-fill { height: 100%; width: 0%; border-radius: 999px; background: var(--ru-accent); transition: width .25s ease; }
+.regui-progress.indet .regui-progress-fill { animation: reguiIndet 1.1s ease-in-out infinite alternate; }
+@keyframes reguiIndet { from { transform: translateX(-40%); } to { transform: translateX(220%); } }
+.regui-hint { font-size: 11px; color: var(--ru-muted); min-height: 0; word-break: keep-all; }
+.regui-hint:empty { display: none; }
+.regui-card { display: flex; flex-direction: column; gap: 6px; }
+.regui-chips { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.regui-chip {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 800; border: 1px solid var(--ru-border);
+  background: var(--ru-alt); color: var(--ru-ink); white-space: nowrap;
+}
+.regui-chip.warn { border-color: #ef4444; background: rgba(239, 68, 68, .14); color: #b91c1c; }
+.regui-chip.ok { border-color: #10b981; background: rgba(16, 185, 129, .14); color: #047857; }
+:root[data-theme="dark"] .regui-chip.warn { color: #fca5a5; }
+:root[data-theme="dark"] .regui-chip.ok { color: #6ee7b7; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .regui-chip.warn { color: #fca5a5; }
+  :root:not([data-theme="light"]) .regui-chip.ok { color: #6ee7b7; }
+}
+html[data-theme="light"] .regui-chip.warn { color: #b91c1c; }
+html[data-theme="light"] .regui-chip.ok { color: #047857; }
+.regui-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.regui-k { font-size: 10.5px; font-weight: 700; color: var(--ru-muted); }
+.regui-v { font-size: 12.5px; font-weight: 800; color: var(--ru-ink); word-break: keep-all; }
+.regui-sub { font-size: 10.5px; color: var(--ru-muted); font-weight: 600; }
+.regui-muted { color: var(--ru-muted); }
+.regui-danger { color: var(--ru-red, #ef4444); }
+.regui-list { display: flex; flex-direction: column; gap: 3px; padding-top: 4px; border-top: 1px dashed var(--ru-border); font-size: 11.5px; }
+.regui-list b { font-weight: 800; }
+.regui-file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; border-top: 1px dashed var(--ru-border); }
+.regui-link { color: var(--ru-accent); font-weight: 800; text-decoration: underline; font-size: 11.5px; }
+.regui-note { font-size: 11px; color: var(--ru-muted); word-break: keep-all; }
+.regui-note.warn { color: var(--ru-amber); font-weight: 700; }
+.regui-storage {
+  font-size: 10.5px; font-weight: 700; color: var(--ru-accent);
+  background: var(--ru-accent-soft); border: 1px dashed var(--ru-border);
+  border-radius: 8px; padding: 4px 8px; word-break: keep-all;
+}
+.regui-empty { font-size: 11.5px; color: var(--ru-muted); word-break: keep-all; }
+.regui-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 4px; }
+.regui-actions .btn { min-height: 30px; font-size: 11.5px; padding: 0 10px; }
+@media (max-width: 480px) {
+  .regui-grid { grid-template-columns: 1fr; }
+}

@@ -9,10 +9,12 @@
 app.py에 그대로 두고, 호출 시점에 _app()으로 참조해 순환 import를 피한다.
 """
 import json
+import math
 import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
@@ -164,8 +166,12 @@ def _permit_history_cached(pnu):
 
 EXPOS_API_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo"
 EXPOS_TTL_SEC = 7 * 86400
-EXPOS_NUM_ROWS = 100   # 공공데이터포털 API 페이지당 최대 100행
-EXPOS_MAX_PAGES = 3
+EXPOS_NUM_ROWS = 100   # 공공데이터포털 API 페이지당 최대 100행(요청해도 100행 상한)
+# [2026.12.27.12] 대형 단지 전유부 살리기 — 기존엔 3쪽(300행)만 읽고 '대형 단지'로 빈 응답을 내려줬다.
+#   페이지를 3개씩 병렬 조회하면 16쪽(1,520행, 초읍동 505 1호동)도 6초 안팎에 받는다 → 상한 25쪽(2,500행).
+EXPOS_MAX_PAGES = 25
+EXPOS_PAGE_BUDGET_SEC = 45.0
+EXPOS_PAGE_WORKERS = 3
 EXPOS_MAX_ROOMS = 900
 EXPOS_LARGE_TOTAL = 400
 DONG_API_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/"
@@ -203,14 +209,18 @@ def _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page_no, dong_nm=N
         "platGbCd": plat_gb, "bun": bun, "ji": ji,
         "numOfRows": EXPOS_NUM_ROWS, "pageNo": page_no, "_type": "json",
     }
-    # 특정 동(예: 201 상가동)만 골라 조회할 때 공공데이터포털 dongNm 필터를 붙인다(전체 7천 행을 받지 않는다).
+    # 특정 동(예: 1호동·상가동)만 골라 조회할 때 공공데이터포털 dongNm 필터를 붙인다(전체 수천 행을 받지 않는다).
+    # [2026.12.27.12] dongNm 은 건축물대장 원문 동명과 정확히 일치해야 한다('1호' → 0행, '1호동' → 1,520행).
     if dong_nm:
         params["dongNm"] = str(dong_nm).strip()
-    r = requests.get(EXPOS_API_URL, params=params, timeout=9)
+    r = requests.get(EXPOS_API_URL, params=params, timeout=20)
     txt = r.text or ""
     if not txt.lstrip().startswith("{"):
         return [], 0, "nxml"
-    j = r.json()
+    try:
+        j = r.json()
+    except Exception:
+        return [], 0, "nxml"
     resp = j.get("response") if isinstance(j.get("response"), dict) else {}
     hdr = resp.get("header") or {}
     body = resp.get("body") or {}
@@ -227,6 +237,109 @@ def _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page_no, dong_nm=N
         total = 0
     code = str(hdr.get("resultCode") or hdr.get("returnReasonCode") or "")
     return [it for it in items if isinstance(it, dict)], total, code
+
+
+def _expos_fetch_page_retry(key, sigungu, bjdong, plat_gb, bun, ji, page_no, dong_nm=None, tries=3):
+    """전유부 1쪽 조회 + 간헐 비JSON(과호출 제한)·빈 응답이면 백오프 재시도."""
+    items, total, code = [], 0, ""
+    for k in range(tries):
+        try:
+            items, total, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page_no, dong_nm=dong_nm)
+        except Exception:
+            items, total, code = [], 0, "exc"
+        if items:
+            return items, total, code
+        # 정상 JSON 응답인데 0행이면(그 동명·쪽에 자료 없음) 더 기다리지 않는다.
+        if code and code not in ("nxml", "exc") and total == 0:
+            return items, total, code
+        if k < tries - 1:
+            time.sleep(0.45 * (k + 1))
+    return items, total, code
+
+
+def _expos_fetch_all(key, sigungu, bjdong, plat_gb, bun, ji, max_pages, budget_sec, dong_nm=None):
+    """전유공용면적 목록을 1쪽(총건수 확인) → 나머지 쪽 병렬(3개) 조회로 모은다.
+
+    반환: (rows, total, ok_json, partial, pages_planned, pages_capped)
+      · partial     — 시간 초과·일부 쪽 실패로 total 에 못 미친 상태(캐시하지 말 것)
+      · pages_capped — total 이 max_pages 상한을 넘어 일부러 덜 받은 상태(대형 단지)
+    """
+    deadline = time.time() + max(1.0, float(budget_sec))
+    rows, total, ok_json, partial, pages_capped = [], 0, False, False, False
+    first, page_total, code = _expos_fetch_page_retry(key, sigungu, bjdong, plat_gb, bun, ji, 1, dong_nm=dong_nm)
+    if code and code != "nxml":
+        ok_json = True
+    if page_total:
+        total = page_total
+    if not first:
+        return rows, total, ok_json, False, 1, False
+    rows.extend(first)
+    if len(first) < EXPOS_NUM_ROWS:
+        return rows, total, ok_json, False, 1, False
+    if total and len(rows) >= total:
+        return rows, total, ok_json, False, 1, False
+    if total:
+        need = int(math.ceil(total / float(EXPOS_NUM_ROWS)))
+        pages = min(max_pages, need)
+        pages_capped = need > max_pages
+        page_nos = list(range(2, pages + 1))
+        if page_nos:
+            def _one(p):
+                if time.time() > deadline:
+                    return p, [], 0, "timeout"
+                it, pt, cd = _expos_fetch_page_retry(key, sigungu, bjdong, plat_gb, bun, ji, p, dong_nm=dong_nm)
+                return p, it, pt, cd
+            try:
+                with ThreadPoolExecutor(max_workers=EXPOS_PAGE_WORKERS) as ex:
+                    for p, it, pt, cd in ex.map(_one, page_nos):
+                        if cd and cd != "nxml":
+                            ok_json = True
+                        if pt and pt > total:
+                            total = pt
+                        if it:
+                            rows.extend(it)
+                        else:
+                            partial = True
+            except Exception:
+                partial = True
+        if total and len(rows) < total:
+            partial = True
+        return rows, total, ok_json, partial, pages, pages_capped
+    # totalCount 를 못 받은 경우 — 순서대로 짧은 쪽이 나올 때까지
+    pages = 1
+    for p in range(2, max_pages + 1):
+        if time.time() > deadline:
+            partial = True
+            break
+        it, pt, cd = _expos_fetch_page_retry(key, sigungu, bjdong, plat_gb, bun, ji, p, dong_nm=dong_nm)
+        if cd and cd != "nxml":
+            ok_json = True
+        pages = p
+        if pt and pt > total:
+            total = pt
+        if not it:
+            break
+        rows.extend(it)
+        if len(it) < EXPOS_NUM_ROWS:
+            break
+        if total and len(rows) >= total:
+            break
+    if total and len(rows) < total:
+        partial = True
+    return rows, total, ok_json, partial, pages, False
+
+
+def _expos_dong_param(dong):
+    """dongNm 필터 값 — 건축물대장 원문 동명 그대로('1호동'·'상가동'·'104동').
+    [2026.12.27.12] 기존 코드는 끝 '동'을 떼어 '1호'로 보내 0행을 받았다(초읍동 505 1호동 1,520행 누락)."""
+    s = re.sub(r"\s+", "", str(dong or ""))
+    if not s:
+        return ""
+    if s.endswith("동"):
+        return s
+    if re.fullmatch(r"\d+", s) or re.fullmatch(r"\d+호", s) or re.fullmatch(r"[가-힣A-Za-z]+(동|호)", s):
+        return s + "동"
+    return s + "동" if re.fullmatch(r"[가-힣A-Za-z0-9]+", s) else s
 
 
 # [2026.12.27.1] 공급면적 = 전용 + 주거공용(계단·복도·벽체·승강기 등).
@@ -345,7 +458,12 @@ def _expos_build_rooms(rows_all, max_rooms=None):
 
 
 def _exclusive_parts_info(pnu):
-    """건축물대장 전유공용면적 API → 공동주택 호실 명세(동·층·호·전유/공용면적) 7일 캐시."""
+    """건축물대장 전유공용면적 API → 공동주택 호실 명세(동·층·호·전유/공용면적) 7일 캐시.
+
+    [2026.12.27.12] 페이지 병렬 조회(3개) + 재시도로 대형 단지(예: 초읍동 505 = 1,535행/16쪽)도
+    호실 명세를 끝까지 받는다. 상한(25쪽 = 2,500행)을 넘는 초대형 단지(예: 사직동 1041 = 7,472행)만
+    기존처럼 large 로 두고, 화면은 동별 지연 조회(/api/exclusive_dong)·공급평형 선택으로 보완한다.
+    """
     out = {
         "available": False, "rooms": [], "dongs": [], "room_count": 0, "truncated": False,
         "source": EXPOS_SOURCE, "note": "",
@@ -357,36 +475,17 @@ def _exclusive_parts_info(pnu):
     if not key:
         out["note"] = "공공데이터포털 인증키가 없어 호실 명세(전유부)를 조회하지 못했습니다."
         return out
-    ck = "expos:v3:" + pnu
+    ck = "expos:v4:" + pnu
     hit = _app()._cache_read(ck, EXPOS_TTL_SEC)
     if hit is not None:
         return hit
     sigungu, bjdong = pnu[:5], pnu[5:10]
     plat_gb = "1" if pnu[10] == "2" else "0"
     bun, ji = pnu[11:15], pnu[15:19]
-    rows_all, total, ok_json = [], 0, False
     try:
-        for page in range(1, EXPOS_MAX_PAGES + 1):
-            if page > 1:
-                time.sleep(0.15)
-            items, page_total, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page)
-            if code and code != "nxml":
-                ok_json = True
-            if page_total and page_total > total:
-                total = page_total
-            if not items:
-                # 공공데이터포털이 간헐적으로 비JSON(제한) 응답을 줄 때 한 번 더 시도
-                time.sleep(0.3)
-                items, page_total2, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page)
-                if code and code != "nxml":
-                    ok_json = True
-                if page_total2 and page_total2 > total:
-                    total = page_total2
-                if not items:
-                    break
-            rows_all.extend(items)
-            if (total and len(rows_all) >= total) or len(items) < EXPOS_NUM_ROWS:
-                break
+        rows_all, total, ok_json, partial, _pages, capped = _expos_fetch_all(
+            key, sigungu, bjdong, plat_gb, bun, ji, EXPOS_MAX_PAGES, EXPOS_PAGE_BUDGET_SEC
+        )
     except Exception as e:
         out["note"] = "전유부 조회 실패: " + str(e)[:90]
         return out
@@ -398,12 +497,11 @@ def _exclusive_parts_info(pnu):
         out["note"] = "건축물대장에 전유부(호실 명세) 정보가 없습니다."
         _app()._cache_write(ck, out)
         return out
-    partial = bool(total and len(rows_all) < total)
-    if partial and total > EXPOS_LARGE_TOTAL:
-        # 대형 단지(예: 아파트 700세대)는 호실 전체 명세를 다 받을 수 없다(페이지당 100행 제한).
-        # 이런 단지는 '건물' 탭 동별 층별현황(dong_data)으로 보여 주고, 호실 명세는 생략한다.
-        out["note"] = "대형 단지(전유부 %d행)라 호실 전체 명세 대신 동별 층별현황으로 표시합니다." % total
+    if capped and total and total > EXPOS_MAX_PAGES * EXPOS_NUM_ROWS:
+        # 상한(2,500행)을 넘는 초대형 단지 — 호실 전체 명세는 동별 지연 조회로 보여 준다.
+        out["note"] = "초대형 단지(전유부 %d행)라 호실 전체 명세 대신 동별 층별현황으로 표시합니다. 동을 열면 호실을 불러옵니다." % total
         out["large"] = True
+        out["rows_total"] = total
         _app()._cache_write(ck, out)
         return out
     rlist, dongs, room_count, truncated = _expos_build_rooms(rows_all, EXPOS_MAX_ROOMS)
@@ -412,24 +510,30 @@ def _exclusive_parts_info(pnu):
     out["dongs"] = dongs
     out["room_count"] = room_count
     out["truncated"] = truncated
+    out["rows_read"] = len(rows_all)
+    out["rows_total"] = total
+    out["partial_pages"] = bool(partial)
     out["note"] = (
         "건축물대장 전유부 기준 호실별 전용·주거공용·공급면적입니다(공급 = 전용 + 주거공용, 지하주차장 등 기타공용 제외)."
         + (f" (호실 {room_count}개 중 {EXPOS_MAX_ROOMS}개까지 표시)" if truncated else "")
+        + (f" (응답 지연으로 {len(rows_all)}/{total}행까지만 확인 — 다시 조회하면 이어서 불러옵니다)" if partial and total else "")
     )
-    _app()._cache_write(ck, out)
+    # 일부 쪽을 못 받은 응답은 7일 캐시하지 않는다(다음 조회에서 이어서 완성).
+    if not partial:
+        _app()._cache_write(ck, out)
     return out
 
 
-EXPOS_DONG_MAX_PAGES = 25          # [2026.12.27.2] 동 하나(예: 104동)의 전유부 전체 페이지를 읽는다(기존 3쪽 상한 해제)
-EXPOS_DONG_PAGE_BUDGET_SEC = 35.0  # 안전 상한 — 이 시간을 넘기면 중단하고 받은 만큼 반환
+EXPOS_DONG_MAX_PAGES = 25          # 동 하나(예: 1호동·104동)의 전유부 전체 페이지를 읽는다
+EXPOS_DONG_PAGE_BUDGET_SEC = 45.0  # 안전 상한 — 이 시간을 넘기면 중단하고 받은 만큼 반환
 EXPOS_DONG_TTL_SEC = 7 * 86400
 
 
 def _exclusive_dong_info(pnu, dong):
-    """건축물대장 전유공용면적 API — 특정 동(예: 201 상가동) 전유부만 dongNm 필터로 가볍게 지연 조회(7일 캐시).
+    """건축물대장 전유공용면적 API — 특정 동(예: 1호동·상가동·104동) 전유부만 dongNm 필터로 지연 조회(7일 캐시).
 
-    대형 아파트 단지는 전체 전유부가 수천 행(예: 사직동 1041 = 7,472행)이라 통째로 건너뛰고,
-    상가 탭에서 선택한 상가동 호실만 이 엔드포인트로 따로 불러온다.
+    [2026.12.27.12] dongNm 은 원문 동명 그대로 보낸다('1호동'). 기존엔 '동'을 떼어 '1호'로 보내
+    초읍동 505 1호동(1,520행)이 0행으로 돌아와 '전유부 없음'이 7일 캐시됐다.
     """
     out = {
         "available": False, "dong": str(dong or ""), "rooms": [], "dongs": [], "room_count": 0, "truncated": False,
@@ -438,53 +542,26 @@ def _exclusive_dong_info(pnu, dong):
     if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
         out["note"] = "필지번호(PNU)가 없어 호실 명세를 조회하지 않았습니다."
         return out
-    dnorm = re.sub(r"\s+", "", str(dong or ""))
-    if dnorm.endswith("동"):
-        dnorm = dnorm[:-1]
-    if not dnorm:
+    dparam = _expos_dong_param(dong)
+    if not dparam:
         out["note"] = "동 이름이 없어 호실 명세를 조회하지 않았습니다."
         return out
-    out["dong"] = (dnorm + "동") if dnorm.isdigit() else str(dong or "")
+    out["dong"] = dparam
     key = _expos_api_key()
     if not key:
         out["note"] = "공공데이터포털 인증키가 없어 호실 명세(전유부)를 조회하지 못했습니다."
         return out
-    ck = "expos_dong:v4:" + pnu + ":" + dnorm
+    ck = "expos_dong:v5:" + pnu + ":" + dparam
     hit = _app()._cache_read(ck, EXPOS_DONG_TTL_SEC)
     if hit is not None:
         return hit
     sigungu, bjdong = pnu[:5], pnu[5:10]
     plat_gb = "1" if pnu[10] == "2" else "0"
     bun, ji = pnu[11:15], pnu[15:19]
-    rows_all, total, ok_json = [], 0, False
-    deadline = time.time() + EXPOS_DONG_PAGE_BUDGET_SEC
-    page_limit_hit = False
     try:
-        for page in range(1, EXPOS_DONG_MAX_PAGES + 1):
-            if time.time() > deadline:
-                page_limit_hit = True
-                break
-            if page > 1:
-                time.sleep(0.08)
-            items, page_total, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page, dong_nm=dnorm)
-            if code and code != "nxml":
-                ok_json = True
-            if page_total and page_total > total:
-                total = page_total
-            if not items:
-                time.sleep(0.3)
-                items, page_total2, code = _expos_fetch_page(key, sigungu, bjdong, plat_gb, bun, ji, page, dong_nm=dnorm)
-                if code and code != "nxml":
-                    ok_json = True
-                if page_total2 and page_total2 > total:
-                    total = page_total2
-                if not items:
-                    break
-            rows_all.extend(items)
-            if (total and len(rows_all) >= total) or len(items) < EXPOS_NUM_ROWS:
-                break
-        else:
-            page_limit_hit = True
+        rows_all, total, ok_json, partial_pages, pages_planned, capped = _expos_fetch_all(
+            key, sigungu, bjdong, plat_gb, bun, ji, EXPOS_DONG_MAX_PAGES, EXPOS_DONG_PAGE_BUDGET_SEC, dong_nm=dparam
+        )
     except Exception as e:
         out["note"] = "전유부 조회 실패: " + str(e)[:90]
         return out
@@ -493,7 +570,7 @@ def _exclusive_dong_info(pnu, dong):
         if not ok_json:
             out["note"] = "공공데이터포털 응답이 일시적으로 비어 있습니다. 잠시 후 다시 조회해 주세요."
             return out
-        out["note"] = "%s동 전유부(호실 명세) 정보가 건축물대장에 없습니다." % dnorm
+        out["note"] = "%s 전유부(호실 명세) 정보가 건축물대장에 없습니다." % dparam
         _app()._cache_write(ck, out)
         return out
     rlist, dongs, room_count, truncated = _expos_build_rooms(rows_all, EXPOS_MAX_ROOMS)
@@ -502,16 +579,16 @@ def _exclusive_dong_info(pnu, dong):
     out["dongs"] = dongs
     out["room_count"] = room_count
     out["truncated"] = truncated
-    partial_pages = bool(page_limit_hit and (not total or len(rows_all) < total))
+    partial_pages = bool((not capped) and total and len(rows_all) < total)
     out["partial_pages"] = partial_pages
     out["rows_read"] = len(rows_all)
     out["rows_total"] = total
     out["note"] = (
-        "건축물대장 전유부 기준 %s동 호실별 전용·주거공용·공급면적입니다(공급 = 전용 + 주거공용, 지하주차장 등 기타공용 제외)." % dnorm
+        "건축물대장 전유부 기준 %s 호실별 전용·주거공용·공급면적입니다(공급 = 전용 + 주거공용, 지하주차장 등 기타공용 제외)." % dparam
         + (f" (호실 {room_count}개 중 {len(rlist)}개까지 표시)" if truncated else "")
-        + (f" (페이지 응답 지연으로 {len(rows_all)}/{total}행까지만 확인)" if partial_pages else "")
+        + (f" (응답 지연으로 {len(rows_all)}/{total}행까지만 확인 — 다음 조회에서 이어서 불러옵니다)" if partial_pages else "")
     )
-    # 페이지 상한·시간 초과로 덜 받은 응답은 7일 캐시하지 않는다(다음 조회에서 이어서 전체 조회).
+    # 일부 쪽을 못 받은 응답은 7일 캐시하지 않는다(다음 조회에서 이어서 전체 조회).
     if not partial_pages:
         _app()._cache_write(ck, out)
     return out

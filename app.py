@@ -10,6 +10,7 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -1434,6 +1435,36 @@ def manager_js():
     return resp
 
 
+# ── [2026.12.27.12] 등기부등본 공통 UI 모듈(매물분석 4곳 + 매물관리 매물 상세 공용) ────────────
+@app.get("/registry_ui.js")
+def registry_ui_js():
+    resp = make_response(send_from_directory(BASE_DIR, "registry_ui.js", mimetype="application/javascript"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/registry_ui.css")
+def registry_ui_css():
+    resp = make_response(send_from_directory(BASE_DIR, "registry_ui.css", mimetype="text/css"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+# ── [2026.12.27.12] 비비맵 무료 도움말 챗봇(매물분석 · 매물관리 공용) ──────────────────────────
+@app.get("/help_bot.js")
+def help_bot_js():
+    resp = make_response(send_from_directory(BASE_DIR, "help_bot.js", mimetype="application/javascript"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/help_bot.css")
+def help_bot_css():
+    resp = make_response(send_from_directory(BASE_DIR, "help_bot.css", mimetype="text/css"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.get("/locales/<path:name>")
 def locale_file(name):
     # locales 폴더의 ko.json·en.json·zh.json·ja.json 같은 안전한 파일명만 허용
@@ -1491,6 +1522,185 @@ def load():
 def api_config():
     """프론트엔드 런타임 설정. KAKAO_JS_KEY는 요청마다 환경변수에서 읽는다(하드코딩 금지)."""
     resp = jsonify(kakaoJsKey=(os.environ.get("KAKAO_JS_KEY") or "").strip())
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+# ── [2026.12.27.12] 금감원 금융상품통합비교공시(금융상품한눈에) 주택담보대출 금리 ──────────
+#   · 금감원 공개 API(getMortgageLoanProductsSearch) → 시중은행 주담대 상품·옵션 금리.
+#   · FINLIFE_API_KEY 는 요청마다 환경변수에서만 읽고, 값은 응답·로그·캐시에 남기지 않는다.
+#   · 출처 표시: 금감원 이용약관 제9조 제4항 — "금융감독원 금융상품통합비교공시(금융상품한눈에)".
+#   · 6시간 메모리 캐시, 키 미설정·장애 시 오류 안내 또는 직전 성공 캐시(stale)로 안전 폴백.
+FINLIFE_MORTGAGE_URL = "https://finlife.fss.or.kr/finlifeapi/mortgageLoanProductsSearch.json"
+FINLIFE_MORTGAGE_TTL_SEC = 6 * 3600
+FINLIFE_MORTGAGE_SOURCE = "금융감독원 금융상품통합비교공시(금융상품한눈에)"
+FINLIFE_MORTGAGE_TOPGROUP = "020000"  # 은행권
+_FINLIFE_MORTGAGE_CACHE = {"ts": 0.0, "data": None, "err_ts": 0.0, "err": ""}
+_FINLIFE_MORTGAGE_LOCK = threading.Lock()
+
+
+def _finlife_f(v):
+    try:
+        f = float(v)
+        return f if math.isfinite(f) else None
+    except Exception:
+        return None
+
+
+def _finlife_mortgage_build(base_list, option_list, as_of, fetched_at):
+    """금감원 baseList·optionList → 은행별·상품별 금리 목록 + 평균 요약."""
+    base_by = {}
+    for b in (base_list or []):
+        if not isinstance(b, dict):
+            continue
+        key = (str(b.get("fin_co_no") or ""), str(b.get("fin_prdt_cd") or ""))
+        base_by[key] = b
+    products = []
+    for o in (option_list or []):
+        if not isinstance(o, dict):
+            continue
+        key = (str(o.get("fin_co_no") or ""), str(o.get("fin_prdt_cd") or ""))
+        b = base_by.get(key) or {}
+        amin, amax, aavg = _finlife_f(o.get("lend_rate_min")), _finlife_f(o.get("lend_rate_max")), _finlife_f(o.get("lend_rate_avg"))
+        if aavg is None and amin is not None and amax is not None:
+            aavg = (amin + amax) / 2.0
+        if amin is None and aavg is not None:
+            amin = aavg
+        if amax is None and aavg is not None:
+            amax = aavg
+        if aavg is None and amin is None and amax is None:
+            continue
+        products.append({
+            "kor_co_nm": str(b.get("kor_co_nm") or o.get("kor_co_nm") or "").strip(),
+            "fin_co_no": key[0],
+            "fin_prdt_cd": key[1],
+            "fin_prdt_nm": str(b.get("fin_prdt_nm") or o.get("fin_prdt_nm") or "").strip(),
+            "lend_rate_type_nm": str(o.get("lend_rate_type_nm") or "").strip(),
+            "mrtg_type_nm": str(o.get("mrtg_type_nm") or "").strip(),
+            "rpay_type_nm": str(o.get("rpay_type_nm") or "").strip(),
+            "lend_rate_min": round(amin, 2) if amin is not None else None,
+            "lend_rate_max": round(amax, 2) if amax is not None else None,
+            "lend_rate_avg": round(aavg, 2) if aavg is not None else None,
+            "loan_lmt": str(b.get("loan_lmt") or "").strip()[:160],
+        })
+    products.sort(key=lambda x: (x["lend_rate_avg"] if x["lend_rate_avg"] is not None else 999.0, x["kor_co_nm"], x["fin_prdt_nm"]))
+    avgs = [p["lend_rate_avg"] for p in products if p["lend_rate_avg"] is not None]
+    mins = [p["lend_rate_min"] for p in products if p["lend_rate_min"] is not None]
+    maxs = [p["lend_rate_max"] for p in products if p["lend_rate_max"] is not None]
+    summary = {
+        "avg": round(sum(avgs) / len(avgs), 2) if avgs else None,
+        "min": round(min(mins), 2) if mins else None,
+        "max": round(max(maxs), 2) if maxs else None,
+        "median": round(sorted(avgs)[len(avgs) // 2], 2) if avgs else None,
+        "product_count": len({(p["fin_co_no"], p["fin_prdt_cd"]) for p in products}),
+        "option_count": len(products),
+    }
+    by_bank = {}
+    for p in products:
+        nm = p["kor_co_nm"] or "은행명 미상"
+        rec = by_bank.setdefault(nm, {"kor_co_nm": nm, "count": 0, "avgs": [], "mins": [], "maxs": []})
+        rec["count"] += 1
+        if p["lend_rate_avg"] is not None:
+            rec["avgs"].append(p["lend_rate_avg"])
+        if p["lend_rate_min"] is not None:
+            rec["mins"].append(p["lend_rate_min"])
+        if p["lend_rate_max"] is not None:
+            rec["maxs"].append(p["lend_rate_max"])
+    banks = []
+    for rec in by_bank.values():
+        banks.append({
+            "kor_co_nm": rec["kor_co_nm"], "count": rec["count"],
+            "min": round(min(rec["mins"]), 2) if rec["mins"] else None,
+            "max": round(max(rec["maxs"]), 2) if rec["maxs"] else None,
+            "avg": round(sum(rec["avgs"]) / len(rec["avgs"]), 2) if rec["avgs"] else None,
+        })
+    banks.sort(key=lambda x: (x["avg"] if x["avg"] is not None else 999.0, x["kor_co_nm"]))
+    return {
+        "ok": True,
+        "source": FINLIFE_MORTGAGE_SOURCE,
+        "source_note": "출처: 금융감독원 금융상품통합비교공시(금융상품한눈에) — 금융감독원 이용약관 제9조 제4항에 따라 출처를 표시합니다.",
+        "as_of": as_of,
+        "fetched_at": fetched_at,
+        "count": summary["product_count"],
+        "option_count": summary["option_count"],
+        "summary": summary,
+        "banks": banks,
+        "products": products,
+    }
+
+
+def _finlife_mortgage_fetch(force=False):
+    """금감원 주담대 금리 조회(6시간 캐시). 실패 시 직전 성공 캐시(stale)가 있으면 그것을 돌려준다."""
+    now = time.time()
+    cache = _FINLIFE_MORTGAGE_CACHE
+    with _FINLIFE_MORTGAGE_LOCK:
+        if not force and cache.get("data") and (now - float(cache.get("ts") or 0.0)) < FINLIFE_MORTGAGE_TTL_SEC:
+            return cache["data"]
+    key = (os.environ.get("FINLIFE_API_KEY") or "").strip()
+    if not key:
+        return {
+            "ok": False, "reason": "no_key", "source": FINLIFE_MORTGAGE_SOURCE,
+            "error": "금감원 주담대 금리 API 키(FINLIFE_API_KEY)가 서버에 설정되지 않아 불러오지 못했습니다.",
+            "summary": None, "banks": [], "products": [], "count": 0,
+        }
+    base_all, opt_all, as_of, max_page = [], [], "", 1
+    try:
+        page = 1
+        while page <= min(max_page, 5):
+            r = requests.get(
+                FINLIFE_MORTGAGE_URL,
+                params={"auth": key, "topFinGrpNo": FINLIFE_MORTGAGE_TOPGROUP, "pageNo": page},
+                timeout=12,
+            )
+            j = r.json() if r.status_code == 200 else {}
+            res = (j.get("result") if isinstance(j, dict) else None) or {}
+            err_cd = str(res.get("err_cd") or "")
+            if err_cd and err_cd != "000":
+                raise RuntimeError(f"금감원 API 오류({err_cd}): {str(res.get('err_msg') or '')[:80]}")
+            base_all.extend(res.get("baseList") or [])
+            opt_all.extend(res.get("optionList") or [])
+            if not as_of:
+                for b in (res.get("baseList") or []):
+                    if isinstance(b, dict) and b.get("dcls_month"):
+                        as_of = str(b.get("dcls_month"))
+                        break
+            try:
+                max_page = int(res.get("max_page_no") or 1)
+            except Exception:
+                max_page = 1
+            page += 1
+        if not opt_all:
+            raise RuntimeError("금감원 API 응답에 금리 옵션이 없습니다.")
+    except Exception as e:
+        stale = cache.get("data")
+        with _FINLIFE_MORTGAGE_LOCK:
+            cache["err_ts"] = now
+            cache["err"] = str(e)[:160]
+        if stale:
+            out = dict(stale)
+            out["stale"] = True
+            out["stale_note"] = "금감원 API를 바로 부르지 못해 직전에 받아 둔 금리를 보여 드립니다."
+            return out
+        return {
+            "ok": False, "reason": "upstream_error", "source": FINLIFE_MORTGAGE_SOURCE,
+            "error": "금감원 주담대 금리를 불러오지 못했습니다: " + str(e)[:120],
+            "summary": None, "banks": [], "products": [], "count": 0,
+        }
+    fetched_at = time.strftime("%Y-%m-%d %H:%M")
+    data = _finlife_mortgage_build(base_all, opt_all, as_of, fetched_at)
+    with _FINLIFE_MORTGAGE_LOCK:
+        cache["ts"] = time.time()
+        cache["data"] = data
+        cache["err"] = ""
+    return data
+
+
+@app.get("/api/mortgage_rates")
+def mortgage_rates():
+    """[2026.12.27.12] 금감원 은행별 주택담보대출 공시 금리 — 사업성 분석 팝업 주담대 섹션이 쓴다."""
+    force = str(request.args.get("refresh") or "").strip().lower() in ("1", "true", "yes", "on")
+    out = _finlife_mortgage_fetch(force=force)
+    resp = jsonify(out)
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
@@ -3988,6 +4198,7 @@ def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트", target_c
         "comp_count": len(kept),
         "comps": comps,
         "dropped_count": dropped,
+        "comp_radius_m": FINTATE_NEARBY_RADIUS_M,
         "basis": f"최근 거래 면적 {round(ref_area, 1):,}㎡({ref_py:.1f}평) × 평당 실거래가 중앙값 {med:,.0f}만원/평{area_note}",
         "note": "전용면적 기준 평당 실거래가의 중앙값입니다. 동일 단지 최근 24개월 실거래를 우선 사용하고, 부족하면 인근 단지 실거래를 참고합니다.",
         "disclaimer": "감정평가액이 아닌 참고용 추정치입니다 (층·향·수리 상태·특수관계 거래 미반영).",
@@ -4865,6 +5076,12 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             "basis": "거래연도 공시지가 ÷ 대상 같은 연도 공시지가",
             "applied": not sel["relaxed"], "relaxed": sel["relaxed"],
         },
+        # [2026.12.27.12] 산정 기준 팝업이 실제 필터 값을 그대로 설명할 수 있게 노출
+        "ratio_floor": ratio_lo,
+        "ratio_cap": VAL_RATIO_HI,
+        "min_area_m2": VAL_MIN_AREA_M2,
+        "min_price_won": VAL_MIN_PRICE_WON,
+        "comp_radius_m": FINTATE_NEARBY_RADIUS_M,
         "weight_rule": f"0.5^(경과연수/{VAL_HALF_LIFE_YEARS:g}년) × 1/(1+|ln(대상면적/사례면적)|) 가중 중앙값",
         "candidate_count": probed,
         "self_excluded_count": self_excluded,

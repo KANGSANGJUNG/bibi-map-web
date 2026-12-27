@@ -20,19 +20,21 @@
 })();
 </script>
 <title>비비맵 - 매물관리</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.11">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.11">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.11">
-<link rel="manifest" href="/manifest.json?v=2026.12.27.11">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.12">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.12">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.12">
+<link rel="manifest" href="/manifest.json?v=2026.12.27.12">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
-<link rel="stylesheet" href="/manager.css?v=2026.12.27.11">
+<link rel="stylesheet" href="/manager.css?v=2026.12.27.12">
+<link rel="stylesheet" href="/registry_ui.css?v=2026.12.27.12">
+<link rel="stylesheet" href="/help_bot.css?v=2026.12.27.12">
 </head>
 <body>
 <div class="app" id="app" data-mtab="list">
   <header class="topbar">
     <a class="brand" href="manager">
-      <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.11" alt="비비맵" width="28" height="28">
+      <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.12" alt="비비맵" width="28" height="28">
       <span>비비맵 - 매물관리</span>
     </a>
     <div class="top-actions">
@@ -348,16 +350,7 @@
           </div>
         </div>
         <div class="field full" id="listingRegistrySection" style="display:none;margin-top:4px;">
-          <label>📄 등기부등본 <span style="color:var(--muted);font-weight:500;">인터넷등기소 열람 · PDF 자동 분석</span></label>
-          <div id="registrySummaryBox"></div>
-          <div class="reg-actions">
-            <label class="btn btn-sm btn-ico" id="btnRegistryUpload" style="cursor:pointer;margin:0;">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
-              등기부 PDF 올리기
-              <input type="file" id="registryPdfInput" accept="application/pdf,.pdf" style="display:none;">
-            </label>
-            <span id="registryHint" style="font-size:11px;color:var(--muted);">PDF 10MB 이하 · 올리면 자동 분석 · 여기로 파일을 끌어다 놓아도 돼요</span>
-          </div>
+          <div id="mgrRegHost"></div>
         </div>
         <div class="field full" id="listingRoadviewSection" style="display:none;margin-top:4px;">
           <label>🛣️ 외관 로드뷰 <span style="color:var(--muted);font-weight:500;">카카오 실시간 · 캡처·저장 없음</span></label>
@@ -657,7 +650,7 @@
 <!-- 멀티 중개사 로그인 / 가입 오버레이 -->
 <div class="auth-overlay" id="authOverlay">
   <div class="auth-card">
-    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2026.12.27.11" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
+    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2026.12.27.12" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
     <p class="auth-sub" id="authSub">공인중개사를 위한 매물관리 · 매물분석 서비스</p>
     <div class="auth-err" id="authErr"></div>
 
@@ -724,6 +717,8 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/manager.js?v=2026.12.27.11"></script>
+<script src="/registry_ui.js?v=2026.12.27.12"></script>
+<script src="/manager.js?v=2026.12.27.12"></script>
+<script src="/help_bot.js?v=2026.12.27.12"></script>
 </body>
 </html>

@@ -2749,19 +2749,19 @@ html[data-view-mode="pc"] .modal-card,
 .kakao-active-pin:hover .kap-label { display: block; }
 
 /* ── [2026.12.27.10] 상단 필지 헤더 부동산 유형 배지 + ! 안내 팝업 · 지도 반경 원 안내 ── */
-.p-kind-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:6px; }
-.p-kind-badge { display:inline-flex; align-items:center; gap:5px; min-height:22px; padding:0 9px; border-radius:999px; border:1px solid var(--heading, #1E3A5F); background:rgba(30,58,95,.08); color:var(--heading, #1E3A5F); font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; }
+/* [2026.12.27.12] 배지 오른쪽 정렬 + .6 이전 색감 복원(파란 accent / 상업·업무 amber · 다크는 accent-soft) */
+.p-kind-row { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.p-kind-badge { display:inline-flex; align-items:center; gap:5px; min-height:22px; padding:0 9px; border-radius:999px; border:1px solid var(--accent, #2563EB); background:var(--accent-soft, rgba(37,99,235,.10)); color:var(--accent, #2563EB); font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; }
 .p-kind-badge b { font-weight:900; }
+.p-kind-badge.amber { border-color:var(--amber, #D97706); background:var(--amber-soft, rgba(217,119,6,.14)); color:var(--amber-ink, #B45309); }
 .p-kind-badge.unknown { border-color:var(--border); background:var(--surface-alt); color:var(--ink-muted); }
 .p-kind-sub { display:inline-flex; align-items:center; min-height:22px; padding:0 8px; border-radius:999px; border:1px solid var(--amber); background:var(--amber-soft); color:var(--amber-ink); font-size:11px; font-weight:800; white-space:nowrap; }
 .p-kind-help { width:20px; height:20px; border-radius:999px; border:1.5px solid var(--heading, #1E3A5F); background:transparent; color:var(--heading, #1E3A5F); font-size:12px; font-weight:900; line-height:1; display:inline-flex; align-items:center; justify-content:center; padding:0; cursor:pointer; flex-shrink:0; transition:background .12s, color .12s, transform .12s; }
 .p-kind-help:hover { background:var(--heading, #1E3A5F); color:#fff; transform:scale(1.06); }
 .p-kind-help:active { transform:scale(.96); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .p-kind-badge { background:rgba(252,211,77,.12); }
   :root:not([data-theme="light"]) .p-kind-help:hover { color:#0F141B; }
 }
-:root[data-theme="dark"] .p-kind-badge { background:rgba(252,211,77,.12); }
 :root[data-theme="dark"] .p-kind-help:hover { color:#0F141B; }
 
 .pkind-pop-current { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:9px 11px; border-radius:10px; border:1.5px solid var(--heading, #1E3A5F); background:rgba(30,58,95,.06); margin-bottom:10px; font-size:12px; line-height:1.5; word-break:keep-all; }
@@ -2791,7 +2791,8 @@ html[data-view-mode="pc"] .modal-card,
 .sidebar-foot-btns { display:flex; gap:6px; width:100%; align-items:stretch; }
 .sidebar-foot-btns .btn { min-height:38px; padding:0 8px; font-size:12.5px; white-space:nowrap; }
 #feasibilityNotice { flex:1 1 100%; }
-.modal-card.feas-modal.tax-modal { width:min(940px, 96vw); max-width:96vw; height:86vh; }
+/* [2026.12.27.12] 슬림한 세금 계산 팝업 (940px → 740px) · 다소유자 표는 래퍼 안에서 가로 스크롤 */
+.modal-card.feas-modal.tax-modal { width:min(740px, 96vw); max-width:96vw; height:86vh; }
 .tax-wrap { font-size:12.5px; line-height:1.55; color:var(--ink); }
 .tax-wrap #taxTabs { margin-bottom:8px; }
 .tax-disclaimer { font-size:11px; font-weight:700; color:var(--amber-ink, #92400e); background:var(--amber-soft, rgba(245,158,11,.14)); border:1px solid rgba(245,158,11,.4); border-radius:8px; padding:6px 9px; margin:4px 0 10px; word-break:keep-all; }
@@ -2841,9 +2842,22 @@ html[data-view-mode="pc"] .modal-card,
 .tax-after strong { font-size:17px; font-weight:900; color:var(--heading, #1E3A5F); white-space:nowrap; }
 .tax-summary-line { font-size:11px; color:var(--ink-muted); font-weight:700; margin-top:7px; line-height:1.55; word-break:keep-all; }
 .tax-empty { padding:18px 10px; text-align:center; color:var(--ink-muted); font-weight:700; font-size:12px; border:1px dashed var(--border); border-radius:10px; }
-.tax-law { margin-top:10px; font-size:11px; color:var(--ink-muted); }
-.tax-law summary { cursor:pointer; font-weight:800; color:var(--ink); }
-.tax-law ul { margin:6px 0 0; padding-left:16px; line-height:1.6; }
+.tax-law .tax-table-scroll { max-width:100%; -webkit-overflow-scrolling:touch; scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
+.tax-table-scroll::-webkit-scrollbar { height:8px; }
+.tax-table-scroll::-webkit-scrollbar-thumb { background:var(--border); border-radius:999px; }
+.tax-table-scroll::-webkit-scrollbar-track { background:transparent; }
+.tax-owner-scroll-hint { display:none; font-size:10.5px; color:var(--ink-muted); font-weight:600; margin:3px 2px 0; word-break:keep-all; }
+@media (max-width: 760px) { .tax-owner-scroll-hint { display:block; } }
+
+/* [2026.12.27.12] 법령 근거·시행일 → `조례 조문 보기`(.ord-link)와 같은 알약/테두리 버튼으로 통일 */
+.tax-law { margin-top:12px; font-size:11px; color:var(--ink-muted); display:flex; flex-wrap:wrap; justify-content:flex-end; gap:0; }
+.tax-law summary { display:inline-flex; align-items:center; gap:4px; min-height:30px; padding:0 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--accent); font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap; list-style:none; transition:background .12s, color .12s, border-color .12s; }
+.tax-law summary::-webkit-details-marker { display:none; }
+.tax-law summary::after { content:"▾"; font-size:10px; opacity:.85; }
+.tax-law[open] summary::after { content:"▴"; }
+.tax-law summary:hover { background:var(--accent); border-color:var(--accent); color:#fff; }
+.tax-law > ul, .tax-law > .tax-law-note { flex:1 1 100%; text-align:left; }
+.tax-law ul { margin:8px 0 0; padding-left:16px; line-height:1.6; }
 .tax-law li { margin-bottom:3px; word-break:keep-all; }
 .tax-law-note { margin-top:6px; line-height:1.55; }
 @media (prefers-color-scheme: dark) {
@@ -2858,6 +2872,65 @@ html[data-view-mode="pc"] .modal-card,
   .tax-after strong { font-size:16px; }
   .modal-card.feas-modal.tax-modal { width:96vw !important; max-width:96vw; height:88vh !important; resize:none; }
 }
+
+/* ── [2026.12.27.12] 사업성 분석 — 금감원 주담대 · 신축 토지/건축대출 · ROE ── */
+.fl-section { border:1px solid var(--border); border-radius:12px; padding:11px 12px; background:var(--surface); margin-bottom:10px; }
+.fl-title { font-size:13px; font-weight:900; color:var(--heading, #1E3A5F); margin-bottom:3px; word-break:keep-all; }
+.fl-src { font-size:10.5px; color:var(--ink-muted); line-height:1.55; margin-bottom:7px; word-break:keep-all; }
+.fl-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:7px 8px; }
+.fl-field { display:flex; flex-direction:column; gap:3px; font-size:10.5px; font-weight:700; color:var(--ink-muted); min-width:0; }
+.fl-field small { font-weight:600; opacity:.85; }
+.fl-field input { width:100%; min-width:0; box-sizing:border-box; border:1px solid var(--border); border-radius:8px; background:var(--surface-alt); color:var(--ink); padding:6px 8px; font-size:12px; font-weight:800; font-family:inherit; font-variant-numeric:tabular-nums; }
+.fl-field input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); }
+.fl-btn-field { justify-content:flex-end; }
+.fl-banks-btn { min-height:32px; font-size:11.5px; font-weight:800; padding:0 10px; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; }
+.fl-sub { font-size:11.5px; font-weight:900; color:var(--ink); margin:9px 0 5px; display:flex; align-items:center; gap:5px; }
+.fl-sub small { font-size:10px; font-weight:700; color:var(--ink-muted); }
+.fl-bank-list { margin-top:8px; border:1px solid var(--border); border-radius:10px; padding:8px 9px; background:var(--surface-alt); }
+.fl-bank-sum { font-size:11px; font-weight:700; color:var(--ink-muted); margin-bottom:6px; word-break:keep-all; }
+.fl-bank-sum b { color:var(--accent); font-weight:900; }
+.fl-bank-chips { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:7px; }
+.fl-bank-chip { display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:999px; border:1px solid var(--border); background:var(--surface); font-size:10px; font-weight:700; color:var(--ink); white-space:nowrap; }
+.fl-bank-chip small { color:var(--ink-muted); font-weight:600; }
+.fl-rate-rows { max-height:210px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; background:var(--surface); scrollbar-width:thin; }
+.fl-rate-row { display:flex; align-items:center; gap:8px; width:100%; padding:6px 8px; border-bottom:1px solid var(--border); background:transparent; text-align:left; cursor:pointer; color:var(--ink); font-family:inherit; }
+.fl-rate-row:last-child { border-bottom:0; }
+.fl-rate-row:hover { background:var(--accent-soft); }
+.flr-bank { flex:0 0 92px; font-size:11px; font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.flr-name { flex:1 1 0; min-width:0; font-size:11.5px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.flr-name small { display:block; font-size:9.5px; font-weight:600; color:var(--ink-muted); overflow:hidden; text-overflow:ellipsis; }
+.flr-rate { flex:0 0 auto; text-align:right; white-space:nowrap; }
+.flr-rate b { display:block; font-size:12px; font-weight:900; color:var(--accent); font-variant-numeric:tabular-nums; }
+.flr-rate small { display:block; font-size:9.5px; font-weight:600; color:var(--ink-muted); }
+.fl-bank-empty { padding:10px; text-align:center; font-size:11px; font-weight:700; color:var(--ink-muted); }
+.fl-note { margin-top:6px; font-size:10px; color:var(--ink-muted); line-height:1.55; word-break:keep-all; }
+.fl-reg-ref { margin-top:8px; padding:7px 9px; border-radius:8px; border:1px dashed var(--border); background:var(--surface-alt); font-size:11px; font-weight:700; color:var(--ink); line-height:1.55; word-break:keep-all; }
+.fl-reg-ref.off { color:var(--ink-muted); font-weight:600; }
+.fl-reg-ref b { color:var(--amber-ink, #B45309); font-weight:900; }
+.fl-res-group { margin-top:9px; border-top:1px dashed var(--border); padding-top:8px; }
+.fl-res-title { font-size:11.5px; font-weight:900; color:var(--ink); margin-bottom:4px; }
+.fl-res-row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:4px 0; font-size:11.5px; border-bottom:1px dotted var(--border); }
+.fl-res-row:last-child { border-bottom:0; }
+.fl-res-row > span { color:var(--ink-muted); font-weight:700; flex:0 0 auto; }
+.fl-res-row > b { font-weight:800; color:var(--ink); text-align:right; font-variant-numeric:tabular-nums; }
+.fl-res-row > b small { font-weight:600; color:var(--ink-muted); font-size:10px; margin-left:4px; }
+.fl-res-row.sub > b { color:var(--heading, #1E3A5F); }
+.fl-res-row.accent > b { color:var(--accent); font-size:13px; }
+.fl-res-row.neg > b { color:#dc2626; }
+.fl-muted { color:var(--ink-muted); font-weight:600; }
+:root[data-theme="dark"] .fl-res-row.sub > b { color:#FCD34D; }
+:root[data-theme="dark"] .fl-res-row.neg > b { color:#FCA5A5; }
+@media (max-width: 760px) {
+  .fl-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .fl-btn-field { grid-column:1 / -1; }
+}
+
+/* ── [2026.12.27.12] 아파트 적정 시세 — 전유부 없을 때 공급평형 폴백 ── */
+.apt-pyeong-fallback { margin:6px 0 8px; padding:9px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+.apt-pyeong-fallback .apf-head { font-size:11.5px; font-weight:700; color:var(--ink-muted); line-height:1.5; word-break:keep-all; }
+.apt-pyeong-fallback .apf-head b { color:var(--heading, #1E3A5F); }
+.apt-pyeong-fallback .pyeong-chips { margin:7px 0 4px; }
+.apt-pyeong-fallback .apt-room-est { margin-top:6px; border:0; padding:0; background:transparent; }
 
 /* [2026.12.27.11] 새 위치 확인 중 임시 핀 */
 .kakao-temp-pin { position:relative; display:flex; flex-direction:column; align-items:center; pointer-events:none; }

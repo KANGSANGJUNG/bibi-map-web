@@ -1300,75 +1300,40 @@ function buildRegistryLegalFields(reg) {
 
 function renderRegistrySection(it, locked) {
   const sec = document.getElementById("listingRegistrySection");
-  const box = document.getElementById("registrySummaryBox");
-  const upWrap = document.getElementById("btnRegistryUpload");
-  const hint = document.getElementById("registryHint");
-  if (!sec || !box) return;
-  if (!it || !it.id) { sec.style.display = "none"; return; }
+  const host = document.getElementById("mgrRegHost");
+  if (!sec || !host || typeof RegistryUI === "undefined") return;
+  if (!it || !it.id) { sec.style.display = "none"; host.innerHTML = ""; return; }
   sec.style.display = "block";
-  if (upWrap) upWrap.style.display = locked ? "none" : "inline-flex";
-  if (hint) hint.style.display = locked ? "none" : "";
-  const openBtn = document.getElementById("btnRegistryOpen");
-  if (openBtn) openBtn.onclick = () => openIrosFromManager(it.address || "");
   const ex = parseExtra(it);
   const reg = ex.registry && typeof ex.registry === "object" ? ex.registry : null;
-  if (!reg) {
-    box.innerHTML = `<div class="registry-card"><div class="reg-note" style="margin-top:0;">올려 둔 등기부등본이 없습니다. 인터넷등기소에서 받은 PDF를 올리면 소유자·근저당·주의 권리를 자동으로 정리해 드려요.</div></div>`;
-    return;
-  }
-  const cautions = (reg.cautions || []).filter(c => !c.cancelled);
-  const mortgages = (reg.mortgages || []).filter(m => !m.cancelled);
-  const others = (reg.other_rights || []).filter(o => !o.cancelled);
-  const owner = reg.owner || {};
-  const chips = [];
-  if (reg.property_kind && reg.property_kind !== "확인 안 됨") chips.push(`<span class="reg-chip">${esc(reg.property_kind)}</span>`);
-  if (reg.private_rental && reg.private_rental.detected) chips.push(`<span class="reg-chip warn">민간임대주택 부기등기</span>`);
-  if (cautions.length) {
-    const seen = {};
-    cautions.forEach(c => { if (!seen[c.type]) { seen[c.type] = 1; chips.push(`<span class="reg-chip warn">⚠ ${esc(c.type)}</span>`); } });
-  } else if (reg.parsed) {
-    chips.push(`<span class="reg-chip ok">✓ 주의 권리 없음</span>`);
-  }
-  if (reg.viewed_at) chips.push(`<span class="reg-chip">열람 ${esc(reg.viewed_at)}</span>`);
-  else chips.push(`<span class="reg-chip warn">열람일 미확인</span>`);
-  const ownerLine = owner.name ? esc(owner.name) : "확인 안 됨";
-  const ownerSub = owner.changed_at ? `소유권 변동일 ${esc(owner.changed_at)}` : "";
-  const total = regWon(reg.max_claim_total || 0);
-  const mortList = mortgages.length
-    ? `<div class="reg-list">${mortgages.map(m => `<div><b>${m.rank ? esc(m.rank) + "순위 " : ""}근저당권</b> · ${esc(m.creditor || "채권자 미상")} · 채권최고액 ${regWon(m.max_claim)}${m.date ? ` <span style="color:var(--muted);">(${esc(m.date)})</span>` : ""}</div>`).join("")}</div>`
-    : "";
-  const warnList = cautions.length
-    ? `<div class="reg-list">${cautions.map(c => `<div><b style="color:#f87171;">⚠ ${esc(c.type)}</b>${c.rank ? ` ${esc(c.rank)}순위` : ""}${c.date ? ` · ${esc(c.date)}` : ""}<br><span style="font-size:10.5px;color:var(--muted);">${esc((c.detail || "").slice(0, 100))}</span></div>`).join("")}</div>`
-    : "";
-  const otherList = others.length
-    ? `<div class="reg-list">${others.map(o => `<div><b>${esc(o.type)}</b>${o.rank ? ` ${esc(o.rank)}순위` : ""}${o.date ? ` · ${esc(o.date)}` : ""}</div>`).join("")}</div>`
-    : "";
-  const warnNote = (reg.warnings || []).length
-    ? `<div class="reg-note" style="color:var(--amber);">※ ${(reg.warnings || []).map(esc).join(" ")}</div>` : "";
-  const fileLine = reg.file_url
-    ? `<a class="reg-link" href="${esc(reg.file_url)}" target="_blank" rel="noopener">원본 PDF 보기 ↗</a>`
-    : "";
-  const nameLine = reg.file_name ? `<span style="font-size:10.5px;color:var(--muted);">${esc(reg.file_name)}</span>` : "";
-  const actions = locked ? "" : `
-    <div class="reg-actions" style="margin-top:2px;">
-      <button type="button" class="btn btn-sm btn-primary" id="btnRegistryApplyLegal">📄 확인·설명서 권리관계 반영</button>
-      <button type="button" class="btn btn-sm btn-ico" id="btnRegistryDelete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>등기부 삭제</button>
-    </div>`;
-  box.innerHTML = `
-    <div class="registry-card">
-      <div class="registry-chips">${chips.join("")}</div>
-      <div class="reg-grid">
-        <div><div class="reg-k">소유자 (갑구)</div><div class="reg-v">${ownerLine}</div><div class="reg-k">${ownerSub}</div></div>
-        <div><div class="reg-k">근저당 채권최고액 합계 (을구)</div><div class="reg-v">${total}</div><div class="reg-k">${mortgages.length}건</div></div>
-      </div>
-      ${mortList}${warnList}${otherList}
-      ${fileLine ? `<div class="reg-list" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${fileLine}${nameLine}</div>` : (nameLine ? `<div class="reg-note">${nameLine}</div>` : "")}
-      ${warnNote}
-      ${actions}
-    </div>`;
-  const applyBtn = box.querySelector("#btnRegistryApplyLegal");
+  const actionsHtml = (reg && !locked) ? `
+      <button type="button" class="btn btn-sm btn-primary" id="btnRegistryApplyLegal">📄 확인·설명서에 반영</button>
+      <button type="button" class="btn btn-sm btn-ico" id="btnRegistryDelete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>등기부 삭제</button>` : "";
+  const resultHtml = reg
+    ? RegistryUI.resultHtml(reg, {
+        storageNote: "서버 저장됨 (Supabase) · 매물을 다시 열어도 유지",
+        fileUrl: reg.file_url || "", fileName: reg.file_name || "",
+        actionsHtml,
+      })
+    : `<div class="regui-card"><div class="regui-empty">올려 둔 등기부등본이 없습니다. 인터넷등기소에서 받은 PDF를 올리면 소유자·근저당·주의 권리를 자동으로 정리해 드려요.</div></div>`;
+  host.innerHTML = RegistryUI.boxHtml("mgrReg", {
+    label: "📄 등기부등본",
+    sub: "인터넷등기소 열람 · PDF 자동 분석 · 서버 저장(Supabase)",
+    uploadLabel: reg ? "다른 등기부 PDF 올리기" : "등기부 PDF 올리기",
+    openLabel: "등기부 열람 ↗",
+    dropText: locked ? "계약진행·거래완료 매물은 등기부를 바꿀 수 없어요." : "등기부 PDF를 여기로 끌어다 놓아도 돼요 (10MB 이하 · 올리면 자동 분석)",
+    resultHtml,
+  });
+  const boxEl = host.querySelector(".regui-box");
+  RegistryUI.bind(boxEl, {
+    prefix: "mgrReg",
+    onFile: f => uploadRegistryPdfFile(f),
+    onOpen: () => openIrosFromManager(it.address || ""),
+  });
+  if (locked) RegistryUI.setBusy("mgrReg", true);
+  const applyBtn = host.querySelector("#btnRegistryApplyLegal");
   if (applyBtn) applyBtn.addEventListener("click", () => applyRegistryToLegal(it));
-  const delBtn = box.querySelector("#btnRegistryDelete");
+  const delBtn = host.querySelector("#btnRegistryDelete");
   if (delBtn) delBtn.addEventListener("click", async () => {
     if (!(await bibiConfirm("이 매물의 등기부등본 분석·원본 PDF를 삭제할까요?", { title: "등기부등본 삭제", danger: true, okText: "삭제" }))) return;
     const r = await fetch(`api/manager/listings/${it.id}/registry-pdf`, { method: "DELETE" }).then(x => x.json()).catch(() => ({ ok: false }));
@@ -1406,72 +1371,29 @@ async function applyRegistryToLegal(it) {
 
 async function uploadRegistryPdfFile(f) {
   const lid = Number(document.getElementById("fId").value || 0);
-  if (!lid || !f) return;
-  const hint = document.getElementById("registryHint");
-  const upBtn = document.getElementById("btnRegistryUpload");
-  const upInput = document.getElementById("registryPdfInput");
-  if (f.size > 10 * 1024 * 1024) { toast("등기부 PDF는 10MB 이하만 올릴 수 있어요."); return; }
-  // ⏳ 분석 중 표시 — 버튼 비활성 + 진행 문구(스캔 PDF는 한글 OCR까지 15~30초 걸림)
-  if (hint) { hint.textContent = "⏳ 등기부 분석 준비 중…"; hint.style.color = "var(--accent, #2563eb)"; hint.style.fontWeight = "600"; }
-  if (upBtn) { upBtn.style.pointerEvents = "none"; upBtn.style.opacity = "0.55"; }
-  if (upInput) upInput.disabled = true;
-  const fd = new FormData();
-  fd.append("file", f);
-  let r = null;
-  try {
-    r = await fetch(`api/manager/listings/${lid}/registry-pdf?async=1`, { method: "POST", body: fd }).then(x => x.json()).catch(() => ({ ok: false, error: "서버 응답을 받지 못했어요(시간 초과·연결 끊김). 잠시 후 다시 올려 주세요." }));
-    // 비동기 모드: pending 응답이면 2초 간격으로 상태 폴링(최대 180초)
-    if (r && r.ok && r.pending && r.job_id) {
-      const jobId = r.job_id;
-      const started = Date.now();
-      let misses = 0;
-      while (true) {
-        if (hint) hint.textContent = (r.total_pages > 0) ? `⏳ 등기부 분석 중… (${r.done_pages}/${r.total_pages}쪽)` : "⏳ 등기부 분석 준비 중…";
-        if (Date.now() - started > 180000) {
-          r = { ok: false, error: "등기부 분석이 오래 걸려요(3분 초과). 잠시 후 매물을 다시 열어 확인해 주세요." };
-          break;
-        }
-        await new Promise(res => setTimeout(res, 2000));
-        let s = null;
-        try {
-          s = await fetch(`api/manager/listings/${lid}/registry-pdf/status/${jobId}`).then(x => x.json());
-        } catch (_e) { s = null; }
-        if (!s) {
-          misses += 1;
-          if (misses >= 5) { r = { ok: false, error: "서버 상태 확인에 실패했어요. 잠시 후 매물을 다시 열어 확인해 주세요." }; break; }
-          continue;
-        }
-        misses = 0;
-        if (s.status === "done") { r = Object.assign({ ok: true }, s.result || {}); break; }
-        if (s.status === "error" || !s.ok) { r = { ok: false, error: s.error || "등기부 분석 중 오류" }; break; }
-        r = Object.assign({}, r, s);
-      }
-    }
-  } finally {
-    // 완료·실패와 상관없이 버튼과 기본 안내 문구를 원복
-    if (upInput) upInput.disabled = false;
-    if (upBtn) { upBtn.style.pointerEvents = ""; upBtn.style.opacity = ""; }
-    if (hint) { hint.style.color = ""; hint.style.fontWeight = ""; hint.textContent = "PDF 10MB 이하 · 올리면 자동 분석 · 여기로 파일을 끌어다 놓아도 돼요"; }
-  }
-  if (!r || !r.ok) {
-    const em = (r && r.error) || "등기부 업로드 실패";
-    if (hint) { hint.textContent = "❌ " + em; hint.style.color = "#dc2626"; hint.style.fontWeight = "600"; }
+  if (!f) return;
+  if (!Number.isFinite(lid) || lid <= 0) { toast("매물을 먼저 저장한 뒤 등기부 PDF를 올려 주세요."); return; }
+  if (typeof RegistryUI === "undefined") return;
+  const out = await RegistryUI.upload(f, {
+    prefix: "mgrReg",
+    uploadUrl: `api/manager/listings/${lid}/registry-pdf?async=1`,
+    statusUrl: jobId => `api/manager/listings/${lid}/registry-pdf/status/${jobId}`,
+  });
+  if (!out || !out.ok) {
+    const em = (out && out.error) || "등기부 업로드 실패";
+    RegistryUI.setHint("mgrReg", "❌ " + em, "#dc2626");
     toast(em);
     return;
   }
   await loadData();
   const it = STATE.listings.find(x => x.id === lid);
   if (it) renderRegistrySection(it, isLegalLocked(it));
-  const reg = r.registry || {};
+  const reg = out.registry || {};
+  RegistryUI.setHint("mgrReg",
+    reg.parsed ? "✅ 등기부 분석 완료 — 서버(Supabase)에 저장했어요." : ((reg.warnings && reg.warnings[0]) || "등기부 PDF를 저장했어요."),
+    reg.parsed ? "var(--green, #10b981)" : "var(--amber, #f59e0b)");
   toast(reg.parsed ? "등기부등본을 분석했어요!" : ((reg.warnings && reg.warnings[0]) || "등기부 PDF를 저장했어요."));
 }
-document.addEventListener("change", async e => {
-  if (!e.target || e.target.id !== "registryPdfInput") return;
-  const f = (e.target.files || [])[0];
-  e.target.value = "";
-  if (!f) return;
-  await uploadRegistryPdfFile(f);
-});
 
 /* placeholder 포커스 즉시 100% 숨김 (input·textarea 공통) — blur 시 복원, i18n 번역과도 충돌 없음 */
 (function initMgrPlaceholderHide() {
@@ -2162,13 +2084,6 @@ document.addEventListener("change", async e => {
       if (files.length) onDropFiles(files);
     });
   }
-  bindZone(document.getElementById("listingRegistrySection"), async files => {
-    const f = files.find(x => /pdf/i.test(x.type || "") || /\.pdf$/i.test(x.name || "")) || files[0];
-    if (!f) return;
-    if (!/\.pdf$/i.test(f.name || "") && f.type !== "application/pdf") { toast("PDF 파일만 올릴 수 있어요. 인터넷등기소에서 받은 등기부등본 PDF를 놓아 주세요."); return; }
-    if (!Number(document.getElementById("fId").value || 0)) { toast("매물을 먼저 저장한 뒤 등기부 PDF를 올려 주세요."); return; }
-    await uploadRegistryPdfFile(f);
-  });
   bindZone(document.getElementById("listingPhotoSection"), async files => {
     const imgs = files.filter(x => /^image\//.test(x.type || "") || /\.(png|jpe?g|webp|gif)$/i.test(x.name || ""));
     if (!imgs.length) { toast("사진 파일(jpg·png 등)만 올릴 수 있어요."); return; }
@@ -2729,6 +2644,20 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.27.12", date: "2026-12-27", title: "오늘의 대기 12건 — 추정가 기준 팝업 보강 · 선택 필지 경계 하이라이트 · 유형 배지 복원 · 금감원 주담대·신축대출·ROE · 면적 라벨 · 전유부·평형 폴백 · 임시 핀 문구 · 반경 원 · 세금 팝업 다듬기 · 등기부 공통 모듈 · 무료 도움말 챗봇", items: [
+    "추정가 산정 기준 팝업 보강: 비교사례 거리 조건(반경 500m 또는 동일 단지 우선)과 3가지 필터를 쉬운 말로 풀어 쓴 안내 카드 추가 — ① 급지 0.5~2배(공시지가 수준이 반값 이하·2배 초과인 이질 필지 제외) ② 배수 0.9~12배(가족 거래·급매·개발 호재 등 특수거래 제외) ③ 10㎡·2,000만원 미만 제외(자투리 땅·초소액 지분 거래 제외)",
+    "유사거래·매물·비교사례 핀/리스트를 선택하면 해당 필지의 지적 경계를 핀과 같은 색 반투명 폴리곤으로 지도에 표시(메인 필지 파란 테두리는 유지) — 다른 항목 선택·탭 전환·새 조회 시 이전 하이라이트 제거, 실패하면 조용히 핀만 강조",
+    "상단 '부동산 유형' 배지를 오른쪽 정렬로 옮기고 이전 색감 복원 — 기본 파란 accent(pill-toggle on 계열), 상업·업무는 주황(amber), 다크는 accent-soft로 라이트/다크 가독성 유지",
+    "금감원 은행별 주택담보대출 금리 연동: Cloudtype에 FINLIFE_API_KEY를 11번째 환경변수로 추가하고 GET /api/mortgage_rates(금융상품통합비교공시 · 6시간 캐시 · 키 미설정/장애 시 안전 폴백) 추가 — 사업성 분석 팝업에 평균 금리 기본값(수정 가능)·'은행별 금리 보기' 목록(항목 클릭 즉시 금리 적용)·금감원 출처(이용약관 제9조 제4항)·등기부 을구 근저당권 채권최고액 참고 표시",
+    "사업성 분석 신축 대출 분리 계산: 토지대출(LTV·금액·금리) + 건축대출(비율·금액·금리·공사기간, 기성고 평균 50% 이자)을 따로 입력해 총 사업비·건설기간 이자·자기자본·자기자본 수익률(ROE) 표시 — 금감원 공시에 토지·건축대출이 없음을 명시하고 실무 기본값(토지 LTV 50%·건축 공사비 80%·24개월) 직접 수정 가능",
+    "잔여 면적 기준 라벨 전수 정리: 건물 단면도는 '층 면적'(직방 상가 매물은 '면적'), 단지 내 상가는 '연면적'·층별 '층 면적', 층별현황은 '층 면적'으로 통일 — 직방 상가 매물 원본에 전용·계약(공급) 구분이 없어 안내 문구를 추가(평↔㎡ 토글 연동 유지)",
+    "초읍동 505 전유부 빈 응답 수정: 건축물대장 전유공용면적 API의 동명 매칭('1호동' 그대로 보내기)과 병렬 다중 페이지 조회로 호실을 살리고, 동별 캐시 키를 갱신 — 전유부가 없고 평형 정보만 있는 단지도 '공급 24평형 / 32평형' 평형 선택으로 적정 시세를 볼 수 있게 폴백 추가",
+    "임시 핀 문구 변경: '위치 확인 중…' → '매물 분석 중...' (4개 국어 포함)",
+    "지도 반경 점선 원(유사거래 500m·매물 700m) 표시 보장: 새 조회·탭 전환·지도 활성화 후 반경 원·배지를 다시 동기화하고, 원이 지도에서 빠졌으면 다시 붙임(다른 탭 이동 시 제거 유지)",
+    "세금 계산 팝업 다듬기: 가로 폭 940px → 740px 슬림 구성(다소유자 표는 래퍼 안에서 가로 스크롤), '법령 근거·시행일' <details> 버튼을 '조례 조문 보기'와 같은 알약/테두리 버튼 스타일로 통일",
+    "등기부등본 공통 모듈(registry_ui.js/css) 신설: 토지·건물 탭 · 세금 계산 · 사업성 분석 · 매물관리 매물 상세의 등기부 UI(업로드·드래그 앤 드롭·진행률 바·요약 칩·갑구/을구)를 100% 통일 — 매물분석 4곳은 한 곳에서 PDF를 올리면 즉시 연동(세금 계산 갑구 자동 입력·사업성 분석 을구 채권최고액 참고, sessionStorage 임시 저장), 매물관리는 Supabase 서버 저장과 '확인·설명서에 반영'·'등기부 삭제' 버튼 유지",
+    "비비맵 무료 도움말 챗봇 추가: 상단 '도움말' 버튼(BB 캐릭터 아이콘)으로 열리는 말풍선 창 — 외부 AI 없이 비용 0원, 추정가·면적·시세·세금·대출·등기부·매물관리 22개 주제를 키워드·유의어로 검색해 답변 카드(요약·팁·후속 질문) 제공, 주제 탭·추천 질문 칩·다크/라이트 테마·ESC 닫기 지원",
+  ] },
   { ver: "2026.12.27.11", date: "2026-12-27", title: "대기 7건 — 대표 주건축물 선정 · 면적 기준 라벨 · SSE 단계별 조회 · 조회 중 핀 정리 · 도로 제외 · 직방 매물 문구 · 세금 계산(양도세·취득세)", items: [
     "대표 주건축물 선정 기준 변경: 공동주택(아파트·연립·다세대) 우선 → 연면적 최대 → 세대수 최대 → 최신 사용승인일 (초읍동 505 — 옛 단독주택 대신 초읍우신그린피아아파트 1호동 기준, 아파트로 정상 판별)",
     "앱 전체 면적 표기에 기준 라벨 통일: 실거래·유사거래·매물은 '전용 ○○평/㎡'(토지는 '대지', 단독주택 연면적은 '연면적'), 매물은 '전용 ○○평 · 공급 ○○평'(상가 매물은 '면적'), 건물 탭은 '연면적 ○○평' — 평↔㎡ 토글과 연동",
