@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>비비 매물관리 · 관리자 콘솔</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.8">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.8">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.8">
-<link rel="manifest" href="/manifest.json?v=2026.12.27.8">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.9">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.9">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.9">
+<link rel="manifest" href="/manifest.json?v=2026.12.27.9">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <script>
@@ -128,7 +128,7 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.8" alt="비비맵" width="28" height="28">
+    <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.9" alt="비비맵" width="28" height="28">
     <span>비비 매물관리</span>
     <span class="badge-admin">관리자</span>
   </div>
@@ -381,9 +381,19 @@ function renderUsersTable() {
         </thead>
         <tbody>
           ${list.map(u => {
+            // [2026.12.27.9] 중개사 표시 이름 = 설정에서 입력한 중개사명(broker_name) 우선 → 없으면 계정 이름/닉네임
+            const dispName = String(u.broker_name || "").trim() || String(u.name || "").trim() || "이름 없음";
+            const accName = String(u.name || "").trim();
+            const showAccName = accName && accName !== dispName;
+            const emailTxt = String(u.email || "").trim();
+            const pidTxt = String(u.provider_id || "").trim();
+            const isKakao = String(u.provider || "").toLowerCase() === "kakao";
+            // [2026.12.27.9] 이메일이 없는 카카오 계정은 카카오 회원번호(provider_id)로 구분해 표시
+            const subLine = emailTxt ? esc(emailTxt) : (pidTxt ? (isKakao ? `kakao #${esc(pidTxt)}` : `#${esc(pidTxt)}`) : "-");
+            const delLabel = String(u.broker_name || "").trim() || accName || emailTxt || "사용자";
             const av = u.profile_img
               ? `<img class="avatar" src="${esc(u.profile_img)}" alt="">`
-              : `<span class="avatar">${esc((u.name || "?").slice(0,1))}</span>`;
+              : `<span class="avatar">${esc(dispName.slice(0,1))}</span>`;
             const card = u.card_img
               ? `<img class="card-thumb" src="${esc(u.card_img)}" alt="명함" onclick="previewImg('${esc(u.card_img)}')">`
               : `<span style="color:var(--muted);font-size:11px;">미등록</span>`;
@@ -394,8 +404,8 @@ function renderUsersTable() {
                   <div style="display:flex;align-items:center;gap:9px;">
                     ${av}
                     <div>
-                      <div style="font-weight:800;">${esc(u.name)} ${u.role === "admin" ? `<span class="role-admin">· 관리자</span>` : ""}</div>
-                      <div style="font-size:11.5px;color:var(--muted);">${esc(u.email || "-")}</div>
+                      <div style="font-weight:800;">${esc(dispName)}${showAccName ? ` <span style="font-size:11px;color:var(--muted);font-weight:600;">(${esc(accName)})</span>` : ""} ${u.role === "admin" ? `<span class="role-admin">· 관리자</span>` : ""}</div>
+                      <div style="font-size:11.5px;color:var(--muted);">${subLine}</div>
                     </div>
                   </div>
                 </td>
@@ -423,7 +433,7 @@ function renderUsersTable() {
                         ? `<button type="button" class="btn btn-sm" onclick='updateUser(${u.id},{role:"admin"},"관리자 지정")'>관리자</button>`
                         : `<button type="button" class="btn btn-sm" onclick='updateUser(${u.id},{role:"broker"},"권한 해제")'>일반 전환</button>`}
                       ${Number(u.listing_count || 0) === 0
-                        ? `<button type="button" class="btn btn-sm btn-red" onclick='deleteUser(${u.id},${JSON.stringify(String(u.name || u.email || "사용자"))})'>삭제</button>`
+                        ? `<button type="button" class="btn btn-sm btn-red" onclick='deleteUser(${u.id},${esc(JSON.stringify(String(delLabel)))})'>삭제</button>`
                         : ""}
                     </div>
                   `}

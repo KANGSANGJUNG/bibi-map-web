@@ -2729,6 +2729,13 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.27.9", date: "2026-12-27", title: "대기 3건 — 업데이트 이력 열림 강조·PC 여백 정리 · 관리자 중개사 이름·카카오 표시", items: [
+    "⚙️ 설정 → 업데이트 이력: 파란 강조가 맨 위 최신 버전에 고정되어 있던 것을 '지금 펼쳐 둔 버전' 기준으로 변경 — 다른 버전을 클릭해 열면 테두리·버전 배지·배경 강조가 그 버전으로 깔끔하게 이동(다크·라이트 공통). 최신 버전에는 작은 '최신' 배지 표시",
+    "업데이트 이력 PC 화면: 창 높이를 내용에 맞춰 줄이고(max 86vh) '이전 이력 더 보기' 버튼을 이전 버전 목록 바로 아래에 붙임 — 버튼이 너무 아래로 밀리고 그 밑에 빈 여백이 남던 문제 정리",
+    "업데이트 이력: 최신 버전 항목을 스크롤 없이 한 번에 표시(최대 26vh, 항목이 많을 때만 스크롤) — '이전 이력 더 보기'로 3개씩 펼쳐도 창이 화면 밖으로 커지지 않고 이전 버전 박스 안에서만 스크롤(기존 아코디언·스크롤 동작 유지)",
+    "관리자(/admin) 중개사 목록: 설정에 입력한 중개사명(broker_name)을 우선 표시 — 없을 때만 계정 이름/닉네임, 아바타 첫 글자·삭제 확인 문구도 같은 기준(두 이름이 다르면 이름 옆에 원래 이름을 작게 표시)",
+    "관리자(/admin): 이메일이 없는 카카오 계정은 이름 아래에 'kakao #회원번호'(provider_id)를 표시 — 사무소 등록 전에도 모든 카카오 사용자를 구분 가능",
+  ] },
   { ver: "2026.12.27.8", date: "2026-12-27", title: "대기 메모 7건 — 지도 번호 핀(단지 내 상가·매물) · 실거래 0건 정리 · 상업·업무 유사거래 안내 · 조회 속도 · 새로고침 캐시 우회", items: [
     "실거래 → 🏪 단지 내 상가: 좌표가 있는 인근 상가 실거래를 지도에 번호 핀으로 표시하고, 목록 항목 클릭 ↔ 지도 핀 이동·선택을 연동 (다른 탭으로 가면 핀 정리)",
     "매물 탭: 직방 상가·아파트·주택 매물에 좌표(lat·lng·dist_m)를 내려 지도 번호 핀으로 표시 — 같은 단지 아파트 매물은 한 위치에 '×N' 배지로 묶음",
@@ -2958,7 +2965,7 @@ function renderUpdateHistory() {
       const more = lines.length - shown.length;
       latestHtml = `
       <details class="upd-item latest" open>
-        <summary class="upd-head"><span class="upd-ver">v${esc(u.ver)}</span><span class="upd-date">${esc(u.date)}</span>${u.title ? `<span class="upd-title">${esc(u.title)}</span>` : ""}<span class="upd-caret" aria-hidden="true">▾</span></summary>
+        <summary class="upd-head"><span class="upd-ver">v${esc(u.ver)}</span><span class="upd-date">${esc(u.date)}</span><span class="upd-badge-new">최신</span>${u.title ? `<span class="upd-title">${esc(u.title)}</span>` : ""}<span class="upd-caret" aria-hidden="true">▾</span></summary>
         <ol class="upd-lines latest-scroll">${shown.map(l => `<li>${esc(l)}</li>`).join("")}</ol>
         ${more > 0 ? `<div class="field-hint" style="margin-top:6px;">최신 버전은 최대 ${UPD_LATEST_MAX}개 항목까지 표시합니다 (${more}개 더 있음)</div>` : ""}
       </details>`;
