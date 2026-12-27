@@ -20,19 +20,19 @@
 })();
 </script>
 <title>비비맵 - 매물분석</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.9">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.9">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.9">
-<link rel="manifest" href="/manifest.json?v=2026.12.27.9">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.10">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.10">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.10">
+<link rel="manifest" href="/manifest.json?v=2026.12.27.10">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
-<link rel="stylesheet" href="/map.css?v=2026.12.27.9">
+<link rel="stylesheet" href="/map.css?v=2026.12.27.10">
 </head>
 <body>
 <div class="app-shell">
   <header class="cm-header">
     <div class="cm-brand" style="gap:9px;">
-      <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.9" alt="비비맵" width="30" height="30">
+      <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.10" alt="비비맵" width="30" height="30">
       <span style="font-size:17px;font-weight:900;letter-spacing:-0.03em;">비비맵 <span style="font-size:13px;font-weight:600;color:var(--ink-muted);letter-spacing:-0.01em;">- 매물분석</span></span>
     </div>
     <div class="cm-header-tools">
@@ -58,6 +58,7 @@
         <div style="min-width:0;flex:1;">
           <h2 id="pTitle">부산광역시 동래구 사직동 98-8</h2>
           <div class="sidebar-road" id="pRoad">부산광역시 동래구 사직로 13</div>
+          <div class="p-kind-row" id="pKindRow"></div>
         </div>
         <button type="button" id="btnRefreshParcel" title="현재 필지 최신 정보 다시 불러오기" aria-label="현재 필지 새로고침" style="flex-shrink:0;width:30px;height:30px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size:15px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1;">↻</button>
       </div>
@@ -100,6 +101,7 @@
         <div class="kakao-map-container" id="kakaoMapContainer" aria-label="카카오 지도"></div>
 
         <div class="map-area-badge">📍 <span id="mapBadgeAddr">부산 동래구 사직동 98-8</span> · <span id="zoomText">확대 16</span></div>
+        <div class="map-radius-badge" id="mapRadiusBadge" hidden><span class="map-radius-swatch" aria-hidden="true"></span><span id="mapRadiusBadgeText">반경 500m</span></div>
         <div class="map-notice" id="mapNotice" hidden>내장 지도 범위(사직동 일대) 밖 위치입니다 · 네이버/콘마켓 지도 버튼으로 확인</div>
         <div class="map-controls">
           <button type="button" class="ctrl-btn ctrl-square" id="btnZoomIn" aria-label="확대" title="확대">+</button>
@@ -201,6 +203,6 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/map.js?v=2026.12.27.9"></script>
+<script src="/map.js?v=2026.12.27.10"></script>
 </body>
 </html>

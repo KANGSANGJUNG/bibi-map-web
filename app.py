@@ -3416,6 +3416,9 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if sim_has_rent:
         base_note = similar_meta.get("note") or f"핀테이트 공개 API 기준(반경 500m) · 국토부 {prop_kind} 실거래"
         similar_meta["note"] = base_note + " + 전·월세 실거래" + ((" (" + " · ".join(rent_ref_labels) + ")") if rent_ref_labels else "")
+    if prop_kind and prop_kind != "아파트":
+        # [2026.12.27.10] 유사거래(콘마켓·핀테이트 주변거래)는 반경 500m — 지도 반경 점선 원 표시 조건
+        similar_meta["radius_m"] = FINTATE_NEARBY_RADIUS_M
 
     return {
         "prop_kind": prop_kind,
@@ -5327,7 +5330,8 @@ def _apt_commercial_info(lat, lng, stores, floors, pnu="", umd=""):
         row["dist_m"] = round(float(d), 1)
         listings.append(row)
     listings = listings[:6]
-    # 인근 상가 실거래 — 핀테이트 주변 상업·업무 매매 실거래(반경 500m). 실거래 탭 [🏪 단지 내 상가] 보기에 사용
+    # 인근 상가 실거래 — 핀테이트 주변 상업·업무 매매 실거래(반경 500m).
+    #   [2026.12.27.10] 유사거래 탭 [🏪 단지 내 상가] 보기로 이동(인근 참고 거래).
     trades = []
     try:
         ft = _fintate_nearby_items(lat, lng, "상업·업무", umd=umd or "", target_pnu=pnu or "") or []
@@ -5347,7 +5351,31 @@ def _apt_commercial_info(lat, lng, stores, floors, pnu="", umd=""):
             if trades else "반경 500m 안에 확인된 상업·업무 실거래가 없습니다."
         ),
     }
-    if not (store_list or shop_floors or listings or trades):
+    # [2026.12.27.10] 이 필지(단지)의 직접 상가 실거래 — 같은 PNU 필지거래 중 상업·업무 행만.
+    #   실거래 탭 [🏪 단지 내 상가] 보기에 쓴다. 없으면 빈 안내만 깔끔하게 보여 준다(인근 참고 거래 미표시).
+    direct_trades = []
+    try:
+        if isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit():
+            dj = _jibun_from_pnu(pnu)
+            for row in _fintate_parcel_trades(pnu):
+                if (row.get("propertyType") or "") != "COMMERCIAL":
+                    continue
+                dit = _fintate_trade_item(row, umd or "", dj)
+                if dit:
+                    direct_trades.append(dit)
+        direct_trades.sort(key=lambda t: str(t.get("deal_ymd") or ""), reverse=True)
+        direct_trades = direct_trades[:20]
+    except Exception:
+        direct_trades = []
+    direct_trades_meta = {
+        "available": bool(direct_trades),
+        "total": len(direct_trades),
+        "source": "핀테이트 필지거래(국토교통부 상업·업무 실거래 원본)",
+        "label": "이 필지 상가 실거래 (핀테이트 필지거래 · 국토교통부 상업·업무 실거래)",
+        "note": ("이 필지(단지)에서 실제로 거래된 상가 실거래입니다." if direct_trades else ""),
+        "empty_note": "이 필지의 상가 실거래 내역이 없습니다.",
+    }
+    if not (store_list or shop_floors or listings or trades or direct_trades):
         return None
     listing_meta = {
         "available": bool(listings),
@@ -5378,9 +5406,55 @@ def _apt_commercial_info(lat, lng, stores, floors, pnu="", umd=""):
         "listing_meta": listing_meta,
         "trades": trades,
         "trades_meta": trades_meta,
+        "direct_trades": direct_trades,
+        "direct_trades_meta": direct_trades_meta,
         "stores_source": "소상공인시장진흥공단 상가(상권)정보",
         "floors_source": "건축물대장 층별현황",
     }
+
+
+STORE_NEAR_RADIUS_M = 25.0
+
+
+def _store_listing_distance(it):
+    """직방 상가 매물의 대상 필지까지 거리(m) — 없으면 None."""
+    try:
+        v = it.get("_dist_m")
+        if v is None:
+            v = it.get("dist_m")
+        return float(v) if v is not None else None
+    except Exception:
+        return None
+
+
+def _store_listing_badge(dist_m):
+    """[2026.12.27.10] 매물 카드 배지 — 25m 안은 '이 필지(추정)', 그 밖은 '주변 상가 · ○○m'."""
+    if dist_m is None:
+        return "주변 상가"
+    if dist_m <= STORE_NEAR_RADIUS_M:
+        return "이 필지(추정)"
+    return f"주변 상가 · {int(round(dist_m))}m"
+
+
+def _store_listing_rows(raw_list, limit=10):
+    """[2026.12.27.10] 직방 상가 매물 → 표시용 행.
+
+    · 25m 안(이 필지 부근 추정) 매물을 맨 위로, 그 다음은 매매 우선·가까운 순으로 정렬해 최대 limit건.
+    · 카드 배지(이 필지(추정) / 주변 상가 · ○○m)까지 붙여 돌려준다.
+    """
+    rows = []
+    for it in (raw_list or []):
+        row = _map_store_listing(it)
+        d = _store_listing_distance(it)
+        if row.get("dist_m") is None and d is not None:
+            row["dist_m"] = round(d, 1)
+        dd = _store_listing_distance(row)
+        row["badge"] = _store_listing_badge(dd)
+        is_sale = (it.get("sales_title") == "매매" or (it.get("매매금액") or 0) > 0)
+        near = 0 if (dd is not None and dd <= STORE_NEAR_RADIUS_M) else 1
+        rows.append(((near, 0 if is_sale else 1, dd if dd is not None else 99999.0), row))
+    rows.sort(key=lambda x: x[0])
+    return [r[1] for r in rows[:limit]]
 
 
 def build_listings(lat, lng, prop_kind, jkey, building, danji_items, umd, danji=None, target_pnu="", floors=None, shop_house=None):
@@ -5432,14 +5506,8 @@ def build_listings(lat, lng, prop_kind, jkey, building, danji_items, umd, danji=
         }
     elif prop_kind == "상업·업무":
         radius = 700
-        raw_list = _zigbang_store_listings(lat, lng, radius=radius)
-        store_items = []
-        if raw_list:
-            raw_list = sorted(
-                raw_list,
-                key=lambda x: 0 if (x.get("sales_title") == "매매" or (x.get("매매금액") or 0) > 0) else 1,
-            )
-            store_items = [_map_store_listing(it) for it in raw_list[:10]]
+        raw_list = _zigbang_store_listings(lat, lng, radius=radius) or []
+        store_items = _store_listing_rows(raw_list, limit=10)
         if shop_house and shop_house.get("is_shop_house"):
             # 상가주택: 상가 매물에 더해 직방 원룸·빌라(주거) 임대 매물도 함께 조회해 구분 배지로 보여 준다
             hres = _zigbang_house_listings(lat, lng, "단독주택", target_pnu=target_pnu, umd=umd)
@@ -5463,21 +5531,41 @@ def build_listings(lat, lng, prop_kind, jkey, building, danji_items, umd, danji=
                 return items, {
                     "available": True,
                     "scope": "exact" if house_exact else "nearby",
-                    "label": f"{umd} 상가주택 임대·상가 매물 (직방 · 실시간)",
+                    # [2026.12.27.10] 제목에서 동 이름 생략 — 700m 반경이면 옆 동네 매물이 섞일 수 있다
+                    "label": "상가주택 임대·상가 매물 (직방 · 실시간)",
                     "source": "직방",
                     "total": len(items),
+                    "radius_m": radius,
+                    "hide_total": True,
                     "badges": ["원룸·빌라", "상가"],
                     "house_scope": house_meta.get("scope") or "",
                     "note": ", ".join(note_parts) + ". 조회 시점에 따라 달라집니다.",
                 }
         if store_items:
+            # [2026.12.27.10] 25m(좌표 거리) 기준 — 이 필지 부근 매물과 주변 상가 매물을 나눠 제목·문구를 정리.
+            #   제목에 동 이름은 넣지 않는다(반경 700m 안 옆 동네 매물이 섞일 수 있음).
+            near_n = sum(1 for x in store_items if x.get("dist_m") is not None and float(x.get("dist_m")) <= STORE_NEAR_RADIUS_M)
+            far_n = len(store_items) - near_n
+            if near_n > 0 and far_n > 0:
+                label = f"이 필지 부근 · 주변 상가 매물 (직방 · 반경 {radius}m)"
+                note = f"이 필지(반경 25m 추정) 매물 {near_n}건 · 주변 상가 {far_n}건"
+            elif near_n > 0:
+                label = f"이 필지 부근 상가 매물 (직방 · 반경 {radius}m)"
+                note = f"이 필지(반경 25m 추정) 매물 {near_n}건"
+            else:
+                label = f"주변 상가 매물 (직방 · 반경 {radius}m)"
+                note = f"이 필지 부근(25m) 매물은 없으며, 주변({radius}m) 상가 매물입니다."
             return store_items, {
                 "available": True,
                 "scope": "nearby",
-                "label": f"{umd} 인근 상가 매물 참고 (직방 · 반경 {radius}m)",
+                "label": label,
                 "source": "직방",
                 "total": len(raw_list),
-                "note": "이 필지에 직접 등록된 매물이 아니라 주변 상가 매물입니다. 정확한 필지 매물은 네이버 부동산·콘마켓에서 확인하세요.",
+                "shown": len(store_items),
+                "radius_m": radius,
+                "hide_total": True,
+                "near_m": int(STORE_NEAR_RADIUS_M),
+                "note": note,
             }
     return [], _no_listing_meta(prop_kind)
 

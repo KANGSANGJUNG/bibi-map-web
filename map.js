@@ -229,6 +229,8 @@ let appState = {
   dtab: "valuation",
   dealsTypeFilter: "전체",
   dealAptView: "apt",
+  similarAptView: "apt",
+  modalEscClose: false,
   listingDong: "전체",
   bldDong: "",
   bldDongParc: "",
@@ -2261,6 +2263,88 @@ function syncFeasibilityFoot(p) {
     note.textContent = ex ? (ex.text || "") : "";
   }
 }
+/* ── [2026.12.27.10] 부동산 유형 표시·안내 ─────────────────────────────
+   · 상단 필지 헤더(탭바 위)에 부동산 유형을 한 번만 표시하고, 옆의 ! 버튼으로
+     앱이 판별·지원하는 전체 유형과 판별 기준·자료 범위를 안내한다. */
+function propKindLabel(k) {
+  const key = String(k || "");
+  if (key === "단독주택") return "단독/다가구";
+  if (key === "상업·업무") return "상업/업무";
+  if (key === "공장·창고") return "공장/창고";
+  return key || "유형 미확인";
+}
+
+const PROP_KIND_GUIDE = [
+  { key: "아파트", label: "아파트", icon: "🏢",
+    detect: "건축물대장 주용도에 '공동주택·아파트'가 포함된 공동주택 단지(직방 단지 매칭 포함). 층별 주용도가 연립·다세대·오피스텔로 확인되면 그 유형으로 세분합니다.",
+    data: "실거래 — 국토교통부 아파트 실거래 + 직방 단지 실거래(매매·전세·월세) / 추정가 — 전용면적 평당 실거래 중앙값(평형별) / 매물 — 직방 단지 매물" },
+  { key: "연립·다세대", label: "연립·다세대", icon: "🏘️",
+    detect: "건축물대장 주용도에 '다세대·연립주택·연립'이 포함. 주용도가 '공동주택'처럼 뭉뚱그려진 건물은 기타용도·층별 주용도로 세분합니다.",
+    data: "실거래 — 핀테이트 필지거래(국토부 원본) + 콘마켓(매매), 전·월세는 핀테이트 주변 거래(반경 500m) / 추정가 — 전용면적 평당 실거래 중앙값 / 매물 — 직방 빌라·원룸 임대 매물" },
+  { key: "오피스텔", label: "오피스텔", icon: "🏢",
+    detect: "건축물대장 주용도에 '오피스텔'이 포함. 주용도가 '업무시설'인 건물도 기타용도·층별 주용도가 오피스텔이면 오피스텔로 세분합니다.",
+    data: "실거래 — 핀테이트 필지거래(국토부 원본) + 콘마켓(매매), 전·월세는 핀테이트 주변 거래(반경 500m) / 추정가 — 전용면적 평당 실거래 중앙값 / 매물 — 직방 오피스텔 매물" },
+  { key: "단독주택", label: "단독/다가구", icon: "🏠",
+    detect: "건축물대장 주용도에 '단독주택·다가구·다중주택'이 포함.",
+    data: "실거래 — 핀테이트 필지거래(국토부 단독·다가구) + 콘마켓(매매, 반경 500m) / 추정가 — 적산법(공시지가 배수 + 건물 원가법) / 매물 — 직방 원룸·빌라 임대 매물" },
+  { key: "상가주택", label: "상가주택", icon: "🏪",
+    detect: "'상업·업무' 건물 중 건축물대장 층별 용도에 주거(다가구·주택)와 상가(근린생활시설 등)가 함께 있는 건물에 붙는 보조 유형.",
+    data: "추정가 — 적산법 건물값을 층별 용도 면적 비율로 상가·주택 단가 분리 / 매물 — 직방 상가 매물과 원룸·빌라 임대 매물을 함께 표시(배지로 구분)" },
+  { key: "상업·업무", label: "상업/업무", icon: "🏬",
+    detect: "건축물대장 주용도에 '근린생활·업무·판매·숙박·위락·운동·의료·교육연구·문화·종교·상가·소매·자동차·장례·동물'이 포함. 지목이 '대'여도 건축물대장이 없거나 면적·층수가 0인 나대지는 '토지'로 분류합니다.",
+    data: "실거래 — 핀테이트 필지거래(국토부 상업·업무) + 콘마켓(매매, 반경 500m). 상업·업무는 매매만 공개되어 전·월세는 없습니다 / 추정가 — 적산법 / 매물 — 직방 상가·점포 매물(반경 700m, 매매 우선·가까운 순 최대 10건; 25m 안은 '이 필지(추정)', 그 밖은 '주변 상가 · 거리')" },
+  { key: "토지", label: "토지", icon: "🌳",
+    detect: "건축물대장이 없거나 건물 면적·층수가 모두 0인 나대지, 또는 건축물대장 없이 토지이음 지목이 '대' 외(전·답·임야 등)인 필지.",
+    data: "실거래 — 핀테이트 필지거래(국토부 토지) + 콘마켓(반경 500m) / 추정가 — 적산법(공시지가 배수) / 매물 — 공개 토지 매물 연동 없음(네이버 부동산·콘마켓 안내)" },
+  { key: "공장·창고", label: "공장/창고", icon: "🏭",
+    detect: "건축물대장 주용도에 '공장·창고·위험물저장·분뇨·자원순환·운수'가 포함.",
+    data: "실거래 — 핀테이트 필지거래(국토부 원본) + 콘마켓(매매, 반경 500m) / 추정가 — 적산법 / 매물 — 공개 매물 연동 전(네이버 부동산·콘마켓 안내)" },
+  { key: "", label: "유형 미확인", icon: "❔",
+    detect: "건축물대장 주용도·지목·층별 용도로 어느 유형에도 해당하지 않는 경우.",
+    data: "국토교통부 실거래가 등 공개 자료를 기준으로 조회합니다." },
+];
+
+function renderParcelKindRow(p) {
+  const el = document.getElementById("pKindRow");
+  if (!el) return;
+  const pk = String((p && p.propKind) || "");
+  const label = propKindLabel(pk);
+  const sh = (typeof shopHouseInfo === "function") ? shopHouseInfo(p) : null;
+  el.innerHTML = `<span class="p-kind-badge${pk ? "" : " unknown"}">부동산 유형 <b>${escapeHtml(label)}</b></span>` +
+    (sh ? `<span class="p-kind-sub">🏪 상가주택</span>` : "") +
+    `<button type="button" class="p-kind-help" id="btnPropKindHelp" aria-label="부동산 유형 안내 보기" title="부동산 유형 안내" aria-haspopup="dialog">!</button>`;
+  const btn = document.getElementById("btnPropKindHelp");
+  if (btn) btn.addEventListener("click", () => openPropKindHelpModal(p));
+}
+
+function propKindGuideHtml(p) {
+  const pk = String((p && p.propKind) || "");
+  const sh = (typeof shopHouseInfo === "function") ? shopHouseInfo(p) : null;
+  const curLabel = propKindLabel(pk);
+  const basis = (p && p.tradesMeta && p.tradesMeta.basis) ? String(p.tradesMeta.basis) : "";
+  const rows = PROP_KIND_GUIDE.map(g => {
+    const on = (g.key === pk) || (g.key === "상가주택" && !!sh);
+    return `<div class="pkind-item${on ? " on" : ""}" data-pkind="${escapeHtml(g.key || "unknown")}">
+      <div class="pkind-item-head"><span class="pkind-item-icon" aria-hidden="true">${g.icon}</span><span class="pkind-item-name">${escapeHtml(g.label)}</span>${on ? `<span class="pkind-cur-tag">현재 필지</span>` : ""}</div>
+      <div class="pkind-item-desc"><b>판별</b> ${escapeHtml(g.detect)}</div>
+      <div class="pkind-item-desc"><b>자료</b> ${escapeHtml(g.data)}</div>
+    </div>`;
+  }).join("");
+  return `
+    <div class="pkind-pop-current">
+      <span class="pkind-pop-cur-lbl">현재 조회 중인 필지의 부동산 유형</span>
+      <b class="pkind-pop-cur-val">${escapeHtml(curLabel)}</b>${sh ? `<span class="pkind-cur-tag">상가주택</span>` : ""}
+      ${basis ? `<div class="pkind-pop-basis">판별 근거: ${escapeHtml(basis)}</div>` : ""}
+    </div>
+    ${rows}
+    <div class="pkind-pop-foot">부동산 유형은 건축물대장 주용도와 토지이음 지목을 바탕으로 앱이 자동 판별합니다. 같은 필지라도 건축물대장이 바뀌면 유형이 달라질 수 있습니다.</div>`;
+}
+
+function openPropKindHelpModal(p) {
+  openModal("부동산 유형 안내", propKindGuideHtml(p));
+  appState.modalEscClose = true;
+}
+
 function renderSidebar() {
   const p = activeParcel();
   syncFeasibilityFoot(p);
@@ -2269,6 +2353,7 @@ function renderSidebar() {
   ensureStaticTrades(p);
   document.getElementById("pTitle").textContent = p.jibun;
   document.getElementById("pRoad").textContent = p.road;
+  renderParcelKindRow(p);
   const badge = document.getElementById("pLayerBadge");
   if (badge) {
     badge.textContent = p.layer === "recommend" ? "추천 매물" : p.layer === "trade" ? "실거래" : "매물";
@@ -2286,8 +2371,9 @@ function renderSidebar() {
 
   const body = document.getElementById("sidebarBody");
   const isDealsTab = appState.dtab === "deals" || appState.dtab === "listings";
+  const isSimilarTab = appState.dtab === "similar";
   const hasAptSwitch = !!(p.propKind === "아파트" && p.aptCommercial && p.aptCommercial.available);
-  if (body && body.classList && body.classList.toggle) body.classList.toggle("deals-mode", isDealsTab && hasAptSwitch);
+  if (body && body.classList && body.classList.toggle) body.classList.toggle("deals-mode", (isDealsTab || isSimilarTab) && hasAptSwitch);
   const heroHtml = renderValuationHero(p);
   if (appState.dtab === "valuation") {
     const v = p.valuation || null;
@@ -2681,13 +2767,10 @@ function renderSidebar() {
     const aptView = (showAptSwitch && appState.dealAptView === "shop") ? "shop" : "apt";
     const shopItems = showAptSwitch ? (aptCom.listings || []).map(parseListingItem) : [];
     const viewListings = aptView === "shop" ? shopItems : listingItems;
-    const fmtKindLabel = k => (k === "단독주택" ? "단독/다가구" : k === "상업·업무" ? "상업/업무" : k === "공장·창고" ? "공장/창고" : (k || "유형 미확인"));
-    const propKind = p.propKind || "";
-    const kindLabel = fmtKindLabel(propKind);
     const periodText = (meta && meta.period_text) ? meta.period_text : "";
     const years = (meta && meta.years) ? meta.years : 0;
     const metaSource = (meta && meta.source) ? meta.source : "국토교통부 실거래가";
-    const metaKind = (meta && meta.kind_label) ? fmtKindLabel(meta.kind_label) : "토지·단독/다가구·상업/업무·공장/창고";
+    const metaKind = (meta && meta.kind_label) ? propKindLabel(meta.kind_label) : "토지·단독/다가구·상업/업무·공장/창고";
     const metaLine = `${metaSource}${metaKind ? ` · ${metaKind}` : ""}${periodText ? ` · ${periodText}` : ""}${years > 1 ? ` · 최근 ${years}년` : ""}`;
     const areaText = sqm => (sqm > 0 ? fmtArea(sqm, "-") : "-");
     const dtCls = dt => dt === "매매" ? "sale" : (dt === "전세" ? "lease" : (dt === "월세" ? "monthly" : ""));
@@ -2709,7 +2792,6 @@ function renderSidebar() {
       ).join("") + `</div>`;
     };
     const applyTypeFilter = (arr, dtOf) => appState.dealsTypeFilter === "전체" ? arr : arr.filter(it => dtOf(it) === appState.dealsTypeFilter);
-    const kindBadge = `<span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size:11px;flex-shrink:0;${propKind === "상업·업무" ? "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);" : ""}">${propKind ? `유형: ${escapeHtml(kindLabel)}` : "유형 미확인"}</span>`;
     const dealHasCoord = it => Number.isFinite(Number(it && it.lat)) && Number.isFinite(Number(it && it.lng)) && Number(it.lat) !== 0 && Number(it.lng) !== 0;
     const dealNumBadge = (it, idx, pinOn) => {
       if (!pinOn) return "";
@@ -2770,45 +2852,40 @@ function renderSidebar() {
       </div>` : "";
     let subHtml = "";
     if (isTrade) {
-      const shopTrades = showAptSwitch ? (aptCom.trades || []).map(parseTradeItem) : [];
-      const shopTrMeta = (aptCom && aptCom.trades_meta) || null;
-      const tradeExactBase = (aptView === "shop") ? shopTrades : exactItems;
+      // [2026.12.27.10] 실거래 → 🏪 단지 내 상가: 이 필지(단지)의 직접 상가 실거래만(0건이면 빈 안내만).
+      //   반경 500m 인근 상가 실거래 10건(+번호 핀·연동)은 유사거래 → 🏪 단지 내 상가로 이동했다.
+      const shopDirectTrades = showAptSwitch ? (aptCom.direct_trades || []).map(parseTradeItem) : [];
+      const shopDirectMeta = (aptCom && aptCom.direct_trades_meta) || null;
+      const tradeExactBase = (aptView === "shop") ? shopDirectTrades : exactItems;
       const exactShown = applyTypeFilter(tradeExactBase, dtOfTrade);
       // [2026.12.27.8] 실거래 0건일 때 인근 참고 거래(nearby_trades)로 폴백하지 않는다 — 필터도 이 필지 거래 기준만
       const tradeFilterBase = tradeExactBase;
-      // [2026.12.27.8] 🏪 단지 내 상가 보기: 좌표 있는 인근 상가 실거래를 지도 번호 핀으로 표시
-      if (aptView === "shop") { dealPinMode = "shop"; dealPinItems = exactShown; }
-      const tradeHeadTxt = (aptView === "shop") ? "단지 인근 상가 실거래" : "이 필지 실거래";
-      // [2026.12.27.8] 실거래 0건이면 ※ 이하 출처·유사거래 안내는 표시하지 않는다(app.py note="") — 유형 판단만 남김
+      const tradeHeadTxt = (aptView === "shop") ? "이 필지 상가 실거래" : "이 필지 실거래";
+      // [2026.12.27.8] 실거래 0건이면 ※ 이하 출처·유사거래 안내는 표시하지 않는다(app.py note="") — 유형 판단은 상단 유형 안내(!)로 이동
       const tradeNote = (aptView === "shop")
-        ? `※ ${escapeHtml((shopTrMeta && shopTrMeta.note) || "단지 인근 상가 실거래입니다.")} 출처: ${escapeHtml((shopTrMeta && shopTrMeta.source) || "핀테이트 · 국토교통부 상업·업무 실거래")}`
+        ? (tradeExactBase.length ? [
+            (shopDirectMeta && shopDirectMeta.note) ? `※ ${escapeHtml(shopDirectMeta.note)}` : "",
+            (shopDirectMeta && shopDirectMeta.source) ? `출처: ${escapeHtml(shopDirectMeta.source)}` : ""
+          ].filter(Boolean).join(" ") : "")
         : [
-            escapeHtml(meta ? (meta.note || "") : "※ 국토교통부 실거래가공개시스템 기준 · 해제(취소) 거래 제외"),
-            (meta && meta.basis) ? `유형 판단: ${escapeHtml(meta.basis)}` : ""
+            escapeHtml(meta ? (meta.note || "") : "※ 국토교통부 실거래가공개시스템 기준 · 해제(취소) 거래 제외")
           ].filter(Boolean).join("<br>");
       subHtml = `
         <div class="info-card" style="padding:10px 12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
-            <span style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;">${aptView === "shop" ? escapeHtml((shopTrMeta && shopTrMeta.label) || "") : escapeHtml(metaLine)}</span>
-            ${kindBadge}
+            <span style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;">${aptView === "shop" ? (tradeExactBase.length ? escapeHtml((shopDirectMeta && shopDirectMeta.label) || "") : "") : escapeHtml(metaLine)}</span>
           </div>
           ${tradeFilterBase.length ? typeFilterHtml(tradeFilterBase, dtOfTrade) : ""}
           <div style="font-size:12px;font-weight:800;color:var(--ink);">${escapeHtml(tradeHeadTxt)} <span style="color:var(--accent);">${tradeExactBase.length}건</span>${appState.dealsTypeFilter !== "전체" && tradeExactBase.length ? ` <span style="color:var(--ink-muted);font-weight:600;">· ${escapeHtml(appState.dealsTypeFilter)} ${exactShown.length}건</span>` : ""}</div>
-          ${tradeExactBase.length ? (exactShown.length ? exactShown.map((it, i) => tradeCard(it, i, aptView === "shop")).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 거래가 없습니다.</div>`) : `
+          ${tradeExactBase.length ? (exactShown.length ? exactShown.map((it, i) => tradeCard(it, i, false)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 거래가 없습니다.</div>`) : `
             <div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">
-              ${escapeHtml((aptView === "shop") ? ((shopTrMeta && shopTrMeta.note) || "반경 500m 안에 확인된 상가 실거래가 없습니다.") : ((meta && meta.empty_note) || "이 필지의 실거래 내역이 없습니다."))}
+              ${escapeHtml((aptView === "shop") ? ((shopDirectMeta && shopDirectMeta.empty_note) || "이 필지의 상가 실거래 내역이 없습니다.") : ((meta && meta.empty_note) || "이 필지의 실거래 내역이 없습니다."))}
             </div>
           `}
           ${tradeNote ? `<div style="margin-top:8px;font-size:10.5px;color:var(--ink-muted);line-height:1.6;">
             ${tradeNote}
           </div>` : ""}
         </div>
-        ${(aptView === "shop" && shopItems.length) ? `
-        <div class="info-card" style="padding:10px 12px;">
-          <div style="font-size:12px;font-weight:800;color:var(--ink);margin-bottom:4px;">🏪 단지 인근 상가 매물 <span style="color:var(--ink-muted);font-weight:600;font-size:11px;">${escapeHtml((aptCom.listing_meta && aptCom.listing_meta.label) || "")}</span></div>
-          <div style="font-size:10.5px;color:var(--ink-muted);line-height:1.6;margin-bottom:2px;">${escapeHtml((aptCom.listing_meta && aptCom.listing_meta.note) || "")}</div>
-          ${shopItems.map((it, i) => listingCard(it, i, false)).join("")}
-        </div>` : ""}
       `;
     } else {
       const dongList = [];
@@ -2837,7 +2914,6 @@ function renderSidebar() {
           <div class="info-card" style="padding:10px 12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
               <div style="font-size:12px;font-weight:800;color:var(--ink);line-height:1.5;">🏪 단지 내 상가</div>
-              ${kindBadge}
             </div>
             ${shopFloors.length ? `<div style="margin-top:6px;font-size:11.5px;color:var(--ink);line-height:1.6;"><b>단지 내 상가 면적</b> <span style="color:var(--ink-muted);font-weight:600;">· 건축물대장 층별현황 — 총 ${escapeHtml(fmtArea(aptCom.shop_area_m2))}</span>${shopFloors.map(f => `<div style="color:var(--ink-muted);">· ${escapeHtml(String(f.floor))} ${escapeHtml(f.use || "")} ${escapeHtml(fmtArea(f.area))}</div>`).join("")}</div>` : ""}
             ${stores.length ? `<div style="margin-top:8px;"><div style="font-size:11.5px;font-weight:800;color:var(--ink);">입점 업체 <span style="color:var(--ink-muted);font-weight:600;">${stores.length}곳 · 소상공인 상가정보</span></div>${stores.map(s => `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;"><span style="font-weight:700;color:var(--ink);word-break:keep-all;">${escapeHtml(s.name)}</span><span style="color:var(--ink-muted);flex-shrink:0;">${escapeHtml([s.category, s.floor ? `${s.floor}층` : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>` : ""}
@@ -2853,14 +2929,14 @@ function renderSidebar() {
         const listingMeta = p.listingMeta || null;
         const listingNote = (listingMeta && listingMeta.note) || "현재 이 필지의 공개 매물 연동 전입니다 (네이버 부동산·콘마켓 링크로 확인하세요)";
         const lCounts = (listingMeta && listingMeta.counts) || null;
+        const listingTotalSuffix = (listingMeta && listingMeta.total && !listingMeta.hide_total) ? ` · 총 ${listingMeta.total}건 중 ${listingItems.length}건 표시` : "";
         subHtml = `
           <div class="info-card" style="padding:10px 12px;">
             ${listingItems.length ? `
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                 <div style="font-size:12px;font-weight:800;color:var(--ink);line-height:1.5;">${escapeHtml((listingMeta && listingMeta.label) || "매물")}</div>
-                ${kindBadge}
               </div>
-              <div style="font-size:10.5px;color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(listingNote)}${listingMeta && listingMeta.total ? ` · 총 ${listingMeta.total}건 중 ${listingItems.length}건 표시` : ""}${lCounts ? ` · 매매 ${Number(lCounts["매매"] || 0)} · 전세 ${Number(lCounts["전세"] || 0)} · 월세 ${Number(lCounts["월세"] || 0)}` : ""}</div>
+              <div style="font-size:10.5px;color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(listingNote)}${listingTotalSuffix}${lCounts ? ` · 매매 ${Number(lCounts["매매"] || 0)} · 전세 ${Number(lCounts["전세"] || 0)} · 월세 ${Number(lCounts["월세"] || 0)}` : ""}</div>
               ${typeFilterHtml(listingItems, dtOfListing)}
               ${dongHtml}
               ${shown.length ? shown.map((it, i) => listingCard(it, i, true)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.${appState.listingDong !== "전체" ? ` (${escapeHtml(appState.listingDong)})` : ""}</div>`}
@@ -2868,7 +2944,6 @@ function renderSidebar() {
             ` : `
               <div style="padding:16px 6px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.7;">
                 ${escapeHtml(listingNote)}
-                <div style="margin-top:5px;font-size:11px;">유형: ${escapeHtml(kindLabel)}</div>
               </div>
             `}
           </div>`;
@@ -2913,13 +2988,70 @@ function renderSidebar() {
   } else if (appState.dtab === "act") {
     renderActTab(body, p);
   } else {
-    const fmtKindLabel = k => (k === "단독주택" ? "단독/다가구" : k === "상업·업무" ? "상업/업무" : k === "공장·창고" ? "공장/창고" : (k || "유형 미확인"));
     const propKind = p.propKind || "";
-    const kindLabel = fmtKindLabel(propKind);
+    const kindLabel = propKindLabel(propKind);
+    const aptCom = p.aptCommercial || null;
+    const showAptSwitch = !!(propKind === "아파트" && aptCom && aptCom.available);
+    const aptView = (showAptSwitch && appState.similarAptView === "shop") ? "shop" : "apt";
+    const simSwitchHtml = showAptSwitch ? `
+      <div class="apt-sub-switch ul-tabs" id="aptSubSwitch" role="tablist">
+        <button type="button" role="tab" aria-selected="${aptView === "apt"}" class="ul-tab${aptView === "apt" ? " active" : ""}" data-aptview="apt">🏠 아파트</button>
+        <button type="button" role="tab" aria-selected="${aptView === "shop"}" class="ul-tab${aptView === "shop" ? " active" : ""}" data-aptview="shop">🏪 단지 내 상가</button>
+      </div>` : "";
     const simMeta = p.similarMeta || null;
     const items = [...(p.similarItems || [])].filter(it => !propKind || !it.kind || it.kind === propKind);
     const dtOf = it => it.dealType || "매매";
     const dtCls = dt => dt === "매매" ? "sale" : (dt === "전세" ? "lease" : (dt === "월세" ? "monthly" : ""));
+    if (aptView === "shop") {
+      // [2026.12.27.10] 유사거래 → 🏪 단지 내 상가: 단지 인근 상가 실거래 10건(반경 500m) + 번호 핀·리스트 연동
+      const shopTrMeta = (aptCom && aptCom.trades_meta) || null;
+      const shopHasCoord = it => Number.isFinite(Number(it && it.lat)) && Number.isFinite(Number(it && it.lng)) && Number(it.lat) !== 0 && Number(it.lng) !== 0;
+      const shopShown = (aptCom.trades || []).map(it => {
+        const row = parseTradeItem(it);
+        return Object.assign({}, row, { subText: [row.dateText, row.distText].filter(x => x && x !== "인근").join(" · ") });
+      });
+      const shopCards = shopShown.map((it, idx) => `
+        <div class="sim-item-row" data-sim-idx="${idx}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+            <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;">
+              ${shopHasCoord(it)
+                ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;">${idx + 1}</span>`
+                : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size:10px;font-weight:700;flex-shrink:0;">위치 비공개</span>`}
+              <span class="sim-deal-badge ${dtCls(dtOf(it))}">${escapeHtml(dtOf(it))}</span>
+              <span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size:11px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(it.kind || "상업·업무")}</span>
+            </span>
+            <span style="font-size:11px;color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.dateText || "")}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:800;font-size:15px;">
+            <span>${escapeHtml(it.amountText)}</span>
+            <span style="color:var(--accent);font-size:12px;font-weight:700;">${escapeHtml(it.unitManPy > 0 ? fmtUnitManPerPyeong(it.unitManPy) : "")}</span>
+          </div>
+          <div style="font-size:12.5px;font-weight:600;margin-top:3px;word-break:keep-all;">${escapeHtml(it.title || "-")}</div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-muted);margin-top:3px;">
+            <span>${escapeHtml(it.areaSqm > 0 ? fmtArea(it.areaSqm) : "-")}${it.floor ? ` · ${escapeHtml(it.floor)}층` : ""}${it.distText ? ` · ${escapeHtml(it.distText)}` : ""}</span>
+            <span>${it.masked ? "지번 일부 비공개" : ""}</span>
+          </div>
+        </div>`).join("");
+      body.innerHTML = `
+        ${simSwitchHtml ? `<div class="deal-sticky-head" id="dealStickyHead">${simSwitchHtml}</div>` : ""}
+        <div class="info-card" style="padding:10px 12px;">
+          <div style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;margin-bottom:4px;">${escapeHtml((shopTrMeta && shopTrMeta.label) || "단지 인근 상가 실거래 참고 (반경 500m)")}</div>
+          <div style="font-size:12px;font-weight:800;color:var(--ink);">단지 인근 상가 실거래 <span style="color:var(--accent);">${shopShown.length}건</span></div>
+          ${shopShown.length ? shopCards : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml((shopTrMeta && shopTrMeta.note) || "반경 500m 안에 확인된 상가 실거래가 없습니다.")}</div>`}
+          ${(shopShown.length && shopTrMeta && (shopTrMeta.note || shopTrMeta.source)) ? `<div style="margin-top:8px;font-size:10.5px;color:var(--ink-muted);line-height:1.6;">※ ${escapeHtml(shopTrMeta.note || "")} 출처: ${escapeHtml(shopTrMeta.source || "핀테이트 · 국토교통부 상업·업무 실거래")}</div>` : ""}
+        </div>`;
+      body.querySelectorAll("[data-aptview]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          appState.similarAptView = btn.dataset.aptview;
+          appState.similarTypeFilter = "전체";
+          renderSidebar();
+        });
+      });
+      body.querySelectorAll(".sim-item-row").forEach(row => {
+        row.addEventListener("click", () => selectKakaoSimilarPin(Number(row.dataset.simIdx), true));
+      });
+      if (typeof renderKakaoSimilarPins === "function") renderKakaoSimilarPins(p, shopShown);
+    } else {
     if (appState.similarSort === "date") {
       items.sort((a, b) => (b.dateSort || "").localeCompare(a.dateSort || ""));
     } else if (appState.similarSort === "price") {
@@ -2944,8 +3076,9 @@ function renderSidebar() {
     const otherAvgHtml = otherTypes.map(t => `<div style="margin-top:5px;"><div class="kv-label">${escapeHtml(t)} 평균 단가</div><div class="kv-val" style="font-size:13.5px;color:var(--ink);">${avgHtmlOf(items.filter(it => dtOf(it) === t)) || "-"}</div></div>`).join("");
 
     body.innerHTML = `
+      ${simSwitchHtml ? `<div class="deal-sticky-head" id="dealStickyHead">${simSwitchHtml}</div>` : ""}
       <div class="info-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;">
-        <span class="pill-toggle on" style="min-height:24px;padding:0 9px;font-size:11.5px;${propKind === "상업·업무" ? "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);" : ""}">${propKind ? `유형: ${escapeHtml(kindLabel)} 거래만` : "유형 미확인 · 전체 거래"}</span>
+        <span style="font-size:11.5px;font-weight:700;color:var(--ink-muted);line-height:1.5;">유사거래 출처 · 안내</span>
         <button type="button" class="sim-info-btn" id="btnSimInfoModal" title="유사거래 출처·안내 보기" aria-label="유사거래 출처·안내 보기" style="width:22px;height:22px;border-radius:999px;border:0;background:transparent;color:var(--accent);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;opacity:.92;transition:transform .12s,opacity .12s;" onmouseover="this.style.transform='scale(1.12)';this.style.opacity='1';" onmouseout="this.style.transform='';this.style.opacity='.92';"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12.5"/><circle cx="12" cy="16" r="0.8" fill="currentColor" stroke="none"/></svg></button>
       </div>
       <div class="info-card" style="padding:10px 12px;">
@@ -3005,7 +3138,7 @@ function renderSidebar() {
         const src = (simMeta && simMeta.source) ? simMeta.source : "국토교통부 실거래가";
         const period = (simMeta && simMeta.period) ? simMeta.period : "-";
         const note = (simMeta && simMeta.note) ? simMeta.note : "";
-        const radius = (simMeta && simMeta.radius) ? simMeta.radius : 500;
+        const radius = (simMeta && (simMeta.radius_m || simMeta.radius)) ? (simMeta.radius_m || simMeta.radius) : 500;
         const vrow = (k, v) => `<div class="vi-row"><span class="vi-k">${k}</span><span class="vi-v">${v}</span></div>`;
         const html = `
           <div class="vi-card">
@@ -3046,6 +3179,13 @@ function renderSidebar() {
         renderSidebar();
       });
     });
+    body.querySelectorAll("[data-aptview]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        appState.similarAptView = btn.dataset.aptview;
+        appState.similarTypeFilter = "전체";
+        renderSidebar();
+      });
+    });
     const sel = document.getElementById("simSortSelect");
     if (sel) {
       sel.addEventListener("change", () => {
@@ -3062,6 +3202,7 @@ function renderSidebar() {
     if (typeof renderKakaoSimilarPins === "function") {
       renderKakaoSimilarPins(p, shown);
     }
+    }
   }
   if (appState.dtab !== "similar" && appState.dtab !== "valuation" && typeof clearKakaoSimilarPins === "function") {
     clearKakaoSimilarPins();
@@ -3070,6 +3211,8 @@ function renderSidebar() {
   if (appState.dtab !== "deals" && appState.dtab !== "listings" && typeof clearKakaoDealPins === "function") {
     clearKakaoDealPins();
   }
+  // [2026.12.27.10] 지도 반경 점선 원 — 조건(매물 700m / 유사거래 500m)에 맞을 때만 표시, 아니면 즉시 제거
+  if (typeof syncKakaoRadiusCircle === "function") syncKakaoRadiusCircle(desiredRadiusMeters(p), p);
 }
 
 function escapeHtml(s) {
@@ -4475,6 +4618,9 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       });
 
       appState.search = "";
+      // [2026.12.27.10] 새 필지 조회 — 아파트/단지 내 상가 서브 보기는 '아파트'부터
+      appState.dealAptView = "apt";
+      appState.similarAptView = "apt";
       appState.customParcel = custom;
       appState.selectedId = custom.id;
       renderAll();
@@ -4715,6 +4861,7 @@ document.getElementById("btnGoogleToggle").addEventListener("click", () => {
 function openModal(title, html) {
   document.getElementById("modalTitle").textContent = title;
   document.getElementById("modalContent").innerHTML = html;
+  appState.modalEscClose = false;
   /* [2026.12.27.3] 창 모드(크기조절·최대화)를 매번 초기화한다 — 사업성 분석·로드뷰는 openModal 직후 각자 다시 붙인다.
      드래그로 찍힌 인라인 width/height 가 다음 창에 남아 깨지지 않게 하고, 크기조절 핸들도 기본 창에는 붙이지 않는다. */
   const card = document.querySelector("#infoModal .modal-card");
@@ -4802,6 +4949,7 @@ if (themeBtn) {
     document.documentElement.setAttribute("data-theme", next);
     try { localStorage.setItem(THEME_KEY, next); } catch {}
     updateThemeButton(next);
+    refreshKakaoRadiusCircleTheme();
   });
 }
 
@@ -4999,6 +5147,7 @@ if (_navNoticeBtn) _navNoticeBtn.addEventListener("click", () => {
 let modalPrevState = null;
 
 function closeInfoModal() {
+  appState.modalEscClose = false;
   if (modalPrevState) {
     const prev = modalPrevState;
     modalPrevState = null;
@@ -6123,6 +6272,8 @@ function setupKakaoMap() {
     if (kakaoDealPending && Array.isArray(kakaoDealPending.items) && kakaoDealPending.items.length && !kakaoDealItems.length) {
       renderKakaoDealPins(kakaoDealPending.p, kakaoDealPending.items, kakaoDealPending.opts);
     }
+    // [2026.12.27.10] 지도가 늦게 준비됐을 때 반경 점선 원도 다시 그린다
+    if (kakaoRadiusCirclePending) drawKakaoRadiusCircleOverlay();
   } catch (e) {}
   updateZoomLabel();
   return true;
@@ -6663,6 +6814,107 @@ function renderKakaoDealPins(p, items, opts) {
     try { map.setBounds(bounds, 60, 60, 60, 60); } catch (e) {}
   }
   _keepMaxZoomOnce = false;
+}
+
+/* ── [2026.12.27.10] 지도 반경 점선 원 ─────────────────────────────────────
+   · 매물 탭에서 직방 상가(반경 700m) 매물을 볼 때 → 700m
+   · 유사거래 탭에서 상업·업무 또는 🏪 단지 내 상가 등 반경 500m 인근 실거래를 볼 때 → 500m
+   · 그 밖의 탭·필지에서는 즉시 제거. 카카오맵 Circle(점선·반투명·클릭 비간섭)로 절제되게 표시. */
+let kakaoRadiusCircle = null;
+let kakaoRadiusCirclePending = null;
+let kakaoRadiusCircleKey = "";
+
+function desiredRadiusMeters(p) {
+  if (!p) return 0;
+  const pk = String(p.propKind || "");
+  const aptCom = p.aptCommercial || null;
+  const showAptSwitch = !!(pk === "아파트" && aptCom && aptCom.available);
+  const dtab = appState.dtab;
+  if (dtab === "listings") {
+    if (showAptSwitch && appState.dealAptView === "shop") return 0; // 단지 내 상가 매물(반경 300m)
+    const lm = p.listingMeta || null;
+    if (lm && Number(lm.radius_m) === 700 && (p.listingItems || []).length) return 700;
+    return 0;
+  }
+  if (dtab === "similar") {
+    if (showAptSwitch && appState.similarAptView === "shop") return 500;
+    if (showAptSwitch) return 0; // 아파트 유사거래(단지 시세·인근 단지) — 반경 원 아님
+    const sm = p.similarMeta || null;
+    if (sm && Number(sm.radius_m) === 500) return 500;
+    return 0;
+  }
+  return 0;
+}
+
+function clearKakaoRadiusCircleOverlay() {
+  if (kakaoRadiusCircle) { try { kakaoRadiusCircle.setMap(null); } catch (e) {} }
+  kakaoRadiusCircle = null;
+  kakaoRadiusCircleKey = "";
+}
+
+function kakaoRadiusIsDark() {
+  const t = document.documentElement.getAttribute("data-theme");
+  if (t === "dark") return true;
+  if (t === "light") return false;
+  try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (e) { return false; }
+}
+
+function drawKakaoRadiusCircleOverlay() {
+  const pend = kakaoRadiusCirclePending;
+  const map = kakaoState.map;
+  if (!pend || !kakaoState.active || !map || typeof kakao === "undefined" || !kakao || !kakao.maps || typeof kakao.maps.Circle !== "function") {
+    clearKakaoRadiusCircleOverlay();
+    return;
+  }
+  const key = `${Number(pend.lat).toFixed(6)},${Number(pend.lng).toFixed(6)},${Number(pend.radius)}`;
+  if (kakaoRadiusCircle && kakaoRadiusCircleKey === key) return;
+  clearKakaoRadiusCircleOverlay();
+  try {
+    const dark = kakaoRadiusIsDark();
+    kakaoRadiusCircle = new kakao.maps.Circle({
+      center: new kakao.maps.LatLng(Number(pend.lat), Number(pend.lng)),
+      radius: Number(pend.radius),
+      strokeWeight: 1.6,
+      strokeColor: dark ? "#93C5FD" : "#2563EB",
+      strokeOpacity: 0.7,
+      strokeStyle: "dashed",
+      fillColor: dark ? "#60A5FA" : "#2563EB",
+      fillOpacity: 0.05,
+      zIndex: 1,
+    });
+    kakaoRadiusCircle.setMap(map);
+    kakaoRadiusCircleKey = key;
+  } catch (e) {
+    kakaoRadiusCircle = null;
+    kakaoRadiusCircleKey = "";
+  }
+}
+
+function syncKakaoRadiusCircle(radiusM, p) {
+  const parcel = p || activeParcel();
+  const la = Number(parcel && parcel.lat), lo = Number(parcel && parcel.lng);
+  const r = Number(radiusM) || 0;
+  const badge = document.getElementById("mapRadiusBadge");
+  if (!(r > 0) || !Number.isFinite(la) || !Number.isFinite(lo) || la === 0 || lo === 0) {
+    kakaoRadiusCirclePending = null;
+    clearKakaoRadiusCircleOverlay();
+    if (badge) badge.hidden = true;
+    return;
+  }
+  kakaoRadiusCirclePending = { lat: la, lng: lo, radius: r };
+  const btxt = document.getElementById("mapRadiusBadgeText");
+  if (btxt) btxt.textContent = `반경 ${Math.round(r)}m`;
+  if (badge) badge.hidden = false;
+  drawKakaoRadiusCircleOverlay();
+}
+
+function refreshKakaoRadiusCircleTheme() {
+  try {
+    if (kakaoRadiusCirclePending) {
+      clearKakaoRadiusCircleOverlay();
+      drawKakaoRadiusCircleOverlay();
+    }
+  } catch (e) {}
 }
 
 /* ── 필지 경계 폴리곤 (VWorld 연속지적도, 콘마켓식 파란 강조) ───────────── */
@@ -7589,7 +7841,7 @@ document.addEventListener("keydown", (e) => {
   if (dlg && dlg.classList.contains("open")) return;
   const infoModal = document.getElementById("infoModal");
   if (infoModal && infoModal.classList.contains("open")) {
-    if (appState.roadviewModalOpen) { e.preventDefault(); closeInfoModal(); }
+    if (appState.roadviewModalOpen || appState.modalEscClose) { e.preventDefault(); closeInfoModal(); }
     return;
   }
   if (kakaoState.roadviewOn) { e.preventDefault(); toggleKakaoRoadview(false); }
@@ -7762,6 +8014,7 @@ bindKakaoEvents();
         document.documentElement.setAttribute("data-theme", msg.theme);
         try { localStorage.setItem(THEME_KEY, msg.theme); } catch (e) {}
         if (typeof updateThemeButton === "function") updateThemeButton(msg.theme);
+        if (typeof refreshKakaoRadiusCircleTheme === "function") refreshKakaoRadiusCircleTheme();
       } else if (msg.type === "unit" && msg.unit) {
         appState.unit = msg.unit;
         if (typeof syncUnitToggle === "function") syncUnitToggle();
