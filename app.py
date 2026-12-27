@@ -1477,7 +1477,10 @@ def _addr_suggest_score(q, it):
     title = re.sub(r"\s+", "", str(it.get("title") or "")).lower()
     addr = re.sub(r"\s+", "", str(it.get("address") or "")).lower()
     name = re.sub(r"\s+", "", str(it.get("name") or "")).lower()
-    for val, weight in ((title, 4), (name, 4), (addr, 3)):
+    # 장소(단지·건물명)는 제목 가중치를 낮추고 제목과 같은 name 은 중복 가산하지 않는다 — 2글자 질의('사직')에서 엉뚱한 지역 장소가 주소보다 위로 오지 않게
+    tw = 2 if it.get("kind") == "장소" else 4
+    name_sc = "" if (tw == 2 and name == title) else name
+    for val, weight in ((title, tw), (name_sc, tw), (addr, 3)):
         if not val:
             continue
         if val == qn:
@@ -1495,7 +1498,7 @@ def _addr_suggest_score(q, it):
     if not any(x in q_raw for x in _OTHER_REGION_WORDS):
         raw_addr = str(it.get("address") or "")
         if "부산" in raw_addr and any(k in raw_addr for k in _SAJIK_LOCAL_WORDS):
-            score += 2
+            score += 3
     return score
 
 
