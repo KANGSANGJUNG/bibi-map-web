@@ -1058,13 +1058,20 @@ def _vworld_geocode(query: str, address_type: str = "PARCEL"):
 
 
 def _sajik_static_point(jibun: str):
-    """사직동 지번의 내장 좌표(무키). index.html의 JIBUN_POINTS(상가정보 좌표 기반 861개)를 읽는다."""
+    """사직동 지번의 내장 좌표(무키). map.js(또는 이전 index.html)의 JIBUN_POINTS(상가정보 좌표 기반 861개)를 읽는다."""
     global _SAJIK_POINTS
     if _SAJIK_POINTS is None:
         _SAJIK_POINTS = {}
         try:
-            with open(os.path.join(BASE_DIR, "index.html"), "r", encoding="utf-8") as f:
-                txt = f.read()
+            txt = ""
+            for fn in ("map.js", "index.html"):
+                p = os.path.join(BASE_DIR, fn)
+                if not os.path.exists(p):
+                    continue
+                with open(p, "r", encoding="utf-8") as f:
+                    txt = f.read()
+                if re.search(r"const\s+JIBUN_POINTS\s*=\s*(\[\[.*?\]\]);", txt, re.S):
+                    break
             m = re.search(r"const\s+JIBUN_POINTS\s*=\s*(\[\[.*?\]\]);", txt, re.S)
             if m:
                 for row in json.loads(m.group(1)):
@@ -1376,6 +1383,173 @@ def run_maps_lookup(query: str):
         conn.commit()
     conn.close()
     return candidates[:5]
+
+
+# ── [2026.12.27.14] 주소검색창 실시간 자동완성 (/api/addr_suggest) ─────────────────────
+#   · Kakao 주소·키워드 검색 + VWorld 지번/도로명 좌표 + 사직동 내장 좌표표를 병렬로 모은다.
+#   · 무거운 /api/lookup(토지이음·건축물대장·실거래)은 절대 호출하지 않는다.
+#   · 인메모리 캐시 TTL 10분 · 최대 500건 · 상위 8건만 반환.
+ADDR_SUGGEST_TTL_SEC = 600
+ADDR_SUGGEST_MAX = 500
+ADDR_SUGGEST_LIMIT = 8
+_ADDR_SUGGEST_CACHE = collections.OrderedDict()
+_ADDR_SUGGEST_LOCK = threading.Lock()
+
+
+def _addr_suggest_cache_get(key):
+    now = time.time()
+    with _ADDR_SUGGEST_LOCK:
+        hit = _ADDR_SUGGEST_CACHE.get(key)
+        if not hit:
+            return None
+        ts, payload = hit
+        if now - ts > ADDR_SUGGEST_TTL_SEC:
+            _ADDR_SUGGEST_CACHE.pop(key, None)
+            return None
+        _ADDR_SUGGEST_CACHE.move_to_end(key)
+        return payload
+
+
+def _addr_suggest_cache_put(key, payload):
+    with _ADDR_SUGGEST_LOCK:
+        _ADDR_SUGGEST_CACHE[key] = (time.time(), payload)
+        _ADDR_SUGGEST_CACHE.move_to_end(key)
+        while len(_ADDR_SUGGEST_CACHE) > ADDR_SUGGEST_MAX:
+            _ADDR_SUGGEST_CACHE.popitem(last=False)
+
+
+def _addr_suggest_norm(q):
+    s = _normalize_lookup_query(q)
+    return re.sub(r"\s+", " ", (s or "").strip())[:60]
+
+
+def _addr_suggest_score(q, it):
+    """질의와 가까운 순서 — 제목·주소가 질의로 시작하면 높게, 포함하면 가산."""
+    qn = re.sub(r"\s+", "", q or "").lower()
+    if not qn:
+        return 0
+    score = 0
+    title = re.sub(r"\s+", "", str(it.get("title") or "")).lower()
+    addr = re.sub(r"\s+", "", str(it.get("address") or "")).lower()
+    name = re.sub(r"\s+", "", str(it.get("name") or "")).lower()
+    for val, weight in ((title, 4), (name, 4), (addr, 3)):
+        if not val:
+            continue
+        if val == qn:
+            score += weight * 3
+        elif val.startswith(qn):
+            score += weight * 2
+        elif qn in val:
+            score += weight
+    for tok in re.split(r"\s+", (q or "").strip()):
+        tl = tok.lower()
+        if tl and (tl in title or tl in addr or tl in name):
+            score += 1
+    return score
+
+
+def _addr_suggest_dedupe(items):
+    seen = set()
+    out = []
+    for it in items:
+        key = (re.sub(r"\s+", "", str(it.get("title") or "")).lower()
+               + "|" + re.sub(r"\s+", "", str(it.get("address") or "")).lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(it)
+    return out
+
+
+def _addr_suggest_build(q):
+    """병렬 조회 후 정규화·중복제거·관련도 정렬해 상위 8건을 돌려준다."""
+    def _get(f):
+        try:
+            return f.result()
+        except Exception:
+            return None
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        f_addr = ex.submit(_kakao_address_candidates, q, ADDR_SUGGEST_LIMIT)
+        f_kw = ex.submit(_kakao_keyword_candidates, q, ADDR_SUGGEST_LIMIT)
+        f_vp = ex.submit(_vworld_geocode, q, "PARCEL")
+        f_vr = ex.submit(_vworld_geocode, q, "ROAD")
+        f_sj = ex.submit(_sajik_static_candidate, q)
+        f_sr = ex.submit(_sajik_road_candidate, q)
+        addr_list = _get(f_addr) or []
+        kw_list = _get(f_kw) or []
+        vp = _get(f_vp)
+        vr = _get(f_vr)
+        sj = _get(f_sj)
+        sr = _get(f_sr)
+
+    items = []
+    for it in addr_list:
+        addr = str(it.get("address") or "").strip()
+        if not addr:
+            continue
+        cat = str(it.get("category") or "")
+        kind = "도로명" if cat in ("ROAD", "ROAD_ADDR") else "지번"
+        items.append({
+            "title": addr, "address": addr, "name": "", "kind": kind,
+            "sub": f"{kind} 주소 · {it.get('source') or 'Kakao Map'}",
+            "lat": it.get("lat"), "lng": it.get("lng"), "source": it.get("source") or "Kakao Map",
+        })
+    for it in kw_list:
+        nm = str(it.get("name") or "").strip()
+        addr = str(it.get("address") or "").strip()
+        if not nm and not addr:
+            continue
+        items.append({
+            "title": nm or addr, "address": addr or nm, "name": nm, "kind": "장소",
+            "sub": "장소 · " + addr if addr and addr != nm else "장소 · 단지·건물명",
+            "lat": it.get("lat"), "lng": it.get("lng"), "source": it.get("source") or "Kakao Map",
+        })
+    for g, kind in ((vp, "지번"), (vr, "도로명")):
+        if not isinstance(g, dict):
+            continue
+        addr = str(g.get("address") or "").strip()
+        if not addr:
+            continue
+        items.append({
+            "title": addr, "address": addr, "name": "", "kind": kind,
+            "sub": f"{kind} 주소 · VWorld", "lat": g.get("lat"), "lng": g.get("lng"), "source": "VWorld",
+        })
+    for c, kind in ((sj, "지번"), (sr, "도로명")):
+        if not isinstance(c, dict):
+            continue
+        addr = str(c.get("address") or "").strip()
+        if not addr:
+            continue
+        items.append({
+            "title": addr if kind == "지번" else str(c.get("name") or addr),
+            "address": addr, "name": str(c.get("name") or ""), "kind": kind,
+            "sub": f"{kind} 주소 · 사직동 내장 지번좌표", "lat": c.get("lat"), "lng": c.get("lng"),
+            "source": "사직동 내장 지번좌표",
+        })
+    items = _addr_suggest_dedupe(items)
+    # 관련도 높은 순(동점이면 지번·도로명 주소를 장소보다 앞에)
+    kind_rank = {"지번": 0, "도로명": 1, "장소": 2}
+    items.sort(key=lambda x: (-_addr_suggest_score(q, x), kind_rank.get(x.get("kind"), 3)))
+    return items[:ADDR_SUGGEST_LIMIT]
+
+
+@app.get("/api/addr_suggest")
+def api_addr_suggest():
+    """[2026.12.27.14] 주소 검색창 실시간 자동완성 — 초경량(계산·실거래 조회 없음)."""
+    raw_q = (request.args.get("q") or "").strip()
+    q = _addr_suggest_norm(raw_q)
+    if len(q) < 2:
+        return jsonify({"ok": True, "q": raw_q, "items": [], "cached": False, "ms": 0})
+    t0 = time.time()
+    hit = _addr_suggest_cache_get(q)
+    if hit is not None:
+        return jsonify({"ok": True, "q": raw_q, "items": hit, "cached": True,
+                        "ms": round((time.time() - t0) * 1000, 1)})
+    items = _addr_suggest_build(q)
+    _addr_suggest_cache_put(q, items)
+    return jsonify({"ok": True, "q": raw_q, "items": items, "cached": False,
+                    "ms": round((time.time() - t0) * 1000, 1)})
 
 
 @app.get("/")
@@ -9151,7 +9325,7 @@ def _live_broker_query(api_key: str, params_extra: dict) -> list[dict]:
     r = requests.get(
         "https://api.data.go.kr/openapi/tn_pubr_public_med_office_api",
         params=params,
-        timeout=10,
+        timeout=6,
     )
     data = r.json() if r.text.lstrip().startswith("{") else {}
     if not r.ok or data.get("OpenAPI_ServiceResponse"):
@@ -9169,6 +9343,35 @@ def _live_broker_query(api_key: str, params_extra: dict) -> list[dict]:
     return [broker_index.format_api_item(f) for f in raw_items if isinstance(f, dict)]
 
 
+# ── [2026.12.27.14] 중개사무소 검색 인메모리 캐시 (TTL 10분 · 최대 500건) ──────────────
+BROKER_SEARCH_CACHE_TTL_SEC = 600
+BROKER_SEARCH_CACHE_MAX = 500
+_BROKER_SEARCH_CACHE = collections.OrderedDict()
+_BROKER_SEARCH_LOCK = threading.Lock()
+
+
+def _broker_cache_get(key):
+    now = time.time()
+    with _BROKER_SEARCH_LOCK:
+        hit = _BROKER_SEARCH_CACHE.get(key)
+        if not hit:
+            return None
+        ts, payload = hit
+        if now - ts > BROKER_SEARCH_CACHE_TTL_SEC:
+            _BROKER_SEARCH_CACHE.pop(key, None)
+            return None
+        _BROKER_SEARCH_CACHE.move_to_end(key)
+        return payload
+
+
+def _broker_cache_put(key, payload):
+    with _BROKER_SEARCH_LOCK:
+        _BROKER_SEARCH_CACHE[key] = (time.time(), payload)
+        _BROKER_SEARCH_CACHE.move_to_end(key)
+        while len(_BROKER_SEARCH_CACHE) > BROKER_SEARCH_CACHE_MAX:
+            _BROKER_SEARCH_CACHE.popitem(last=False)
+
+
 @app.get("/api/broker_suggest")
 def api_broker_suggest():
     """Fast partial-match autocomplete across office_name, broker_name(개공), reg_no, and agent names."""
@@ -9176,9 +9379,16 @@ def api_broker_suggest():
     q = (request.args.get("q") or "").strip()
     if not q:
         return jsonify({"ok": True, "items": [], "index": broker_index.status()})
+    ck = "suggest:" + q
+    hit = _broker_cache_get(ck)
+    if hit is not None:
+        return jsonify({"ok": True, "items": hit, "source": "vworld" if hit else "empty", "cached": True, "index": broker_index.status()})
     items = broker_index.search(q, limit=15, include_agents=False)
+    # [2026.12.27.14] 색인 준비 중(빈 결과)은 캐시하지 않는다 — 색인이 준비되면 바로 보이게.
+    if items:
+        _broker_cache_put(ck, items)
     st = broker_index.status()
-    return jsonify({"ok": True, "items": items, "source": "vworld" if items else "empty", "index": st})
+    return jsonify({"ok": True, "items": items, "source": "vworld" if items else "empty", "cached": False, "index": st})
 
 
 @app.get("/api/broker_search")
@@ -9190,22 +9400,29 @@ def api_broker_search():
     live_only = request.args.get("live") == "1"
     if not q:
         return jsonify({"ok": False, "error": "검색어(사무소명, 대표자명, 소공·보조원명, 등록번호)를 입력해 주세요."}), 400
+    ck = "search:" + ("live:" if live_only else "idx:") + q
+    hit = _broker_cache_get(ck)
+    if hit is not None:
+        return jsonify({"ok": True, "items": hit.get("items") or [], "source": hit.get("source") or "vworld", "cached": True, "index": broker_index.status()})
     try:
         is_reg = bool(re.search(r"\d{4,}-\d{2,}-\d{2,}", q) or re.match(r"^[가-힣A-Za-z]?\d{3,}-\d{2,}", q))
         if is_reg:
             one = broker_index.get_office(q)
             if one:
-                return jsonify({"ok": True, "items": [one], "source": "vworld", "index": broker_index.status()})
+                _broker_cache_put(ck, {"items": [one], "source": "vworld"})
+                return jsonify({"ok": True, "items": [one], "source": "vworld", "cached": False, "index": broker_index.status()})
 
         if not live_only:
             idx_items = broker_index.search(q, limit=20, include_agents=True)
             if idx_items:
-                return jsonify({"ok": True, "items": idx_items, "source": "vworld", "index": broker_index.status()})
+                _broker_cache_put(ck, {"items": idx_items, "source": "vworld"})
+                return jsonify({"ok": True, "items": idx_items, "source": "vworld", "cached": False, "index": broker_index.status()})
         else:
             # live=1이라도 브이월드 DB에 등록번호가 있으면 개별 구성원(agents) 포함해 우선 반환
             idx_items = broker_index.search(q, limit=10, include_agents=True)
             if idx_items:
-                return jsonify({"ok": True, "items": idx_items, "source": "vworld", "index": broker_index.status()})
+                _broker_cache_put(ck, {"items": idx_items, "source": "vworld"})
+                return jsonify({"ok": True, "items": idx_items, "source": "vworld", "cached": False, "index": broker_index.status()})
 
         # Fallback: data.go.kr live API (신규 개설 사무소 대비)
         api_key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
@@ -9213,11 +9430,32 @@ def api_broker_search():
             return jsonify({"ok": True, "items": [], "source": "vworld", "index": broker_index.status()})
         if is_reg:
             items = _live_broker_query(api_key, {"estblRegNo": q})
+            src_live = "live"
         else:
-            items = _live_broker_query(api_key, {"medOfficeNm": q})
-            if not items:
-                items = _live_broker_query(api_key, {"rprsvNm": q})
-        return jsonify({"ok": True, "items": items, "source": "live", "index": broker_index.status()})
+            # [2026.12.27.14] 사무소명·대표자명 실시간 조회를 병렬로 보내고 결과를 합친다(순차 2회 → 1회 왕복).
+            items = []
+            seen_reg = set()
+            with ThreadPoolExecutor(max_workers=2) as ex:
+                futs = [
+                    ex.submit(_live_broker_query, api_key, {"medOfficeNm": q}),
+                    ex.submit(_live_broker_query, api_key, {"rprsvNm": q}),
+                ]
+                for f in futs:
+                    try:
+                        got = f.result(timeout=8) or []
+                    except Exception:
+                        got = []
+                    for it in got:
+                        rn = str(it.get("reg_no") or "")
+                        if rn and rn in seen_reg:
+                            continue
+                        if rn:
+                            seen_reg.add(rn)
+                        items.append(it)
+            src_live = "live"
+        if items:
+            _broker_cache_put(ck, {"items": items, "source": src_live})
+        return jsonify({"ok": True, "items": items, "source": src_live, "cached": False, "index": broker_index.status()})
     except Exception as e:
         return jsonify({"ok": False, "error": f"사무소 조회 중 오류: {e}", "items": []}), 200
 

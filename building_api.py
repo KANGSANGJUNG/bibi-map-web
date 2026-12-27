@@ -342,6 +342,26 @@ def _expos_dong_param(dong):
     return s + "동" if re.fullmatch(r"[가-힣A-Za-z0-9]+", s) else s
 
 
+def _expos_dong_candidates(dong):
+    """dongNm 조회 후보 — [원문 동명, '동' 유무를 바꾼 대체 후보].
+    [2026.12.27.14] 국토부 원본은 건물마다 동명 표기가 다르다.
+      · 초읍동 505 = '1호동' (표제부·전유부 원문 그대로)
+      · 사직동 1041 = '104'   (표제부는 '104동'으로 보이지만 전유부 dongNm 은 '104')
+    원문(예: '104동'/'1호동')을 먼저 조회하고 0건이면 '동'을 뗀 후보('104'/'1호')로,
+    반대로 '동' 없는 입력이면 '동'을 붙인 후보로 폴백한다."""
+    raw = re.sub(r"\s+", "", str(dong or ""))
+    if not raw:
+        return []
+    if raw.endswith("동") and len(raw) > 1:
+        alt = raw[:-1]
+    else:
+        alt = raw + "동"
+    out = [raw]
+    if alt and alt not in out:
+        out.append(alt)
+    return out
+
+
 # [2026.12.27.1] 공급면적 = 전용 + 주거공용(계단·복도·벽체·승강기 등).
 # 지하주차장·기계실·경비실·주민공동시설 같은 기타공용(부대시설·복리시설)은 공급면적에서 뺀다.
 # (예: 사직동 1041 104동 2103호 전용 124.74 + 주거공용 38.49 = 163.22㎡ → 49평형, 502호 112.79 + 37.55 = 150.34㎡ → 45평형)
@@ -475,7 +495,7 @@ def _exclusive_parts_info(pnu):
     if not key:
         out["note"] = "공공데이터포털 인증키가 없어 호실 명세(전유부)를 조회하지 못했습니다."
         return out
-    ck = "expos:v4:" + pnu
+    ck = "expos:v5:" + pnu
     hit = _app()._cache_read(ck, EXPOS_TTL_SEC)
     if hit is not None:
         return hit
@@ -495,7 +515,7 @@ def _exclusive_parts_info(pnu):
             out["note"] = "공공데이터포털 응답이 일시적으로 비어 있습니다. 잠시 후 다시 조회해 주세요."
             return out
         out["note"] = "건축물대장에 전유부(호실 명세) 정보가 없습니다."
-        _app()._cache_write(ck, out)
+        # [2026.12.27.14] 빈 응답(room_count 0)은 7일 캐시하지 않는다 — 다음 조회에서 다시 확인.
         return out
     if capped and total and total > EXPOS_MAX_PAGES * EXPOS_NUM_ROWS:
         # 상한(2,500행)을 넘는 초대형 단지 — 호실 전체 명세는 동별 지연 조회로 보여 준다.
@@ -518,8 +538,8 @@ def _exclusive_parts_info(pnu):
         + (f" (호실 {room_count}개 중 {EXPOS_MAX_ROOMS}개까지 표시)" if truncated else "")
         + (f" (응답 지연으로 {len(rows_all)}/{total}행까지만 확인 — 다시 조회하면 이어서 불러옵니다)" if partial and total else "")
     )
-    # 일부 쪽을 못 받은 응답은 7일 캐시하지 않는다(다음 조회에서 이어서 완성).
-    if not partial:
+    # 일부 쪽을 못 받은 응답·빈 응답(room_count 0)은 7일 캐시하지 않는다.
+    if not partial and room_count > 0:
         _app()._cache_write(ck, out)
     return out
 
@@ -534,6 +554,9 @@ def _exclusive_dong_info(pnu, dong):
 
     [2026.12.27.12] dongNm 은 원문 동명 그대로 보낸다('1호동'). 기존엔 '동'을 떼어 '1호'로 보내
     초읍동 505 1호동(1,520행)이 0행으로 돌아와 '전유부 없음'이 7일 캐시됐다.
+    [2026.12.27.14] 원문 그대로 먼저 조회하고 0건이면 '동' 유무를 바꾼 후보로 자동 폴백한다.
+    사직동 1041 은 전유부 dongNm 이 '104'(동 없음)라 '104동' 그대로는 0건이었다.
+    빈 응답(room_count 0)은 절대 7일 캐시하지 않는다. 캐시 키는 expos_dong:v6:.
     """
     out = {
         "available": False, "dong": str(dong or ""), "rooms": [], "dongs": [], "room_count": 0, "truncated": False,
@@ -542,37 +565,51 @@ def _exclusive_dong_info(pnu, dong):
     if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
         out["note"] = "필지번호(PNU)가 없어 호실 명세를 조회하지 않았습니다."
         return out
-    dparam = _expos_dong_param(dong)
-    if not dparam:
+    cands = _expos_dong_candidates(dong)
+    if not cands:
         out["note"] = "동 이름이 없어 호실 명세를 조회하지 않았습니다."
         return out
-    out["dong"] = dparam
+    out["dong"] = cands[0]
     key = _expos_api_key()
     if not key:
         out["note"] = "공공데이터포털 인증키가 없어 호실 명세(전유부)를 조회하지 못했습니다."
         return out
-    ck = "expos_dong:v5:" + pnu + ":" + dparam
-    hit = _app()._cache_read(ck, EXPOS_DONG_TTL_SEC)
-    if hit is not None:
-        return hit
+    # 후보 중 어느 이름으로 캐시돼 있어도 그대로 재사용(이전 성공 응답의 폴백 이름 포함)
+    for cand in cands:
+        hit = _app()._cache_read("expos_dong:v6:" + pnu + ":" + cand, EXPOS_DONG_TTL_SEC)
+        if hit is not None:
+            return hit
     sigungu, bjdong = pnu[:5], pnu[5:10]
     plat_gb = "1" if pnu[10] == "2" else "0"
     bun, ji = pnu[11:15], pnu[15:19]
-    try:
-        rows_all, total, ok_json, partial_pages, pages_planned, capped = _expos_fetch_all(
-            key, sigungu, bjdong, plat_gb, bun, ji, EXPOS_DONG_MAX_PAGES, EXPOS_DONG_PAGE_BUDGET_SEC, dong_nm=dparam
-        )
-    except Exception as e:
-        out["note"] = "전유부 조회 실패: " + str(e)[:90]
-        return out
+    rows_all, total, ok_json, partial_pages, pages_planned, capped = [], 0, False, False, 0, False
+    used = cands[0]
+    fetch_err = ""
+    for cand in cands:
+        try:
+            rows_all, total, ok_json, partial_pages, pages_planned, capped = _expos_fetch_all(
+                key, sigungu, bjdong, plat_gb, bun, ji, EXPOS_DONG_MAX_PAGES, EXPOS_DONG_PAGE_BUDGET_SEC, dong_nm=cand
+            )
+        except Exception as e:
+            rows_all, total, ok_json, partial_pages, pages_planned, capped = [], 0, False, False, 0, False
+            fetch_err = str(e)[:90]
+        if rows_all:
+            used = cand
+            break
+        # 0건이면 다음 후보('동'을 뗀/붙인 이름)로 자동 재조회한다.
     if not rows_all:
+        if fetch_err and not ok_json:
+            out["note"] = "전유부 조회 실패: " + fetch_err
+            return out
         # [2026.12.27.1] 비JSON(간헐 제한)·실패 응답을 '전유부 없음'으로 7일 캐시하지 않는다.
         if not ok_json:
             out["note"] = "공공데이터포털 응답이 일시적으로 비어 있습니다. 잠시 후 다시 조회해 주세요."
             return out
-        out["note"] = "%s 전유부(호실 명세) 정보가 건축물대장에 없습니다." % dparam
-        _app()._cache_write(ck, out)
+        # [2026.12.27.14] 빈 응답(room_count 0)은 절대 7일 캐시하지 않는다 — 캐시 쓰기 생략.
+        out["note"] = "%s 전유부(호실 명세) 정보가 건축물대장에 없습니다." % cands[0]
         return out
+    dparam = used
+    out["dong"] = dparam
     rlist, dongs, room_count, truncated = _expos_build_rooms(rows_all, EXPOS_MAX_ROOMS)
     out["available"] = bool(rlist)
     out["rooms"] = rlist
@@ -588,9 +625,9 @@ def _exclusive_dong_info(pnu, dong):
         + (f" (호실 {room_count}개 중 {len(rlist)}개까지 표시)" if truncated else "")
         + (f" (응답 지연으로 {len(rows_all)}/{total}행까지만 확인 — 다음 조회에서 이어서 불러옵니다)" if partial_pages else "")
     )
-    # 일부 쪽을 못 받은 응답은 7일 캐시하지 않는다(다음 조회에서 이어서 전체 조회).
-    if not partial_pages:
-        _app()._cache_write(ck, out)
+    # 일부 쪽을 못 받은 응답·빈 응답은 7일 캐시하지 않는다(다음 조회에서 이어서 전체 조회).
+    if not partial_pages and room_count > 0:
+        _app()._cache_write("expos_dong:v6:" + pnu + ":" + dparam, out)
     return out
 
 
