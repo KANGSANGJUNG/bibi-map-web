@@ -637,13 +637,11 @@
         }).join("");
         if (alt) html += '<div class="hb-related hb-alt"><span class="hb-related-lbl">관련 도움말</span>' + alt + "</div>";
       }
-      // 후속 추천 칩
-      var fu = (top.follow || []).concat(hits.slice(1, 2).filter(function (h) { return (top.follow || []).indexOf(h.it.q) === -1; }).map(function (h) { return h.it.q; }));
-      setChips(fu.slice(0, 4));
+      // 후속 추천 칩 — 답변 카드 안의 `이어서 물어보기` 칩으로 보여 주므로 하단 칩 줄은 비운다(중복 방지)
+      setChips([]);
     } else {
       html = fallbackHtml(q);
-      var qs = QA.filter(function (x) { return x.cat === state.cat; }).slice(0, 4).map(function (x) { return x.q; });
-      setChips(qs);
+      setChips([]);
     }
     b.insertAdjacentHTML("beforeend", botBubbleHtml(html));
     bindInlineAsks();
