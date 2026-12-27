@@ -1004,13 +1004,34 @@ button:active { transform: scale(0.98); }
   }
 }
 
+/* [2026.12.27.13] 필지 헤더 2줄 풀폭 레이아웃
+ *   1줄: #pTitle(지번) ↔ #btnRefreshParcel(↻) / 2줄: #pRoad(도로명) ↔ #pKindRow(부동산 유형 배지 + !)
+ *   → 부동산 유형 배지(! 포함)의 오른쪽 끝이 ↻ 버튼 오른쪽 끝과 같은 선에 맞고, 도로명과 같은 줄에 놓인다. */
 .sidebar-head {
   padding: 14px 16px 10px;
   border-bottom: 1px solid var(--border);
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.sidebar-head-top {
+  display: flex;
   align-items: flex-start;
+  justify-content: space-between;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.sidebar-head-top h2 { flex: 1 1 auto; min-width: 0; }
+.sidebar-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 4px;
 }
 
 .sidebar-head h2 {
@@ -1022,8 +1043,9 @@ button:active { transform: scale(0.98); }
 .sidebar-road {
   font-size: 12px;
   color: var(--ink-muted);
-  margin-top: 2px;
+  margin-top: 0;
 }
+.sidebar-sub-row .sidebar-road { min-width: 0; flex: 1 1 auto; margin-top: 0; }
 
 .tab-strip {
   display: flex;
@@ -2750,19 +2772,33 @@ html[data-view-mode="pc"] .modal-card,
 
 /* ── [2026.12.27.10] 상단 필지 헤더 부동산 유형 배지 + ! 안내 팝업 · 지도 반경 원 안내 ── */
 /* [2026.12.27.12] 배지 오른쪽 정렬 + .6 이전 색감 복원(파란 accent / 상업·업무 amber · 다크는 accent-soft) */
-.p-kind-row { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; margin-top:6px; }
-.p-kind-badge { display:inline-flex; align-items:center; gap:5px; min-height:22px; padding:0 9px; border-radius:999px; border:1px solid var(--accent, #2563EB); background:var(--accent-soft, rgba(37,99,235,.10)); color:var(--accent, #2563EB); font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; }
-.p-kind-badge b { font-weight:900; }
+/* [2026.12.27.13] #pKindRow는 .sidebar-sub-row(2줄) 안에서 도로명(#pRoad)과 같은 줄 · 오른쪽 정렬(↻ 버튼과 오른쪽 끝 일치) */
+.p-kind-row { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; margin-top:0; margin-left:auto; flex-shrink:0; }
+.p-kind-badge { display:inline-flex; align-items:center; gap:4px; min-height:22px; padding:0 9px; border-radius:999px; border:1px solid var(--accent, #2563EB); background:var(--accent-soft, rgba(37,99,235,.10)); color:var(--accent, #2563EB); font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; }
+/* 라벨(`부동산 유형:`) = 차분한 보조색/보통 굵기 · 실제 유형명(`<b>`) = 진한 강조색/굵게 */
+.p-kind-lbl { font-weight:600; opacity:.78; letter-spacing:.01em; }
+.p-kind-badge b { font-weight:900; color:inherit; letter-spacing:-.01em; }
+:root[data-theme="dark"] .p-kind-lbl { opacity:.82; }
 .p-kind-badge.amber { border-color:var(--amber, #D97706); background:var(--amber-soft, rgba(217,119,6,.14)); color:var(--amber-ink, #B45309); }
 .p-kind-badge.unknown { border-color:var(--border); background:var(--surface-alt); color:var(--ink-muted); }
 .p-kind-sub { display:inline-flex; align-items:center; min-height:22px; padding:0 8px; border-radius:999px; border:1px solid var(--amber); background:var(--amber-soft); color:var(--amber-ink); font-size:11px; font-weight:800; white-space:nowrap; }
-.p-kind-help { width:20px; height:20px; border-radius:999px; border:1.5px solid var(--heading, #1E3A5F); background:transparent; color:var(--heading, #1E3A5F); font-size:12px; font-weight:900; line-height:1; display:inline-flex; align-items:center; justify-content:center; padding:0; cursor:pointer; flex-shrink:0; transition:background .12s, color .12s, transform .12s; }
-.p-kind-help:hover { background:var(--heading, #1E3A5F); color:#fff; transform:scale(1.06); }
+/* [2026.12.27.13] `!` 버튼 색을 부동산 유형 배지와 일치 — 기본/amber/unknown 상태 클래스 공유
+ *   기본(일반 유형): accent / 상업·업무: amber·amber-ink / 미상: border·ink-muted (호버 시 채움, 다크·라이트 가독성 보정) */
+.p-kind-help { width:20px; height:20px; border-radius:999px; border:1.5px solid var(--accent, #2563EB); background:transparent; color:var(--accent, #2563EB); font-size:12px; font-weight:900; line-height:1; display:inline-flex; align-items:center; justify-content:center; padding:0; cursor:pointer; flex-shrink:0; transition:background .12s, color .12s, border-color .12s, transform .12s; }
+.p-kind-help:hover { background:var(--accent, #2563EB); border-color:var(--accent, #2563EB); color:var(--accent-ink, #fff); transform:scale(1.06); }
 .p-kind-help:active { transform:scale(.96); }
+.p-kind-help.amber { border-color:var(--amber, #D97706); color:var(--amber-ink, #B45309); }
+.p-kind-help.amber:hover { background:var(--amber-ink, #B45309); border-color:var(--amber-ink, #B45309); color:#fff; }
+.p-kind-help.unknown { border-color:var(--border); color:var(--ink-muted); }
+.p-kind-help.unknown:hover { background:var(--border); border-color:var(--border); color:var(--ink); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .p-kind-help:hover { color:#0F141B; }
+  :root:not([data-theme="light"]) .p-kind-help.amber:hover { background:var(--amber-ink, #FBBF24); border-color:var(--amber-ink, #FBBF24); color:#0F141B; }
+  :root:not([data-theme="light"]) .p-kind-help.unknown:hover { color:var(--ink); }
 }
 :root[data-theme="dark"] .p-kind-help:hover { color:#0F141B; }
+:root[data-theme="dark"] .p-kind-help.amber:hover { background:var(--amber-ink, #FBBF24); border-color:var(--amber-ink, #FBBF24); color:#0F141B; }
+:root[data-theme="dark"] .p-kind-help.unknown:hover { color:var(--ink); }
 
 .pkind-pop-current { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:9px 11px; border-radius:10px; border:1.5px solid var(--heading, #1E3A5F); background:rgba(30,58,95,.06); margin-bottom:10px; font-size:12px; line-height:1.5; word-break:keep-all; }
 .pkind-pop-cur-lbl { color:var(--ink-muted); font-weight:700; }

@@ -2445,9 +2445,10 @@ function renderParcelKindRow(p) {
   const sh = (typeof shopHouseInfo === "function") ? shopHouseInfo(p) : null;
   // [2026.12.27.12] 이전 색감 복원 — 기본은 파란 accent(pill-toggle on 계열), 상업·업무는 주황(amber)
   const amberKind = (pk === "상업·업무");
-  el.innerHTML = `<span class="p-kind-badge${pk ? (amberKind ? " amber" : "") : " unknown"}">부동산 유형 <b>${escapeHtml(label)}</b></span>` +
+  // [2026.12.27.13] 라벨(`부동산 유형:`)과 실제 유형명(`<b>`)을 구분 — 보조색/보통 굵기 vs 진한 강조색/굵게
+  el.innerHTML = `<span class="p-kind-badge${pk ? (amberKind ? " amber" : "") : " unknown"}"><span class="p-kind-lbl">부동산 유형:</span><b>${escapeHtml(label)}</b></span>` +
     (sh ? `<span class="p-kind-sub">🏪 상가주택</span>` : "") +
-    `<button type="button" class="p-kind-help" id="btnPropKindHelp" aria-label="부동산 유형 안내 보기" title="부동산 유형 안내" aria-haspopup="dialog">!</button>`;
+    `<button type="button" class="p-kind-help${pk ? (amberKind ? " amber" : "") : " unknown"}" id="btnPropKindHelp" aria-label="부동산 유형 안내 보기" title="부동산 유형 안내" aria-haspopup="dialog">!</button>`;
   const btn = document.getElementById("btnPropKindHelp");
   if (btn) btn.addEventListener("click", () => openPropKindHelpModal(p));
 }

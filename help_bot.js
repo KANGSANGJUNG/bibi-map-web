@@ -8,14 +8,19 @@
   "use strict";
   if (global.HelpBot) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.12";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.13";
 
   var CATS = [
     { key: "valuation", label: "추정가" },
     { key: "area", label: "면적·시세" },
     { key: "tax", label: "세금·대출" },
     { key: "registry", label: "등기부" },
-    { key: "etc", label: "매물관리·기타" }
+    { key: "office", label: "사무소·설정" },
+    { key: "manager", label: "매물관리" },
+    { key: "screen", label: "화면·편의" },
+    { key: "account", label: "계정·관리자" },
+    { key: "forms", label: "서식·인쇄·공유" },
+    { key: "etc", label: "기타" }
   ];
 
   var QA = [
@@ -283,8 +288,237 @@
       follow: ["등기부 PDF는 어디서 올리나요?"],
       kw: ["정확", "정확도", "OCR", "오타", "대조", "숫자", "진행률", "시간", "오래"]
     },
+    /* ── [2026.12.27.13] 설정 · 중개사무소 ───────────────────────────── */
     {
-      id: "manager-status", cat: "etc",
+      id: "office-settings", cat: "office",
+      q: "⚙️ 설정은 어디서 열고 무엇을 하나요?",
+      title: "⚙️ 설정 — 사무소 정보 · 내 계정 · 업데이트 이력",
+      summary: "매물관리 오른쪽 위 톱니바퀴(⚙️) 버튼을 누르면 설정 창이 열립니다. 탭은 `🏢 사무소 정보`, `👤 내 계정`, `📜 업데이트 이력` 세 개이고, 고친 내용은 맨 아래 `저장`을 눌러 저장합니다.",
+      tips: [
+        "사무소명·등록번호를 비워 두면 로그인 직후 안내와 함께 설정 창이 자동으로 한 번 열립니다.",
+        "사무소 정보는 광고 문구에 자동으로 들어가고, 👤 내 계정에서는 로그인 방식·가입일·비밀번호 변경·로그아웃을 할 수 있습니다."
+      ],
+      follow: ["중개사무소 등록·수정은 어떻게 하나요?", "업데이트 이력은 어디서 보나요?"],
+      kw: ["설정", "⚙️", "톱니", "톱니바퀴", "사무소 정보", "사무소정보", "설정 메뉴", "어디서", "내 계정", "메뉴"]
+    },
+    {
+      id: "office-register", cat: "office",
+      q: "중개사무소 등록·수정은 어떻게 하나요?",
+      title: "중개사무소 등록·수정 방법 — 설정 → 🏢 사무소 정보",
+      summary: "⚙️ 설정 → `🏢 사무소 정보` 탭에서 `중개사무소 명칭`, `대표 공인중개사 성명`, `중개사무소 등록번호`, `사무소 소재지`, `대표 연락처`, `한줄 소개`(선택)를 입력하고 맨 아래 `저장`을 누르면 됩니다. 이미 등록한 사무소 정보도 같은 곳에서 고쳐 저장하면 수정됩니다.",
+      tips: [
+        "맨 위 검색창에 사무소명·개업공인중개사 이름·등록번호를 넣고 `검색`하면 공공데이터(브이월드 부동산중개업정보)에서 찾아 명칭·대표자·등록번호·주소·전화를 자동으로 채워 줍니다.",
+        "프로필 사진·명함 이미지·사무소 대표 이미지는 5MB 이하 JPG/PNG를 `업로드`하면 자동으로 최적화해 저장합니다.",
+        "저장한 사무소 정보는 광고 문구에 자동으로 들어가고, `/admin` 관리자 콘솔에서도 중개사명으로 표시됩니다."
+      ],
+      follow: ["브이월드로 중개사무소·종사자를 검색하면 무엇을 알 수 있나요?", "프로필·명함·사무소 사진은 어떻게 올리나요?"],
+      kw: ["사무소", "중개사무소", "사무소 등록", "사무소등록", "사무소 수정", "사무소 정보", "사무소명", "명칭", "등록", "등록 방법", "대표", "공인중개사", "등록번호", "소재지", "연락처", "한줄 소개", "입력", "저장", "상호"]
+    },
+    {
+      id: "office-search", cat: "office",
+      q: "브이월드로 중개사무소·종사자를 검색하면 무엇을 알 수 있나요?",
+      title: "브이월드 중개사무소·종사자 검색 · 국세청 사업자 상태조회",
+      summary: "설정 → `🏢 사무소 정보` 맨 위 검색창에 사무소명·개업공인중개사 이름·등록번호 일부를 넣으면 브이월드 부동산중개업정보(전국 약 10만 개 사무소·17만 명 종사자)에서 찾아 드립니다. 항목을 고르면 명칭·대표자·등록번호·주소·전화가 채워지고, 그 아래에 `등록일·보증기간·기준일·대표자 자격증`과 `소속공인중개사 · 중개보조원` 명단이 표시됩니다.",
+      tips: [
+        "공개된 부동산중개업정보만 보여 줍니다(성명·자격번호·취득일·보증가입 여부 등, 주민등록번호 같은 민감정보 없음).",
+        "법정서식의 생년월일/사업자번호 칸에 사업자등록번호 10자리를 넣으면 체크섬을 즉시 판별하고, 국세청 사업자등록 상태조회(선택) 결과를 배지로 보여 줍니다 — 국세청 연동이 안 되면 형식 검증만 안내합니다."
+      ],
+      follow: ["중개사무소 등록·수정은 어떻게 하나요?", "확인·설명서 ①~⑮ 입력과 인쇄·PDF 저장은 어떻게 하나요?"],
+      kw: ["브이월드", "vworld", "중개사무소 검색", "사무소 검색", "종사자", "소속공인중개사", "중개보조원", "보증기간", "사업자", "사업자번호", "사업자등록", "사업자등록번호", "국세청", "상태조회", "체크섬", "자격증"]
+    },
+    {
+      id: "office-images", cat: "office",
+      q: "프로필·명함·사무소 사진은 어떻게 올리나요?",
+      title: "프로필 · 명함 · 사무소 이미지 업로드",
+      summary: "⚙️ 설정 → `🏢 사무소 정보` 아래 `프로필 · 명함 · 사무소 이미지`에서 `프로필 사진`, `명함 이미지`, `사무소 대표 이미지` 각 칸의 `업로드`를 눌러 이미지를 고르면 됩니다. 5MB 이하 JPG/PNG를 자동으로 가볍게 최적화해 저장하고, `삭제`로 지우거나 다른 이미지로 바꿀 수 있어요.",
+      tips: [
+        "프로필 사진은 매물관리 오른쪽 위 사용자 배지의 동그란 아이콘에도 표시됩니다.",
+        "각 칸은 마지막에 올린 이미지 1장을 씁니다."
+      ],
+      follow: ["중개사무소 등록·수정은 어떻게 하나요?"],
+      kw: ["프로필", "프로필 사진", "명함", "명함 이미지", "사무소 사진", "사무소 이미지", "대표 이미지", "이미지", "올리기", "업로드"]
+    },
+    /* ── [2026.12.27.13] 매물관리 기본 ──────────────────────────────── */
+    {
+      id: "mgr-add", cat: "manager",
+      q: "매물 등록은 어떻게 하나요?",
+      title: "매물 등록 — 소재지 조회로 공적 자료 자동 입력",
+      summary: "매물관리 오른쪽 위 `+ 매물 등록`을 누르고 `소재지`에 주소를 입력한 뒤 `조회`를 누르면 카카오 주소·좌표로 지도 핀을 잡고 대지면적·공급/연면적·사용승인일·총 층수 같은 공적 자료를 자동으로 채웁니다. `물건 종류`, `매물 제목`, `거래 유형`, `상태`, 가격(`매매가 / 보증금`)을 넣고 `저장`하면 목록과 지도에 핀으로 표시됩니다.",
+      tips: [
+        "`소재지`와 `매물 제목`은 필수이고, 광고 필수 항목인 `입주가능일`·`건축물 위반/미등기 표기`도 함께 적어 두세요.",
+        "같은 지번에 이미 매물이 있으면 알려 주고, `층 · 호실 선택`으로 전용·공급면적을 자동으로 채울 수 있습니다.",
+        "저장한 매물 상세에서 `🗺️ 매물분석 ↗`을 누르면 같은 필지를 매물분석에서 바로 열어요."
+      ],
+      follow: ["매물 수정·삭제와 사진 업로드는 어떻게 하나요?", "매물 상세에서는 무엇을 할 수 있나요?"],
+      kw: ["매물 등록", "매물등록", "등록", "새 매물", "매물 추가", "추가", "물건", "소재지", "공적 자료", "자동 입력", "지도 핀", "핀", "매물 제목"]
+    },
+    {
+      id: "mgr-edit-delete-photo", cat: "manager",
+      q: "매물 수정·삭제와 사진 업로드는 어떻게 하나요?",
+      title: "매물 수정 · 삭제 · 물건 사진 업로드",
+      summary: "목록에서 매물을 눌러 상세를 열고 내용을 고친 뒤 `저장`을 누르면 수정됩니다. 수정 창 맨 아래 `삭제` → 확인 창에서 `삭제`를 누르면 매물이 지워집니다. 수정 창의 `📷 물건 사진`은 `사진 추가`로 장당 8MB·최대 12장까지 올리고, 사진의 × 버튼으로 뺄 수 있어요.",
+      tips: [
+        "`계약진행`·`거래완료` 매물은 수정·삭제가 잠깁니다(거래완료는 완전히 잠김).",
+        "사진은 Supabase Storage `listing-photos` 버킷에 저장되어 다른 기기에서도 똑같이 보입니다."
+      ],
+      follow: ["매물 등록은 어떻게 하나요?", "매물 상세에서는 무엇을 할 수 있나요?"],
+      kw: ["수정", "매물 수정", "편집", "삭제", "매물 삭제", "사진", "물건 사진", "매물 사진", "사진 추가", "사진 업로드", "사진 올리기", "12장", "8MB", "사진 삭제"]
+    },
+    {
+      id: "mgr-search-filter", cat: "manager",
+      q: "매물 검색과 상태 필터는 어떻게 쓰나요?",
+      title: "매물 검색 · 상태 필터 · 공개/비공개 관리",
+      summary: "왼쪽 위 검색창(`매물명·주소·종류 검색`)에 단어를 넣으면 목록이 바로 걸러지고, 그 아래 상태 칩 `전체 · 접수 · 광고중 · 가계약 · 계약진행 · 거래완료 · 보류`로 상태별 매물만 모아 볼 수 있어요.",
+      tips: [
+        "공개 여부는 `상태`로 관리합니다 — 광고할 매물은 `광고중`, 아직 공개하지 않을 매물은 `접수`·`보류`로 두세요.",
+        "`🔒 비공개 메모`(소유주 연락처·최소 협의가 등)는 내 화면에만 보이고 광고 문구에는 절대 들어가지 않습니다."
+      ],
+      follow: ["매물 수정·삭제와 사진 업로드는 어떻게 하나요?", "매물관리 매물 상태는 어떻게 바뀌나요?"],
+      kw: ["검색", "매물 검색", "필터", "상태 필터", "상태별", "칩", "공개", "비공개", "비공개 메모", "목록", "거르기"]
+    },
+    {
+      id: "mgr-detail", cat: "manager",
+      q: "매물 상세에서는 무엇을 할 수 있나요?",
+      title: "매물 상세 — 등기부 열람 · 확인·설명서 · 거래계약서 · 매물분석",
+      summary: "목록에서 매물을 누르면 상세(수정) 창이 열립니다. 창 안에서 `등기부 열람 ↗`(인터넷등기소), `📝 광고문구`, `📄 확인·설명서`, `📜 거래계약서`, `🗺️ 매물분석 ↗` 바로가기를 쓸 수 있어요.",
+      tips: [
+        "매물 상세 아래 `등기부등본`에 인터넷등기소에서 받은 PDF를 올리면 갑구·을구를 분석해 주고, `확인·설명서에 반영`을 누르면 소유자·근저당 등이 자동으로 들어갑니다.",
+        "`📝 광고문구`는 네이버 블로그 · 유튜브 쇼츠 대본 · 당근·SNS 요약 세 가지로 만들어 `📋 원클릭 복사`할 수 있습니다."
+      ],
+      follow: ["매물 수정·삭제와 사진 업로드는 어떻게 하나요?", "외부 링크 공유는 어떻게 하나요?"],
+      kw: ["매물 상세", "상세", "상세 창", "등기부 열람", "광고문구", "광고 문구", "바로가기", "매물분석"]
+    },
+    /* ── [2026.12.27.13] 화면 보기 · 편의 기능 ──────────────────────── */
+    {
+      id: "screen-theme", cat: "screen",
+      q: "밝게/어둡게(다크 모드)는 어떻게 바꾸나요?",
+      title: "밝게 / 어둡게 — 다크 모드 전환",
+      summary: "상단 헤더의 `☀️ 밝게`·`🌙 어둡게` 버튼을 누르면 라이트 모드와 다크 모드가 바로 바뀝니다. 선택한 테마는 이 기기에 저장되어 다음에 열어도 그대로 유지되고, 매물분석과 매물관리 탭이 서로 같은 테마로 맞춰집니다.",
+      tips: ["처음 한 번은 기기(운영체제)의 다크 모드 설정을 따라갑니다."],
+      follow: ["폰과 PC 보기는 어떻게 바꾸나요?", "4개 국어(영어·중국어·일본어)로 바꿀 수 있나요?"],
+      kw: ["다크", "다크 모드", "다크모드", "밝게", "어둡게", "테마", "라이트", "낮", "밤", "어두운", "배경"]
+    },
+    {
+      id: "screen-viewmode", cat: "screen",
+      q: "폰과 PC 보기는 어떻게 바꾸나요?",
+      title: "폰 / PC 보기 전환 — 📱 폰 ↔ 🖥️ PC",
+      summary: "상단 헤더의 `📱 폰`·`🖥️ PC` 버튼을 누르면 휴대폰 화면과 PC 화면(1280px)을 오가며 볼 수 있습니다. 버튼에는 지금 모드가 표시되고, 바꾸면 화면이 한 번 새로고침돼요.",
+      tips: ["폰에서는 모달·헤더까지 손가락으로 확대·축소할 수 있습니다.", "PC 모드에서도 사이드바 너비는 드래그 경계선으로 조절됩니다."],
+      follow: ["밝게/어둡게(다크 모드)는 어떻게 바꾸나요?", "4개 국어(영어·중국어·일본어)로 바꿀 수 있나요?"],
+      kw: ["폰", "PC", "pc", "폰 보기", "PC 보기", "보기 전환", "화면", "휴대폰", "컴퓨터", "모바일", "데스크톱", "view"]
+    },
+    {
+      id: "screen-lang", cat: "screen",
+      q: "4개 국어(영어·중국어·일본어)로 바꿀 수 있나요?",
+      title: "4개 국어 — 한국어 · English · 中文 · 日本語",
+      summary: "매물관리 헤더의 `🌐 KO ▾` 버튼을 누르면 한국어·English·中文·日本語 중 고를 수 있고, 화면 문구가 새로고침 없이 바로 번역됩니다. 고른 언어는 이 기기에 저장돼 매물분석·매물관리·관리자 화면에 함께 적용됩니다.",
+      tips: ["법정서식(확인·설명서·거래계약서)과 입력한 값은 번역하지 않습니다.", "도움말·사용법 따라하기 문구도 고른 언어로 바뀝니다."],
+      follow: ["폰과 PC 보기는 어떻게 바꾸나요?", "밝게/어둡게(다크 모드)는 어떻게 바꾸나요?"],
+      kw: ["언어", "영어", "중국어", "일본어", "한국어", "번역", "4개 국어", "국어", "language", "english", "中文", "日本語"]
+    },
+    {
+      id: "screen-updates", cat: "screen",
+      q: "업데이트 이력은 어디서 보나요?",
+      title: "업데이트 이력 — 버전별 개선 내용",
+      summary: "⚙️ 설정 → `📜 업데이트 이력` 탭에서 최신 버전부터 지난 개선 내용을 볼 수 있습니다. 최신 버전에는 `최신` 배지가 붙고, 오래된 버전은 `이전 이력 더 보기` 버튼으로 더 펼쳐 볼 수 있어요.",
+      tips: ["업데이트 이력은 매물관리 ⚙️ 설정 안에 있습니다."],
+      follow: ["⚙️ 설정은 어디서 열고 무엇을 하나요?"],
+      kw: ["업데이트", "업데이트 이력", "이력", "버전", "히스토리", "변경", "개선", "패치", "최신"]
+    },
+    {
+      id: "screen-tour", cat: "screen",
+      q: "사용법 따라하기(튜토리얼)는 어떻게 다시 보나요?",
+      title: "사용법 따라하기 — 스포트라이트 튜토리얼",
+      summary: "처음 방문하면 화면의 버튼을 하나씩 불빛으로 가리키며 사용법을 알려 주는 `사용법 따라하기`가 자동으로 한 번 실행됩니다. 다시 보려면 상단 `도움말` 버튼을 눌러 도움말 창 헤더의 `▶ 사용법 따라하기`를 누르면 언제든 처음부터 다시 시작합니다.",
+      tips: [
+        "`이전`·`다음` 버튼이나 키보드 ←/→로 단계를 넘기고, `Esc`나 `건너뛰기`로 닫을 수 있습니다.",
+        "한 번 끝내거나 건너뛴 페이지는 다시 자동으로 뜨지 않고, 버튼으로만 실행됩니다."
+      ],
+      follow: ["이 도움말은 어떻게 동작하나요?", "폰과 PC 보기는 어떻게 바꾸나요?"],
+      kw: ["튜토리얼", "따라하기", "사용법", "사용법 따라하기", "가이드", "처음", "처음 사용", "스포트라이트", "투어", "다시 보기", "다시보기", "tour"]
+    },
+    {
+      id: "screen-pwa", cat: "screen",
+      q: "홈 화면에 앱 추가(PWA)는 어떻게 하나요?",
+      title: "홈 화면에 앱 추가 — PWA (앱 이름 비비맵)",
+      summary: "비비맵은 PWA 매니페스트(manifest.json)를 제공합니다. 폰 브라우저에서 매물관리나 매물분석 페이지를 연 뒤 브라우저 메뉴의 `홈 화면에 추가`(iPhone은 공유 → `홈 화면에 추가`)를 누르면 BB 캐릭터 앱 아이콘이 생기고, 전체 화면(standalone)으로 열립니다.",
+      tips: ["앱 이름은 `비비맵`, 테마 색은 #1E3A5F입니다.", "홈 화면 아이콘은 브라우저 바로가기라 앱스토어 설치가 필요 없습니다."],
+      follow: ["폰과 PC 보기는 어떻게 바꾸나요?"],
+      kw: ["홈 화면", "홈화면", "앱 추가", "앱추가", "pwa", "바로가기", "아이콘", "설치", "홈스크린", "standalone", "앱처럼"]
+    },
+    /* ── [2026.12.27.13] 계정 · 로그인 · 관리자 ──────────────────────── */
+    {
+      id: "acct-kakao", cat: "account",
+      q: "카카오 로그인은 어떻게 하나요? (동의 항목·kakao #회원번호)",
+      title: "카카오 로그인 — 동의 항목과 kakao #회원번호",
+      summary: "매물관리 로그인 화면에서 `카카오로 계속하기`를 누르고 카카오 계정으로 동의하면 로그인됩니다. 카카오에서 받는 정보는 이름·이메일(있을 때)·프로필 사진이고, 이메일이 없는 카카오 계정은 `kakao #회원번호`(provider_id)로 구분합니다.",
+      tips: [
+        "처음 카카오 로그인은 새 계정을 만들고, 관리자가 승인하기 전까지는 `⏳ 관리자 승인 대기 중` 안내가 표시됩니다.",
+        "로그인 화면에는 구글·네이버 `계속하기` 버튼도 함께 있습니다(해당 로그인이 켜져 있을 때)."
+      ],
+      follow: ["이메일 회원가입과 인증번호는 어떻게 되나요?", "관리자 승인과 /admin 관리자 콘솔은 무엇을 하나요?"],
+      kw: ["카카오", "카카오 로그인", "카카오로 계속하기", "소셜 로그인", "oauth", "동의", "회원번호", "provider"]
+    },
+    {
+      id: "acct-email", cat: "account",
+      q: "이메일 회원가입과 인증번호는 어떻게 되나요?",
+      title: "이메일 회원가입 — 인증번호 · 승인 대기",
+      summary: "로그인 화면에서 `회원가입` 탭을 누르고 성명(대표 중개사)·중개사무소 명칭(선택)·이메일·비밀번호(6자 이상, 한 번 더 확인)를 넣습니다. 인증번호 발송이 켜져 있으면 `인증번호 발송` → 메일로 온 6자리 `인증번호`를 넣고 `확인`을 눌러야 가입 버튼이 동작합니다.",
+      tips: [
+        "가입하면 처음엔 `⏳ 관리자 승인 대기 중`이고, 관리자가 승인하면 매물 등록·지도·광고 문구가 열립니다(`🔄 승인 상태 확인`).",
+        "비밀번호는 ⚙️ 설정 → `👤 내 계정`에서 바꿀 수 있습니다."
+      ],
+      follow: ["관리자 승인과 /admin 관리자 콘솔은 무엇을 하나요?", "로그아웃은 어디서 하나요?"],
+      kw: ["회원가입", "가입", "이메일", "인증번호", "이메일 인증", "인증", "비밀번호", "승인 대기", "대기", "6자리"]
+    },
+    {
+      id: "acct-logout", cat: "account",
+      q: "로그아웃은 어디서 하나요?",
+      title: "로그아웃 — ⚙️ 설정 → 👤 내 계정",
+      summary: "매물관리 오른쪽 위 ⚙️ 설정 → `👤 내 계정` 탭 맨 아래의 `🚪 로그아웃` 버튼을 누르면 현재 기기에서 로그아웃됩니다. 로그아웃하면 열려 있던 매물분석·관리자 탭이 자동으로 닫히고 로그인 화면으로 돌아갑니다.",
+      tips: ["비밀번호를 바꾸려면 같은 `👤 내 계정` 탭의 `🔑 비밀번호 변경`에서 현재 비밀번호와 새 비밀번호(6자 이상)를 넣고 `💾 비밀번호 변경`을 누릅니다."],
+      follow: ["카카오 로그인은 어떻게 하나요? (동의 항목·kakao #회원번호)", "⚙️ 설정은 어디서 열고 무엇을 하나요?"],
+      kw: ["로그아웃", "로그 아웃", "나가기", "세션", "계정 전환"]
+    },
+    {
+      id: "acct-admin", cat: "account",
+      q: "관리자 승인과 /admin 관리자 콘솔은 무엇을 하나요?",
+      title: "/admin 관리자 콘솔 — 승인 · 정지 · 전체 매물 현황",
+      summary: "가입한 중개사는 관리자가 `/admin`에서 `승인`을 눌러야 매물관리 기능이 열립니다. `👥 중개사 계정 관리` 탭에서 승인 대기·활성·정지 계정을 상태별로 보고 `승인`·`정지`·`관리자` 지정을 할 수 있으며, 카드에는 설정에 입력한 중개사명(broker_name)이 먼저 표시되고 이메일이 없는 카카오 계정은 `kakao #회원번호`로 구분합니다. `📋 전체 매물 현황` 탭에서는 모든 중개사의 매물을 봅니다.",
+      tips: ["매물관리 헤더의 🛡️ 아이콘(`관리자 페이지`)은 관리자 계정에만 보입니다.", "관리자도 매물관리 화면과 설정은 일반 중개사와 같습니다."],
+      follow: ["이메일 회원가입과 인증번호는 어떻게 되나요?", "로그아웃은 어디서 하나요?"],
+      kw: ["관리자", "관리자 승인", "admin", "어드민", "관리자 콘솔", "관리자 페이지", "중개사 계정", "계정 관리", "정지", "권한", "회원 관리", "중개사명", "승인"]
+    },
+    /* ── [2026.12.27.13] 서식 · 인쇄 · 공유 ──────────────────────────── */
+    {
+      id: "forms-register-print", cat: "forms",
+      q: "확인·설명서 ①~⑮ 입력과 인쇄·PDF 저장은 어떻게 하나요?",
+      title: "확인·설명서 ①~⑮ 입력 · 미리보기 · 인쇄 / PDF",
+      summary: "매물 상세의 `📄 확인·설명서`를 열면 현재 매물 유형에 맞는 `[Ⅰ]~[Ⅳ]` 1종이 나오고 매물·필지 정보로 자동으로 채워집니다. ①~⑮ 번호 항목을 확인·수정하고 `저장`한 뒤 `👁️ 미리보기`로 A4 화면을 확인하고 `🖨️ 인쇄 / PDF`로 인쇄하거나 PDF로 저장합니다.",
+      tips: ["⑪~⑬ 항목은 클릭 체크박스이고, `⑮ 중개보수`는 자동 계산됩니다.", "미리보기 중에는 `저장` 버튼이 숨겨집니다."],
+      follow: ["거래계약서 인쇄·PDF 저장은 어떻게 하나요?", "브이월드로 중개사무소·종사자를 검색하면 무엇을 알 수 있나요?"],
+      kw: ["확인·설명서", "확인설명서", "설명서", "①~⑮", "미리보기", "인쇄", "PDF", "pdf", "중개보수", "⑮", "A4"]
+    },
+    {
+      id: "forms-contract", cat: "forms",
+      q: "거래계약서 인쇄·PDF 저장은 어떻게 하나요?",
+      title: "거래계약서 — 미리보기 · 인쇄 / PDF 저장",
+      summary: "매물 상세의 `📜 거래계약서`(서식 모달의 `거래계약서` 탭)에서 표준 매매계약서 제1조~제6조 구조의 계약서를 매물 정보로 자동으로 채워 확인합니다. `👁️ 미리보기`로 A4 화면을 보고 `🖨️ 인쇄 / PDF`로 인쇄하거나 PDF로 저장하세요.",
+      tips: ["`📜 서식` 모달 위쪽 탭에서 `[Ⅰ] 주거용`·`[Ⅱ] 비주거·상가`·`[Ⅲ] 토지`·`[Ⅳ] 공장·입목·재단`·`거래계약서`를 오갈 수 있습니다.", "`계약진행`·`거래완료` 매물은 그 시점에 보관된 서식(스냅샷)으로 열람합니다."],
+      follow: ["확인·설명서 ①~⑮ 입력과 인쇄·PDF 저장은 어떻게 하나요?"],
+      kw: ["거래계약서", "계약서", "매매계약서", "표준 계약서", "제1조", "인쇄", "PDF", "pdf"]
+    },
+    {
+      id: "forms-share", cat: "forms",
+      q: "외부 링크 공유는 어떻게 하나요?",
+      title: "외부 링크 공유 — 필지 링크 · 네이버 부동산 · 콘마켓",
+      summary: "매물분석(`/map`)에서 필지를 조회한 뒤 주소창의 링크(`…/map?addr=부산광역시 동래구 사직동 98-8`)를 복사해 보내면, 받은 사람도 브라우저에서 같은 필지의 분석 결과를 바로 열 수 있습니다. 매물관리 주소 링크(`…/manager?addr=…`)도 같은 방식으로 열립니다.",
+      tips: ["지도 오른쪽 아래 `↗ 네이버 부동산`·`↗ 콘마켓` 버튼은 현재 필지 위치로 그 사이트 지도를 바로 엽니다.", "매물 광고 문구는 `📝 광고문구`에서 블로그·쇼츠·SNS용으로 만들어 `📋 원클릭 복사`할 수 있습니다."],
+      follow: ["매물 상세에서는 무엇을 할 수 있나요?"],
+      kw: ["공유", "외부 링크", "링크", "링크 복사", "주소 링크", "url", "네이버 부동산", "콘마켓", "전달", "보내기"]
+    },
+    {
+      id: "manager-status", cat: "manager",
       q: "매물관리 매물 상태는 어떻게 바뀌나요?",
       title: "매물관리 상태 6단계 · 잠금",
       summary: "`접수 → 광고중 → 가계약 → 계약진행 → 거래완료 → 보류` 여섯 단계입니다. `계약진행`·`거래완료` 매물은 수정이 잠기고, `계약진행`에서는 `거래완료 전환` 또는 `계약 해지`만 할 수 있습니다.",
@@ -296,7 +530,7 @@
       kw: ["매물관리", "상태", "접수", "광고중", "가계약", "계약진행", "거래완료", "보류", "잠금", "수정"]
     },
     {
-      id: "manager-legal", cat: "etc",
+      id: "manager-legal", cat: "forms",
       q: "확인·설명서와 거래계약서는 어떻게 쓰나요?",
       title: "법정 서식 — 확인·설명서 4종 · 거래계약서",
       summary: "`📄 서식` 모달에서 `확인·설명서`(현재 매물 유형의 Ⅰ~Ⅳ 중 1종)와 `거래계약서`를 구분해 씁니다. 법제처 원문 별지 제20호서식(개정 2026.8.11) 구조이고 매물 정보로 자동 채워집니다.",
@@ -309,7 +543,7 @@
       kw: ["확인·설명서", "확인설명서", "설명서", "거래계약서", "계약서", "서식", "법정서식", "최우선변제금", "최우선변제", "체크박스", "①", "⑮", "별지", "제20호", "인쇄", "미리보기"]
     },
     {
-      id: "manager-login", cat: "etc",
+      id: "manager-login", cat: "account",
       q: "로그인·회원가입·관리자 승인은 어떻게 되나요?",
       title: "로그인 · 카카오 로그인 · 관리자 승인",
       summary: "매물관리는 공인중개사 로그인 후 사용합니다. 이메일(6자 이상) 회원가입 후 관리자 승인을 받거나 카카오 로그인을 쓸 수 있고, 승인 전에는 대기 안내가 표시됩니다.",
@@ -330,7 +564,7 @@
       kw: ["서버", "멈춤", "중지", "안 열려", "안열려", "접속", "오류", "새벽", "클라우드타입", "cloudtype", "무료", "느려"]
     },
     {
-      id: "manager-link", cat: "etc",
+      id: "manager-link", cat: "manager",
       q: "매물관리와 매물분석은 어떻게 연동되나요?",
       title: "매물관리 ↔ 매물분석 연동",
       summary: "매물관리의 `🗺️ 매물분석 ↗` 버튼을 누르면 그 매물의 주소·좌표를 매물분석 탭으로 넘겨 최대 확대(level 1)로 바로 열어 줍니다. 두 탭은 지번·테마·면적 단위를 서로 맞춥니다.",
@@ -343,8 +577,8 @@
       title: "비비맵 도움말 — 내장 검색, 비용 0원",
       summary: "외부 AI API 없이 비비맵에 내장된 도움말 사전에서 키워드·유의어로 가장 관련도 높은 답을 찾아 즉시 보여 드립니다. 비용이 들지 않고 바로 응답합니다.",
       tips: [
-        "위쪽 주제 탭(`추정가`·`면적·시세`·`세금·대출`·`등기부`·`매물관리·기타`)이나 추천 질문 칩을 눌러도 됩니다.",
-        "모르는 용어가 그대로 입력해 보세요(예: 급지, 배수, 이월과세, 전유부, ROE)."
+        "위쪽 주제 탭(추정가 · 면적·시세 · 세금·대출 · 등기부 · 사무소·설정 · 매물관리 · 화면·편의 · 계정·관리자 · 서식·인쇄·공유 · 기타)이나 추천 질문 칩을 눌러도 됩니다.",
+        "모르는 용어가 그대로 입력해 보세요(예: 급지, 배수, 이월과세, 전유부, ROE, 사무소, 설정, 사용법)."
       ],
       follow: ["추정가 산정 기준(급지·배수 필터)이 뭔가요?"],
       kw: ["도움말", "챗봇", "챗봇이야", "무엇", "뭐야", "사용법", "질문", "검색", "도와줘", "도와"]
@@ -467,7 +701,10 @@
             '<span class="hb-avatar-ring"><img class="hb-avatar" src="' + ICON + '" alt="비비"></span>' +
             '<div class="hb-head-txt"><div class="hb-title">비비맵 도움말</div><div class="hb-sub">무엇이든 물어보세요 · 비용 없이 바로 답해요</div></div>' +
           '</div>' +
-          '<button type="button" class="hb-close" id="helpBotClose" aria-label="도움말 닫기" title="닫기 (ESC)">✕</button>' +
+          '<div class="hb-head-act">' +
+            '<button type="button" class="hb-tour-btn" id="helpBotTourBtn" aria-label="사용법 따라하기" title="사용법 따라하기"><span class="hb-tour-ico" aria-hidden="true">▶</span><span>사용법 따라하기</span></button>' +
+            '<button type="button" class="hb-close" id="helpBotClose" aria-label="도움말 닫기" title="닫기 (ESC)">✕</button>' +
+          '</div>' +
         '</header>' +
         '<nav class="hb-cats" id="helpBotCats" role="tablist" aria-label="도움말 주제"></nav>' +
         '<div class="hb-body" id="helpBotBody" aria-live="polite"></div>' +
@@ -480,6 +717,8 @@
     document.body.appendChild(wrap);
 
     document.getElementById("helpBotClose").addEventListener("click", close);
+    var tourBtn = document.getElementById("helpBotTourBtn");
+    if (tourBtn) tourBtn.addEventListener("click", function () { runTour(); });
     document.getElementById("helpBotBackdrop").addEventListener("click", close);
     document.getElementById("helpBotForm").addEventListener("submit", function (ev) {
       ev.preventDefault();
@@ -512,6 +751,13 @@
       b.classList.toggle("on", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
+  }
+
+  function runTour() {
+    var T = global.BibiTour;
+    if (!T || typeof T.start !== "function") return;
+    close();
+    setTimeout(function () { try { T.start({ auto: false }); } catch (e) {} }, 80);
   }
 
   function bodyEl() { return document.getElementById("helpBotBody"); }
@@ -566,6 +812,11 @@
       btn.__hbBound = true;
       btn.addEventListener("click", function () { ask(btn.getAttribute("data-hbask")); });
     });
+    b.querySelectorAll("[data-hbtour]").forEach(function (btn) {
+      if (btn.__hbBound) return;
+      btn.__hbBound = true;
+      btn.addEventListener("click", function () { runTour(); });
+    });
   }
 
   function renderChips() {
@@ -596,6 +847,7 @@
     b.insertAdjacentHTML("beforeend", botBubbleHtml(
       '<div class="hb-card hb-card-welcome"><div class="hb-card-cat">' + esc(catLabel(state.cat)) + '</div><div class="hb-card-title">이런 걸 물어보세요</div><div class="hb-related">' +
       qs.map(function (q) { return '<button type="button" class="hb-chip hb-chip-inline" data-hbask="' + esc(q) + '">' + esc(q) + "</button>"; }).join("") +
+      '<button type="button" class="hb-chip hb-chip-inline hb-tour-chip" data-hbtour="1"><span class="hb-tour-play" aria-hidden="true">▶</span><span>사용법 따라하기</span></button>' +
       "</div></div>"
     ));
     bindInlineAsks();
@@ -693,4 +945,381 @@
   else init();
 
   global.HelpBot = { open: open, close: close, toggle: toggle, ask: ask, search: search, QA: QA, CATS: CATS };
+})(window);
+
+/* ═══════════════════════════════════════════════════════════════════════
+ * [2026.12.27.13] 비비맵 `사용법 따라하기` — 스포트라이트 튜토리얼 (BibiTour)
+ *   · 외부 라이브러리 없이 비용 0원 · 순수 프론트엔드
+ *   · 화면을 어둡게 덮고(box-shadow 스포트라이트) 타깃에 빛나는 펄스 링 표시
+ *   · BB 캐릭터 아바타 말풍선 카드(라이트 = 딥 네이비 · 다크 = 골드) · 1/N · 진행 바
+ *   · 이전 · 다음 · 건너뛰기 · 완료 · Esc 닫기 · 키보드 ←/→ · 폰(≤640px) 위치 자동 보정
+ *   · /map(매물분석) · /manager(매물관리) 각각 첫 방문 1회 자동 실행
+ *       localStorage: bibi_tour_done_map_v1 · bibi_tour_done_manager_v1
+ *   · 로그인 오버레이 위에서는 자동 실행하지 않고 로그인 후에만 1회 실행
+ *   · 도움말 창 헤더의 `▶ 사용법 따라하기` 버튼으로 언제든 다시 실행
+ * ═══════════════════════════════════════════════════════════════════════ */
+(function (global) {
+  "use strict";
+  if (global.BibiTour) return;
+
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.13";
+  var DONE_KEY = { map: "bibi_tour_done_map_v1", manager: "bibi_tour_done_manager_v1" };
+
+  var STEPS = {
+    map: [
+      { sel: "#searchInput", t: "주소·지번 검색", b: "지번·도로명·단지명을 입력하고 🔍 조회를 누르면 이 필지의 추정가·토지·건물·실거래를 한 번에 분석해 드려요." },
+      { sel: ".tab-strip", t: "7개 분석 탭", b: "추정가 · 토지 · 건물 · 실거래 · 유사거래 · 매물 · 행위제한 — 궁금한 항목을 눌러 바로 확인하세요. 탭은 좌우로 밀어서 넘길 수 있어요." },
+      { sel: "#btnTaxCalc", t: "🧮 세금 계산", b: "양도소득세·취득세를 계산해 보세요. 등기부등본 PDF를 올리면 소유자·취득가액이 자동으로 채워집니다." },
+      { sel: "#btnFeasibility", t: "📊 사업성 분석", b: "신축 가능 규모와 예상 공사비·임대수익에 더해 대출 이자·자기자본 수익률(ROE)까지 한눈에 계산해 드려요." },
+      { sel: "#btnUnitToggle", t: "평 ↔ ㎡", b: "면적 단위를 평과 제곱미터(㎡)로 바꿔 볼 수 있어요." },
+      { sel: "#btnThemeToggle", t: "밝게 / 어둡게", b: "라이트 모드와 다크 모드를 바꿉니다. 고른 테마는 이 기기에 저장돼요." },
+      { sel: "#viewModeSwitch", t: "폰 / PC 보기", b: "휴대폰 화면과 PC 화면(1280px) 중 편한 쪽으로 바꿔 볼 수 있어요. 누르면 화면이 한 번 새로고침됩니다.", noClick: true },
+      { sel: "#btnHelpBot", t: "도움말", b: "궁금할 때 언제든 도움말을 여세요. 도움말 창 위쪽의 사용법 따라하기 버튼으로 이 안내를 다시 볼 수 있어요.", noClick: true },
+      { sel: ".map-float-links", t: "외부 지도 바로가기", b: "네이버 부동산과 콘마켓에서 같은 필지를 바로 열어 볼 수 있어요." },
+      { sel: null, t: "준비 완료!", b: "주소를 검색해 필지를 골라 보세요. 추정가 탭에서 이 땅·건물의 값어치를 바로 확인할 수 있어요." }
+    ],
+    manager: [
+      { sel: "#btnAdd", t: "매물 등록", b: "새 매물을 등록합니다. 소재지를 입력하고 조회를 누르면 대지면적·연면적·사용승인일이 공적 자료에서 자동으로 채워져요.", noClick: true },
+      { sel: "#qInput", t: "매물 검색", b: "매물명·주소·종류로 등록한 매물을 빠르게 찾아볼 수 있어요.", noClick: true },
+      { sel: "#statusChips", t: "상태 필터", b: "접수 · 광고중 · 가계약 · 계약진행 · 거래완료 · 보류 — 상태별로 매물을 모아 볼 수 있어요." },
+      { sel: "#btnBibiLinkTop", t: "매물분석 바로가기", b: "매물관리에서 보던 필지를 매물분석에서 바로 열어 추정가·토지·건물을 확인해요.", noClick: true },
+      { sel: "#btnUnitToggle", t: "평 ↔ ㎡", b: "면적 단위를 평과 제곱미터(㎡)로 바꿔 볼 수 있어요." },
+      { sel: "#btnThemeToggle", t: "밝게 / 어둡게", b: "라이트 모드와 다크 모드를 바꿉니다. 고른 테마는 이 기기에 저장돼요." },
+      { sel: "#viewModeSwitch", t: "폰 / PC 보기", b: "휴대폰 화면과 PC 화면(1280px) 중 편한 쪽으로 바꿔 볼 수 있어요. 누르면 화면이 한 번 새로고침됩니다.", noClick: true },
+      { sel: ".bibi-lang-btn", t: "4개 국어 선택", b: "한국어 · English · 中文 · 日本語 중 고를 수 있어요. 화면 문구가 새로고침 없이 바로 번역됩니다.", noClick: true },
+      { sel: "#btnSettings", t: "설정 — 중개사무소 등록", b: "오른쪽 톱니바퀴를 누르면 설정이 열려요. 🏢 사무소 정보 탭에서 사무소명·대표 공인중개사·등록번호·연락처를 입력하고, 검색으로 공공데이터에서 사무소를 찾아 자동으로 채울 수 있어요. 📜 업데이트 이력도 여기 있습니다.", noClick: true },
+      { sel: "#btnHelpBot", t: "도움말", b: "궁금할 때 언제든 도움말을 여세요. 도움말 창 위쪽의 사용법 따라하기 버튼으로 이 안내를 다시 볼 수 있어요.", noClick: true },
+      { sel: null, t: "준비 완료!", b: "매물을 등록하면 지도에 핀으로 표시되고, 확인·설명서와 거래계약서도 자동으로 채워집니다. 오른쪽 위 매물분석 버튼으로 같은 필지를 분석해 보세요." }
+    ]
+  };
+
+  var S = { active: false, page: null, items: [], idx: 0, el: null, prevFocus: null, _raf: 0 };
+  var R = {};
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function raf(fn) {
+    if (typeof global.requestAnimationFrame === "function") return global.requestAnimationFrame(fn);
+    return setTimeout(fn, 16);
+  }
+  function el(sel) { try { return document.querySelector(sel); } catch (e) { return null; } }
+
+  function detectPage() {
+    if (document.getElementById("authOverlay") || document.getElementById("listingList")) return "manager";
+    if (document.getElementById("sidebarBody")) return "map";
+    return null;
+  }
+
+  function isVisible(node) {
+    if (!node || !node.getBoundingClientRect) return false;
+    if (node.hidden) return false;
+    try {
+      var r = node.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return false;
+      var cs = global.getComputedStyle ? global.getComputedStyle(node) : null;
+      if (cs && (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0")) return false;
+    } catch (e) { return false; }
+    return true;
+  }
+
+  /* ── 말풍선 · 스포트라이트 DOM ─────────────────────────────────────── */
+  function ensureDom() {
+    if (R.root) return;
+    var root = document.createElement("div");
+    root.id = "bibiTourRoot";
+    root.className = "bt-root";
+    root.innerHTML =
+      '<div class="bt-ring" id="bibiTourRing" aria-hidden="true"></div>' +
+      '<div class="bt-arrow" id="bibiTourArrow" aria-hidden="true"></div>' +
+      '<section class="bt-bubble" id="bibiTourBubble" role="dialog" aria-modal="false" aria-labelledby="bibiTourTitle" aria-describedby="bibiTourBody" tabindex="-1">' +
+        '<header class="bt-head">' +
+          '<span class="bt-avatar-ring"><img class="bt-avatar" src="' + ICON + '" alt="비비"></span>' +
+          '<div class="bt-head-txt">' +
+            '<div class="bt-kicker"><span class="bt-kicker-txt">비비맵 사용법</span> <span class="bt-count" id="bibiTourCount">1 / 1</span></div>' +
+            '<div class="bt-title" id="bibiTourTitle"></div>' +
+          '</div>' +
+        '</header>' +
+        '<div class="bt-body" id="bibiTourBody"></div>' +
+        '<div class="bt-progress" id="bibiTourBar" role="progressbar" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"><div class="bt-progress-fill" id="bibiTourFill"></div></div>' +
+        '<footer class="bt-foot">' +
+          '<button type="button" class="bt-btn bt-skip" id="bibiTourSkip">건너뛰기</button>' +
+          '<div class="bt-nav">' +
+            '<button type="button" class="bt-btn bt-prev" id="bibiTourPrev">이전</button>' +
+            '<button type="button" class="bt-btn bt-next" id="bibiTourNext">다음</button>' +
+          '</div>' +
+        '</footer>' +
+      '</section>';
+    document.body.appendChild(root);
+    R.root = root;
+    R.ring = document.getElementById("bibiTourRing");
+    R.arrow = document.getElementById("bibiTourArrow");
+    R.bubble = document.getElementById("bibiTourBubble");
+    R.count = document.getElementById("bibiTourCount");
+    R.title = document.getElementById("bibiTourTitle");
+    R.body = document.getElementById("bibiTourBody");
+    R.bar = document.getElementById("bibiTourBar");
+    R.fill = document.getElementById("bibiTourFill");
+    R.skip = document.getElementById("bibiTourSkip");
+    R.prev = document.getElementById("bibiTourPrev");
+    R.next = document.getElementById("bibiTourNext");
+    R.skip.addEventListener("click", function () { finish(false); });
+    R.prev.addEventListener("click", function () { go(-1); });
+    R.next.addEventListener("click", function () {
+      if (!S.active) return;
+      if (S.idx >= S.items.length - 1) finish(true); else go(1);
+    });
+  }
+
+  var bound = false;
+  function bind() {
+    if (bound) return;
+    bound = true;
+    document.addEventListener("keydown", function (e) {
+      if (!S.active) return;
+      var k = e.key;
+      if (k === "Escape" || k === "Esc") { e.preventDefault(); finish(false); }
+      else if (k === "ArrowRight") { e.preventDefault(); if (S.idx >= S.items.length - 1) finish(true); else go(1); }
+      else if (k === "ArrowLeft") { e.preventDefault(); go(-1); }
+    }, true);
+    document.addEventListener("click", function (e) {
+      if (!S.active || !S.el) return;
+      var t = e.target;
+      if (!t || (R.bubble && R.bubble.contains && R.bubble.contains(t))) return;
+      var cur = S.items[S.idx];
+      if (!cur || cur.noClick) return;
+      if (t === S.el || (S.el.contains && S.el.contains(t))) {
+        setTimeout(function () {
+          if (!S.active) return;
+          if (S.idx >= S.items.length - 1) finish(true); else go(1);
+        }, 240);
+      }
+    }, true);
+    global.addEventListener("resize", function () { if (S.active) schedulePlace(); });
+    global.addEventListener("scroll", function () { if (S.active) schedulePlace(); }, true);
+    global.addEventListener("orientationchange", function () { if (S.active) schedulePlace(); });
+  }
+
+  /* ── 위치 계산 ─────────────────────────────────────────────────────── */
+  function schedulePlace() {
+    if (S._raf) return;
+    S._raf = raf(function () { S._raf = 0; if (S.active) place(false); });
+  }
+
+  function place(first) {
+    if (!R.root || !S.active) return;
+    var item = S.items[S.idx];
+    if (!item) return;
+    var target = item.sel ? el(item.sel) : null;
+    if (item.sel && !isVisible(target)) { show(S.idx); return; }
+    S.el = target;
+    var vw = global.innerWidth || document.documentElement.clientWidth || 390;
+    var vh = global.innerHeight || document.documentElement.clientHeight || 640;
+    var margin = 10, gap = 14, pad = 6;
+    var bubble = R.bubble, ring = R.ring, arrow = R.arrow;
+    var bw = bubble.offsetWidth || 320;
+    var bh = bubble.offsetHeight || 200;
+    var left, top, cx = 0, hole = null, mode = "center";
+
+    if (target) {
+      var r = target.getBoundingClientRect();
+      var x1 = Math.max(4, Math.min(vw - 4, r.left - pad));
+      var y1 = Math.max(4, Math.min(vh - 4, r.top - pad));
+      var x2 = Math.max(4, Math.min(vw - 4, r.right + pad));
+      var y2 = Math.max(4, Math.min(vh - 4, r.bottom + pad));
+      hole = { x: x1, y: y1, w: Math.max(8, x2 - x1), h: Math.max(8, y2 - y1), cx: (x1 + x2) / 2, top: y1, bottom: Math.max(y1 + 8, y2) };
+      if (first) ring.style.transition = "none";
+      ring.style.left = Math.round(hole.x) + "px";
+      ring.style.top = Math.round(hole.y) + "px";
+      ring.style.width = Math.round(hole.w) + "px";
+      ring.style.height = Math.round(hole.h) + "px";
+      ring.classList.remove("bt-no-hole");
+      if (first) raf(function () { if (R.ring) R.ring.style.transition = ""; });
+      cx = hole.cx;
+      var belowTop = hole.bottom + gap;
+      var aboveTop = hole.top - gap - bh;
+      if (belowTop + bh <= vh - margin) mode = "bottom";
+      else if (aboveTop >= margin) mode = "top";
+      else mode = (vh - hole.bottom >= hole.top) ? "bottom-clamp" : "top-clamp";
+      if (mode === "bottom") top = belowTop;
+      else if (mode === "top") top = aboveTop;
+      else {
+        var want = (mode === "bottom-clamp") ? belowTop : aboveTop;
+        top = Math.max(margin, Math.min(vh - bh - margin, want));
+      }
+      left = Math.max(margin, Math.min(vw - bw - margin, cx - bw / 2));
+      if (arrow) {
+        if (mode === "bottom" || mode === "top") {
+          var edgeY = (top >= hole.bottom) ? top : (top + bh);
+          arrow.style.display = "block";
+          arrow.style.left = Math.round(Math.max(left + 20, Math.min(left + bw - 20, cx)) - 7) + "px";
+          arrow.style.top = Math.round(edgeY - 7) + "px";
+        } else {
+          arrow.style.display = "none";
+        }
+      }
+    } else {
+      ring.classList.add("bt-no-hole");
+      if (arrow) arrow.style.display = "none";
+      left = (vw - bw) / 2;
+      top = (vh - bh) / 2;
+    }
+    left = Math.max(margin, Math.min(vw - bw - margin, left));
+    top = Math.max(margin, Math.min(vh - bh - margin, top));
+    bubble.style.left = Math.round(left) + "px";
+    bubble.style.top = Math.round(top) + "px";
+    bubble.style.visibility = "visible";
+  }
+
+  /* ── 단계 표시 ─────────────────────────────────────────────────────── */
+  function show(i) {
+    var item = S.items[i];
+    if (!item) { finish(true); return; }
+    var target = item.sel ? el(item.sel) : null;
+    if (item.sel && !isVisible(target)) {
+      // 타깃이 사라졌으면(미조회·숨김) 다음 보이는 단계로 건너뜀
+      var n = i + 1;
+      while (n < S.items.length && S.items[n].sel && !isVisible(el(S.items[n].sel))) n++;
+      if (n >= S.items.length) { finish(true); return; }
+      i = n; item = S.items[i]; target = item.sel ? el(item.sel) : null;
+    }
+    S.idx = i; S.el = target;
+    R.bubble.style.visibility = "hidden";
+    try {
+      R.bubble.classList.remove("bt-in");
+      void R.bubble.offsetWidth;
+      R.bubble.classList.add("bt-in");
+    } catch (e) {}
+    R.title.textContent = item.t;
+    R.body.textContent = item.b;
+    R.count.textContent = (i + 1) + " / " + S.items.length;
+    R.bar.setAttribute("aria-valuemax", String(S.items.length));
+    R.bar.setAttribute("aria-valuenow", String(i + 1));
+    R.fill.style.width = Math.round(((i + 1) / S.items.length) * 100) + "%";
+    R.prev.style.display = (i === 0) ? "none" : "";
+    R.next.textContent = (i === S.items.length - 1) ? "완료" : "다음";
+    if (target && target.scrollIntoView) {
+      try {
+        var vr = target.getBoundingClientRect();
+        var vw = global.innerWidth || document.documentElement.clientWidth || 390;
+        var vh = global.innerHeight || document.documentElement.clientHeight || 640;
+        if (vr.top < 6 || vr.bottom > vh - 6 || vr.left < 0 || vr.right > vw) {
+          target.scrollIntoView({ block: "nearest", inline: "center" });
+        }
+      } catch (e) {}
+    }
+    place(true);
+    raf(function () { if (S.active) place(false); });
+  }
+
+  function go(dir) {
+    if (!S.active) return;
+    var next = S.idx + dir;
+    if (next < 0) return;
+    if (next >= S.items.length) { finish(true); return; }
+    show(next);
+  }
+
+  function finish(completed) {
+    if (!S.active) return;
+    var page = S.page;
+    if (page && DONE_KEY[page]) lsSet(DONE_KEY[page], "1");
+    S.active = false; S.el = null;
+    if (R.root) {
+      R.root.hidden = true;
+      if (R.ring) R.ring.classList.add("bt-no-hole");
+      if (R.arrow) R.arrow.style.display = "none";
+      if (R.bubble) R.bubble.style.visibility = "hidden";
+    }
+    var pf = S.prevFocus; S.prevFocus = null;
+    if (pf && pf.focus) { try { pf.focus(); } catch (e) {} }
+    try { global.dispatchEvent(new CustomEvent("bibitour:end", { detail: { page: page, completed: !!completed } })); } catch (e) {}
+  }
+
+  function start(opts) {
+    opts = opts || {};
+    if (S.active) return true;
+    var page = opts.page || detectPage();
+    if (!page || !STEPS[page]) return false;
+    var items = STEPS[page].filter(function (s) { return !s.sel || isVisible(el(s.sel)); });
+    if (!items.length) return false;
+    ensureDom();
+    bind();
+    S.active = true; S.page = page; S.items = items; S.idx = 0; S.el = null;
+    S.prevFocus = document.activeElement || null;
+    R.root.hidden = false;
+    R.bubble.style.visibility = "hidden";
+    show(0);
+    try { R.bubble.focus({ preventScroll: true }); } catch (e) { try { R.bubble.focus(); } catch (e2) {} }
+    try { global.dispatchEvent(new CustomEvent("bibitour:start", { detail: { page: page, auto: !!opts.auto } })); } catch (e) {}
+    return true;
+  }
+
+  /* ── 첫 접속 1회 자동 실행 (로그인·조회 중에는 기다림) ───────────────── */
+  var watchTimer = null;
+  function anyModalOpen() {
+    try { return !!document.querySelector(".modal-bg.open, .modal-backdrop.open, .modal-bg.show, .modal-backdrop.show"); } catch (e) { return false; }
+  }
+  function helpPanelOpen() {
+    var p = document.getElementById("helpBotPanel");
+    return !!(p && !p.hidden);
+  }
+  function isReady(page) {
+    if (S.active) return false;
+    if (helpPanelOpen()) return false;
+    if (anyModalOpen()) return false;
+    if (page === "map") {
+      var ov = document.getElementById("lookupOverlay");
+      if (ov && ov.classList && ov.classList.contains("show")) return false;
+      if (document.getElementById("initAddrLoading")) return false;
+      return true;
+    }
+    if (page === "manager") {
+      var ao = document.getElementById("authOverlay");
+      if (!ao || (ao.classList && ao.classList.contains("open"))) return false;
+      var ub = document.getElementById("userBadge");
+      if (!ub || !ub.style || ub.style.display !== "inline-flex") return false;
+      return true;
+    }
+    return false;
+  }
+  function watch() {
+    if (watchTimer) return;
+    var page = detectPage();
+    if (!page) return;
+    var key = DONE_KEY[page];
+    if (!key || lsGet(key)) return;
+    var ok = 0;
+    watchTimer = setInterval(function () {
+      if (lsGet(key) || S.active) { clearInterval(watchTimer); watchTimer = null; return; }
+      if (isReady(page)) {
+        ok += 1;
+        if (ok >= 2) {
+          clearInterval(watchTimer); watchTimer = null;
+          setTimeout(function () {
+            if (S.active || lsGet(key)) return;
+            if (!isReady(page)) { watch(); return; }
+            start({ page: page, auto: true });
+          }, page === "manager" ? 700 : 500);
+        }
+      } else ok = 0;
+    }, 350);
+  }
+
+  function initTour() { watch(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initTour);
+  else initTour();
+
+  global.BibiTour = {
+    start: start,
+    stop: function () { finish(false); },
+    isActive: function () { return S.active; },
+    isDone: function (p) { var k = DONE_KEY[p || detectPage()]; return !!(k && lsGet(k)); },
+    reset: function (p) { var k = DONE_KEY[p || detectPage()]; if (k) { try { localStorage.removeItem(k); } catch (e) {} } },
+    page: detectPage,
+    STEPS: STEPS,
+    DONE_KEY: DONE_KEY,
+    current: function () {
+      return S.active ? { page: S.page, idx: S.idx, total: S.items.length, sel: S.items[S.idx] ? S.items[S.idx].sel : null } : null;
+    }
+  };
 })(window);
