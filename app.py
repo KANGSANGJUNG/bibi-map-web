@@ -904,6 +904,7 @@ def trade_context(umd, jkey, names, building=None, hint_kind="", min_name_len=3)
 KAKAO_REST_API_KEY = (os.environ.get("KAKAO_REST_API_KEY") or "").strip()
 VWORLD_API_KEY = (os.environ.get("VWORLD_API_KEY") or "").strip()
 _SAJIK_POINTS = None
+_SAJIK_POINTS_LOCK = threading.Lock()
 _SAJIK_DONGS = ("사직동", "사직1동", "사직2동", "사직3동")
 
 
@@ -1057,28 +1058,72 @@ def _vworld_geocode(query: str, address_type: str = "PARCEL"):
     return {"address": addr, "lat": lat, "lng": lng, "source": "VWorld"}
 
 
-def _sajik_static_point(jibun: str):
-    """사직동 지번의 내장 좌표(무키). map.js(또는 이전 index.html)의 JIBUN_POINTS(상가정보 좌표 기반 861개)를 읽는다."""
+def _sajik_points():
+    """사직동 내장 지번좌표 사전(무키) — map.js(또는 이전 index.html)의 JIBUN_POINTS(861개)에서 한 번만 읽는다."""
     global _SAJIK_POINTS
     if _SAJIK_POINTS is None:
-        _SAJIK_POINTS = {}
-        try:
-            txt = ""
-            for fn in ("map.js", "index.html"):
-                p = os.path.join(BASE_DIR, fn)
-                if not os.path.exists(p):
-                    continue
-                with open(p, "r", encoding="utf-8") as f:
-                    txt = f.read()
-                if re.search(r"const\s+JIBUN_POINTS\s*=\s*(\[\[.*?\]\]);", txt, re.S):
-                    break
-            m = re.search(r"const\s+JIBUN_POINTS\s*=\s*(\[\[.*?\]\]);", txt, re.S)
-            if m:
-                for row in json.loads(m.group(1)):
-                    _SAJIK_POINTS[_jibun_key(row[0])] = (float(row[1]), float(row[2]))
-        except Exception:
-            pass
-    return _SAJIK_POINTS.get(_jibun_key(jibun))
+        with _SAJIK_POINTS_LOCK:
+            if _SAJIK_POINTS is None:
+                pts = {}
+                try:
+                    txt = ""
+                    for fn in ("map.js", "index.html"):
+                        p = os.path.join(BASE_DIR, fn)
+                        if not os.path.exists(p):
+                            continue
+                        with open(p, "r", encoding="utf-8") as f:
+                            txt = f.read()
+                        if re.search(r"const\s+JIBUN_POINTS\s*=\s*(\[\[.*?\]\]);", txt, re.S):
+                            break
+                    m = re.search(r"const\s+JIBUN_POINTS\s*=\s*(\[\[.*?\]\]);", txt, re.S)
+                    if m:
+                        for row in json.loads(m.group(1)):
+                            pts[_jibun_key(row[0])] = (float(row[1]), float(row[2]))
+                except Exception:
+                    pass
+                _SAJIK_POINTS = pts
+    return _SAJIK_POINTS
+
+
+def _sajik_static_point(jibun: str):
+    """사직동 지번의 내장 좌표(무키)."""
+    return _sajik_points().get(_jibun_key(jibun))
+
+
+_OTHER_REGION_WORDS = (
+    "서울", "경기", "인천", "대구", "대전", "울산", "세종", "충북", "충남", "충청",
+    "전북", "전남", "경북", "경남", "강원", "제주", "종로", "청주", "천안", "삼척",
+)
+_SAJIK_LOCAL_WORDS = ("사직동", "사직", "동래", "초읍", "부산진")
+
+
+def _sajik_region_candidate(query: str):
+    """'사직'·'사직동'처럼 번지 없이 사직동만 친 질의 — 내장 좌표 중심으로 '부산광역시 동래구 사직동' 지역 후보를 보탠다."""
+    q = re.sub(r"\s+", " ", (query or "").strip())
+    if not q or re.search(r"\d", q):
+        return None
+    if any(x in q for x in _OTHER_REGION_WORDS):
+        return None
+    probe = q.replace(" ", "")
+    for pref in ("부산광역시", "부산", "동래구", "동래"):
+        if probe.startswith(pref):
+            probe = probe[len(pref):]
+            break
+    if not probe or not ("사직동".startswith(probe) or probe.startswith("사직동")):
+        return None
+    pts = _sajik_points()
+    if not pts:
+        return None
+    lat = round(sum(p[0] for p in pts.values()) / len(pts), 6)
+    lng = round(sum(p[1] for p in pts.values()) / len(pts), 6)
+    return {
+        "name": "사직동",
+        "address": "부산광역시 동래구 사직동",
+        "lat": lat,
+        "lng": lng,
+        "source": "사직동 내장 지번좌표",
+        "category": "",
+    }
 
 
 def _sajik_static_candidate(query: str):
@@ -1445,6 +1490,12 @@ def _addr_suggest_score(q, it):
         tl = tok.lower()
         if tl and (tl in title or tl in addr or tl in name):
             score += 1
+    # 사용자의 활동 지역(부산 동래구 사직동 일대)을 우선 — 다른 지역명을 직접 친 질의가 아니면 부산 결과를 위로
+    q_raw = str(q or "")
+    if not any(x in q_raw for x in _OTHER_REGION_WORDS):
+        raw_addr = str(it.get("address") or "")
+        if "부산" in raw_addr and any(k in raw_addr for k in _SAJIK_LOCAL_WORDS):
+            score += 2
     return score
 
 
@@ -1469,19 +1520,21 @@ def _addr_suggest_build(q):
         except Exception:
             return None
 
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    with ThreadPoolExecutor(max_workers=7) as ex:
         f_addr = ex.submit(_kakao_address_candidates, q, ADDR_SUGGEST_LIMIT)
         f_kw = ex.submit(_kakao_keyword_candidates, q, ADDR_SUGGEST_LIMIT)
         f_vp = ex.submit(_vworld_geocode, q, "PARCEL")
         f_vr = ex.submit(_vworld_geocode, q, "ROAD")
         f_sj = ex.submit(_sajik_static_candidate, q)
         f_sr = ex.submit(_sajik_road_candidate, q)
+        f_rg = ex.submit(_sajik_region_candidate, q)
         addr_list = _get(f_addr) or []
         kw_list = _get(f_kw) or []
         vp = _get(f_vp)
         vr = _get(f_vr)
         sj = _get(f_sj)
         sr = _get(f_sr)
+        rg = _get(f_rg)
 
     items = []
     for it in addr_list:
@@ -1515,15 +1568,22 @@ def _addr_suggest_build(q):
             "title": addr, "address": addr, "name": "", "kind": kind,
             "sub": f"{kind} 주소 · VWorld", "lat": g.get("lat"), "lng": g.get("lng"), "source": "VWorld",
         })
-    for c, kind in ((sj, "지번"), (sr, "도로명")):
+    for c, kind in ((sj, "지번"), (sr, "도로명"), (rg, "지번")):
         if not isinstance(c, dict):
             continue
         addr = str(c.get("address") or "").strip()
         if not addr:
             continue
+        cname = str(c.get("name") or "")
+        if kind == "지번":
+            ctitle = addr
+        elif c.get("source") == "사직동 내장 지번좌표(도로명 연결)":
+            ctitle = "부산광역시 동래구 " + re.sub(r"^([가-힣]+(?:로|길))(\d)", r"\1 \2", cname)
+        else:
+            ctitle = cname or addr
         items.append({
-            "title": addr if kind == "지번" else str(c.get("name") or addr),
-            "address": addr, "name": str(c.get("name") or ""), "kind": kind,
+            "title": ctitle,
+            "address": addr, "name": cname, "kind": kind,
             "sub": f"{kind} 주소 · 사직동 내장 지번좌표", "lat": c.get("lat"), "lng": c.get("lng"),
             "source": "사직동 내장 지번좌표",
         })
