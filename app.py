@@ -1430,9 +1430,34 @@ def healthz():
     return jsonify(ok=True)
 
 
+# ── [2026.12.27.7] 앱 아이콘 · 파비콘 · PWA 매니페스트 정적 서빙 ───────────────────
+@app.get("/icons/<path:filename>")
+def icon_file(filename):
+    # icons/ 폴더의 png·ico만 허용하고 하루 캐시(HTML은 ?v=버전 쿼리로 버스팅)
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+\.(png|ico)", filename or ""):
+        return Response("not found", status=404, mimetype="text/plain")
+    icons_dir = os.path.join(BASE_DIR, "icons")
+    if not os.path.isfile(os.path.join(icons_dir, filename)):
+        return Response("not found", status=404, mimetype="text/plain")
+    mimetype = "image/x-icon" if filename.lower().endswith(".ico") else "image/png"
+    resp = make_response(send_from_directory(icons_dir, filename, mimetype=mimetype))
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
+@app.get("/manifest.json")
+@app.get("/manifest.webmanifest")
+def manifest_file():
+    resp = make_response(send_from_directory(BASE_DIR, "manifest.json", mimetype="application/manifest+json"))
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
 @app.get("/favicon.ico")
 def favicon():
-    return Response(status=204)
+    resp = make_response(send_from_directory(os.path.join(BASE_DIR, "icons"), "favicon.ico", mimetype="image/x-icon"))
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 @app.get("/api/load")

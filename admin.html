@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>비비 매물관리 · 관리자 콘솔</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.7">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.7">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.7">
+<link rel="manifest" href="/manifest.json?v=2026.12.27.7">
+<meta name="theme-color" content="#1E3A5F">
+<meta name="apple-mobile-web-app-title" content="비비맵">
 <script>
 (function () {
   try {
@@ -46,6 +52,9 @@
     background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap;
   }
   .brand { font-weight: 900; font-size: 16px; display: flex; align-items: center; gap: 8px; color: var(--heading); }
+  /* [2026.12.27.7] 브랜드 로고 이미지 (/icons/logo.png) — 헤더 28px, 다크·라이트 공통 */
+  .brand-logo { display: block; flex-shrink: 0; width: 28px; height: 28px; border-radius: 22%; object-fit: cover; background: #D2EDDE; box-shadow: 0 2px 6px rgba(13,148,136,0.28); }
+  html[data-theme="dark"] .brand-logo { box-shadow: 0 2px 8px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.10); }
   .badge-admin { background: #7c3aed; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 6px; font-weight: 800; }
   .spacer { flex: 1; }
   .btn {
@@ -119,6 +128,7 @@
 <body>
 <header class="topbar">
   <div class="brand">
+    <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.7" alt="비비맵" width="28" height="28">
     <span>비비 매물관리</span>
     <span class="badge-admin">관리자</span>
   </div>

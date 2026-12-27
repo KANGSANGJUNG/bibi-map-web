@@ -154,6 +154,22 @@ button:active { transform: scale(0.98); }
   font-size: 14px;
 }
 
+/* [2026.12.27.7] 브랜드 로고 이미지 (/icons/logo.png) — 헤더 좌상단 30px, 다크·라이트 공통 */
+.brand-logo {
+  display: block;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 22%;
+  object-fit: cover;
+  background: #D2EDDE;
+  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.28);
+}
+
+:root:not([data-theme="light"]) .brand-logo {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.10);
+}
+
 .cm-nav {
   display: flex;
   align-items: center;
