@@ -1224,21 +1224,54 @@ def _legal_place_info(lat, lng):
         for k, spec in tasks.items():
             kk, arr = _run(k, spec)
             raw[kk] = arr
-    items = {k: raw.get(k) or [] for k in tasks}
-    # 비선호시설 — 반경 1km 검색 결과 중 시설명/분류가 실제로 맞는 것만 거리순으로 최대 3개.
-    np_seen, np_all = set(), []
+    # 검색 결과 후처리 — 키워드 검색이 학원·동창회·ATM처럼 이름만 겹치는 항목을섞어 내려오는 경우를 거른다.
+    def _keep(k, arr):
+        out = []
+        for x in (arr or []):
+            nm = str(x.get("name") or "")
+            cat = str(x.get("category") or "")
+            if any(bad in nm for bad in ("학원", "교습소", "동창회", "재단", "주차장", "정류장", "부동산", "공인중개", "ATM", "은행", "편의점", "약국")):
+                continue
+            if k == "elem" and not ("초등학교" in nm or "초교" in nm or "초등학교" in cat):
+                continue
+            if k == "mid" and not ("중학교" in nm or "중학교" in cat):
+                continue
+            if k == "high" and not ("고등학교" in nm or "고등학교" in cat):
+                continue
+            if k == "hospital" and not ("종합병원" in nm or "종합병원" in cat or "의료원" in nm):
+                continue
+            if k == "mart" and not ("마트" in nm or "대형마트" in cat):
+                continue
+            out.append(x)
+        return out
+    items = {k: _keep(k, raw.get(k)) for k in tasks}
+    # 비선호시설 — 반경 1km 검색 결과 중 시설명/분류가 실제로 맞는 것만, 같은 시설 중복 제거 후 거리순 최대 3개.
+    np_seen, np_all = [], []
     for k, (q, must) in nonpref_specs.items():
         for x in (raw.get("np:" + k) or []):
             nm = str(x.get("name") or "")
             cat = str(x.get("category") or "")
             if must not in nm and must not in cat:
                 continue
-            if any(bad in nm for bad in ("부동산", "중개", "공인중개")):
+            if any(bad in nm for bad in ("부동산", "중개", "공인중개", "ATM", "은행", "편의점", "약국")):
                 continue
-            key = (re.sub(r"\s+", "", nm), int(x.get("distance_m") or 0) // 50)
-            if key in np_seen:
+            try:
+                la = float(x.get("lat") or 0); lo = float(x.get("lng") or 0)
+            except Exception:
+                la, lo = 0.0, 0.0
+            dup = False
+            for y0 in np_all:
+                ynm = re.sub(r"\s+", "", str(y0.get("name") or ""))
+                if re.sub(r"\s+", "", nm) == ynm:
+                    dup = True; break
+                try:
+                    if la and lo and float(y0.get("lat") or 0) and float(y0.get("lng") or 0):
+                        if math.hypot(la - float(y0["lat"]), lo - float(y0["lng"])) < 0.0003:
+                            dup = True; break
+                except Exception:
+                    pass
+            if dup:
                 continue
-            np_seen.add(key)
             y = dict(x)
             y["kind"] = q
             np_all.append(y)
