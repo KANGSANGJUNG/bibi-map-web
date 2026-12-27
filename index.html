@@ -2753,6 +2753,9 @@ html[data-view-mode="pc"] .modal-card,
 .theme-pill { display:inline-flex; align-items:center; gap:4px; height:30px; padding:0 11px; border-radius:999px; border:1px dashed var(--border); background:transparent; color:var(--ink-muted); font-size:11.5px; font-weight:800; white-space:nowrap; cursor:pointer; flex:0 0 auto; transition:background .15s,color .15s,border-color .15s; }
 .theme-pill:hover { color:var(--ink); border-color:var(--ink-muted); background:var(--surface-alt); }
 .modal-card.rv-modal.rv-max { position: fixed !important; inset: 10px !important; margin: 0 !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; transform: none !important; }
+/* [2026.12.27.3] 사업성 분석 창 크기 조절 + 최대화/복원 — 로드뷰·법정서식 창과 같은 패턴 */
+.modal-card.feas-modal { width: min(560px, 94vw); max-width: 94vw; height: 82vh; min-width: min(320px, 92vw); min-height: 300px; max-height: 92vh; resize: both; overflow: auto; }
+.modal-card.feas-modal.feas-max { position: fixed !important; inset: 10px !important; margin: 0 !important; width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; transform: none !important; resize: none; overflow: auto; }
 .map-pin-label { display: none; }
 .map-pin:hover .map-pin-label { display: block; }
 .kakao-active-pin .kap-label { display: none; }
@@ -2903,6 +2906,7 @@ html[data-view-mode="pc"] .modal-card,
       <strong style="font-size:16px;" id="modalTitle">사업성 분석 요약</strong>
       <span style="display:inline-flex;gap:6px;align-items:center;flex-shrink:0;">
         <button type="button" class="ctrl-btn" id="btnRvMax" style="display:none;min-height:28px;padding:0 10px;font-size:11.5px;white-space:nowrap;">⤢ 최대화</button>
+        <button type="button" class="ctrl-btn" id="btnFeasMax" style="display:none;min-height:28px;padding:0 10px;font-size:11.5px;white-space:nowrap;">⤢ 최대화</button>
         <button type="button" class="ctrl-btn" id="closeModal">✕</button>
       </span>
     </div>
@@ -3341,6 +3345,8 @@ function fmtTradeLine(t) {
 function applyTradeData(p, data) {
   if (!p || !data || !data.ok) return;
   p.propKind = data.prop_kind || "";
+  /* [2026.12.27.3] 건축물대장(building) 유무 — 나대지 판별·건물 탭 적정 추정치 이중 차단용 */
+  if (Object.prototype.hasOwnProperty.call(data, "building")) p.hasBuilding = !!data.building;
   p.tradesMeta = data.trades_meta || null;
   p.similarMeta = data.similar_meta || null;
   p.listingMeta = data.listing_meta || null;
@@ -4496,9 +4502,28 @@ function renderAptRentCrossHtml(p) {
   </div>`;
 }
 
+/* [2026.12.27.3] 나대지(건물 없음) 판별 — 건물 탭 '층별 적정 보증금·월세·권리금'(floorRentCard) 이중 차단.
+   서버가 나대지를 '토지'로 분류하더라도, /api/lookup·/api/parcel_trades 응답에 건물이 없거나
+   층별현황·연면적이 없는 필지에는 적정 추정치가 절대 보이지 않게 한다. */
+function isVacantLandParcel(p) {
+  if (!p) return false;
+  if ((p.propKind || "") === "토지") return true;
+  const fr = p.floorRent || null;
+  const frMode = fr && fr.mode ? fr.mode : "";
+  if (frMode === "land_only") return true;
+  if (p.hasBuilding === false) return true; /* 응답의 building == null (건축물대장 없음) */
+  const hasArea = Number(p.bldgSqm || 0) > 0;
+  const hasFloors = Array.isArray(p.floorRows) && p.floorRows.length > 0;
+  if (!hasArea && !hasFloors) {
+    if (!p.buildingSource) return true; /* 건축물대장 출처·연면적·층별현황이 모두 없음 */
+    if (frMode === "area_only") return true; /* 건물 정보 없이 나대지에 인근 상가 참고표가 붙은 경우 */
+  }
+  return false;
+}
+
 function renderFloorRentHtml(p) {
   const fr = p.floorRent;
-  if (p.propKind === "아파트" || !fr) return "";
+  if (p.propKind === "아파트" || !fr || isVacantLandParcel(p)) return "";
   const rows = (Array.isArray(fr.rows) ? fr.rows.slice() : []).sort((a, b) => {
     return floorSortRank(b.floor || b.label || b.flrNoNm || b.flrNo) - floorSortRank(a.floor || a.label || a.flrNoNm || a.flrNo);
   });
@@ -5442,7 +5467,7 @@ function renderSidebar() {
       ${renderBuildingHistoryCard(p)}
       ${floorCard}
       ${showRentCross ? renderAptRentCrossHtml(p) : ""}
-      ${(!isCoHouse && p.propKind !== "토지" && p.floorRent) ? `
+      ${(!isCoHouse && p.propKind !== "토지" && p.floorRent && !isVacantLandParcel(p)) ? `
       <div class="info-card" id="floorRentCard">
         <h3>층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span></h3>
         ${renderFloorRentHtml(p)}
@@ -7579,7 +7604,44 @@ document.getElementById("btnGoogleToggle").addEventListener("click", () => {
 function openModal(title, html) {
   document.getElementById("modalTitle").textContent = title;
   document.getElementById("modalContent").innerHTML = html;
+  /* [2026.12.27.3] 창 모드(크기조절·최대화)를 매번 초기화한다 — 사업성 분석·로드뷰는 openModal 직후 각자 다시 붙인다.
+     드래그로 찍힌 인라인 width/height 가 다음 창에 남아 깨지지 않게 하고, 크기조절 핸들도 기본 창에는 붙이지 않는다. */
+  const card = document.querySelector("#infoModal .modal-card");
+  if (card) {
+    card.classList.remove("feas-modal", "feas-max", "rv-modal", "rv-max");
+    card.style.width = ""; card.style.height = ""; card.style.position = ""; card.style.transform = "";
+    card.dataset.dragX = ""; card.dataset.dragY = "";
+  }
+  const fmx = document.getElementById("btnFeasMax");
+  if (fmx) { fmx.style.display = "none"; fmx.textContent = "⤢ 최대화"; fmx.onclick = null; }
+  const rmx = document.getElementById("btnRvMax");
+  if (rmx) { rmx.style.display = "none"; rmx.textContent = "⤢ 최대화"; rmx.onclick = null; }
   document.getElementById("infoModal").classList.add("open");
+}
+
+/* [2026.12.27.3] 사업성 분석 창 — 마우스 드래그 크기 조절(resize: both) + 최대화/복원(⤢/⤡) */
+function applyFeasModalChrome(prev) {
+  const card = document.querySelector("#infoModal .modal-card");
+  const mx = document.getElementById("btnFeasMax");
+  if (!card || !mx) return;
+  card.classList.add("feas-modal");
+  card.classList.remove("rv-modal", "rv-max");
+  if (prev) {
+    /* 탭(단독/공동) 전환으로 다시 그릴 때는 사용자가 조절해 둔 크기·최대화 상태를 유지한다 */
+    card.style.width = prev.w || "";
+    card.style.height = prev.h || "";
+    card.classList.toggle("feas-max", !!prev.max);
+  }
+  mx.style.display = "";
+  mx.textContent = card.classList.contains("feas-max") ? "⤡ 원래 크기" : "⤢ 최대화";
+  mx.onclick = () => {
+    if (!card.classList.contains("feas-modal")) return;
+    /* 드래그로 찍힌 인라인 width/height 가 .feas-max 의 inset 고정을 덮지 않도록 비운다 */
+    card.style.width = ""; card.style.height = ""; card.style.transform = "";
+    card.dataset.dragX = ""; card.dataset.dragY = "";
+    const on = card.classList.toggle("feas-max");
+    mx.textContent = on ? "⤡ 원래 크기" : "⤢ 최대화";
+  };
 }
 
 function buildConmarketUrl(p) {
@@ -7727,6 +7789,11 @@ function renderFeasibilityModeHtml(p, d, tab) {
 }
 
 function openFeasibilityModal(p) {
+  /* [2026.12.27.3] 다시 그리기(탭 전환) 전 사업성 분석 창 크기·최대화 상태 백업 */
+  const _fcard0 = document.querySelector("#infoModal .modal-card");
+  const _prevFeas = (_fcard0 && _fcard0.classList.contains("feas-modal"))
+    ? { w: _fcard0.style.width, h: _fcard0.style.height, max: _fcard0.classList.contains("feas-max") }
+    : null;
   const pnu = p.pnu || "";
   let detailHtml = "";
   if (!pnu) {
@@ -7783,6 +7850,7 @@ function openFeasibilityModal(p) {
     ${detailHtml}
     ${dObj ? `<div style="margin-top:12px;">${feasTabsHtml}${feasModeHtml}</div>` : ""}
   `);
+  applyFeasModalChrome(_prevFeas);
   const mc = document.getElementById("modalContent");
   if (mc) {
     mc.querySelectorAll("[data-feastab]").forEach(btn => btn.addEventListener("click", () => {
@@ -7831,6 +7899,14 @@ function closeInfoModal() {
   _valInfoOpenPnu = null;
   const rvMx = document.getElementById("btnRvMax");
   if (rvMx) { rvMx.style.display = "none"; rvMx.textContent = "⤢ 최대화"; }
+  /* [2026.12.27.3] 사업성 분석 창 크기·최대화 상태 정리 — 닫았다가 다시 열 때 기본 크기로 깨끗하게 연다 */
+  const fMx = document.getElementById("btnFeasMax");
+  if (fMx) { fMx.style.display = "none"; fMx.textContent = "⤢ 최대화"; fMx.onclick = null; }
+  const fCard = document.querySelector("#infoModal .modal-card");
+  if (fCard) {
+    fCard.classList.remove("feas-modal", "feas-max");
+    if (!appState.roadviewModalOpen) { fCard.style.width = ""; fCard.style.height = ""; fCard.style.transform = ""; fCard.dataset.dragX = ""; fCard.dataset.dragY = ""; }
+  }
   if (appState.roadviewModalOpen) {
     // 로드뷰 창을 닫아도 로드뷰 모드는 그대로 유지 — 연속으로 다른 지점을 클릭할 수 있다.
     // (모드는 로드뷰 버튼을 다시 누르거나 ESC 로 해제)

@@ -207,6 +207,25 @@ def classify_main_purps(main_purps: str) -> str:
     return ""
 
 
+def _is_vacant_land_building(building) -> bool:
+    """건축물대장이 없는 나대지인지 판별한다.
+
+    building 이 없거나, 있어도 연면적·건축면적·지상/지하 층수가 모두 0이면 나대지로 본다.
+    (예: 경기 평택시 용이동 662-8 — building=None, 지목 '대' → 기존 '상업·업무' 오분류를 '토지'로 바로잡음)
+    건축물대장에 주용도가 있어 유형이 정해진 건물은 이 판별에 닿지 않는다.
+    """
+    if not building:
+        return True
+    try:
+        tot = float(building.get("tot_area") or 0)
+        arch = float(building.get("arch_area") or 0)
+        grnd = int(float(building.get("grnd_flr") or 0))
+        ugrnd = int(float(building.get("ugrnd_flr") or 0))
+    except Exception:
+        return False
+    return tot <= 0 and arch <= 0 and grnd <= 0 and ugrnd <= 0
+
+
 def _refine_prop_kind_by_floors(prop_kind: str, building, pnu):
     """건축물대장 주용도가 '공동주택'·'업무시설'처럼 뭉뚱그려져 있을 때
     기타용도(useEtc/etc_purps) 및 층별 주용도(다세대주택/연립주택·오피스텔)로 유형을 세분한다.
@@ -3739,8 +3758,13 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
             prop_kind = "토지"
             basis = f"토지이음 지목({jimok}) 기준"
         elif jimok == "대":
-            prop_kind = "상업·업무"
-            basis = "지목(대) 기준 · 건축물대장 미확인"
+            # [2026.12.27.3] 건축물대장이 없거나 건물 면적·층수가 0인 나대지는 '상업·업무'가 아닌 '토지'로 분류한다.
+            if _is_vacant_land_building(building):
+                prop_kind = "토지"
+                basis = "토지이음 지목(대) · 건축물대장 없음(나대지) 기준"
+            else:
+                prop_kind = "상업·업무"
+                basis = "지목(대) 기준 · 건축물대장 미확인"
         elif hint_kind:
             prop_kind = hint_kind
             basis = "검색 힌트 기준"
