@@ -2783,6 +2783,6 @@ html[data-view-mode="pc"] .modal-card,
 :root[data-theme="dark"] .pkind-pop-current,
 :root[data-theme="dark"] .pkind-item.on { background:rgba(252,211,77,.10); }
 
-.map-radius-badge { position:absolute; left:12px; bottom:14px; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:var(--surface); border:1px solid var(--border); color:var(--ink); font-size:11px; font-weight:800; line-height:1.3; box-shadow:var(--shadow); z-index:6; pointer-events:none; white-space:nowrap; }
+.map-radius-badge { position:absolute; left:12px; top:46px; bottom:auto; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:var(--surface); border:1px solid var(--border); color:var(--ink); font-size:11px; font-weight:800; line-height:1.3; box-shadow:var(--shadow); z-index:6; pointer-events:none; white-space:nowrap; }
 .map-radius-badge[hidden] { display:none; }
 .map-radius-swatch { display:inline-block; width:16px; height:0; border-top:2px dashed var(--accent); }

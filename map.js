@@ -6859,7 +6859,7 @@ function kakaoRadiusIsDark() {
   try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (e) { return false; }
 }
 
-function drawKakaoRadiusCircleOverlay() {
+function drawKakaoRadiusCircleOverlay(fitBounds) {
   const pend = kakaoRadiusCirclePending;
   const map = kakaoState.map;
   if (!pend || !kakaoState.active || !map || typeof kakao === "undefined" || !kakao || !kakao.maps || typeof kakao.maps.Circle !== "function") {
@@ -6884,6 +6884,20 @@ function drawKakaoRadiusCircleOverlay() {
     });
     kakaoRadiusCircle.setMap(map);
     kakaoRadiusCircleKey = key;
+    // [2026.12.27.10] 원을 새로 그릴 때만 지도 시야를 원 전체가 보이게 맞춘다(인근 핀만 가까워도 원이 보이도록).
+    //   같은 조건의 재렌더(필터 변경 등)에서는 사용자가 조절한 시야를 건드리지 않는다.
+    if (fitBounds !== false) {
+      try {
+        const la = Number(pend.lat), lo = Number(pend.lng), r = Number(pend.radius);
+        const dLat = r / 111320;
+        const dLng = r / (111320 * Math.cos(la * Math.PI / 180));
+        const cb = new kakao.maps.LatLngBounds(
+          new kakao.maps.LatLng(la - dLat, lo - dLng),
+          new kakao.maps.LatLng(la + dLat, lo + dLng)
+        );
+        map.setBounds(cb, 30, 30, 30, 30);
+      } catch (e) {}
+    }
   } catch (e) {
     kakaoRadiusCircle = null;
     kakaoRadiusCircleKey = "";
@@ -6912,7 +6926,7 @@ function refreshKakaoRadiusCircleTheme() {
   try {
     if (kakaoRadiusCirclePending) {
       clearKakaoRadiusCircleOverlay();
-      drawKakaoRadiusCircleOverlay();
+      drawKakaoRadiusCircleOverlay(false);
     }
   } catch (e) {}
 }
