@@ -10638,6 +10638,25 @@ def manager_import():
         conn.close()
 
 
+# [2026.12.27.15] 중개사무소 색인(FTS5 bigram)을 컨테이너 시작 직후 백그라운드로 미리 적재 —
+#   색인이 없을 때 첫 /api/broker_suggest 요청이 동기 빌드로 수십 초 블로킹(또는 gunicorn 60초 타임아웃)되는 것을 막는다.
+#   빌드 중 들어온 요청은 동기 대기 없이 즉시 빈 결과를 돌려주고, 적재가 끝나면 곧바로 검색된다.
+def _broker_index_warmup():
+    try:
+        import broker_index
+        if not broker_index._is_vworld_ready():
+            broker_index.ensure_sync(force=False)
+    except Exception:
+        pass
+
+
+if os.environ.get("BROKER_INDEX_AUTOWARM", "1").strip().lower() not in ("0", "false", "no", "off"):
+    try:
+        threading.Thread(target=_broker_index_warmup, name="broker-index-warmup", daemon=True).start()
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "5000"))
     app.run(host="0.0.0.0", port=port, debug=False)
