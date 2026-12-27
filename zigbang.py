@@ -25,6 +25,15 @@ def _app():
 
 
 # app.py(런타임)과 동일한 거리 계산 헬퍼 — 예외 시 999999.0
+def _coord_or_none(v):
+    """좌표·거리 숫자 변환 — 빈 값·NaN·Infinity 는 None."""
+    try:
+        f = float(v)
+        return f if math.isfinite(f) else None
+    except Exception:
+        return None
+
+
 def _haversine_m(lat1, lng1, lat2, lng2):
     try:
         r = 6371000.0
@@ -82,10 +91,21 @@ def _zb_headers(apt: bool = True):
 _ZB_CACHE = {}
 
 
+def _force_refresh_on():
+    """[2026.12.27.8] /api/lookup?refresh=1 요청 동안 app.py의 contextvar 플래그 확인."""
+    try:
+        m = sys.modules.get("app")
+        fn = getattr(m, "_is_force_refresh", None) if m is not None else None
+        return bool(fn()) if callable(fn) else False
+    except Exception:
+        return False
+
+
 def _zb_cached(key, ttl, fn):
     now = time.time()
     hit = _ZB_CACHE.get(key)
-    if hit and (now - hit[0]) < ttl:
+    # [2026.12.27.8] ↻ 새로고침(refresh=1) 요청은 캐시를 건너뛰고 새로 조회한 값으로 갱신한다.
+    if hit and not _force_refresh_on() and (now - hit[0]) < ttl:
         return hit[1]
     val = fn()
     if val is not None:
@@ -607,10 +627,24 @@ def _find_zigbang_danji(items, lat, lng, jkey, building):
         checked += 1
         if detail:
             bunji = str(detail.get("bunji") or "").strip()
+            dlat = _coord_or_none(detail.get("lat"))
+            dlng = _coord_or_none(detail.get("lng"))
+            if dlat is None:
+                dlat = _coord_or_none(it.get("lat"))
+            if dlng is None:
+                dlng = _coord_or_none(it.get("lng"))
+            # [2026.12.27.8] 단지 매물 지도 핀용 단지 좌표 — 상세에 없으면 목록 좌표 사용
+            danji_row = {
+                "id": it.get("id"),
+                "name": detail.get("name") or it.get("name"),
+                "bunji": bunji,
+                "lat": dlat,
+                "lng": dlng,
+            }
             if jkey and bunji == jkey:
-                return {"id": it.get("id"), "name": detail.get("name") or it.get("name"), "bunji": bunji}
+                return danji_row
             if not jkey and name_match:
-                return {"id": it.get("id"), "name": detail.get("name") or it.get("name"), "bunji": bunji}
+                return danji_row
         if checked >= 4:
             break
     return None
@@ -847,12 +881,12 @@ def _zigbang_house_listings(lat, lng, prop_kind, target_pnu="", umd="", radius=3
                 d = _haversine_m(lat, lng, ilat, ilng)
                 if d <= rad:
                     seen.add(iid)
-                    cands.append((d, k, iid))
+                    cands.append((d, k, iid, ilat, ilng))
         if not cands:
             continue
         cands.sort(key=lambda x: x[0])
         exact_items, near_items = [], []
-        for d, k, iid in cands[:18]:
+        for d, k, iid, ilat, ilng in cands[:18]:
             det = _zigbang_house_detail(iid)
             if not det:
                 continue
@@ -861,6 +895,10 @@ def _zigbang_house_listings(lat, lng, prop_kind, target_pnu="", umd="", radius=3
             addr = det.get("address") or {}
             pnu = str(addr.get("pnu") or "")
             row = _map_house_listing(det, labels[k], kind_key=k, badge=badges.get(k))
+            # [2026.12.27.8] 지도 번호 핀용 좌표·대상 거리(목록 geohash 응답의 lat/lng)
+            row["lat"] = _coord_or_none(ilat)
+            row["lng"] = _coord_or_none(ilng)
+            row["dist_m"] = round(float(d), 1)
             if target_pnu and pnu == str(target_pnu):
                 exact_items.append(row)
             else:
@@ -913,10 +951,14 @@ def _zb_item_url_from_list(it, did=None):
     return ""
 
 
-def _map_danji_listing(it, dname, did=None):
+def _map_danji_listing(it, dname, did=None, lat=None, lng=None):
     rt = it.get("roomTypeTitle") or {}
     tran = it.get("tranType") or "trade"
     return {
+        # [2026.12.27.8] 단지 매물 지도 핀용 좌표 — 같은 단지 매물은 같은 좌표로 묶인다.
+        "lat": _coord_or_none(lat),
+        "lng": _coord_or_none(lng),
+        "dist_m": 0 if (_coord_or_none(lat) is not None and _coord_or_none(lng) is not None) else None,
         "title": it.get("itemTitle") or "",
         "name": it.get("areaDanjiName") or dname or "",
         "kind": "아파트 매물",
@@ -939,7 +981,21 @@ def _map_danji_listing(it, dname, did=None):
 def _map_store_listing(it):
     amount = int(it.get("매매금액") or it.get("보증금액") or 0)
     iid = it.get("item_id")
+    # [2026.12.27.8] 지도 번호 핀용 좌표 — _zigbang_store_listings 가 붙인 _lat/_lng/_dist_m,
+    # _zigbang_house_listings 가 붙인 lat/lng/dist_m 도 함께 읽는다.
+    la = _coord_or_none(it.get("_lat"))
+    lo = _coord_or_none(it.get("_lng"))
+    if la is None:
+        la = _coord_or_none(it.get("lat"))
+    if lo is None:
+        lo = _coord_or_none(it.get("lng"))
+    dm = _coord_or_none(it.get("_dist_m"))
+    if dm is None:
+        dm = _coord_or_none(it.get("dist_m"))
     return {
+        "lat": la,
+        "lng": lo,
+        "dist_m": (round(dm, 1) if dm is not None else None),
         "title": it.get("title") or "",
         "name": it.get("local3") or "",
         "kind": "상가 매물",

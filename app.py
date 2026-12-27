@@ -1,4 +1,5 @@
 import collections
+import contextvars
 import html as html_lib
 import io
 import json
@@ -1279,7 +1280,9 @@ def run_maps_lookup(query: str):
     # 잘못 캐싱된 이전 결과(ko2:)를 재사용하지 않도록 버전을 올린다.
     cache_key = f"ko3:{q}"
     conn = get_db()
-    row = conn.execute("SELECT payload FROM geocode_cache WHERE query = ?", (cache_key,)).fetchone()
+    row = None
+    if not _is_force_refresh():
+        row = conn.execute("SELECT payload FROM geocode_cache WHERE query = ?", (cache_key,)).fetchone()
     if row:
         conn.close()
         return json.loads(row[0])
@@ -1664,8 +1667,25 @@ CM_KIND_BY_ICON = {
 }
 
 
+# [2026.12.27.8] ↻ 새로고침(refresh=1) — 요청 단위 contextvar 로 캐시 읽기만 우회한다(다른 동시 요청 영향 없음)
+_FORCE_REFRESH = contextvars.ContextVar("bibi_force_refresh", default=False)
+
+
+def _is_force_refresh() -> bool:
+    try:
+        return bool(_FORCE_REFRESH.get())
+    except Exception:
+        return False
+
+
 def _cache_read(key: str, ttl: float):
-    """live_cache(SQLite)에서 TTL 이내의 응답을 읽는다."""
+    """live_cache(SQLite)에서 TTL 이내의 응답을 읽는다.
+
+    [2026.12.27.8] /api/lookup?refresh=1 요청(contextvar) 동안에는 캐시를 건너뛰어
+    새로 조회하고, 호출부의 _cache_write 로 최신 값을 다시 캐시에 쓴다.
+    """
+    if _is_force_refresh():
+        return None
     try:
         conn = get_db()
         try:
@@ -3289,20 +3309,21 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         empty_note = ""
     elif prop_kind == "아파트":
         empty_note = "이 아파트 단지의 실거래 이력이 없습니다" if danji_id else "이 필지는 아파트 단지로 확인되지 않았습니다"
+    # [2026.12.27.8] 실거래 0건 빈 상태는 깔끔하게 한 줄만 — "아래 유사거래·매물을 참고하세요" 문구 제거(유사거래는 유사거래 탭에서)
     elif prop_kind == "상업·업무":
-        empty_note = "이 필지의 상업·업무 실거래는 공개 조회에서 확인되지 않았습니다. 아래 유사거래·매물을 참고하세요"
+        empty_note = "이 필지의 상업·업무 실거래 내역이 없습니다."
     elif prop_kind == "토지":
-        empty_note = "이 필지의 토지 실거래는 공개 조회에서 확인되지 않았습니다. 아래 유사거래를 참고하세요"
+        empty_note = "이 필지의 토지 실거래 내역이 없습니다."
     elif prop_kind == "단독주택":
-        empty_note = "이 필지의 단독주택 실거래는 공개 조회에서 확인되지 않았습니다. 아래 유사거래를 참고하세요"
+        empty_note = "이 필지의 단독주택 실거래 내역이 없습니다."
     elif prop_kind == "공장·창고":
-        empty_note = "이 필지의 공장·창고 실거래는 공개 조회에서 확인되지 않았습니다. 아래 유사거래를 참고하세요"
+        empty_note = "이 필지의 공장·창고 실거래 내역이 없습니다."
     elif prop_kind == "연립·다세대":
-        empty_note = "이 필지의 연립·다세대 실거래는 공개 조회에서 확인되지 않았습니다. 아래 유사거래를 참고하세요"
+        empty_note = "이 필지의 연립·다세대 실거래 내역이 없습니다."
     elif prop_kind == "오피스텔":
-        empty_note = "이 필지의 오피스텔 실거래는 공개 조회에서 확인되지 않았습니다. 아래 유사거래를 참고하세요"
+        empty_note = "이 필지의 오피스텔 실거래 내역이 없습니다."
     else:
-        empty_note = "이 필지의 실거래 이력이 없습니다"
+        empty_note = "이 필지의 실거래 내역이 없습니다."
 
     note_parts = []
     if any(t.get("source") in ("직방", "핀테이트") for t in exact) or local_exact:
@@ -3319,20 +3340,22 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
             (f"콘마켓 공개 API 기준 · 국토부 {kind_txt} 실거래 일부 누락 가능" if kind_txt else "콘마켓 공개 API 기준 · 국토부 실거래 일부 누락 가능")
             + " · 오래된 거래가 섞여 있을 수 있음"
         )
-    elif cm_similar and prop_kind in ("토지", "상업·업무", "단독주택", "공장·창고"):
+    elif exact and cm_similar and prop_kind in ("토지", "상업·업무", "단독주택", "공장·창고"):
+        # [2026.12.27.8] 실거래 0건 화면의 "※ 아래 유사거래는 …" 안내 삭제 — 실거래가 있을 때만 출처 보강 문구
         if ft_had and cm_had:
-            lead = "아래 유사거래는 콘마켓·핀테이트 공개 API 기준 · 국토부 "
+            lead = "콘마켓·핀테이트 공개 API 기준 · 국토부 "
         elif ft_had:
             lead = "핀테이트 공개 API 기준 · 국토부 "
         else:
-            lead = "아래 유사거래는 콘마켓 공개 API 기준 · 국토부 " if fintate_exact else "콘마켓 공개 API 기준 · 국토부 "
+            lead = "콘마켓 공개 API 기준 · 국토부 "
         note_parts.append(f"{lead}{prop_kind} 실거래 일부 누락 가능")
-    if prop_kind == "상업·업무" and not local_exact and not fintate_exact:
+    if exact and prop_kind == "상업·업무" and not local_exact and not fintate_exact:
+        # [2026.12.27.8] 실거래 0건 화면의 "지번 마스킹" 안내 삭제 — 실거래가 있을 때만 참고
         note_parts.append("국토부 상업·업무 실거래는 지번이 대부분 마스킹되어 필지 일치 거래가 적을 수 있습니다")
     prev_building_n = sum(1 for t in exact if isinstance(t, dict) and t.get("prev_building"))
     if prev_building_n:
         note_parts.append("같은 필지의 이전 건물(현재 유형과 다른 과거 건물) 실거래는 '참고 · 이전 건물'로 표시하며 추정가 산정 표본에서 제외합니다")
-    if not note_parts:
+    if exact and not note_parts:
         note_parts.append("실시간 공개 자료 기준 · 조회 시점에 따라 달라질 수 있음")
 
     new_meta = dict(meta)
@@ -3346,10 +3369,11 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "prop_kind": prop_kind,
         "basis": basis,
         "empty_note": empty_note,
-        "note": "※ " + " · ".join(note_parts),
+        "note": ("※ " + " · ".join(note_parts)) if note_parts else "",
         "live": bool(danji_id or cm_similar or cm_exact or fintate_exact),
         "prev_building_count": prev_building_n,
         "fetched": time.strftime("%Y-%m-%d"),
+        "fetched_at": time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() + 9 * 3600)),
     })
 
     # 유사거래 출처 (실제로 화면에 실린 항목 기준으로 정직하게)
@@ -5368,7 +5392,8 @@ def build_listings(lat, lng, prop_kind, jkey, building, danji_items, umd, danji=
             data = _zigbang_danji_listings(danji["id"])
             if data:
                 raw_list = data.get("list") or []
-                items = [_map_danji_listing(it, danji["name"], did=danji["id"]) for it in raw_list]
+                # [2026.12.27.8] 아파트 단지 매물에도 단지 좌표를 붙여 지도 번호 핀으로 묶는다.
+                items = [_map_danji_listing(it, danji["name"], did=danji["id"], lat=danji.get("lat"), lng=danji.get("lng")) for it in raw_list]
                 total = int(data.get("totalCount") or len(raw_list))
                 counts = data.get("counts") or {}
                 return items, {
@@ -7776,6 +7801,19 @@ def legal_place():
 
 @app.get("/api/lookup")
 def lookup():
+    """[2026.12.27.8] ↻ 새로고침 — refresh=1(또는 true)이면 이번 요청만 캐시 읽기를 우회하고
+    새로 조회한 값으로 캐시를 갱신한다. contextvars 플래그는 finally 에서 반드시 복구한다."""
+    refresh_arg = str(request.args.get("refresh") or "").strip().lower()
+    if refresh_arg not in ("1", "true", "yes", "on"):
+        return _lookup_impl()
+    token = _FORCE_REFRESH.set(True)
+    try:
+        return _lookup_impl()
+    finally:
+        _FORCE_REFRESH.reset(token)
+
+
+def _lookup_impl():
     q = (request.args.get("q") or "").strip()
     if not q:
         return jsonify(ok=False, error="지번이나 주소를 입력해 주세요."), 400

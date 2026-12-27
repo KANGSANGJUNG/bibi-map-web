@@ -386,6 +386,9 @@ function parseListingItem(l) {
     source: l.source || "직방",
     dateText: l.dateText || "",
     distM: Number(l.dist_m || 0),
+    // [2026.12.27.8] 매물 탭 지도 번호 핀용 좌표 (zigbang.py가 lat·lng·dist_m을 내려준다)
+    lat: (l.lat !== undefined && l.lat !== null && Number.isFinite(Number(l.lat)) && Number(l.lat) !== 0) ? Number(l.lat) : null,
+    lng: (l.lng !== undefined && l.lng !== null && Number.isFinite(Number(l.lng)) && Number(l.lng) !== 0) ? Number(l.lng) : null,
     url,
   };
 }
@@ -2669,6 +2672,9 @@ function renderSidebar() {
     const nearbyItems = p.nearbyItems || [];
     const listingItems = p.listingItems || [];
     const isTrade = appState.dtab !== "listings";
+    // [2026.12.27.8] 실거래(단지 내 상가)·매물 탭 지도 번호 핀 상태
+    let dealPinMode = "";
+    let dealPinItems = [];
     const meta = p.tradesMeta || null;
     const aptCom = p.aptCommercial || null;
     const showAptSwitch = !!(p.propKind === "아파트" && aptCom && aptCom.available);
@@ -2704,10 +2710,23 @@ function renderSidebar() {
     };
     const applyTypeFilter = (arr, dtOf) => appState.dealsTypeFilter === "전체" ? arr : arr.filter(it => dtOf(it) === appState.dealsTypeFilter);
     const kindBadge = `<span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size:11px;flex-shrink:0;${propKind === "상업·업무" ? "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);" : ""}">${propKind ? `유형: ${escapeHtml(kindLabel)}` : "유형 미확인"}</span>`;
-    const tradeCard = it => `
-      <div style="padding:10px 0;border-bottom:1px solid var(--border);">
+    const dealHasCoord = it => Number.isFinite(Number(it && it.lat)) && Number.isFinite(Number(it && it.lng)) && Number(it.lat) !== 0 && Number(it.lng) !== 0;
+    const dealNumBadge = (it, idx, pinOn) => {
+      if (!pinOn) return "";
+      return dealHasCoord(it)
+        ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;">${idx + 1}</span>`
+        : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size:10px;font-weight:700;flex-shrink:0;">위치 비공개</span>`;
+    };
+    const dealRowOpen = (it, idx, pinOn) => {
+      const clickable = pinOn && dealHasCoord(it);
+      if (!pinOn) return `<div style="padding:10px 0;border-bottom:1px solid var(--border);">`;
+      return `<div${clickable ? ` data-deal-idx="${idx}"` : ""} class="sim-item-row"${clickable ? "" : " style=\"cursor:default;\""}>`;
+    };
+    const tradeCard = (it, idx, pinOn) => `
+      ${dealRowOpen(it, idx, pinOn)}
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
           <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;">
+            ${dealNumBadge(it, idx, pinOn)}
             <span class="sim-deal-badge ${dtCls(it.dealType)}">${escapeHtml(it.dealType || "매매")}</span>
             <span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size:11px;${it.kind === "아파트" ? "" : "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);"}">${escapeHtml(it.kind || "실거래")}</span>
             ${it.prevBuilding ? `<span class="prev-bldg-badge" title="현재 건물이 아닌 같은 필지의 이전 건물(옛 건물) 실거래입니다. 참고용으로만 표시하며 추정가 산정에서는 제외합니다.">참고 · 이전 건물</span>` : ""}
@@ -2724,10 +2743,11 @@ function renderSidebar() {
           <span>${it.masked ? "지번 일부 비공개" : ""}</span>
         </div>
       </div>`;
-    const listingCard = it => `
-      <div style="padding:10px 0;border-bottom:1px solid var(--border);">
+    const listingCard = (it, idx, pinOn) => `
+      ${dealRowOpen(it, idx, pinOn)}
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;">
           <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;">
+            ${dealNumBadge(it, idx, pinOn)}
             <span class="sim-deal-badge ${dtCls(it.tradeType)}">${escapeHtml(it.tradeType || "매물")}</span>
             <span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size:11px;">${escapeHtml(it.badge || it.kind)}</span>
           </span>
@@ -2753,14 +2773,19 @@ function renderSidebar() {
       const shopTrades = showAptSwitch ? (aptCom.trades || []).map(parseTradeItem) : [];
       const shopTrMeta = (aptCom && aptCom.trades_meta) || null;
       const tradeExactBase = (aptView === "shop") ? shopTrades : exactItems;
-      const tradeNearbyBase = (aptView === "shop") ? [] : nearbyItems;
       const exactShown = applyTypeFilter(tradeExactBase, dtOfTrade);
-      const nearbyShown = applyTypeFilter(tradeNearbyBase, dtOfTrade);
-      const tradeFilterBase = tradeExactBase.length ? tradeExactBase : tradeNearbyBase;
+      // [2026.12.27.8] 실거래 0건일 때 인근 참고 거래(nearby_trades)로 폴백하지 않는다 — 필터도 이 필지 거래 기준만
+      const tradeFilterBase = tradeExactBase;
+      // [2026.12.27.8] 🏪 단지 내 상가 보기: 좌표 있는 인근 상가 실거래를 지도 번호 핀으로 표시
+      if (aptView === "shop") { dealPinMode = "shop"; dealPinItems = exactShown; }
       const tradeHeadTxt = (aptView === "shop") ? "단지 인근 상가 실거래" : "이 필지 실거래";
+      // [2026.12.27.8] 실거래 0건이면 ※ 이하 출처·유사거래 안내는 표시하지 않는다(app.py note="") — 유형 판단만 남김
       const tradeNote = (aptView === "shop")
         ? `※ ${escapeHtml((shopTrMeta && shopTrMeta.note) || "단지 인근 상가 실거래입니다.")} 출처: ${escapeHtml((shopTrMeta && shopTrMeta.source) || "핀테이트 · 국토교통부 상업·업무 실거래")}`
-        : `${escapeHtml((meta && meta.note) || "※ 국토교통부 실거래가공개시스템 기준 · 해제(취소) 거래 제외")}${(meta && meta.basis) ? `<br>유형 판단: ${escapeHtml(meta.basis)}` : ""}`;
+        : [
+            escapeHtml(meta ? (meta.note || "") : "※ 국토교통부 실거래가공개시스템 기준 · 해제(취소) 거래 제외"),
+            (meta && meta.basis) ? `유형 판단: ${escapeHtml(meta.basis)}` : ""
+          ].filter(Boolean).join("<br>");
       subHtml = `
         <div class="info-card" style="padding:10px 12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
@@ -2769,26 +2794,20 @@ function renderSidebar() {
           </div>
           ${tradeFilterBase.length ? typeFilterHtml(tradeFilterBase, dtOfTrade) : ""}
           <div style="font-size:12px;font-weight:800;color:var(--ink);">${escapeHtml(tradeHeadTxt)} <span style="color:var(--accent);">${tradeExactBase.length}건</span>${appState.dealsTypeFilter !== "전체" && tradeExactBase.length ? ` <span style="color:var(--ink-muted);font-weight:600;">· ${escapeHtml(appState.dealsTypeFilter)} ${exactShown.length}건</span>` : ""}</div>
-          ${tradeExactBase.length ? (exactShown.length ? exactShown.map(tradeCard).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 거래가 없습니다.</div>`) : `
+          ${tradeExactBase.length ? (exactShown.length ? exactShown.map((it, i) => tradeCard(it, i, aptView === "shop")).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 거래가 없습니다.</div>`) : `
             <div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">
-              ${escapeHtml((aptView === "shop") ? ((shopTrMeta && shopTrMeta.note) || "반경 500m 안에 확인된 상가 실거래가 없습니다.") : ((meta && meta.empty_note) || "이 필지의 실거래 이력이 없습니다"))}
+              ${escapeHtml((aptView === "shop") ? ((shopTrMeta && shopTrMeta.note) || "반경 500m 안에 확인된 상가 실거래가 없습니다.") : ((meta && meta.empty_note) || "이 필지의 실거래 내역이 없습니다."))}
             </div>
           `}
-          <div style="margin-top:8px;font-size:10.5px;color:var(--ink-muted);line-height:1.6;">
+          ${tradeNote ? `<div style="margin-top:8px;font-size:10.5px;color:var(--ink-muted);line-height:1.6;">
             ${tradeNote}
-          </div>
+          </div>` : ""}
         </div>
         ${(aptView === "shop" && shopItems.length) ? `
         <div class="info-card" style="padding:10px 12px;">
           <div style="font-size:12px;font-weight:800;color:var(--ink);margin-bottom:4px;">🏪 단지 인근 상가 매물 <span style="color:var(--ink-muted);font-weight:600;font-size:11px;">${escapeHtml((aptCom.listing_meta && aptCom.listing_meta.label) || "")}</span></div>
           <div style="font-size:10.5px;color:var(--ink-muted);line-height:1.6;margin-bottom:2px;">${escapeHtml((aptCom.listing_meta && aptCom.listing_meta.note) || "")}</div>
-          ${shopItems.map(listingCard).join("")}
-        </div>` : ""}
-        ${(aptView !== "shop" && !exactItems.length && nearbyItems.length) ? `
-        <div class="info-card" style="padding:10px 12px;">
-          <h3 style="margin:0;font-size:13px;">인근 참고 거래 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${escapeHtml(meta && meta.umd ? meta.umd : "")} · ${escapeHtml(kindLabel)} · 최근 ${nearbyItems.length}건</span></h3>
-          <div style="font-size:10.5px;color:var(--amber-ink);background:var(--amber-soft);border-radius:6px;padding:5px 8px;margin:6px 0 2px;line-height:1.5;">※ 이 필지의 거래가 아닙니다. 같은 동의 최근 ${escapeHtml(kindLabel)} 거래 참고용입니다.</div>
-          ${nearbyShown.length ? nearbyShown.map(tradeCard).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;">${escapeHtml(appState.dealsTypeFilter)} 거래가 없습니다.</div>`}
+          ${shopItems.map((it, i) => listingCard(it, i, false)).join("")}
         </div>` : ""}
       `;
     } else {
@@ -2802,6 +2821,9 @@ function renderSidebar() {
       const tfOrder = buildTypeFilter(viewListings, dtOfListing).order;
       if (appState.dealsTypeFilter !== "전체" && tfOrder.indexOf(appState.dealsTypeFilter) === -1) appState.dealsTypeFilter = "전체";
       const shown = applyTypeFilter(base, dtOfListing);
+      // [2026.12.27.8] 매물 탭: 좌표 있는 매물을 지도 번호 핀으로 표시(리스트 번호와 1:1)
+      dealPinMode = "listings";
+      dealPinItems = shown;
       const dongHtml = (aptView === "apt" && dongList.length > 1) ? `
         <div class="sim-filter-row" id="listingDongFilters" style="margin:6px 0 4px;">
           <button type="button" class="sim-filter-btn${appState.listingDong === "전체" ? " on" : ""}" data-dong="전체">전체 동 ${listingItems.length}</button>
@@ -2824,7 +2846,7 @@ function renderSidebar() {
             </div>
             <div style="font-size:10.5px;color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(smeta.note || "")}${smeta.total ? ` · 총 ${smeta.total}건 중 ${viewListings.length}건 표시` : ""}</div>
             ${viewListings.length ? typeFilterHtml(viewListings, dtOfListing) : ""}
-            ${shown.length ? shown.map(listingCard).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.7;">${viewListings.length ? `${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.` : escapeHtml(smeta.note || "등록된 상가 매물이 없습니다.")}</div>`}
+            ${shown.length ? shown.map((it, i) => listingCard(it, i, true)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.7;">${viewListings.length ? `${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.` : escapeHtml(smeta.note || "등록된 상가 매물이 없습니다.")}</div>`}
             <div style="margin-top:8px;font-size:10.5px;color:var(--ink-muted);line-height:1.6;">※ 출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황 · 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.</div>
           </div>`;
       } else {
@@ -2841,7 +2863,7 @@ function renderSidebar() {
               <div style="font-size:10.5px;color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(listingNote)}${listingMeta && listingMeta.total ? ` · 총 ${listingMeta.total}건 중 ${listingItems.length}건 표시` : ""}${lCounts ? ` · 매매 ${Number(lCounts["매매"] || 0)} · 전세 ${Number(lCounts["전세"] || 0)} · 월세 ${Number(lCounts["월세"] || 0)}` : ""}</div>
               ${typeFilterHtml(listingItems, dtOfListing)}
               ${dongHtml}
-              ${shown.length ? shown.map(listingCard).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.${appState.listingDong !== "전체" ? ` (${escapeHtml(appState.listingDong)})` : ""}</div>`}
+              ${shown.length ? shown.map((it, i) => listingCard(it, i, true)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.${appState.listingDong !== "전체" ? ` (${escapeHtml(appState.listingDong)})` : ""}</div>`}
               <div style="margin-top:8px;font-size:10.5px;color:var(--ink-muted);line-height:1.6;">※ 출처: 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.</div>
             ` : `
               <div style="padding:16px 6px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.7;">
@@ -2876,6 +2898,18 @@ function renderSidebar() {
         renderSidebar();
       });
     });
+    // [2026.12.27.8] 실거래(🏪 단지 내 상가)·매물 탭 지도 번호 핀 ↔ 리스트 클릭 연동
+    body.querySelectorAll("[data-deal-idx]").forEach(row => {
+      row.addEventListener("click", ev => {
+        if (ev.target && ev.target.closest && ev.target.closest("a,button,select,input")) return;
+        selectKakaoDealPin(Number(row.dataset.dealIdx), true);
+      });
+    });
+    if (dealPinMode && dealPinItems.length && typeof renderKakaoDealPins === "function") {
+      renderKakaoDealPins(p, dealPinItems, { mode: dealPinMode, shop: dealPinMode === "shop" });
+    } else if (typeof clearKakaoDealPins === "function") {
+      clearKakaoDealPins();
+    }
   } else if (appState.dtab === "act") {
     renderActTab(body, p);
   } else {
@@ -2990,6 +3024,13 @@ function renderSidebar() {
               <div class="vi-note" style="font-size:11.5px;margin-top:6px;">※ 평균 단가는 거래유형별로 따로 계산하며, 실제 거래 가격은 층·향·상태에 따라 달라질 수 있습니다.</div>
             </div>
           </div>
+          ${propKind === "상업·업무" ? `
+          <div class="vi-card">
+            <div class="vi-card-head">🏪 상업·업무 거래 안내</div>
+            <div class="vi-card-body">
+              <div class="vi-note" style="font-size:11.5px;">상업·업무용은 국토교통부·콘마켓·핀테이트 모두 매매 실거래만 공개해 전·월세는 제공되지 않습니다. 상가 임대 시세는 건물 탭과 매물 탭의 직방 상가 호가를 참고하세요.</div>
+            </div>
+          </div>` : ""}
           <div class="vi-card">
             <div class="vi-card-head">🚫 대상 필지·단지 제외 안내</div>
             <div class="vi-card-body">
@@ -3024,6 +3065,10 @@ function renderSidebar() {
   }
   if (appState.dtab !== "similar" && appState.dtab !== "valuation" && typeof clearKakaoSimilarPins === "function") {
     clearKakaoSimilarPins();
+  }
+  // [2026.12.27.8] 실거래·매물 탭을 벗어나면 번호 핀 정리
+  if (appState.dtab !== "deals" && appState.dtab !== "listings" && typeof clearKakaoDealPins === "function") {
+    clearKakaoDealPins();
   }
 }
 
@@ -4252,13 +4297,20 @@ function drawRawKakaoPolygons(src, fit = true) {
 }
 
 let _pendingQuickParcel = null;
-async function previewQuickParcel(q) {
+let _quickParcelSeq = 0;
+async function previewQuickParcel(q, opts) {
+  // [2026.12.27.8] 조회 토큰(seq) + isStale 가드 — 이미 /api/lookup 결과가 반영된 뒤 늦게 도착한
+  // quick 결과가 지도·필지 경계를 덮어쓰지 않도록 한다(동시 조회 경합 안전).
+  const seq = ++_quickParcelSeq;
+  const isStale = () => (opts && typeof opts.isStale === "function") ? !!opts.isStale() : false;
   try {
     const res = await fetch(`api/quick_parcel?q=${encodeURIComponent(q)}`);
     const d = await res.json();
     if (!d || !d.ok) return null;
+    if (seq !== _quickParcelSeq || isStale()) return null;
     _pendingQuickParcel = d;
     const apply = () => {
+      if (seq !== _quickParcelSeq || isStale()) return true;
       if (!kakaoState || !kakaoState.active || !kakaoState.map) return false;
       const ll = new kakao.maps.LatLng(d.lat, d.lng);
       kakaoState.map.setCenter(ll);
@@ -4306,8 +4358,14 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
   if (refreshBtn) refreshBtn.disabled = true;
   if (cancelBtn) cancelBtn.style.display = "inline-flex";
   const loadToken = LookupProgress.start(q);
-  // 영역을 먼저 그리고 지도를 이동한 뒤 나머지 상세 정보를 조회한다.
-  await previewQuickParcel(q);
+  // [2026.12.27.8] 지도 영역 먼저 그리기 — quick_parcel(지도 이동·필지 경계)을 기다리지 않고
+  // /api/lookup 과 동시에 출발한다. quick 이 먼저 오면 1초 안에 지도가 움직이고,
+  // lookup 결과가 도착하면 그때 사이드바·추천을 채운다. lookup 이 먼저 반영되면 quick 은 isStale 로 중단.
+  let lookupSettled = false;
+  let quickResolved = null;
+  _pendingQuickParcel = null;
+  previewQuickParcel(q, { isStale: () => lookupSettled || abortCtrl.signal.aborted })
+    .then(d => { quickResolved = d; });
   if (abortCtrl.signal.aborted) {
     btn.textContent = oldTxt;
     btn.disabled = false;
@@ -4320,6 +4378,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
     const refreshQs = forceRefresh ? "&refresh=1" : "";
     const res = await fetch(`api/lookup?q=${encodeURIComponent(q)}${refreshQs}`, { signal: abortCtrl.signal });
     const data = await res.json();
+    lookupSettled = true;
     if (data && data.ok && data.place) {
       _lastLookedUpKey = qKey;
       if (showCandidates && data.places && data.places.length >= 2) {
@@ -4371,7 +4430,8 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       }
       if (!custom.pnu && typeof data.pnu === "string" && /^\d{19}$/.test(data.pnu)) custom.pnu = data.pnu;
       if (!custom.pnu && data.place && typeof data.place.pnu === "string" && /^\d{19}$/.test(data.place.pnu)) custom.pnu = data.place.pnu;
-      if (!custom.pnu && _pendingQuickParcel && typeof _pendingQuickParcel.pnu === "string" && /^\d{19}$/.test(_pendingQuickParcel.pnu)) custom.pnu = _pendingQuickParcel.pnu;
+      const qpForPnu = quickResolved || _pendingQuickParcel;
+      if (!custom.pnu && qpForPnu && typeof qpForPnu.pnu === "string" && /^\d{19}$/.test(qpForPnu.pnu)) custom.pnu = qpForPnu.pnu;
       if (!custom.pnu && typeof data.store_pnu === "string" && /^\d{19}$/.test(data.store_pnu)) custom.pnu = data.store_pnu;
 
       if (b) {
@@ -4438,13 +4498,16 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
     renderAll();
     LookupProgress.finish(loadToken, false, "네트워크 오류로 조회를 끝내지 못했어요");
   } finally {
-    if (_activeLookupAbort === abortCtrl) _activeLookupAbort = null;
-    btn.textContent = oldTxt;
-    btn.disabled = false;
-    const rb = document.getElementById("btnRefreshParcel");
-    if (rb) rb.disabled = false;
-    const cb = document.getElementById("btnCancelLookup");
-    if (cb) cb.style.display = "none";
+    // [2026.12.27.8] 이 요청이 아직 최신일 때만 버튼 상태를 되돌린다(새 조회의 '조회 중'을 덮지 않게)
+    if (_activeLookupAbort === abortCtrl) {
+      _activeLookupAbort = null;
+      btn.textContent = oldTxt;
+      btn.disabled = false;
+      const rb = document.getElementById("btnRefreshParcel");
+      if (rb) rb.disabled = false;
+      const cb = document.getElementById("btnCancelLookup");
+      if (cb) cb.style.display = "none";
+    }
   }
 }
 
@@ -6056,6 +6119,10 @@ function setupKakaoMap() {
     if (kakaoSimPending && Array.isArray(kakaoSimPending.items) && kakaoSimPending.items.length && !kakaoSimItems.length) {
       renderKakaoSimilarPins(kakaoSimPending.p, kakaoSimPending.items);
     }
+    // [2026.12.27.8] 지도가 늦게 준비됐을 때(예: ?addr=... 즉시 조회) 실거래(단지 내 상가)·매물 핀도 다시 그린다
+    if (kakaoDealPending && Array.isArray(kakaoDealPending.items) && kakaoDealPending.items.length && !kakaoDealItems.length) {
+      renderKakaoDealPins(kakaoDealPending.p, kakaoDealPending.items, kakaoDealPending.opts);
+    }
   } catch (e) {}
   updateZoomLabel();
   return true;
@@ -6469,6 +6536,126 @@ function renderKakaoSimilarPins(p, items) {
     });
     ov.setMap(map);
     kakaoSimOverlays.push(ov);
+    bounds.extend(pos);
+    hasAny = true;
+  });
+  if (hasAny && !_keepMaxZoomOnce) {
+    try { map.setBounds(bounds, 60, 60, 60, 60); } catch (e) {}
+  }
+  _keepMaxZoomOnce = false;
+}
+
+/* ── 메인 카카오맵 실거래(🏪 단지 내 상가)·매물 번호 핀 연동 [2026.12.27.8] ─────
+   · 좌표(lat·lng)가 있는 항목만 번호 핀으로 찍고, 같은 좌표(동일 단지)는 `번호 ×N` 배지 하나로 묶는다.
+   · 리스트의 번호 배지·행 클릭 ↔ 핀 선택 연동. 탭을 벗어나면 clearKakaoDealPins 로 모두 정리. */
+let kakaoDealOverlays = [];
+let kakaoDealItems = [];
+let kakaoDealSelected = -1;
+let kakaoDealPending = null;
+
+function clearKakaoDealPins() {
+  for (let i = 0; i < kakaoDealOverlays.length; i++) {
+    try { kakaoDealOverlays[i].setMap(null); } catch (e) {}
+  }
+  kakaoDealOverlays = [];
+  kakaoDealItems = [];
+  kakaoDealSelected = -1;
+  kakaoDealPending = null;
+}
+
+function selectKakaoDealPin(idx, panTo) {
+  kakaoDealSelected = idx;
+  document.querySelectorAll("[data-deal-idx]").forEach(row => {
+    const isSel = Number(row.dataset.dealIdx) === idx;
+    row.classList.toggle("sel", isSel);
+    if (isSel && row.scrollIntoView) {
+      try { row.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
+    }
+  });
+  document.querySelectorAll("#mapBox .km-deal-pin").forEach(pin => {
+    const ids = String(pin.dataset.dealIdxs || pin.dataset.dealIdx || "").split(",");
+    pin.classList.toggle("sel", ids.indexOf(String(idx)) !== -1);
+  });
+  if (panTo && kakaoState.active && kakaoState.map && kakaoDealItems[idx]) {
+    const it = kakaoDealItems[idx];
+    const la = Number(it.lat), lo = Number(it.lng);
+    if (Number.isFinite(la) && Number.isFinite(lo) && la !== 0 && lo !== 0) {
+      try { kakaoState.map.panTo(new kakao.maps.LatLng(la, lo)); } catch (e) {}
+    }
+  }
+}
+
+function renderKakaoDealPins(p, items, opts) {
+  clearKakaoDealPins();
+  const list = Array.isArray(items) ? items : [];
+  kakaoDealPending = { p: p, items: list, opts: opts || {} };
+  const map = kakaoState.map;
+  if (!kakaoState.active || !map || !list.length) return;
+  kakaoDealItems = list;
+  const isShop = !!(opts && opts.shop);
+  const modeCls = isShop ? "km-deal-shop" : "km-deal-listings";
+  const bounds = new kakao.maps.LatLngBounds();
+  let hasAny = false;
+  if (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))) {
+    bounds.extend(new kakao.maps.LatLng(Number(p.lat), Number(p.lng)));
+  }
+  const groups = groupKakaoSimilarPins(list);
+  groups.forEach(g => {
+    const firstIdx = g.idxs[0];
+    const it = list[firstIdx];
+    const n = g.idxs.length;
+    const pos = new kakao.maps.LatLng(g.lat, g.lng);
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "km-sim-pin km-deal-pin " + modeCls + (n > 1 ? " km-sim-multi" : "");
+    el.dataset.dealIdx = String(firstIdx);
+    el.dataset.dealIdxs = g.idxs.join(",");
+    el.textContent = String(firstIdx + 1);
+    if (n > 1) {
+      const badge = document.createElement("span");
+      badge.className = "km-sim-mult";
+      badge.textContent = "×" + n;
+      el.appendChild(badge);
+    }
+    el.removeAttribute("title");
+    const suppressMapClick = ev => {
+      kakaoState.ignoreMapClickUntil = Date.now() + 700;
+      if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+    };
+    el.addEventListener("pointerdown", suppressMapClick);
+    el.addEventListener("mousedown", suppressMapClick);
+    el.addEventListener("touchstart", suppressMapClick, { passive: true });
+    let _pinHoverOv = null;
+    el.addEventListener("mouseenter", () => {
+      try {
+        if (_pinHoverOv) _pinHoverOv.setMap(null);
+        const hEl = document.createElement("div");
+        hEl.style.cssText = "background:#0f172a;color:#f8fafc;border:1.5px solid #fcd34d;border-radius:10px;padding:7px 10px;font-size:11.5px;line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.38);white-space:nowrap;pointer-events:none;";
+        const head = `#${firstIdx + 1} ${escapeHtml(it.title || it.name || "-")}`;
+        const sub = isShop
+          ? `${escapeHtml(it.amountText || "-")}${it.dateText ? ` · ${escapeHtml(it.dateText)}` : ""}${it.distNum ? ` · ${Math.round(it.distNum)}m` : ""}`
+          : `${escapeHtml(it.priceText || "-")}${it.tradeType ? ` · ${escapeHtml(it.tradeType)}` : ""}${it.floor ? ` · ${escapeHtml(it.floor)}` : ""}${it.distM > 0 ? ` · ${Math.round(it.distM)}m` : ""}`;
+        const extra = n > 1 ? ` · 외 ${n - 1}건` : "";
+        hEl.innerHTML = `<div style="font-weight:800;color:#fcd34d;">${head}</div><div>${sub}${extra}</div>`;
+        _pinHoverOv = new kakao.maps.CustomOverlay({ position: pos, content: hEl, yAnchor: 1.55, zIndex: 25 });
+        _pinHoverOv.setMap(map);
+      } catch (e) {}
+    });
+    el.addEventListener("mouseleave", () => {
+      if (_pinHoverOv) { try { _pinHoverOv.setMap(null); } catch (e) {} _pinHoverOv = null; }
+    });
+    el.addEventListener("click", ev => {
+      suppressMapClick(ev);
+      selectKakaoDealPin(firstIdx, false);
+    });
+    const ov = new kakao.maps.CustomOverlay({
+      position: pos,
+      content: el,
+      yAnchor: 1,
+      zIndex: 8,
+    });
+    ov.setMap(map);
+    kakaoDealOverlays.push(ov);
     bounds.extend(pos);
     hasAny = true;
   });
