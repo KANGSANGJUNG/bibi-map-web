@@ -2791,7 +2791,7 @@ html[data-view-mode="pc"] .modal-card,
 .sidebar-foot-btns { display:flex; gap:6px; width:100%; align-items:stretch; }
 .sidebar-foot-btns .btn { min-height:38px; padding:0 8px; font-size:12.5px; white-space:nowrap; }
 #feasibilityNotice { flex:1 1 100%; }
-.modal-card.feas-modal.tax-modal { width:min(820px, 96vw); max-width:96vw; height:86vh; }
+.modal-card.feas-modal.tax-modal { width:min(940px, 96vw); max-width:96vw; height:86vh; }
 .tax-wrap { font-size:12.5px; line-height:1.55; color:var(--ink); }
 .tax-wrap #taxTabs { margin-bottom:8px; }
 .tax-disclaimer { font-size:11px; font-weight:700; color:var(--amber-ink, #92400e); background:var(--amber-soft, rgba(245,158,11,.14)); border:1px solid rgba(245,158,11,.4); border-radius:8px; padding:6px 9px; margin:4px 0 10px; word-break:keep-all; }
@@ -2831,6 +2831,10 @@ html[data-view-mode="pc"] .modal-card,
 .tax-table td small { display:block; font-weight:600; color:var(--ink-muted); font-size:10px; white-space:normal; }
 .tax-table tr.sub th, .tax-table tr.sub td { background:var(--surface-alt); }
 .tax-table tr.total th, .tax-table tr.total td { background:rgba(37,99,235,.12); color:var(--accent); font-size:13px; font-weight:900; border-bottom:0; }
+.tax-table.tax-multi th, .tax-table.tax-multi td { padding:4px 5px; font-size:11px; }
+.tax-table.tax-multi thead th { font-size:10px; }
+.tax-table.tax-multi tbody th { font-size:10.5px; }
+.tax-table.tax-multi td small, .tax-table.tax-multi th small { font-size:9px; }
 .tax-after { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:10px; padding:10px 12px; border-radius:10px; background:var(--surface-alt); border:1.5px solid var(--heading, #1E3A5F); }
 .tax-after span { display:block; font-size:12px; font-weight:800; color:var(--ink); }
 .tax-after small { font-size:10.5px; color:var(--ink-muted); font-weight:600; }

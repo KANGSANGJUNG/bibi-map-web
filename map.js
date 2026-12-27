@@ -6277,7 +6277,7 @@ function taxTransferResultHtmlSafe() {
     ${ratioLine}
     ${badges}
     <div class="tax-table-scroll">
-      <table class="tax-table" id="taxTransferTable">
+      <table class="tax-table${multi ? " tax-multi" : ""}" id="taxTransferTable">
         <thead><tr><th>산출 항목</th>${head}${multi ? "<th>합계</th>" : ""}</tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>
