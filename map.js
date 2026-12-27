@@ -158,6 +158,30 @@ function fmtAreaOpt(sqm) {
   return n > 0 ? fmtArea(n) : "";
 }
 
+/* [2026.12.27.11] 면적 기준 라벨 통일 — 숫자만 보이지 않게 전용 / 공급 / 대지 / 연면적 을 붙인다. */
+function areaBasisLabel(kind, areaLabel) {
+  if (areaLabel) return String(areaLabel);
+  const k = String(kind || "");
+  if (k === "토지") return "대지";
+  if (k === "상가 매물" || k === "상가") return "면적";
+  return "전용";
+}
+function fmtAreaBasis(sqm, basis, emptyText) {
+  const n = Number(sqm) || 0;
+  if (!(n > 0)) return emptyText === undefined ? "-" : emptyText;
+  return `${basis || "전용"} ${fmtArea(n)}`;
+}
+function listingAreaText(it) {
+  const n = Number(it && it.areaM2) || 0;
+  if (!(n > 0)) return "-";
+  const k = String((it && it.kind) || "");
+  if (k === "상가 매물" || (it && it.badge) === "상가") return `면적 ${fmtArea(n)}`;
+  let s = `전용 ${fmtArea(n)}`;
+  const sup = Number(it && it.supplyM2) || 0;
+  if (sup > 0) s += ` · 공급 ${fmtArea(sup)}`;
+  return s;
+}
+
 function fmtAreaFrom(m2, pyeong) {
   if (isPyeongUnit()) {
     const pn = Number(pyeong);
@@ -346,6 +370,7 @@ function parseTradeItem(t) {
     unitManPy,
     areaSqm,
     areaLabel: t.area_label || "",
+    areaQual: areaBasisLabel(t.kind, t.area_label),
     kind: t.kind || "실거래",
     dealType: t.deal_type || t.trade_type || t.dealType || "매매",
     dateText,
@@ -400,7 +425,7 @@ function fmtTradeLine(t) {
   if (t.summary) return t.summary;
   const ym = t.deal_ym ? `${t.deal_ym.slice(0,4)}.${t.deal_ym.slice(4,6)}.${String(t.deal_day||"").padStart(2,"0")}` : "";
   const flr = t.floor ? ` ${t.floor}층` : "";
-  const ar = t.area ? ` ${fmtArea(t.area)}` : "";
+  const ar = t.area ? ` ${areaBasisLabel(t.kind, t.area_label)} ${fmtArea(t.area)}` : "";
   const jb = t.jibun ? ` ${t.jibun}` : "";
   return `[${t.kind}] ${t.name}${jb}${ar}${flr} · ${t.deal_amount}만원 (${ym})`;
 }
@@ -1972,7 +1997,7 @@ function valInfoHtml(p, useObj, valObj) {
           : `${Number(useObj.target_jiga).toLocaleString()}원/㎡`)
         : "";
       const landRows = [
-        Number(useObj.target_area) > 0 ? row("대지면적", escapeHtml(fmtAreaDual(useObj.target_area))) : "",
+        Number(useObj.target_area) > 0 ? row("대지면적", escapeHtml("대지 " + fmtAreaDual(useObj.target_area))) : "",
         jigaUnitTxt ? row("공시지가", `${escapeHtml(jigaUnitTxt)}${useObj.target_jiga_ym ? ` <span class="vi-note">(${escapeHtml(useObj.target_jiga_ym)})</span>` : ""}`) : "",
         sp.jiga_total ? row("공시지가 기준 총액", `약 ${escapeHtml(fmtEokShort(sp.jiga_total))}`) : "",
         row(isSum ? "순수 토지 배수" : "공시지가 대비 배수", `${escapeHtml(ratioTxt)}${rangeTxt}`),
@@ -2003,7 +2028,7 @@ function valInfoHtml(p, useObj, valObj) {
       const bldHelpTip = `<span class="val-help"><button type="button" class="val-help-btn" aria-label="지금 새로 지으면 드는 비용 계산식 보기">?</button><span class="val-help-bubble vh-left">${bubble}</span></span>`;
       const bldRows = [
         row("건물 구조 · 사용승인", `${escapeHtml(sp.bld_strct || "-")} · ${Number(sp.bld_approval_year) > 0 ? `${Number(sp.bld_approval_year)}년` : "-"}`),
-        Number(sp.bld_tot_area) > 0 ? row("연면적", escapeHtml(fmtAreaDual(sp.bld_tot_area))) : "",
+        Number(sp.bld_tot_area) > 0 ? row("연면적", escapeHtml("연면적 " + fmtAreaDual(sp.bld_tot_area))) : "",
         row("사용한 기간 / 보통 수명", `${Number(sp.bld_age_years || 0)}년 / ${Number(sp.bld_useful_life || 0)}년`),
         row(`지금 새로 지으면 드는 비용${bldHelpTip}`, `약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}`),
         csp ? row("└ 상가 부분 (근린생활시설 단가)", `${escapeHtml(fmtArea(csp.commercial_area_m2, "-"))} × ${escapeHtml(bldUnitTxt(csp.commercial_unit_man_py, csp.commercial_unit_won_m2))} = 약 ${escapeHtml(fmtEokShort(csp.commercial_cost_new))}`) : "",
@@ -2023,7 +2048,7 @@ function valInfoHtml(p, useObj, valObj) {
     }
   } else {
     calcCard = card("🧮 산식 (면적 × 단가)", `<div class="vi-formula">추정가 = 대상 면적 × ${escapeHtml(unitWord())} 실거래가 중앙값</div>` +
-      row("대상 면적", escapeHtml(fmtAreaDual(useObj.target_area))) +
+      row("대상 면적", escapeHtml("전용 " + fmtAreaDual(useObj.target_area))) +
       row(`적용 단가 (${escapeHtml(unitWord())})`, escapeHtml(fmtUnitPriceByMode(useObj))) +
       row("산식", `${escapeHtml(fmtAreaDual(useObj.target_area))} × ${escapeHtml(fmtUnitPriceByMode(useObj))} = 약 ${escapeHtml(fmtEokShort(useObj.est_total))}`) +
       row("범위(사분위)", `${escapeHtml(fmtEokShort(useObj.est_low))} ~ ${escapeHtml(fmtEokShort(useObj.est_high))}`));
@@ -2129,7 +2154,7 @@ function renderValuationDetail(p) {
           <span class="val-comp-date">${escapeHtml(fmtValYm(c.deal_ym))}</span>
         </div>
         <div class="val-comp-nums">
-          <span>${escapeHtml(fmtEokShort(c.comp_total))}${c.comp_area ? ` · ${escapeHtml(fmtArea(c.comp_area))}` : ""}</span>
+          <span>${escapeHtml(fmtEokShort(c.comp_total))}${c.comp_area ? ` · 전용 ${escapeHtml(fmtArea(c.comp_area))}` : ""}</span>
           <span class="val-comp-ratio">${escapeHtml(unitTxt)}</span>
         </div>
       </div>`;
@@ -2239,6 +2264,11 @@ function parcelApprovalYear(p) {
 }
 function feasibilityExclusion(p) {
   if (!p) return null;
+  /* [2026.12.27.11] 지목 '도로' 필지는 건축이 불가능해 사업성 분석에서 제외 */
+  const jk = String(p.jimok || "").trim();
+  if (jk === "도로" || jk === "도" || jk.indexOf("도로") === 0) {
+    return { kind: "road", jimok: jk, text: "도로 필지는 건축이 불가능해 사업성 분석 대상에서 제외됩니다." };
+  }
   if (parcelIsApartment(p)) {
     return { kind: "apartment", text: "대규모 아파트 단지는 개별 신축 사업성 분석 대상이 아닙니다." };
   }
@@ -2532,7 +2562,7 @@ function renderSidebar() {
       <div class="info-card">
         <h3>토지 정보 · 이용계획</h3>
         <div class="kv-grid">
-          <div><div class="kv-label">대지면적</div><div class="kv-val">${fmtArea(p.landSqm)}</div></div>
+          <div><div class="kv-label">대지면적</div><div class="kv-val">${p.landSqm > 0 ? `대지 ${fmtArea(p.landSqm)}` : "-"}</div></div>
           <div><div class="kv-label">지목</div><div class="kv-val">${p.jimok}</div></div>
           <div><div class="kv-label">용도지역</div><div class="kv-val">${p.zone}</div></div>
           <div><div class="kv-label">접도 조건</div><div class="kv-val">${p.roadCond}</div></div>
@@ -2588,7 +2618,7 @@ function renderSidebar() {
     } else if (isCoHouse) {
       const ep = p.exclusiveParts || null;
       floorCard = `<div class="info-card" id="floorStoreCard">
-        <h3>층별 현황 · 호실별 시세${(ep && ep.room_count) ? ` <span style="font-weight:700;color:var(--accent);">${ep.room_count}호</span>` : ""}${(ac && ac.available) ? ` <span class="val-badge" style="margin-left:4px;">🏪 상가 ${fmtArea(ac.shop_area_m2)}</span>` : ""}</h3>
+        <h3>층별 현황 · 호실별 시세${(ep && ep.room_count) ? ` <span style="font-weight:700;color:var(--accent);">${ep.room_count}호</span>` : ""}${(ac && ac.available) ? ` <span class="val-badge" style="margin-left:4px;">🏪 상가 연면적 ${fmtArea(ac.shop_area_m2)}</span>` : ""}</h3>
         ${renderCoHouseFloorsHtml(p)}
       </div>${(p.stores && p.stores.length) ? legacyStoreCard : ""}`;
     } else {
@@ -2604,7 +2634,7 @@ function renderSidebar() {
           <div><div class="kv-label">주용도</div><div class="kv-val">${p.bldgUse}</div></div>
           <div><div class="kv-label">사용승인일</div><div class="kv-val">${p.approval}</div></div>
           <div><div class="kv-label">규모·층수</div><div class="kv-val">${p.floors}</div></div>
-          <div><div class="kv-label">연면적/전용</div><div class="kv-val">${fmtArea(p.bldgSqm)}</div></div>
+          <div><div class="kv-label">연면적</div><div class="kv-val">${p.bldgSqm > 0 ? `연면적 ${fmtArea(p.bldgSqm)}` : "-"}</div></div>
           ${(() => { const sh = shopHouseInfo(p); if (!sh) return ""; return `<div style="grid-column:1 / -1;"><div class="kv-label">상가주택 구성 <small>층별 용도 면적</small></div><div class="kv-val">상가 ${fmtArea(sh.commercial_area_m2)}${(sh.commercial_floors && sh.commercial_floors.length) ? ` (${escapeHtml(sh.commercial_floors.join("·"))})` : ""} · 주택 ${fmtArea(sh.residential_area_m2)}${(sh.residential_floors && sh.residential_floors.length) ? ` (${escapeHtml(sh.residential_floors.join("·"))})` : ""}</div></div>`; })()}
           ${p.parkingText ? `<div><div class="kv-label">주차대수</div><div class="kv-val">${escapeHtml(p.parkingText)}</div></div>` : ""}
           <div style="grid-column:1 / -1;"><div class="kv-label">위반건축물 여부</div><div class="kv-val">${renderViolationBadge(p)}</div></div>
@@ -2821,7 +2851,7 @@ function renderSidebar() {
         </div>
         <div style="font-size:12.5px;font-weight:600;margin-top:3px;word-break:keep-all;">${escapeHtml(it.name || "-")}${it.jibun ? ` <span style="color:var(--ink-muted);font-weight:500;">${escapeHtml(it.umd || "")} ${escapeHtml(it.jibun)}</span>` : ""}</div>
         <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-muted);margin-top:3px;">
-          <span>${escapeHtml(areaText(it.areaSqm))}${it.areaLabel ? ` ${escapeHtml(it.areaLabel)}` : ""}${it.floor ? ` · ${escapeHtml(it.floor)}층` : ""}</span>
+          <span>${escapeHtml(it.areaSqm > 0 ? `${it.areaQual || "전용"} ${fmtArea(it.areaSqm)}` : "-")}${it.floor ? ` · ${escapeHtml(it.floor)}층` : ""}</span>
           <span>${it.masked ? "지번 일부 비공개" : ""}</span>
         </div>
       </div>`;
@@ -2838,7 +2868,7 @@ function renderSidebar() {
         <div style="font-weight:800;font-size:14px;color:var(--ink);">${escapeHtml(it.priceText)}</div>
         <div style="font-size:12px;color:var(--ink);font-weight:600;margin-top:3px;line-height:1.5;word-break:keep-all;">${escapeHtml(it.title)}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-muted);margin-top:3px;">
-          <span>${escapeHtml(areaText(it.areaM2))}${it.floor ? ` · ${escapeHtml(it.floor)}` : ""}${it.biz ? ` · ${escapeHtml(it.biz)}` : ""}${it.premium > 0 ? ` · 권리금 ${fmtKoreanWonMan(it.premium)}` : ""}${it.distM > 0 ? ` · ${Math.round(it.distM)}m` : ""}</span>
+          <span>${escapeHtml(listingAreaText(it))}${it.floor ? ` · ${escapeHtml(it.floor)}` : ""}${it.biz ? ` · ${escapeHtml(it.biz)}` : ""}${it.premium > 0 ? ` · 권리금 ${fmtKoreanWonMan(it.premium)}` : ""}${it.distM > 0 ? ` · ${Math.round(it.distM)}m` : ""}</span>
           <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;">
             ${it.agentCount ? `<span>중개 ${it.agentCount}건</span>` : ""}
             ${it.url ? `<a class="listing-link" href="${escapeHtml(it.url)}" target="_blank" rel="noopener">직방 ↗</a>` : ""}
@@ -3028,7 +3058,7 @@ function renderSidebar() {
           </div>
           <div style="font-size:12.5px;font-weight:600;margin-top:3px;word-break:keep-all;">${escapeHtml(it.title || "-")}</div>
           <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-muted);margin-top:3px;">
-            <span>${escapeHtml(it.areaSqm > 0 ? fmtArea(it.areaSqm) : "-")}${it.floor ? ` · ${escapeHtml(it.floor)}층` : ""}${it.distText ? ` · ${escapeHtml(it.distText)}` : ""}</span>
+            <span>${escapeHtml(it.areaSqm > 0 ? `${it.areaQual || "전용"} ${fmtArea(it.areaSqm)}` : "-")}${it.floor ? ` · ${escapeHtml(it.floor)}층` : ""}${it.distText ? ` · ${escapeHtml(it.distText)}` : ""}</span>
             <span>${it.masked ? "지번 일부 비공개" : ""}</span>
           </div>
         </div>`).join("");
@@ -3103,7 +3133,7 @@ function renderSidebar() {
           const uText = it.unitManPy > 0 ? fmtUnitManPerPyeong(it.unitManPy) : "";
           const dt = dtOf(it);
           const aText = it.areaSqm > 0
-            ? fmtArea(it.areaSqm)
+            ? `${it.areaQual || "전용"} ${fmtArea(it.areaSqm)}`
             : (it.dateText === "최근 실거래 평균" ? "단지 시세" : (it.kind || "-"));
           const hasCoord = Number.isFinite(it.lat) && Number.isFinite(it.lng) && it.lat !== 0 && it.lng !== 0;
           return `
@@ -4299,15 +4329,16 @@ document.addEventListener("click", e => {
 });
 
 const LookupProgress = (() => {
-  const STEP_MSGS = [
-    { sub: "지번·도로명 위치 좌표를 찾는 중이에요", pct: 22 },
-    { sub: "토지이음 공시지가와 건축물대장을 불러오는 중이에요", pct: 48 },
-    { sub: "실거래·주변 시세·임대 매물을 모으는 중이에요", pct: 74 },
-    { sub: "비교사례 추정가와 필지 경계선을 정리하는 중이에요", pct: 90 }
+  /* [2026.12.27.11] 실제 응답 단계별(SSE /api/lookup_stream) 진행 표시.
+     서버가 단계를 끝낼 때마다 보내는 step 이벤트(실제 구간·누적 소요 시간)로만 진행한다. */
+  const STEPS = [
+    { label: "① 좌표 · 필지 경계", detail: "지오코딩 · 필지 경계", pct: 25 },
+    { label: "② 토지 · 건축물대장", detail: "공시지가 · 용도지역 · 건축물대장", pct: 50 },
+    { label: "③ 실거래 · 매물", detail: "실거래 · 유사거래 · 매물 집계", pct: 75 },
+    { label: "④ 추정가 정리", detail: "비교사례 추정가 · 지도 반영", pct: 92 }
   ];
   let startedAt = 0;
   let timerId = null;
-  let stepTimerIds = [];
   let hideTimerId = null;
   let activeToken = 0;
 
@@ -4324,12 +4355,27 @@ const LookupProgress = (() => {
 
   function clearTimers() {
     if (timerId) { clearInterval(timerId); timerId = null; }
-    stepTimerIds.forEach(id => clearTimeout(id));
-    stepTimerIds = [];
     if (hideTimerId) { clearTimeout(hideTimerId); hideTimerId = null; }
   }
 
-  function setStep(idx) {
+  function setElapsed(sec) {
+    const { elapsed } = els();
+    if (elapsed && sec !== undefined && sec !== null && sec !== "") elapsed.textContent = `${Number(sec).toFixed(1)}초`;
+  }
+
+  function resetSteps() {
+    const { steps, bar } = els();
+    steps.forEach((el, i) => {
+      el.classList.remove("done", "active", "err");
+      const dot = el.querySelector(".lookup-step-dot");
+      if (dot) dot.textContent = String(i + 1);
+      const det = el.querySelector(".lookup-step-detail");
+      if (det && STEPS[i]) det.textContent = STEPS[i].detail;
+    });
+    if (bar) bar.style.width = "8%";
+  }
+
+  function activate(idx, detail) {
     const { sub, bar, steps } = els();
     if (!steps.length) return;
     steps.forEach((el, i) => {
@@ -4338,8 +4384,8 @@ const LookupProgress = (() => {
       const dot = el.querySelector(".lookup-step-dot");
       if (dot) dot.textContent = i < idx ? "✓" : String(i + 1);
     });
-    const meta = STEP_MSGS[Math.min(idx, STEP_MSGS.length - 1)];
-    if (sub && meta) sub.textContent = meta.sub;
+    const meta = STEPS[Math.min(idx, STEPS.length - 1)];
+    if (sub) sub.textContent = detail || (meta ? meta.detail + " 중…" : "");
     if (bar && meta) bar.style.width = `${meta.pct}%`;
   }
 
@@ -4349,22 +4395,51 @@ const LookupProgress = (() => {
     clearTimers();
     const { root, title, elapsed } = els();
     if (!root) return token;
-    root.classList.remove("done", "err");
+    root.classList.remove("done", "err", "fallback");
     if (title) title.textContent = `${targetLabel || "필지"} 조회 중`;
     startedAt = performance.now();
     if (elapsed) elapsed.textContent = "0.0초";
-    setStep(0);
+    resetSteps();
+    activate(0, "좌표 · 필지 경계를 확인하는 중…");
     root.classList.add("show");
     timerId = setInterval(() => {
       if (token !== activeToken) return;
       const sec = ((performance.now() - startedAt) / 1000).toFixed(1);
       if (elapsed) elapsed.textContent = `${sec}초`;
     }, 120);
-    // 실제 /api/lookup 응답 소요 구간에 맞춰 단계 안내를 진행
-    stepTimerIds.push(setTimeout(() => { if (token === activeToken) setStep(1); }, 650));
-    stepTimerIds.push(setTimeout(() => { if (token === activeToken) setStep(2); }, 1800));
-    stepTimerIds.push(setTimeout(() => { if (token === activeToken) setStep(3); }, 3600));
     return token;
+  }
+
+  /* 서버 SSE step 이벤트: {step: 1..4, label, detail, sec, total_sec, ...} — 해당 단계가 '실제로' 끝난 시점 */
+  function step(token, ev) {
+    if (token !== activeToken || !ev) return;
+    const doneIdx = Math.max(0, Math.min(3, Number(ev.step) - 1));
+    const { sub, bar, steps } = els();
+    steps.forEach((el, i) => {
+      const isDone = i <= doneIdx;
+      el.classList.toggle("done", isDone);
+      el.classList.toggle("active", i === doneIdx + 1 && doneIdx + 1 < steps.length);
+      const dot = el.querySelector(".lookup-step-dot");
+      if (dot) dot.textContent = isDone ? "✓" : String(i + 1);
+      const det = el.querySelector(".lookup-step-detail");
+      if (det) det.textContent = isDone ? `✓ ${Number(ev.sec || 0).toFixed(1)}초` : (STEPS[i] ? STEPS[i].detail : "");
+    });
+    setElapsed(ev.total_sec);
+    const next = STEPS[doneIdx + 1];
+    if (next) {
+      if (sub) sub.textContent = next.detail + " 중…";
+      if (bar) bar.style.width = `${next.pct}%`;
+    } else if (bar) {
+      bar.style.width = "96%";
+    }
+  }
+
+  /* SSE 연결이 끊겨 일반 /api/lookup JSON 으로 자동 폴백할 때 */
+  function fallback(token, msg) {
+    if (token !== activeToken) return;
+    const { sub, root } = els();
+    if (root) root.classList.add("fallback");
+    if (sub) sub.textContent = msg || "일반 조회로 이어서 불러오는 중…";
   }
 
   function finish(token, ok = true, summary = "") {
@@ -4395,7 +4470,7 @@ const LookupProgress = (() => {
     }, ok ? 950 : 1800);
   }
 
-  return { start, finish };
+  return { start, step, fallback, finish };
 })();
 
 function drawRawKakaoPolygons(src, fit = true) {
@@ -4441,6 +4516,59 @@ function drawRawKakaoPolygons(src, fit = true) {
 
 let _pendingQuickParcel = null;
 let _quickParcelSeq = 0;
+
+/* [2026.12.27.11] 이전 필지의 핀·반경 점선 원을 즉시 정리하고 새 위치에 임시 핀을 띄운다.
+   (메인 마커 · 비교사례 핀 · 실거래/유사거래 핀 · 상가/매물 핀 · 반경 원/배지) */
+function clearKakaoTempPin() {
+  if (kakaoState.tempPin) { try { kakaoState.tempPin.setMap(null); } catch (e) {} }
+  kakaoState.tempPin = null;
+}
+function showKakaoTempPin(lat, lng) {
+  clearKakaoTempPin();
+  if (!kakaoState.active || !kakaoState.map) return;
+  const la = Number(lat), lo = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) return;
+  try {
+    const el = document.createElement("div");
+    el.className = "kakao-temp-pin";
+    el.setAttribute("aria-label", "새 위치 확인 중");
+    el.innerHTML = `<span class="ktp-pulse"></span><span class="ktp-dot">${ACTIVE_PIN_SVG}</span><span class="ktp-label">위치 확인 중…</span>`;
+    const ov = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(la, lo),
+      content: el, xAnchor: 0.5, yAnchor: 0.92, zIndex: 6, clickable: false,
+    });
+    ov.setMap(kakaoState.map);
+    kakaoState.tempPin = ov;
+  } catch (e) {}
+}
+function clearPreviousParcelOverlaysForPreview() {
+  clearKakaoTempPin();
+  try { clearKakaoSimilarPins(); } catch (e) {}
+  try { clearKakaoDealPins(); } catch (e) {}
+  try { kakaoRadiusCirclePending = null; clearKakaoRadiusCircleOverlay(); } catch (e) {}
+  const rb = document.getElementById("mapRadiusBadge");
+  if (rb) rb.hidden = true;
+  try {
+    if (kakaoState.activePin) { kakaoState.activePin.setMap(null); kakaoState.activePin = null; kakaoState.activePinKey = ""; }
+  } catch (e) {}
+}
+function applyQuickPreviewData(d) {
+  if (!d || !kakaoState || !kakaoState.active || !kakaoState.map) return false;
+  const la = Number(d.lat), lo = Number(d.lng);
+  if (!Number.isFinite(la) || !Number.isFinite(lo) || (la === 0 && lo === 0)) return false;
+  // 새 좌표로 지도를 옮기기 전에 이전 필지의 모든 핀·반경 원을 먼저 지운다
+  clearPreviousParcelOverlaysForPreview();
+  const ll = new kakao.maps.LatLng(la, lo);
+  kakaoState.map.setCenter(ll);
+  kakaoState.map.setLevel(1);
+  if (Array.isArray(d.polygons) && d.polygons.length) {
+    drawRawKakaoPolygons(d.polygons, true);
+    if (d.pnu) kakaoState.polygonKey = d.pnu;
+  }
+  showKakaoTempPin(la, lo);
+  kakaoState.lastParcelKey = "";
+  return true;
+}
 async function previewQuickParcel(q, opts) {
   // [2026.12.27.8] 조회 토큰(seq) + isStale 가드 — 이미 /api/lookup 결과가 반영된 뒤 늦게 도착한
   // quick 결과가 지도·필지 경계를 덮어쓰지 않도록 한다(동시 조회 경합 안전).
@@ -4454,15 +4582,7 @@ async function previewQuickParcel(q, opts) {
     _pendingQuickParcel = d;
     const apply = () => {
       if (seq !== _quickParcelSeq || isStale()) return true;
-      if (!kakaoState || !kakaoState.active || !kakaoState.map) return false;
-      const ll = new kakao.maps.LatLng(d.lat, d.lng);
-      kakaoState.map.setCenter(ll);
-      kakaoState.map.setLevel(1);
-      if (Array.isArray(d.polygons) && d.polygons.length) {
-        drawRawKakaoPolygons(d.polygons, true);
-        if (d.pnu) kakaoState.polygonKey = d.pnu;
-      }
-      return true;
+      return applyQuickPreviewData(d);
     };
     if (!apply()) {
       let tries = 0;
@@ -4475,6 +4595,39 @@ async function previewQuickParcel(q, opts) {
   } catch (e) {
     return null;
   }
+}
+
+/* [2026.12.27.11] SSE(text/event-stream) 한 응답을 읽어 이벤트별로 넘긴다.
+   최종 done/error 이벤트를 돌려주고, 스트림이 끝 이벤트 없이 끊기면 null(→ 일반 조회 폴백). */
+async function readLookupSse(res, onEvent) {
+  const reader = res.body.getReader();
+  const dec = new TextDecoder("utf-8");
+  let buf = "";
+  let finalEv = null;
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk && chunk.done) break;
+    buf += dec.decode((chunk && chunk.value) || new Uint8Array(), { stream: true });
+    let idx;
+    while ((idx = buf.indexOf("\n\n")) >= 0) {
+      const frame = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      let evName = "message";
+      const dataLines = [];
+      frame.split(/\r?\n/).forEach(line => {
+        if (line.indexOf("event:") === 0) evName = line.slice(6).trim();
+        else if (line.indexOf("data:") === 0) dataLines.push(line.slice(5).trim());
+      });
+      if (!dataLines.length) continue;
+      let payload = null;
+      try { payload = JSON.parse(dataLines.join("\n")); } catch (e) { payload = null; }
+      if (!payload) continue;
+      try { if (typeof onEvent === "function") onEvent(evName, payload); } catch (e) {}
+      if (evName === "done") finalEv = payload;
+      else if (evName === "error") finalEv = Object.assign({ ok: false }, payload);
+    }
+  }
+  return finalEv;
 }
 
 let _activeLookupAbort = null;
@@ -4519,8 +4672,38 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
   }
   try {
     const refreshQs = forceRefresh ? "&refresh=1" : "";
-    const res = await fetch(`api/lookup?q=${encodeURIComponent(q)}${refreshQs}`, { signal: abortCtrl.signal });
-    const data = await res.json();
+    // [2026.12.27.11] 실제 단계별 SSE(/api/lookup_stream) 우선 → 프록시 버퍼링·연결 중단·오류 시 일반 JSON(/api/lookup) 자동 폴백
+    let data = null;
+    let streamOk = false;
+    try {
+      const sres = await fetch(`api/lookup_stream?q=${encodeURIComponent(q)}${refreshQs}`, {
+        signal: abortCtrl.signal, headers: { "Accept": "text/event-stream" }, cache: "no-store",
+      });
+      const ct = String((sres.headers && sres.headers.get && sres.headers.get("content-type")) || "");
+      if (sres.ok && sres.body && ct.indexOf("text/event-stream") >= 0) {
+        const finalEv = await readLookupSse(sres, (evName, ev) => {
+          if (evName === "step") {
+            LookupProgress.step(loadToken, ev);
+            // quick_parcel 이 아직 안 왔거나 실패했으면 ①단계 필지 경계 이벤트로 지도·임시 핀을 먼저 그린다
+            if (Number(ev.step) === 1 && ev.polygons && ev.polygons.length && !_pendingQuickParcel) {
+              try {
+                applyQuickPreviewData(ev);
+                _pendingQuickParcel = { lat: ev.lat, lng: ev.lng, pnu: ev.pnu, polygons: ev.polygons };
+              } catch (e) {}
+            }
+          }
+        });
+        if (finalEv && !finalEv.fallback) { data = finalEv; streamOk = true; }
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") throw e;
+      streamOk = false;
+    }
+    if (!streamOk) {
+      LookupProgress.fallback(loadToken, "일반 조회로 이어서 불러오는 중…");
+      const res = await fetch(`api/lookup?q=${encodeURIComponent(q)}${refreshQs}`, { signal: abortCtrl.signal });
+      data = await res.json();
+    }
     lookupSettled = true;
     if (data && data.ok && data.place) {
       _lastLookedUpKey = qKey;
@@ -4623,6 +4806,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       appState.similarAptView = "apt";
       appState.customParcel = custom;
       appState.selectedId = custom.id;
+      clearKakaoTempPin();
       renderAll();
       LookupProgress.finish(loadToken, true, `${custom.jibun || q} 정보를 반영했어요`);
     } else {
@@ -4630,17 +4814,20 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       const custom = buildCustomParcel(q, hint);
       appState.customParcel = custom;
       appState.selectedId = custom.id;
+      clearKakaoTempPin();
       renderAll();
       LookupProgress.finish(loadToken, false, "정확한 필지를 찾지 못해 기본 화면을 표시했어요");
     }
   } catch (err) {
     if (err && err.name === "AbortError") {
+      clearKakaoTempPin();
       LookupProgress.finish(loadToken, false, "조회를 취소했어요");
       return;
     }
     const custom = buildCustomParcel(q, hint);
     appState.customParcel = custom;
     appState.selectedId = custom.id;
+    clearKakaoTempPin();
     renderAll();
     LookupProgress.finish(loadToken, false, "네트워크 오류로 조회를 끝내지 못했어요");
   } finally {
@@ -4866,7 +5053,7 @@ function openModal(title, html) {
      드래그로 찍힌 인라인 width/height 가 다음 창에 남아 깨지지 않게 하고, 크기조절 핸들도 기본 창에는 붙이지 않는다. */
   const card = document.querySelector("#infoModal .modal-card");
   if (card) {
-    card.classList.remove("feas-modal", "feas-max", "rv-modal", "rv-max");
+    card.classList.remove("feas-modal", "feas-max", "tax-modal", "rv-modal", "rv-max");
     card.style.width = ""; card.style.height = ""; card.style.position = ""; card.style.transform = "";
     card.dataset.dragX = ""; card.dataset.dragY = "";
   }
@@ -5002,7 +5189,7 @@ function renderFeasibilityModeHtml(p, d, tab) {
         ? (f.sale_unit_man_py ? `${Number(f.sale_unit_man_py).toLocaleString()}만원/평 · ${escapeHtml(f.sale_basis || "")}` : "")
         : (f.rent_unit_man_py ? `월 ${Number(f.rent_unit_man_py).toLocaleString()}만원/평 · ${escapeHtml(f.rent_basis || "")}` : "");
       const body = `<div class="floor-body">
-        <div class="floor-use">${escapeHtml(f.use || "")} <span class="floor-area">· ${fmtArea(f.area_m2)}</span></div>
+        <div class="floor-use">${escapeHtml(f.use || "")} <span class="floor-area">· 층 면적 ${fmtArea(f.area_m2)}</span></div>
         <div class="room-line"><span style="color:var(--ink-muted);font-size:11px;">${unitTxt}</span><span style="font-weight:800;color:var(--accent);">${val}</span></div>
       </div>`;
       return { kind, html: bldRowHtml(kind, f.floor, "", body) };
@@ -5048,6 +5235,12 @@ function renderFeasibilityModeHtml(p, d, tab) {
 }
 
 function openFeasibilityModal(p) {
+  /* [2026.12.27.11] 도로 필지 등 제외 대상은 사업성 계산 없이 제외 안내만 표시 */
+  const _ex0 = (p && p.feasibilityExcluded && p.feasibilityExcluded.text) ? p.feasibilityExcluded : feasibilityExclusion(p);
+  if (_ex0 && _ex0.text) {
+    openModal(`사업성 분석 · ${(p && p.jibun) || ""}`, `<div class="info-card"><div class="lp-warn">${escapeHtml(_ex0.text)}</div></div>`);
+    return;
+  }
   /* [2026.12.27.3] 다시 그리기(탭 전환) 전 사업성 분석 창 크기·최대화 상태 백업 */
   const _fcard0 = document.querySelector("#infoModal .modal-card");
   const _prevFeas = (_fcard0 && _fcard0.classList.contains("feas-modal"))
@@ -5164,7 +5357,7 @@ function closeInfoModal() {
   if (fMx) { fMx.style.display = "none"; fMx.textContent = "⤢ 최대화"; fMx.onclick = null; }
   const fCard = document.querySelector("#infoModal .modal-card");
   if (fCard) {
-    fCard.classList.remove("feas-modal", "feas-max");
+    fCard.classList.remove("feas-modal", "feas-max", "tax-modal");
     if (!appState.roadviewModalOpen) { fCard.style.width = ""; fCard.style.height = ""; fCard.style.transform = ""; fCard.dataset.dragX = ""; fCard.dataset.dragY = ""; }
   }
   if (appState.roadviewModalOpen) {
@@ -5628,6 +5821,585 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   window.open(url, "_blank", "noopener,noreferrer");
 });
+
+/* ── [2026.12.27.11] 세금 계산 (양도소득세 · 취득세) ──────────────────────────────
+   법제처 국가법령정보센터 원문(2026-12-27 시행 기준) 확인 조문:
+   · 소득세법 제104조①(양도소득세 세율)·제55조①(기본세율 표), 제95조②(장기보유특별공제 표1),
+     제97조의2①(10년 이내 증여 이월과세), 제103조①(양도소득 기본공제 연 250만원, 인별)
+     [시행 2026. 7. 1. 및 2026. 4. 21., 법률 제21221호·제21548호]
+   · 지방세법 제11조①(부동산 취득세율)·제13조의2①(주택 중과), 제151조①(지방교육세),
+     제103조의3①·제92조①(양도소득 개인지방소득세 = 소득세액의 10%) [시행 2026. 7. 1., 법률 제21308호]
+   · 농어촌특별세법 제4조(비과세)·제5조①(세율) [시행 2026. 5. 12., 법률 제21611호]
+   ※ 참고용 추정치입니다. 최종 세액은 세무사 확인이 필요합니다. */
+const TAX_LAW = [
+  { k: "양도소득세 세율", v: "소득세법 제104조①·제55조① (기본세율 6~45% 누진, 3억 초과 5억 이하 40%·누진공제 2,594만원) [시행 2026. 7. 1., 법률 제21221호]" },
+  { k: "장기보유특별공제", v: "소득세법 제95조② 표1 (일반 자산: 보유 3년 6%부터 매년 2%p, 15년 이상 30%) [시행 2026. 4. 21., 법률 제21548호]" },
+  { k: "이월과세", v: "소득세법 제97조의2① (양도일부터 소급 10년 이내 배우자·직계존비속 증여 시 증여자 취득가액·취득일 기준) [시행 2026. 4. 21.]" },
+  { k: "양도소득 기본공제", v: "소득세법 제103조① (양도소득금액에서 연 250만원, 거주자 인별) [시행 2026. 4. 21.]" },
+  { k: "지방소득세", v: "지방세법 제103조의3①·제92조① (양도소득 개인지방소득세 = 소득세액의 100분의 10) [시행 2026. 7. 1., 법률 제21308호]" },
+  { k: "취득세", v: "지방세법 제11조① (주택 유상취득 1~3%, 그 밖의 부동산 4%·농지 3%), 제13조의2① (조정대상지역 2주택·비조정 3주택 8%, 조정 3주택 이상·비조정 4주택 이상 12%) [시행 2026. 7. 1.]" },
+  { k: "지방교육세", v: "지방세법 제151조① (주택 기본세율: 취득세율×50%×20%, 그 밖: (취득세율−2%)×20%, 주택 중과: 0.4%) [시행 2026. 7. 1.]" },
+  { k: "농어촌특별세", v: "농어촌특별세법 제4조·제5조① (취득세 과세표준의 0.2% — 전용 85㎡ 이하 주택 비과세, 주택 중과 8%는 0.6%·12%는 1.0%) [시행 2026. 5. 12., 법률 제21611호]" },
+];
+
+const TaxCalc = (() => {
+  const BASIC_DEDUCTION = 2500000;
+
+  function todayIso() {
+    const d = new Date();
+    const z = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+  }
+
+  /* 금액 문자열 → 원. "26억", "16.9억", "6억 5,000만원", "2,600,000,000", "130000000" 모두 지원 */
+  function parseWon(text) {
+    if (typeof text === "number") return Number.isFinite(text) ? Math.round(text) : 0;
+    let s = String(text == null ? "" : text).replace(/,/g, "").replace(/\s+/g, "").replace(/원$/, "");
+    if (!s) return 0;
+    if (/^-?\d+(\.\d+)?$/.test(s)) return Math.round(Number(s));
+    let total = 0, used = false, m;
+    const re = /(\d+(?:\.\d+)?)(조|억|만)?/g;
+    while ((m = re.exec(s))) {
+      const n = Number(m[1]);
+      if (!isFinite(n)) continue;
+      const u = m[2] || "";
+      total += n * (u === "조" ? 1e12 : (u === "억" ? 1e8 : (u === "만" ? 1e4 : 1)));
+      used = true;
+    }
+    return used ? Math.round(total) : 0;
+  }
+
+  function comma(n) { return String(Math.round(Math.abs(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function fmtWon(n) {
+    let v = Math.round(Number(n) || 0);
+    const sign = v < 0 ? "-" : "";
+    v = Math.abs(v);
+    const eok = Math.floor(v / 1e8);
+    const man = Math.floor((v % 1e8) / 1e4);
+    const won = v % 1e4;
+    const parts = [];
+    if (eok) parts.push(`${comma(eok)}억`);
+    if (man) parts.push(`${comma(man)}만`);
+    if (won || !parts.length) return sign + parts.concat(`${comma(won)}원`).join(" ");
+    return sign + parts.join(" ") + "원";
+  }
+
+  function parseShare(v) {
+    const s = String(v == null ? "" : v).replace(/\s+/g, "");
+    if (!s) return null;
+    let m = s.match(/^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/);
+    if (m) { const d = Number(m[2]); return d > 0 ? Number(m[1]) / d : null; }
+    m = s.match(/^(\d+(?:\.\d+)?)%$/);
+    if (m) return Number(m[1]) / 100;
+    const n = Number(s);
+    if (!isFinite(n) || n <= 0) return null;
+    return n > 1 ? n / 100 : n;
+  }
+
+  function normalizeShares(owners) {
+    const arr = (owners || []).map(o => Object.assign({}, o));
+    let total = 0;
+    const blanks = [];
+    arr.forEach((o, i) => {
+      const f = parseShare(o.share);
+      if (f != null && f > 0) { o.shareFrac = f; total += f; } else blanks.push(i);
+    });
+    if (blanks.length) {
+      const rem = Math.max(0, 1 - total);
+      const each = rem / blanks.length;
+      blanks.forEach(i => { arr[i].shareFrac = each; });
+      total = total + rem;
+    }
+    if (total > 0 && Math.abs(total - 1) > 1e-6) arr.forEach(o => { o.shareFrac = o.shareFrac / total; });
+    return arr;
+  }
+
+  function parseDate(s) {
+    if (s instanceof Date && !isNaN(s.getTime())) return s;
+    const str = String(s == null ? "" : s).trim();
+    if (!str) return null;
+    let m = str.match(/(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
+    if (!m) return null;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function monthsBetween(from, to) {
+    const d1 = parseDate(from), d2 = parseDate(to);
+    if (!d1 || !d2 || d2 <= d1) return 0;
+    let mo = (d2.getUTCFullYear() - d1.getUTCFullYear()) * 12 + (d2.getUTCMonth() - d1.getUTCMonth());
+    if (d2.getUTCDate() < d1.getUTCDate()) mo -= 1;
+    return Math.max(0, mo);
+  }
+  function yearsBetween(from, to) { return Math.floor(monthsBetween(from, to) / 12); }
+
+  /* 장기보유특별공제율(일반 자산, 소득세법 제95조② 표1): 3년 6% … 15년 이상 30% */
+  function ltcgRate(years) {
+    const y = Math.max(0, Math.floor(Number(years) || 0));
+    if (y < 3) return 0;
+    if (y >= 15) return 30;
+    return y * 2;  /* 3년 6% → 14년 28% (매년 2%p, 소득세법 제95조② 표1) */
+  }
+
+  /* 기본세율(소득세법 제55조①, 시행 2026.7.1.) — 과세표준 원, 누진공제 원 */
+  const BRACKETS = [
+    { upto: 14000000, rate: 6, ded: 0 },
+    { upto: 50000000, rate: 15, ded: 1260000 },
+    { upto: 88000000, rate: 24, ded: 5760000 },
+    { upto: 150000000, rate: 35, ded: 15440000 },
+    { upto: 300000000, rate: 38, ded: 19940000 },
+    { upto: 500000000, rate: 40, ded: 25940000 },
+    { upto: 1000000000, rate: 42, ded: 35940000 },
+    { upto: Infinity, rate: 45, ded: 65940000 },
+  ];
+  function bracketOf(taxable) {
+    for (let i = 0; i < BRACKETS.length; i++) if (taxable <= BRACKETS[i].upto) return BRACKETS[i];
+    return BRACKETS[BRACKETS.length - 1];
+  }
+  function incomeTax(taxable, opts) {
+    const tx = Math.max(0, Number(taxable) || 0);
+    if (!(tx > 0)) return { tax: 0, rate: 0, deduction: 0 };
+    if (opts && opts.shortTermRate) {
+      return { tax: Math.round(tx * opts.shortTermRate / 100), rate: opts.shortTermRate, deduction: 0 };
+    }
+    const b = bracketOf(tx);
+    return { tax: Math.max(0, Math.round(tx * b.rate / 100 - b.ded)), rate: b.rate, deduction: b.ded };
+  }
+
+  /* 양도소득세 — 소유자별(공동소유 지분 안분) 계산 */
+  function computeTransfer(input) {
+    const inp = input || {};
+    const saleDate = inp.saleDate || todayIso();
+    const owners = normalizeShares(inp.owners || []);
+    const totalSale = Math.max(0, Math.round(Number(inp.salePrice) || 0));
+    const isHouse = !!inp.isHouse;
+    const rows = [];
+    let allocated = 0;
+    owners.forEach((o, i) => {
+      const frac = Number(o.shareFrac) || 0;
+      const sale = (i === owners.length - 1) ? Math.max(0, totalSale - allocated) : Math.round(totalSale * frac);
+      allocated += sale;
+      const cost = Math.max(0, Math.round(Number(o.acquisitionCost) || 0));
+      const expense = Math.max(0, Math.round(Number(o.expense) || 0));
+      const gain = sale - cost - expense;
+      const years = yearsBetween(o.acquireDate, saleDate);
+      const months = monthsBetween(o.acquireDate, saleDate);
+      const ratePct = ltcgRate(years);
+      const ltcg = gain > 0 ? Math.floor(gain * ratePct / 100) : 0;
+      const income = gain - ltcg;
+      const basic = Math.min(BASIC_DEDUCTION, Math.max(0, income));
+      const taxable = Math.max(0, income - basic);
+      let shortTermRate = 0;
+      if (years < 1) shortTermRate = isHouse ? 70 : 50;
+      else if (years < 2) shortTermRate = isHouse ? 60 : 40;
+      const t = incomeTax(taxable, shortTermRate ? { shortTermRate: shortTermRate } : null);
+      const localTax = Math.round(t.tax * 0.1);  // 지방세법 제103조의3①·제92조① (소득세액의 10%)
+      const totalTax = t.tax + localTax;
+      const cause = String(o.cause || "");
+      const carryover = cause === "증여" && months < 120;  // 10년 이내 증여 → 이월과세
+      rows.push({
+        name: o.name || "", shareFrac: frac, sharePct: frac * 100, sale: sale, cost: cost, expense: expense, gain: gain,
+        acquireDate: o.acquireDate || "", years: years, months: months, ltcgRate: ratePct, ltcg: ltcg, income: income,
+        basic: basic, taxable: taxable, taxRate: t.rate, taxDeduction: t.deduction, shortTermRate: shortTermRate,
+        tax: t.tax, localTax: localTax, totalTax: totalTax, cause: cause, carryover: carryover,
+        carryoverLeft: carryover ? Math.max(0, 10 - Math.floor(months / 12)) : 0,
+      });
+    });
+    const sum = k => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+    const totals = {
+      sale: sum("sale"), cost: sum("cost"), expense: sum("expense"), gain: sum("gain"), ltcg: sum("ltcg"),
+      income: sum("income"), basic: sum("basic"), taxable: sum("taxable"), tax: sum("tax"), localTax: sum("localTax"), totalTax: sum("totalTax"),
+    };
+    const landPct = Math.max(0, Number(inp.landPct) || 0);
+    const bldPct = Math.max(0, Number(inp.bldPct) || 0);
+    return {
+      salePrice: totalSale, saleDate: saleDate, isHouse: isHouse, rows: rows, totals: totals,
+      afterTax: totalSale - totals.totalTax, landPct: landPct, bldPct: bldPct,
+      landSale: landPct > 0 ? Math.round(totalSale * Math.min(100, landPct) / 100) : 0,
+      bldSale: bldPct > 0 ? Math.round(totalSale * Math.min(100, bldPct) / 100) : 0,
+    };
+  }
+
+  /* 취득세 — 지방세법 제11조①·제13조의2① + 지방교육세 제151조① + 농어촌특별세법 제4조·제5조① */
+  function isHouseKind(kind) {
+    return ["아파트", "연립·다세대", "단독주택"].indexOf(String(kind || "")) >= 0;
+  }
+  function computeAcquisition(input) {
+    const inp = input || {};
+    const price = Math.max(0, Math.round(Number(inp.price) || 0));
+    const kind = String(inp.kind || "");
+    const house = isHouseKind(kind);
+    const jimok = String(inp.jimok || "").trim();
+    let acqRate = 0, eduRate = 0, ruralRate = 0, farm = false, surcharge = false;
+    const houseCount = Math.max(1, Number(inp.houseCount) || 1);
+    const adjusted = !!inp.adjusted;
+    const over85 = !!inp.over85;
+    if (house) {
+      if (houseCount >= 3) { acqRate = adjusted ? 12 : 8; surcharge = true; }
+      else if (houseCount === 2 && adjusted) { acqRate = 8; surcharge = true; }
+      else {
+        const eok = price / 1e8;
+        if (eok <= 6) acqRate = 1;
+        else if (eok <= 9) acqRate = Math.round((eok * 2 / 3 - 3) * 10000) / 10000;
+        else acqRate = 3;
+      }
+      eduRate = surcharge ? 0.4 : Math.round(acqRate * 0.1 * 10000) / 10000;
+      if (over85) ruralRate = acqRate >= 12 ? 1.0 : (acqRate >= 8 ? 0.6 : 0.2);
+      else ruralRate = 0;
+    } else {
+      farm = ["전", "답", "과"].indexOf(jimok) >= 0;
+      acqRate = farm ? 3 : 4;
+      eduRate = Math.round((acqRate - 2) * 0.2 * 10000) / 10000;
+      ruralRate = 0.2;
+    }
+    acqRate = Math.round(acqRate * 10000) / 10000;
+    const acqTax = Math.floor(price * acqRate / 100);
+    const eduTax = Math.floor(price * eduRate / 100);
+    const ruralTax = Math.floor(price * ruralRate / 100);
+    return {
+      price: price, kind: kind, house: house, jimok: jimok, farm: farm, surcharge: surcharge,
+      houseCount: houseCount, adjusted: adjusted, over85: over85,
+      acqRate: acqRate, eduRate: eduRate, ruralRate: ruralRate,
+      acqTax: acqTax, eduTax: eduTax, ruralTax: ruralTax, totalTax: acqTax + eduTax + ruralTax,
+    };
+  }
+
+  /* 등기부 갑구 OCR 요약 → 소유자 행(지분·등기원인·등기접수일·거래가액) */
+  function ownersFromRegistry(summary) {
+    if (!summary) return [];
+    let arr = Array.isArray(summary.owners) ? summary.owners.filter(o => o && (o.name || o.share || o.changed_at)) : [];
+    if (!arr.length && summary.owner && (summary.owner.name || summary.owner.changed_at)) arr = [summary.owner];
+    if (!arr.length) return [];
+    return arr.map(o => ({
+      name: String(o.name || ""),
+      share: String(o.share || ""),
+      cause: String(o.cause || ""),
+      acquireDate: String(o.changed_at || o.cause_date || "").slice(0, 10),
+      acquisitionCost: (o.price ? String(o.price) : ""),
+      expense: "",
+    }));
+  }
+
+  return {
+    todayIso, parseWon, fmtWon, parseShare, normalizeShares, parseDate, monthsBetween, yearsBetween,
+    ltcgRate, bracketOf, incomeTax, computeTransfer, isHouseKind, computeAcquisition, ownersFromRegistry,
+    BASIC_DEDUCTION, BRACKETS,
+  };
+})();
+
+/* ── 세금 계산 팝업 UI ─────────────────────────────────────────────── */
+const taxState = {
+  key: "", tab: "transfer", propKind: "", jimok: "",
+  saleInput: "", saleDate: "", landPct: "", bldPct: "", owners: [],
+  acqInput: "", acqKind: "", acqCount: "1", acqAdjusted: false, acqOver85: false,
+};
+
+function taxKindOptions(sel) {
+  const kinds = ["아파트", "연립·다세대", "단독주택", "오피스텔", "상업·업무", "토지", "공장·창고"];
+  return kinds.map(k => `<option value="${escapeHtml(k)}"${k === sel ? " selected" : ""}>${escapeHtml(k)}</option>`).join("");
+}
+function taxCauseOptions(sel) {
+  const cs = ["", "매매", "증여", "상속", "신축", "기타"];
+  return cs.map(c => `<option value="${escapeHtml(c)}"${c === (sel || "") ? " selected" : ""}>${escapeHtml(c || "선택")}</option>`).join("");
+}
+function taxSaleDefault(p) {
+  const v = (p && p.valuation) || {};
+  const n = Number(v.est_total) || 0;
+  return n > 0 ? `${(n / 100000000).toFixed(1)}억` : "";
+}
+function initTaxState(p) {
+  taxState.key = (p && (p.pnu || p.jibun)) || "";
+  taxState.propKind = String((p && p.propKind) || "");
+  taxState.jimok = String((p && p.jimok) || "");
+  taxState.saleInput = taxSaleDefault(p);
+  taxState.saleDate = TaxCalc.todayIso();
+  const sp = (p && p.valuation && p.valuation.split) || null;
+  const lp = sp ? Number(sp.land_share_pct) : 0;
+  const bp = sp ? Number(sp.bld_share_pct) : 0;
+  if (lp > 0) { taxState.landPct = String(Number(lp.toFixed(1))); taxState.bldPct = String(Number((bp || (100 - lp)).toFixed(1))); }
+  else if (taxState.propKind === "토지") { taxState.landPct = "100"; taxState.bldPct = "0"; }
+  else { taxState.landPct = ""; taxState.bldPct = ""; }
+  const reg = (typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
+  const regOwners = TaxCalc.ownersFromRegistry(reg && reg.summary);
+  taxState.owners = regOwners.length
+    ? regOwners
+    : [{ name: "", share: "100%", cause: "", acquireDate: "", acquisitionCost: "", expense: "" }];
+  taxState.acqInput = taxSaleDefault(p);
+  taxState.acqKind = taxState.propKind || "상업·업무";
+  taxState.acqCount = "1";
+  taxState.acqAdjusted = false;
+  taxState.acqOver85 = (Number(p && p.valuation && p.valuation.target_area) || 0) > 85;
+}
+
+function taxTransferFormHtml(p) {
+  const reg = (typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
+  const rows = (taxState.owners || []).map((o, i) => `
+    <tr>
+      <td><input type="text" data-owner-idx="${i}" data-owner-field="name" value="${escapeHtml(o.name || "")}" placeholder="성명"></td>
+      <td><input type="text" data-owner-idx="${i}" data-owner-field="share" value="${escapeHtml(o.share || "")}" placeholder="1/4"></td>
+      <td><select data-owner-idx="${i}" data-owner-field="cause">${taxCauseOptions(o.cause)}</select></td>
+      <td><input type="date" data-owner-idx="${i}" data-owner-field="acquireDate" value="${escapeHtml(String(o.acquireDate || "").slice(0, 10))}"></td>
+      <td><input type="text" data-owner-idx="${i}" data-owner-field="acquisitionCost" value="${escapeHtml(o.acquisitionCost || "")}" placeholder="예: 1.3억"></td>
+      <td><input type="text" data-owner-idx="${i}" data-owner-field="expense" value="${escapeHtml(o.expense || "")}" placeholder="0원"></td>
+      <td><button type="button" class="tax-row-del" data-owner-del="${i}" aria-label="소유자 삭제" title="소유자 삭제">✕</button></td>
+    </tr>`).join("");
+  const regNote = reg
+    ? `<div class="tax-reg-note">📄 등기부 갑구 OCR 자동 반영 — 소유자 ${(taxState.owners || []).length}명의 지분·등기원인·등기접수일·거래가액을 채웠습니다. (수정 가능)</div>`
+    : `<div class="tax-reg-note">📄 등기부 PDF를 건물·토지 탭에서 분석하면 갑구 소유자·지분·등기원인·등기접수일·거래가액이 여기에 자동으로 채워집니다. 지금은 직접 입력하세요.</div>`;
+  return `
+    <div class="tax-field-grid">
+      <label class="tax-field"><span>양도가액 <small>기본값: 현재 추정가</small></span>
+        <input type="text" data-tax-field="saleInput" value="${escapeHtml(taxState.saleInput || "")}" placeholder="예: 26억" autocomplete="off"></label>
+      <label class="tax-field"><span>양도일</span>
+        <input type="date" data-tax-field="saleDate" value="${escapeHtml(taxState.saleDate || TaxCalc.todayIso())}"></label>
+      <label class="tax-field"><span>토지 비율(%) <small>추정가 분리 비중</small></span>
+        <input type="number" step="0.1" min="0" max="100" data-tax-field="landPct" value="${escapeHtml(taxState.landPct || "")}" placeholder="예: 84.3"></label>
+      <label class="tax-field"><span>건물 비율(%)</span>
+        <input type="number" step="0.1" min="0" max="100" data-tax-field="bldPct" value="${escapeHtml(taxState.bldPct || "")}" placeholder="예: 15.7"></label>
+    </div>
+    ${regNote}
+    <div class="tax-owner-head"><strong>소유자별 취득 정보</strong><span class="tax-owner-note">공동소유 1~6명 · 1/4 · 25% · 0.25 모두 인식 · 필요경비는 1인분 기준</span></div>
+    <div class="tax-owner-scroll">
+      <table class="tax-owner-table">
+        <thead><tr><th>소유자</th><th>지분</th><th>등기원인</th><th>등기접수일(취득일)</th><th>취득가액</th><th>필요경비</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <button type="button" class="btn btn-outline tax-owner-add" id="btnTaxOwnerAdd"${(taxState.owners || []).length >= 6 ? " disabled" : ""}>＋ 소유자 추가</button>
+    <div id="taxResult"></div>
+  `;
+}
+
+function taxAcqFormHtml() {
+  const k = taxState.acqKind || "상업·업무";
+  const isHouse = TaxCalc.isHouseKind(k);
+  return `
+    <div class="tax-field-grid">
+      <label class="tax-field"><span>취득가액 <small>기본값: 현재 추정가</small></span>
+        <input type="text" data-tax-field="acqInput" value="${escapeHtml(taxState.acqInput || "")}" placeholder="예: 16.9억" autocomplete="off"></label>
+      <label class="tax-field"><span>부동산 유형 <small>현재 필지 유형 자동 반영</small></span>
+        <select data-tax-field="acqKind">${taxKindOptions(k)}</select></label>
+      <label class="tax-field"><span>주택 수 <small>주택일 때</small></span>
+        <select data-tax-field="acqCount">
+          <option value="1"${taxState.acqCount === "1" ? " selected" : ""}>1주택</option>
+          <option value="2"${taxState.acqCount === "2" ? " selected" : ""}>2주택</option>
+          <option value="3"${taxState.acqCount === "3" ? " selected" : ""}>3주택 이상</option>
+        </select></label>
+      <label class="tax-check"><input type="checkbox" data-tax-field="acqAdjusted"${taxState.acqAdjusted ? " checked" : ""}> 조정대상지역</label>
+      <label class="tax-check"><input type="checkbox" data-tax-field="acqOver85"${taxState.acqOver85 ? " checked" : ""}> 전용 85㎡ 초과 (주택 농어촌특별세)</label>
+    </div>
+    ${isHouse ? "" : `<div class="tax-reg-note">🏬 주택 외 부동산은 유상취득 표준세율 4%${["전", "답", "과"].indexOf(taxState.jimok) >= 0 ? " 대신 지목이 농지(전·답·과)여서 3%" : ""}가 적용됩니다.</div>`}
+    <div id="taxResult"></div>
+  `;
+}
+
+function taxSyncFromDom() {
+  const root = document.getElementById("taxModalBody");
+  if (!root) return;
+  root.querySelectorAll("[data-tax-field]").forEach(el => {
+    const f = el.dataset.taxField;
+    taxState[f] = el.type === "checkbox" ? !!el.checked : el.value;
+  });
+  root.querySelectorAll("[data-owner-idx]").forEach(el => {
+    const i = Number(el.dataset.ownerIdx), f = el.dataset.ownerField;
+    if (taxState.owners[i]) taxState.owners[i][f] = el.value;
+  });
+}
+
+function taxUpdateResults() {
+  const box = document.getElementById("taxResult");
+  if (!box) return;
+  taxSyncFromDom();
+  if (taxState.tab === "acq") { box.innerHTML = taxAcqResultHtml(); return; }
+  box.innerHTML = taxTransferResultHtmlSafe();
+}
+
+function taxTransferResultHtmlSafe() {
+  const owners = (taxState.owners || []).map(o => ({
+    name: o.name || "", share: o.share, cause: o.cause, acquireDate: o.acquireDate,
+    acquisitionCost: TaxCalc.parseWon(o.acquisitionCost), expense: TaxCalc.parseWon(o.expense),
+  }));
+  const res = TaxCalc.computeTransfer({
+    salePrice: TaxCalc.parseWon(taxState.saleInput), saleDate: taxState.saleDate,
+    landPct: taxState.landPct, bldPct: taxState.bldPct, owners: owners,
+    isHouse: ["아파트", "연립·다세대", "단독주택"].indexOf(taxState.propKind) >= 0,
+  });
+  const multi = res.rows.length > 1;
+  const cell = v => `<td class="num">${escapeHtml(TaxCalc.fmtWon(v))}</td>`;
+  const head = res.rows.map((r, i) => `<th>${escapeHtml(r.name || `소유자 ${i + 1}`)}<br><small>지분 ${escapeHtml(r.sharePct.toFixed(2).replace(/\.?0+$/, ""))}%</small></th>`).join("");
+  const row = (label, cellFn, cls) => {
+    const tds = res.rows.map(r => cellFn(r)).join("");
+    let totalCell = "";
+    if (multi) totalCell = cellFn({ __total: true, __field: null });
+    return `<tr class="${cls || ""}"><th>${label}</th>${tds}${totalCell}</tr>`;
+  };
+  const val = (r, k) => (r.__total ? res.totals[k] : r[k]);
+  const rowsHtml = [
+    row("양도가액", r => cell(val(r, "sale"))),
+    row("− 취득가액", r => cell(val(r, "cost"))),
+    row("− 필요경비", r => cell(val(r, "expense"))),
+    row("= 양도차익", r => cell(val(r, "gain")), "sub"),
+    row("− 장기보유특별공제", r => (r.__total
+      ? cell(res.totals.ltcg)
+      : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.ltcg))}<br><small>보유 ${r.years}년·${r.ltcgRate}%</small></td>`)),
+    row("= 양도소득금액", r => cell(val(r, "income")), "sub"),
+    row("− 기본공제", r => (r.__total ? cell(res.totals.basic) : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.basic))}<br><small>250만원 인별</small></td>`)),
+    row("= 과세표준", r => cell(val(r, "taxable")), "sub"),
+    row("× 세율(누진공제)", r => (r.__total
+      ? `<td class="num">—</td>`
+      : (r.shortTermRate
+        ? `<td class="num">${r.shortTermRate}%<br><small>보유 ${r.years}년 미만 단기세율</small></td>`
+        : `<td class="num">${r.taxRate}%<br><small>누진공제 ${Math.round(r.taxDeduction / 10000).toLocaleString()}만원</small></td>`))),
+    row("= 산출세액 (국세)", r => cell(val(r, "tax")), "sub"),
+    row("+ 지방소득세 (10%)", r => cell(val(r, "localTax"))),
+    row("= 총 납부예상세액", r => cell(val(r, "totalTax")), "total"),
+  ].join("");
+  const badges = res.rows.map((r, i) => {
+    if (r.cause === "증여" && r.carryover) {
+      return `<div class="tax-badge warn">⚠ ${escapeHtml(r.name || `소유자 ${i + 1}`)} — 증여 후 10년 미만 <b>이월과세 대상</b>. 10년 이내 배우자·직계존비속 증여는 증여자의 취득가액·취득일 기준으로 계산해야 합니다. (소득세법 제97조의2①)</div>`;
+    }
+    if (r.cause === "증여") {
+      return `<div class="tax-badge ok">✓ ${escapeHtml(r.name || `소유자 ${i + 1}`)} — 증여 후 10년 경과 · 이월과세 아님 (보유 ${r.years}년 · 장특 ${r.ltcgRate}%)</div>`;
+    }
+    return "";
+  }).filter(Boolean).join("");
+  const ratioLine = (res.landPct > 0 || res.bldPct > 0)
+    ? `<div class="tax-ratio-line">토지·건물 안분 — 토지 ${escapeHtml(String(res.landPct))}% ${escapeHtml(TaxCalc.fmtWon(res.landSale))} · 건물 ${escapeHtml(String(res.bldPct))}% ${escapeHtml(TaxCalc.fmtWon(res.bldSale))}</div>`
+    : "";
+  if (!(res.salePrice > 0)) {
+    return `<div class="tax-empty">양도가액을 입력하면 산출표가 표시됩니다. (예: 26억)</div>`;
+  }
+  return `
+    ${ratioLine}
+    ${badges}
+    <div class="tax-table-scroll">
+      <table class="tax-table" id="taxTransferTable">
+        <thead><tr><th>산출 항목</th>${head}${multi ? "<th>합계</th>" : ""}</tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+    <div class="tax-after" id="taxAfterBox">
+      <div><span>세후 실수령액</span><small>양도가액 − 총 납부예상세액</small></div>
+      <strong>${escapeHtml(TaxCalc.fmtWon(res.afterTax))}</strong>
+    </div>
+    <div class="tax-summary-line">총 양도가액 ${escapeHtml(TaxCalc.fmtWon(res.salePrice))} · 총 납부예상세액 <b>${escapeHtml(TaxCalc.fmtWon(res.totals.totalTax))}</b> (국세 ${escapeHtml(TaxCalc.fmtWon(res.totals.tax))} + 지방소득세 ${escapeHtml(TaxCalc.fmtWon(res.totals.localTax))})</div>
+    ${taxLawFooterHtml()}
+  `;
+}
+
+function taxAcqResultHtml() {
+  const res = TaxCalc.computeAcquisition({
+    price: TaxCalc.parseWon(taxState.acqInput), kind: taxState.acqKind,
+    houseCount: Number(taxState.acqCount) || 1, adjusted: !!taxState.acqAdjusted,
+    over85: !!taxState.acqOver85, jimok: taxState.jimok,
+  });
+  if (!(res.price > 0)) return `<div class="tax-empty">취득가액을 입력하면 산출표가 표시됩니다. (예: 16.9억)</div>`;
+  const rTxt = v => `${Number(v).toFixed(2).replace(/\.?0+$/, "")}%`;
+  const ruralNote = res.house
+    ? (res.over85 ? `${rTxt(res.ruralRate)} (전용 85㎡ 초과 주택 — 과세표준의 ${rTxt(res.ruralRate)})` : `0% — 전용 85㎡ 이하 주택은 농어촌특별세 비과세 (농어촌특별세법 제4조)`)
+    : `${rTxt(res.ruralRate)} (취득세 과세표준의 0.2%)`;
+  const rateNote = res.house
+    ? (res.acqRate >= 8 ? `주택 중과 ${rTxt(res.acqRate)} (지방세법 제13조의2① — ${res.houseCount >= 3 ? (res.adjusted ? "조정대상지역 3주택 이상" : "비조정대상지역 3주택") : "조정대상지역 2주택"})`
+      : `주택 유상취득 ${rTxt(res.acqRate)} (지방세법 제11조①8호)`)
+    : `유상취득 ${rTxt(res.acqRate)} — ${res.farm ? "농지(지방세법 제11조①7호가)" : "그 밖의 부동산(지방세법 제11조①7호나목)"}`;
+  return `
+    <div class="tax-table-scroll">
+      <table class="tax-table tax-acq-table" id="taxAcqTable">
+        <thead><tr><th>산출 항목</th><th>금액</th></tr></thead>
+        <tbody>
+          <tr><th>취득가액 <small>과세표준</small></th><td class="num">${escapeHtml(TaxCalc.fmtWon(res.price))}</td></tr>
+          <tr><th>취득세 <small>${escapeHtml(rateNote)}</small></th><td class="num">${escapeHtml(TaxCalc.fmtWon(res.acqTax))}<br><small>${rTxt(res.acqRate)}</small></td></tr>
+          <tr><th>+ 지방교육세 <small>지방세법 제151조①</small></th><td class="num">${escapeHtml(TaxCalc.fmtWon(res.eduTax))}<br><small>${rTxt(res.eduRate)}</small></td></tr>
+          <tr><th>+ 농어촌특별세 <small>농어촌특별세법 제5조①</small></th><td class="num">${escapeHtml(TaxCalc.fmtWon(res.ruralTax))}<br><small>${escapeHtml(ruralNote)}</small></td></tr>
+          <tr class="total"><th>= 총 납부예상세액</th><td class="num">${escapeHtml(TaxCalc.fmtWon(res.totalTax))}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tax-summary-line">취득가액 ${escapeHtml(TaxCalc.fmtWon(res.price))} · 합계 세율 <b>${rTxt(res.acqRate + res.eduRate + res.ruralRate)}</b> · 총 납부예상세액 <b>${escapeHtml(TaxCalc.fmtWon(res.totalTax))}</b></div>
+    ${taxLawFooterHtml()}
+  `;
+}
+
+function taxLawFooterHtml() {
+  return `<details class="tax-law" id="taxLawDetails">
+    <summary>⚖️ 법령 근거 · 시행일 (법제처 국가법령정보센터 원문 확인)</summary>
+    <ul>${TAX_LAW.map(x => `<li><b>${escapeHtml(x.k)}</b> — ${escapeHtml(x.v)}</li>`).join("")}</ul>
+    <div class="tax-law-note">※ 위 조문은 2026-12-27 기준 시행 중인 원문으로 확인했습니다. 참고용 추정치이며 감면·중과·비사업용 토지 가산세율·1세대 1주택 비과세 등 개별 사정은 반영하지 않습니다. 최종 세무사 확인 필요.</div>
+  </details>`;
+}
+
+function bindTaxModalInputs() {
+  const body = document.getElementById("taxModalBody");
+  if (!body) return;
+  const onEdit = () => { taxSyncFromDom(); taxUpdateResults(); };
+  body.querySelectorAll("[data-tax-field], [data-owner-idx]").forEach(el => {
+    el.addEventListener("input", onEdit);
+    el.addEventListener("change", () => {
+      taxSyncFromDom();
+      if (el.dataset && el.dataset.taxField === "acqKind") {
+        // 유형을 바꾸면 안내 문구(농지 등)를 다시 그린다
+        renderTaxModal(activeParcel());
+        return;
+      }
+      taxUpdateResults();
+    });
+  });
+  const addBtn = document.getElementById("btnTaxOwnerAdd");
+  if (addBtn) addBtn.addEventListener("click", () => {
+    taxSyncFromDom();
+    if ((taxState.owners || []).length >= 6) return;
+    taxState.owners.push({ name: "", share: "", cause: "", acquireDate: "", acquisitionCost: "", expense: "" });
+    renderTaxModal(activeParcel());
+  });
+  body.querySelectorAll("[data-owner-del]").forEach(btn => btn.addEventListener("click", () => {
+    taxSyncFromDom();
+    const i = Number(btn.dataset.ownerDel);
+    if ((taxState.owners || []).length <= 1) return;
+    taxState.owners.splice(i, 1);
+    renderTaxModal(activeParcel());
+  }));
+}
+
+function renderTaxModal(parcel) {
+  const p = parcel || activeParcel();
+  const tab = taxState.tab === "acq" ? "acq" : "transfer";
+  const title = `🧮 세금 계산 · ${(p && (p.jibun || p.road)) || "필지"}`;
+  const html = `<div class="tax-wrap" id="taxModalBody">
+    <div class="chip-tabs ul-tabs" id="taxTabs" role="tablist" aria-label="세금 종류">
+      <button type="button" role="tab" aria-selected="${tab === "transfer"}" class="ul-tab${tab === "transfer" ? " active" : ""}" data-taxtab="transfer">양도소득세</button>
+      <button type="button" role="tab" aria-selected="${tab === "acq"}" class="ul-tab${tab === "acq" ? " active" : ""}" data-taxtab="acq">취득세</button>
+    </div>
+    <div class="tax-disclaimer">※ 참고용 추정치 · 최종 세무사 확인 필요 — 실제 세액은 개별 사정(감면·중과·비사업용 토지 등)에 따라 달라집니다.</div>
+    ${tab === "transfer" ? taxTransferFormHtml(p) : taxAcqFormHtml(p)}
+  </div>`;
+  openModal(title, html);
+  applyFeasModalChrome(null);
+  const card = document.querySelector("#infoModal .modal-card");
+  if (card) card.classList.add("tax-modal");
+  document.querySelectorAll("#taxTabs [data-taxtab]").forEach(btn => btn.addEventListener("click", () => {
+    taxSyncFromDom();
+    taxState.tab = btn.dataset.taxtab === "acq" ? "acq" : "transfer";
+    renderTaxModal(parcel);
+  }));
+  bindTaxModalInputs();
+  taxUpdateResults();
+}
+
+function openTaxCalcModal(p) {
+  const parcel = p || activeParcel();
+  const key = (parcel && (parcel.pnu || parcel.jibun)) || "";
+  if (taxState.key !== key) initTaxState(parcel);
+  else {
+    if (!taxState.saleInput) taxState.saleInput = taxSaleDefault(parcel);
+    if (!taxState.acqInput) taxState.acqInput = taxSaleDefault(parcel);
+  }
+  renderTaxModal(parcel);
+}
+
+(function bindTaxCalcButton() {
+  const btn = document.getElementById("btnTaxCalc");
+  if (btn) btn.addEventListener("click", () => openTaxCalcModal(activeParcel()));
+})();
 
 document.getElementById("closeModal").addEventListener("click", closeInfoModal);
 
@@ -7090,6 +7862,7 @@ function renderKakaoActivePin(p) {
   if (!kakaoState.active || !map || !p) return;
   const pos = kakaoParcelPos(p);
   if (!pos) return;
+  clearKakaoTempPin();  /* [2026.12.27.11] 정식 마커가 그려지면 임시 위치 핀은 제거 */
   const label = shortKakaoLabel(p.jibun) || p.jibun || "선택 필지";
   const key = `${Number(p.lat).toFixed(6)}:${Number(p.lng).toFixed(6)}:${label}`;
   if (kakaoState.activePin && kakaoState.activePinKey === key) return;

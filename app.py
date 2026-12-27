@@ -14,7 +14,7 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 import requests
-from flask import Flask, Response, jsonify, make_response, redirect, request, send_from_directory
+from flask import Flask, Response, jsonify, make_response, redirect, request, send_from_directory, stream_with_context
 from PIL import Image, ImageDraw
 import auth_db
 import supabase_store
@@ -352,7 +352,7 @@ FINTATE_BUILDING_SOURCE = "핀테이트 건축물대장 (국토교통부 건축�
 FINTATE_FLOOR_SOURCE = "핀테이트 건축물대장 층별현황 (국토교통부 건축물대장 원본)"
 FINTATE_BUILDING_NOTE = (
     "핀테이트가 국토교통부 건축물대장 표제부·층별현황 원본을 필지별로 제공합니다. "
-    "한 필지에 주건축물이 여러 동이면 가장 먼저 등록된(사용승인일이 가장 이른) 주건축물 기준입니다."
+    "한 필지에 주건축물이 여러 동이면 공동주택(아파트·연립·다세대)을 우선하고 연면적이 가장 큰 주건축물 기준입니다."
 )
 _FINTATE_BLD_KEYS = (
     "buildingName", "dongName", "roadAddress", "jibunAddress", "mainUse", "useEtc",
@@ -424,17 +424,34 @@ def _fintate_main_buildings(detail):
 
 def _fintate_pick_building(detail):
     """필지의 표제부 목록에서 대표 주건축물 1동을 고른다.
-    국토부 표제부 조회는 등록번호 오름차순(= 먼저 등록된 건축물)을 먼저 주는데,
-    핀테이트 buildings[] 는 사용승인일 내림차순이라, 주건축물 중 사용승인일이
-    가장 이른 것(없으면 허가일, 그래도 같으면 먼저 온 것)을 고른다."""
+    [2026.12.27.11] 주건축물 중 공동주택(아파트·연립·다세대)을 우선하고, 같은 우선순위끼리는
+    연면적(totalFloorArea)이 가장 큰 동 → 세대수 최대 → 최신 사용승인일 순으로 고른다.
+    (예: 초읍동 505 — 아파트 단지 필지에 섞인 옛 1977년 단독주택 64.66㎡ 대신
+     초읍우신그린피아아파트 1호동 22,262㎡를 대표 주건축물로 선정)"""
     mains = _fintate_main_buildings(detail)
     if not mains:
         return None
 
+    def _num(v):
+        try:
+            return float(v or 0)
+        except Exception:
+            return 0.0
+
+    def _is_comm(b):
+        mu = f"{b.get('mainUse') or ''} {b.get('useEtc') or ''}"
+        return any(k in mu for k in ("공동주택", "아파트", "다세대", "연립"))
+
     def _key(pair):
         idx, b = pair
-        d = _fintate_ymd(b.get("approvalDate")) or _fintate_ymd(b.get("permitDate"))
-        return (d or "99999999", idx)
+        apr = (_fintate_ymd(b.get("approvalDate")) or _fintate_ymd(b.get("permitDate")) or "00000000")
+        return (
+            0 if _is_comm(b) else 1,
+            -_num(b.get("totalFloorArea")),
+            -_num(b.get("householdCount")),
+            -int(apr),
+            idx,
+        )
 
     return sorted(enumerate(mains), key=_key)[0][1]
 
@@ -630,9 +647,11 @@ def _fintate_building_to_fields(detail, pnu, query="", resolved_addr=""):
 def _fintate_building_note(detail):
     mains = _fintate_main_buildings(detail)
     if len(mains) > 1:
+        picked = _fintate_pick_building(detail) or {}
+        nm = (picked.get("buildingName") or picked.get("useEtc") or picked.get("mainUse") or "").strip()
         return (
             FINTATE_BUILDING_NOTE
-            + f" 이 필지에는 주건축물이 {len(mains)}동 있어, 그중 사용승인일이 가장 이른 1동 기준으로 표시합니다."
+            + f" 이 필지에는 주건축물이 {len(mains)}동 있어, 그중 공동주택·연면적 최대 기준 1동{('(' + nm + ')') if nm else ''} 기준으로 표시합니다."
         )
     return FINTATE_BUILDING_NOTE
 
@@ -4874,8 +4893,14 @@ def _haversine_m(lat1, lng1, lat2, lng2):
 
 
 def _no_listing_meta(prop_kind: str = ""):
+    """[2026.12.27.11] 직방 연동 완료 유형은 '현재 등록된 직방 매물이 없습니다.'로 정확히 안내.
+    토지·공장·창고는 직방 미지원 유형이라 확인처를 안내하고, 미확인 유형만 기존 안전 문구를 쓴다."""
     if prop_kind == "토지":
-        note = "토지 매물은 네이버 부동산·콘마켓에서 확인하세요"
+        note = "직방에서 토지 매물은 지원하지 않습니다. 네이버 부동산·콘마켓에서 확인하세요."
+    elif prop_kind == "공장·창고":
+        note = "직방에서 공장·창고 매물은 지원하지 않습니다. 네이버 부동산·콘마켓에서 확인하세요."
+    elif prop_kind in ("아파트", "연립·다세대", "오피스텔", "단독주택", "상가주택", "상업·업무"):
+        note = "현재 등록된 직방 매물이 없습니다."
     else:
         note = "현재 이 필지의 공개 매물 연동 전입니다 (네이버 부동산·콘마켓 링크로 확인하세요)"
     return {
@@ -5502,7 +5527,7 @@ def build_listings(lat, lng, prop_kind, jkey, building, danji_items, umd, danji=
             "label": "토지 매물",
             "source": "",
             "total": 0,
-            "note": "토지 매물은 네이버 부동산·콘마켓에서 확인하세요",
+            "note": "직방에서 토지 매물은 지원하지 않습니다. 네이버 부동산·콘마켓에서 확인하세요.",
         }
     elif prop_kind == "상업·업무":
         radius = 700
@@ -7857,8 +7882,11 @@ def biz_status():
     return jsonify(out), status
 
 
-def _feasibility_exclusion(prop_kind, building):
-    """사업성 분석 제외 대상 안내 — 아파트 단지·준공 10년 이하 신축 건물(2026.12.26.5)."""
+def _feasibility_exclusion(prop_kind, building, land=None):
+    """사업성 분석 제외 대상 안내 — 도로 필지(2026.12.27.11), 아파트 단지·준공 10년 이하 신축 건물(2026.12.26.5)."""
+    jimok = str((land or {}).get("jimok") or "").strip()
+    if jimok in ("도로", "도") or jimok.startswith("도로"):
+        return {"kind": "road", "jimok": jimok, "text": "도로 필지는 건축이 불가능해 사업성 분석 대상에서 제외됩니다."}
     if (prop_kind or "") == "아파트":
         return {"kind": "apartment", "text": "대규모 아파트 단지는 개별 신축 사업성 분석 대상이 아닙니다."}
     b = building or {}
@@ -7905,9 +7933,82 @@ def _lookup_impl():
     q = (request.args.get("q") or "").strip()
     if not q:
         return jsonify(ok=False, error="지번이나 주소를 입력해 주세요."), 400
+    payload = None
+    for kind, data in _lookup_pipeline(q, request.host_url):
+        if kind == "done":
+            payload = data
+        elif kind == "error":
+            status = int(data.get("_status") or 400)
+            body = {k: v for k, v in data.items() if k != "_status"}
+            return jsonify(body), status
+    if payload is None:
+        return jsonify(ok=False, error="조회 결과를 만들지 못했습니다."), 500
+    return jsonify(payload)
+
+
+def _sse_event(event, data):
+    """[2026.12.27.11] text/event-stream 한 프레임."""
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@app.get("/api/lookup_stream")
+def lookup_stream():
+    """[2026.12.27.11] 실제 조회 단계별 SSE 진행 스트림.
+    ① 좌표 · 필지 경계 → ② 토지 · 건축물대장 → ③ 실거래 · 매물 → ④ 추정가 정리(완료 payload).
+    각 단계가 끝날 때마다 실제 소요 시간(sec 구간 · total_sec 누적)을 보낸다.
+    refresh=1 이면 /api/lookup 과 같은 캐시 우회. error 이벤트는 {"ok": false, "error": ..., "status": ...}."""
+    q = (request.args.get("q") or "").strip()
+    refresh_arg = str(request.args.get("refresh") or "").strip().lower()
+    refresh = refresh_arg in ("1", "true", "yes", "on")
+    host_url = request.host_url
+
+    def generate():
+        token = _FORCE_REFRESH.set(True) if refresh else None
+        try:
+            if not q:
+                yield _sse_event("error", {"ok": False, "error": "지번이나 주소를 입력해 주세요.", "status": 400})
+                return
+            try:
+                gen = _lookup_pipeline(q, host_url)
+                while True:
+                    try:
+                        ev = next(gen)
+                    except StopIteration:
+                        break
+                    kind = ev[0]
+                    data = ev[1]
+                    if kind == "step":
+                        yield _sse_event("step", data)
+                    elif kind == "done":
+                        yield _sse_event("done", data)
+                    elif kind == "error":
+                        status = int(data.get("_status") or 400)
+                        yield _sse_event("error", {**{k: v for k, v in data.items() if k != "_status"}, "status": status})
+            except Exception as e:  # 단계 도중 예외 → 클라이언트는 일반 /api/lookup 으로 폴백
+                yield _sse_event("error", {"ok": False, "error": f"스트림 조회 오류: {str(e)[:160]}", "status": 500, "fallback": True})
+        finally:
+            if token is not None:
+                _FORCE_REFRESH.reset(token)
+
+    resp = Response(stream_with_context(generate()), mimetype="text/event-stream")
+    resp.headers["Cache-Control"] = "no-cache, no-transform"
+    resp.headers["X-Accel-Buffering"] = "no"
+    resp.headers["Connection"] = "keep-alive"
+    return resp
+
+
+def _lookup_pipeline(q, host_url=""):
+    """[2026.12.27.11] /api/lookup(JSON) 과 /api/lookup_stream(SSE) 이 함께 쓰는 4단계 조회 파이프라인.
+    yield ("step", {step,label,detail,sec,total_sec,...}) · ("done", payload) · ("error", {ok:False,error,_status}).
+    단계: ① 좌표·필지 경계 → ② 토지·건축물대장 → ③ 실거래·매물 → ④ 추정가 정리."""
+    t_all = time.time()
+
+    # ── ① 좌표 · 필지 경계 ─────────────────────────────────────────────
+    t0 = time.time()
     places = run_maps_lookup(q)
     if not places:
-        return jsonify(ok=False, error="해당 주소의 좌표를 찾지 못했습니다."), 404
+        yield ("error", {"ok": False, "error": "해당 주소의 좌표를 찾지 못했습니다.", "_status": 404})
+        return
     found = dict(places[0])
     # 도로명 주소(로·길) 조회이거나 지번/PNU가 비면, 좌표로 역지오코딩해 지번 주소 + PNU를 먼저 확보한다.
     road_like = _is_road_name_address(q) or _is_road_name_address(found.get("address") or "")
@@ -7919,6 +8020,21 @@ def _lookup_impl():
             if rev.get("pnu"):
                 found["pnu"] = rev["pnu"]
     places = [found] + [p for p in places[1:]]
+    # 필지 경계(VWorld 연속지적도) — quick_parcel 과 같은 헬퍼
+    vw = _vworld_parcel_at(found.get("lat"), found.get("lng"), host_url) if found.get("lat") is not None else {}
+    polygons = vw.get("polygons") or []
+    if not found.get("pnu") and vw.get("pnu"):
+        found["pnu"] = vw["pnu"]
+    yield ("step", {
+        "step": 1, "label": "① 좌표 · 필지 경계", "detail": "지오코딩 · 필지 경계 확인",
+        "address": found.get("address") or q, "jibun": extract_jibun(found.get("address") or "") or extract_jibun(q),
+        "lat": found.get("lat"), "lng": found.get("lng"), "pnu": found.get("pnu") or "",
+        "polygons": polygons,
+        "sec": round(time.time() - t0, 1), "total_sec": round(time.time() - t_all, 1),
+    })
+
+    # ── ② 토지 · 건축물대장 ───────────────────────────────────────────
+    t0 = time.time()
     land = fetch_eum_land(found["address"], q)
     if isinstance(land, dict):
         # 토지이음 장애로 조례 상한을 못 받아도 법제처 원문으로 확인한 국토계획법 시행령 기본 상한을 참고값으로 내려준다.
@@ -7969,7 +8085,15 @@ def _lookup_impl():
     ]
     ctx = trade_context(umd, jkey, names, building)
     prop_kind = ctx["prop_kind"]
+    yield ("step", {
+        "step": 2, "label": "② 토지 · 건축물대장", "detail": "공시지가 · 용도지역 · 건축물대장 확인",
+        "prop_kind": prop_kind, "jimok": (land or {}).get("jimok") or "", "zone": (land or {}).get("zone") or "",
+        "bld_nm": (building or {}).get("bld_nm") or "", "main_purps": (building or {}).get("main_purps") or "",
+        "sec": round(time.time() - t0, 1), "total_sec": round(time.time() - t_all, 1),
+    })
 
+    # ── ③ 실거래 · 매물 ───────────────────────────────────────────────
+    t0 = time.time()
     store_data = _store_payload()
     store_pnu = pnu_guess
 
@@ -8015,20 +8139,6 @@ def _lookup_impl():
         found["lat"], found["lng"], prop_kind, jkey, building, danji_items or [], umd, danji=aug.get("danji"),
         target_pnu=store_pnu, floors=floors, shop_house=shop_house,
     )
-    valuation = compute_valuation(
-        found, land, building, prop_kind, aug["exact_trades"], aug["similar_trades"],
-        cm_rows=aug.get("cm_rows"), target_pnu=store_pnu, floors=floors, shop_house=shop_house,
-        apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
-    )
-    rent_market = compute_rent_market(
-        found["lat"], found["lng"], prop_kind,
-        target_area=(valuation or {}).get("target_area") or 0,
-        sale_est=(valuation or {}).get("est_total") or 0,
-        building=building, umd=umd,
-        rent_trades=aug.get("rent_trades") or [],
-        danji_id=aug.get("danji_id"),
-        similar_trades=aug.get("similar_trades") or [],
-    )
     # 아파트 단지 필지에 상가 정보(입점 업체·대장 상가 층·주변 상가 매물)가 있으면 분리 표시용으로 함께 내려보낸다.
     apt_commercial = None
     if prop_kind == "아파트":
@@ -8043,46 +8153,81 @@ def _lookup_impl():
             building_history = _permit_history_cached(store_pnu)
         except Exception:
             building_history = None
+    yield ("step", {
+        "step": 3, "label": "③ 실거래 · 매물", "detail": "실거래 · 유사거래 · 매물 집계",
+        "prop_kind": prop_kind,
+        "trades": len(aug.get("exact_trades") or []), "similar": len(aug.get("similar_trades") or []),
+        "listings": len(listings or []),
+        "sec": round(time.time() - t0, 1), "total_sec": round(time.time() - t_all, 1),
+    })
+
+    # ── ④ 추정가 정리 (완료 payload) ─────────────────────────────────
+    t0 = time.time()
+    valuation = compute_valuation(
+        found, land, building, prop_kind, aug["exact_trades"], aug["similar_trades"],
+        cm_rows=aug.get("cm_rows"), target_pnu=store_pnu, floors=floors, shop_house=shop_house,
+        apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
+    )
+    rent_market = compute_rent_market(
+        found["lat"], found["lng"], prop_kind,
+        target_area=(valuation or {}).get("target_area") or 0,
+        sale_est=(valuation or {}).get("est_total") or 0,
+        building=building, umd=umd,
+        rent_trades=aug.get("rent_trades") or [],
+        danji_id=aug.get("danji_id"),
+        similar_trades=aug.get("similar_trades") or [],
+    )
     feasibility_excluded = None
     try:
-        feasibility_excluded = _feasibility_exclusion(prop_kind, building)
+        feasibility_excluded = _feasibility_exclusion(prop_kind, building, land)
     except Exception:
         feasibility_excluded = None
-    return jsonify(
-        ok=True,
-        place=found,
-        places=places,
-        land=land,
-        building=building,
-        building_history=building_history,
-        building_source=building_source,
-        building_source_note=building_source_note,
-        prop_kind=prop_kind,
-        exact_trades=aug["exact_trades"],
-        nearby_trades=aug["nearby_trades"],
-        similar_trades=aug["similar_trades"],
-        trades_meta=aug["trades_meta"],
-        similar_meta=aug["similar_meta"],
-        listings=listings,
-        listing_meta=listing_meta,
-        valuation=valuation,
-        shop_house=shop_house,
-        exclusive_parts=exclusive_parts,
-        dong_data=dong_data,
-        apt_commercial=apt_commercial,
-        stores=stores,
-        store_pnu=store_pnu,
-        store_stdr_ym=store_data.get("stdrYm"),
-        store_source=store_data.get("source") or "소상공인시장진흥공단 상가(상권)정보",
-        floors=floors,
-        floor_pnu=store_pnu,
-        floor_fetched=floor_fetched,
-        floor_source=floor_source,
-        floor_rent=floor_rent,
-        rent_market=rent_market,
-        feasibility_excluded=feasibility_excluded,
-        has_public_api_key=True,
-    )
+    payload = {
+        "ok": True,
+        "place": found,
+        "places": places,
+        "land": land,
+        "building": building,
+        "building_history": building_history,
+        "building_source": building_source,
+        "building_source_note": building_source_note,
+        "prop_kind": prop_kind,
+        "exact_trades": aug["exact_trades"],
+        "nearby_trades": aug["nearby_trades"],
+        "similar_trades": aug["similar_trades"],
+        "trades_meta": aug["trades_meta"],
+        "similar_meta": aug["similar_meta"],
+        "listings": listings,
+        "listing_meta": listing_meta,
+        "valuation": valuation,
+        "shop_house": shop_house,
+        "exclusive_parts": exclusive_parts,
+        "dong_data": dong_data,
+        "apt_commercial": apt_commercial,
+        "stores": stores,
+        "store_pnu": store_pnu,
+        "store_stdr_ym": store_data.get("stdrYm"),
+        "store_source": store_data.get("source") or "소상공인시장진흥공단 상가(상권)정보",
+        "floors": floors,
+        "floor_pnu": store_pnu,
+        "floor_fetched": floor_fetched,
+        "floor_source": floor_source,
+        "floor_rent": floor_rent,
+        "rent_market": rent_market,
+        "feasibility_excluded": feasibility_excluded,
+        "has_public_api_key": True,
+        "polygons": polygons,
+    }
+    payload["_timing"] = {
+        "step4_sec": round(time.time() - t0, 1),
+        "total_sec": round(time.time() - t_all, 1),
+    }
+    yield ("step", {
+        "step": 4, "label": "④ 추정가 정리", "detail": "비교사례 추정가 · 지도 반영 완료",
+        "prop_kind": prop_kind, "est_total": (valuation or {}).get("est_total") or 0,
+        "sec": payload["_timing"]["step4_sec"], "total_sec": payload["_timing"]["total_sec"],
+    })
+    yield ("done", payload)
 
 
 # ── 비비 매물관리 (/manager · /admin) 멀티 중개사 인증·프로필·관리자 백엔드 ──
@@ -8883,52 +9028,63 @@ def quick_parcel():
         lat, lng = float(g["lat"]), float(g["lng"])
         addr = (g.get("address") or q).strip()
         src = g.get("source") or ""
-    pnu = ""
-    jibun = ""
-    polygons = []
+    vw = _vworld_parcel_at(lat, lng, request.host_url)
+    pnu = vw.get("pnu") or ""
+    jibun = vw.get("jibun") or ""
+    if vw.get("addr"):
+        addr = vw["addr"]
+    polygons = vw.get("polygons") or []
+    return jsonify(ok=True, address=addr, lat=lat, lng=lng, pnu=pnu, jibun=jibun, polygons=polygons, source=src)
+
+
+def _vworld_parcel_at(lat, lng, host_url=""):
+    """[2026.12.27.11] 좌표가 속한 연속지적도 필지(pnu·jibun·addr·polygons). VWorld 키 없거나 실패면 빈 값.
+    /api/quick_parcel 과 /api/lookup_stream ①단계가 같이 쓴다."""
+    out = {"pnu": "", "jibun": "", "addr": "", "polygons": []}
     key = (os.environ.get("VWORLD_API_KEY") or "").strip()
-    if key:
+    if not key:
+        return out
+    try:
         domain = (
             os.environ.get("VWORLD_DOMAIN")
-            or (request.host_url or "").rstrip("/")
+            or (host_url or "").rstrip("/")
             or "https://port-0-bibi-map-web-my178dkee9a4d1e2.sel3.cloudtype.app"
         ).strip()
         if domain.startswith("http://") and ".cloudtype.app" in domain:
             domain = "https://" + domain[len("http://"):]
-        try:
-            r = requests.get(
-                "https://api.vworld.kr/req/data",
-                params={
-                    "service": "data",
-                    "request": "GetFeature",
-                    "data": "LP_PA_CBND_BUBUN",
-                    "key": key,
-                    "domain": domain,
-                    "geomFilter": f"POINT({lng} {lat})",
-                    "crs": "EPSG:4326",
-                    "format": "json",
-                    "geometry": "true",
-                    "attribute": "true",
-                    "size": "5",
-                },
-                headers={"Referer": domain + "/", "User-Agent": "Mozilla/5.0"},
-                timeout=8,
-            )
-            if r.status_code == 200:
-                d = r.json()
-                resp_obj = d.get("response") if isinstance(d, dict) else None
-                if (resp_obj or {}).get("status") == "OK":
-                    feats = (((resp_obj.get("result") or {}).get("featureCollection") or {}).get("features")) or []
-                    if feats:
-                        feat = feats[0]
-                        props = feat.get("properties") or {}
-                        pnu = str(props.get("pnu") or "")
-                        jibun = str(props.get("jibun") or "")
-                        addr = str(props.get("addr") or addr)
-                        polygons = _geojson_polygons_to_latlng(feat.get("geometry"))
-        except Exception:
-            pass
-    return jsonify(ok=True, address=addr, lat=lat, lng=lng, pnu=pnu, jibun=jibun, polygons=polygons, source=src)
+        r = requests.get(
+            "https://api.vworld.kr/req/data",
+            params={
+                "service": "data",
+                "request": "GetFeature",
+                "data": "LP_PA_CBND_BUBUN",
+                "key": key,
+                "domain": domain,
+                "geomFilter": f"POINT({lng} {lat})",
+                "crs": "EPSG:4326",
+                "format": "json",
+                "geometry": "true",
+                "attribute": "true",
+                "size": "5",
+            },
+            headers={"Referer": domain + "/", "User-Agent": "Mozilla/5.0"},
+            timeout=8,
+        )
+        if r.status_code == 200:
+            d = r.json()
+            resp_obj = d.get("response") if isinstance(d, dict) else None
+            if (resp_obj or {}).get("status") == "OK":
+                feats = (((resp_obj.get("result") or {}).get("featureCollection") or {}).get("features")) or []
+                if feats:
+                    feat = feats[0]
+                    props = feat.get("properties") or {}
+                    out["pnu"] = str(props.get("pnu") or "")
+                    out["jibun"] = str(props.get("jibun") or "")
+                    out["addr"] = str(props.get("addr") or "")
+                    out["polygons"] = _geojson_polygons_to_latlng(feat.get("geometry"))
+    except Exception:
+        pass
+    return out
 
 
 @app.get("/api/manager/geocode")

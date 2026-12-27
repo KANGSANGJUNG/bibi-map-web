@@ -2786,3 +2786,79 @@ html[data-view-mode="pc"] .modal-card,
 .map-radius-badge { position:absolute; left:12px; top:46px; bottom:auto; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:var(--surface); border:1px solid var(--border); color:var(--ink); font-size:11px; font-weight:800; line-height:1.3; box-shadow:var(--shadow); z-index:6; pointer-events:none; white-space:nowrap; }
 .map-radius-badge[hidden] { display:none; }
 .map-radius-swatch { display:inline-block; width:16px; height:0; border-top:2px dashed var(--accent); }
+
+/* ── [2026.12.27.11] 세금 계산 버튼 · 표준 세로 산출표 · 위치 확인 임시 핀 ─────────── */
+.sidebar-foot-btns { display:flex; gap:6px; width:100%; align-items:stretch; }
+.sidebar-foot-btns .btn { min-height:38px; padding:0 8px; font-size:12.5px; white-space:nowrap; }
+#feasibilityNotice { flex:1 1 100%; }
+.modal-card.feas-modal.tax-modal { width:min(820px, 96vw); max-width:96vw; height:86vh; }
+.tax-wrap { font-size:12.5px; line-height:1.55; color:var(--ink); }
+.tax-wrap #taxTabs { margin-bottom:8px; }
+.tax-disclaimer { font-size:11px; font-weight:700; color:var(--amber-ink, #92400e); background:var(--amber-soft, rgba(245,158,11,.14)); border:1px solid rgba(245,158,11,.4); border-radius:8px; padding:6px 9px; margin:4px 0 10px; word-break:keep-all; }
+.tax-field-grid { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin-bottom:8px; }
+.tax-field { display:flex; flex-direction:column; gap:3px; font-size:11px; font-weight:700; color:var(--ink-muted); min-width:0; }
+.tax-field small { font-weight:600; opacity:.85; }
+.tax-field input, .tax-field select { min-height:32px; padding:4px 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--ink); font-size:12.5px; font-weight:700; width:100%; box-sizing:border-box; }
+.tax-check { display:flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700; color:var(--ink); align-self:end; padding-bottom:6px; word-break:keep-all; }
+.tax-reg-note { font-size:11px; color:var(--ink-muted); background:var(--surface-alt); border:1px dashed var(--border); border-radius:8px; padding:6px 9px; margin-bottom:8px; word-break:keep-all; line-height:1.5; }
+.tax-owner-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0 4px; }
+.tax-owner-note { font-size:10.5px; color:var(--ink-muted); font-weight:600; }
+.tax-owner-scroll { overflow-x:auto; border:1px solid var(--border); border-radius:8px; }
+.tax-owner-table { border-collapse:collapse; width:100%; min-width:720px; font-size:11.5px; }
+.tax-owner-table th { background:var(--surface-alt); color:var(--ink-muted); font-size:10.5px; font-weight:800; padding:5px 6px; text-align:left; white-space:nowrap; }
+.tax-owner-table td { padding:4px 5px; border-top:1px solid var(--border); }
+.tax-owner-table input, .tax-owner-table select { width:100%; min-width:0; box-sizing:border-box; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--ink); padding:4px 6px; font-size:11.5px; font-weight:700; }
+.tax-owner-table td:nth-child(1) { min-width:74px; }
+.tax-owner-table td:nth-child(2) { min-width:58px; }
+.tax-owner-table td:nth-child(3) { min-width:72px; }
+.tax-owner-table td:nth-child(4) { min-width:124px; }
+.tax-owner-table td:nth-child(5), .tax-owner-table td:nth-child(6) { min-width:86px; }
+.tax-row-del { border:1px solid rgba(239,68,68,.45); background:rgba(239,68,68,.10); color:#ef4444; border-radius:6px; width:24px; height:24px; font-weight:800; cursor:pointer; }
+.tax-owner-add { margin:6px 0 4px; min-height:30px; font-size:11.5px; padding:0 10px; }
+#taxResult { margin-top:10px; }
+.tax-ratio-line { font-size:11px; color:var(--ink-muted); font-weight:700; margin-bottom:6px; }
+.tax-badge { font-size:11px; font-weight:700; border-radius:8px; padding:5px 8px; margin-bottom:5px; line-height:1.5; word-break:keep-all; }
+.tax-badge.warn { color:var(--amber-ink, #92400e); background:var(--amber-soft, rgba(245,158,11,.14)); border:1px solid rgba(245,158,11,.45); }
+.tax-badge.ok { color:#059669; background:rgba(16,185,129,.10); border:1px solid rgba(16,185,129,.4); }
+.tax-table-scroll { overflow-x:auto; border:1px solid var(--border); border-radius:10px; }
+.tax-table { width:100%; border-collapse:collapse; font-size:12px; }
+.tax-table th, .tax-table td { padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:middle; }
+.tax-table thead th { background:var(--surface-alt); font-size:11px; color:var(--ink-muted); text-align:right; }
+.tax-table thead th:first-child { text-align:left; }
+.tax-table tbody th { text-align:left; font-weight:700; color:var(--ink); font-size:11.5px; word-break:keep-all; }
+.tax-table tbody th small { display:block; font-weight:600; color:var(--ink-muted); font-size:10px; }
+.tax-table td.num { text-align:right; font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.tax-table td small { display:block; font-weight:600; color:var(--ink-muted); font-size:10px; white-space:normal; }
+.tax-table tr.sub th, .tax-table tr.sub td { background:var(--surface-alt); }
+.tax-table tr.total th, .tax-table tr.total td { background:rgba(37,99,235,.12); color:var(--accent); font-size:13px; font-weight:900; border-bottom:0; }
+.tax-after { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:10px; padding:10px 12px; border-radius:10px; background:var(--surface-alt); border:1.5px solid var(--heading, #1E3A5F); }
+.tax-after span { display:block; font-size:12px; font-weight:800; color:var(--ink); }
+.tax-after small { font-size:10.5px; color:var(--ink-muted); font-weight:600; }
+.tax-after strong { font-size:17px; font-weight:900; color:var(--heading, #1E3A5F); white-space:nowrap; }
+.tax-summary-line { font-size:11px; color:var(--ink-muted); font-weight:700; margin-top:7px; line-height:1.55; word-break:keep-all; }
+.tax-empty { padding:18px 10px; text-align:center; color:var(--ink-muted); font-weight:700; font-size:12px; border:1px dashed var(--border); border-radius:10px; }
+.tax-law { margin-top:10px; font-size:11px; color:var(--ink-muted); }
+.tax-law summary { cursor:pointer; font-weight:800; color:var(--ink); }
+.tax-law ul { margin:6px 0 0; padding-left:16px; line-height:1.6; }
+.tax-law li { margin-bottom:3px; word-break:keep-all; }
+.tax-law-note { margin-top:6px; line-height:1.55; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tax-badge.warn { color:#fcd34d; }
+  :root:not([data-theme="light"]) .tax-after strong { color:#fcd34d; }
+}
+:root[data-theme="dark"] .tax-badge.warn { color:#fcd34d; }
+:root[data-theme="dark"] .tax-after strong { color:#fcd34d; }
+@media (max-width: 640px) {
+  .tax-field-grid { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .tax-after { flex-direction:column; align-items:flex-start; }
+  .tax-after strong { font-size:16px; }
+  .modal-card.feas-modal.tax-modal { width:96vw !important; max-width:96vw; height:88vh !important; resize:none; }
+}
+
+/* [2026.12.27.11] 새 위치 확인 중 임시 핀 */
+.kakao-temp-pin { position:relative; display:flex; flex-direction:column; align-items:center; pointer-events:none; }
+.kakao-temp-pin .ktp-pulse { position:absolute; top:0; left:50%; width:34px; height:34px; margin-left:-17px; border-radius:50%; background:rgba(37,99,235,.28); animation:ktpPulse 1.1s ease-out infinite; }
+.kakao-temp-pin .ktp-dot { position:relative; width:26px; height:26px; display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 3px 6px rgba(15,23,42,.35)); }
+.kakao-temp-pin .ktp-dot svg { width:26px; height:26px; display:block; }
+.kakao-temp-pin .ktp-label { position:relative; margin-top:2px; padding:1px 7px; border-radius:999px; background:rgba(37,99,235,.92); color:#fff; font-size:10px; font-weight:800; white-space:nowrap; box-shadow:0 2px 6px rgba(15,23,42,.25); }
+@keyframes ktpPulse { 0% { transform:scale(.6); opacity:.75; } 100% { transform:scale(1.7); opacity:0; } }

@@ -817,6 +817,44 @@ def _reg_mark_cancelled(entries):
     return entries
 
 
+def _reg_owner_cause(txt):
+    """[2026.12.27.11] 갑구 소유권 변동 원인(매매·증여·상속·신축)과 그 원인 연월일.
+    세금 계산(세금 계산 탭)의 이월과세·보유기간 자동 반영에 쓴다."""
+    t = str(txt or "")
+    best = None
+    for kw in ("매매", "증여", "상속", "신축", "원시취득"):
+        i = t.find(kw)
+        if i >= 0 and (best is None or i < best[0]):
+            best = (i, kw)
+    if not best:
+        return "", ""
+    kw = best[1]
+    cause = "신축" if kw in ("신축", "원시취득") else kw
+    before = t[:best[0]]
+    ds = _reg_dates(before)
+    cause_date = ds[-1][1][:10] if ds else ""
+    return cause, cause_date
+
+
+def _reg_owner_price(txt):
+    """[2026.12.27.11] 갑구 소유권 변동 문구에 거래가액이 적혀 있으면 금액(원)을 뽑는다."""
+    t = str(txt or "")
+    pats = (
+        r"거래가액\s*(?:금)?\s*([\d,]{4,})\s*원",
+        r"매매(?:대금|가액)\s*(?:금)?\s*([\d,]{4,})\s*원",
+        r"증여(?:재산)?가액\s*(?:금)?\s*([\d,]{4,})\s*원",
+        r"금\s*([\d,]{5,})\s*원",
+    )
+    for pat in pats:
+        m = re.search(pat, t)
+        if not m:
+            continue
+        digits = re.sub(r"\D", "", m.group(1))
+        if digits:
+            return int(digits), re.sub(r"\s+", " ", m.group(0)).strip()
+    return None, ""
+
+
 def _reg_parse_owners(block):
     owners = []
     for e in _reg_entries(block):
@@ -834,12 +872,18 @@ def _reg_parse_owners(block):
         ms = re.search(r"지분\s*([0-9]+\s*/\s*[0-9]+)", txt)
         if ms:
             share = re.sub(r"\s+", "", ms.group(1))
+        cause, cause_date = _reg_owner_cause(txt)
+        price, price_text = _reg_owner_price(txt)
         owners.append({
             "name": name,
             "changed_at": ds[0][1][:10] if ds else "",
             "share": share,
             "rank": e.get("rank") or "",
             "is_share": "공유자" in txt,
+            "cause": cause,
+            "cause_date": cause_date,
+            "price": price,
+            "price_text": price_text,
         })
     return owners
 

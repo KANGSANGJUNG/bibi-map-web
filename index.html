@@ -20,19 +20,19 @@
 })();
 </script>
 <title>비비맵 - 매물분석</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.10">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.10">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.10">
-<link rel="manifest" href="/manifest.json?v=2026.12.27.10">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.11">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.11">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.11">
+<link rel="manifest" href="/manifest.json?v=2026.12.27.11">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
-<link rel="stylesheet" href="/map.css?v=2026.12.27.10">
+<link rel="stylesheet" href="/map.css?v=2026.12.27.11">
 </head>
 <body>
 <div class="app-shell">
   <header class="cm-header">
     <div class="cm-brand" style="gap:9px;">
-      <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.10" alt="비비맵" width="30" height="30">
+      <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.11" alt="비비맵" width="30" height="30">
       <span style="font-size:17px;font-weight:900;letter-spacing:-0.03em;">비비맵 <span style="font-size:13px;font-weight:600;color:var(--ink-muted);letter-spacing:-0.01em;">- 매물분석</span></span>
     </div>
     <div class="cm-header-tools">
@@ -76,7 +76,10 @@
       <div class="sidebar-body" id="sidebarBody"></div>
 
       <div class="sidebar-foot">
-        <button type="button" class="btn btn-primary" id="btnFeasibility" style="width:100%;">📊 사업성 분석</button>
+        <div class="sidebar-foot-btns">
+          <button type="button" class="btn btn-primary" id="btnFeasibility" style="flex:1;min-width:0;">📊 사업성 분석</button>
+          <button type="button" class="btn btn-outline" id="btnTaxCalc" style="flex:1;min-width:0;" title="양도소득세 · 취득세 계산">🧮 세금 계산</button>
+        </div>
         <div id="feasibilityNotice" class="lp-note" style="display:none;margin:0;text-align:center;line-height:1.45;word-break:keep-all;"></div>
       </div>
     </aside>
@@ -142,23 +145,23 @@
   <div class="lookup-steps" id="lookupSteps">
     <div class="lookup-step" data-step="0">
       <span class="lookup-step-dot">1</span>
-      <span>주소·좌표 확인</span>
-      <span class="lookup-step-detail">지오코딩</span>
+      <span>① 좌표 · 필지 경계</span>
+      <span class="lookup-step-detail">지오코딩 · 필지 경계</span>
     </div>
     <div class="lookup-step" data-step="1">
       <span class="lookup-step-dot">2</span>
-      <span>토지이음·건축물대장</span>
-      <span class="lookup-step-detail">공시지가·용도</span>
+      <span>② 토지 · 건축물대장</span>
+      <span class="lookup-step-detail">공시지가 · 용도지역 · 건축물대장</span>
     </div>
     <div class="lookup-step" data-step="2">
       <span class="lookup-step-dot">3</span>
-      <span>실거래·주변 시세·매물</span>
-      <span class="lookup-step-detail">통합 집계</span>
+      <span>③ 실거래 · 매물</span>
+      <span class="lookup-step-detail">실거래 · 유사거래 · 매물 집계</span>
     </div>
     <div class="lookup-step" data-step="3">
       <span class="lookup-step-dot">4</span>
-      <span>추정가·필지 경계 표시</span>
-      <span class="lookup-step-detail">지도 반영</span>
+      <span>④ 추정가 정리</span>
+      <span class="lookup-step-detail">비교사례 추정가 · 지도 반영</span>
     </div>
   </div>
 </div>
@@ -203,6 +206,6 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/map.js?v=2026.12.27.10"></script>
+<script src="/map.js?v=2026.12.27.11"></script>
 </body>
 </html>
