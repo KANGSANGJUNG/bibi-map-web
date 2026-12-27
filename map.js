@@ -5982,16 +5982,17 @@ const TaxCalc = (() => {
       const cost = Math.max(0, Math.round(Number(o.acquisitionCost) || 0));
       const expense = Math.max(0, Math.round(Number(o.expense) || 0));
       const gain = sale - cost - expense;
-      const years = yearsBetween(o.acquireDate, saleDate);
-      const months = monthsBetween(o.acquireDate, saleDate);
-      const ratePct = ltcgRate(years);
+      const hasDate = !!parseDate(o.acquireDate);
+      const years = hasDate ? yearsBetween(o.acquireDate, saleDate) : 0;
+      const months = hasDate ? monthsBetween(o.acquireDate, saleDate) : 0;
+      const ratePct = hasDate ? ltcgRate(years) : 0;
       const ltcg = gain > 0 ? Math.floor(gain * ratePct / 100) : 0;
       const income = gain - ltcg;
       const basic = Math.min(BASIC_DEDUCTION, Math.max(0, income));
       const taxable = Math.max(0, income - basic);
       let shortTermRate = 0;
-      if (years < 1) shortTermRate = isHouse ? 70 : 50;
-      else if (years < 2) shortTermRate = isHouse ? 60 : 40;
+      if (hasDate && years < 1) shortTermRate = isHouse ? 70 : 50;
+      else if (hasDate && years < 2) shortTermRate = isHouse ? 60 : 40;
       const t = incomeTax(taxable, shortTermRate ? { shortTermRate: shortTermRate } : null);
       const localTax = Math.round(t.tax * 0.1);  // 지방세법 제103조의3①·제92조① (소득세액의 10%)
       const totalTax = t.tax + localTax;
@@ -5999,7 +6000,7 @@ const TaxCalc = (() => {
       const carryover = cause === "증여" && months < 120;  // 10년 이내 증여 → 이월과세
       rows.push({
         name: o.name || "", shareFrac: frac, sharePct: frac * 100, sale: sale, cost: cost, expense: expense, gain: gain,
-        acquireDate: o.acquireDate || "", years: years, months: months, ltcgRate: ratePct, ltcg: ltcg, income: income,
+        acquireDate: o.acquireDate || "", hasDate: hasDate, years: years, months: months, ltcgRate: ratePct, ltcg: ltcg, income: income,
         basic: basic, taxable: taxable, taxRate: t.rate, taxDeduction: t.deduction, shortTermRate: shortTermRate,
         tax: t.tax, localTax: localTax, totalTax: totalTax, cause: cause, carryover: carryover,
         carryoverLeft: carryover ? Math.max(0, 10 - Math.floor(months / 12)) : 0,
@@ -6241,7 +6242,7 @@ function taxTransferResultHtmlSafe() {
     row("= 양도차익", r => cell(val(r, "gain")), "sub"),
     row("− 장기보유특별공제", r => (r.__total
       ? cell(res.totals.ltcg)
-      : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.ltcg))}<br><small>보유 ${r.years}년·${r.ltcgRate}%</small></td>`)),
+      : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.ltcg))}<br><small>${r.hasDate ? `보유 ${r.years}년·${r.ltcgRate}%` : "취득일 입력 시 자동 계산"}</small></td>`)),
     row("= 양도소득금액", r => cell(val(r, "income")), "sub"),
     row("− 기본공제", r => (r.__total ? cell(res.totals.basic) : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.basic))}<br><small>250만원 인별</small></td>`)),
     row("= 과세표준", r => cell(val(r, "taxable")), "sub"),
@@ -6249,7 +6250,7 @@ function taxTransferResultHtmlSafe() {
       ? `<td class="num">—</td>`
       : (r.shortTermRate
         ? `<td class="num">${r.shortTermRate}%<br><small>보유 ${r.years}년 미만 단기세율</small></td>`
-        : `<td class="num">${r.taxRate}%<br><small>누진공제 ${Math.round(r.taxDeduction / 10000).toLocaleString()}만원</small></td>`))),
+        : `<td class="num">${r.taxRate}%<br><small>${r.taxDeduction ? `누진공제 ${Math.round(r.taxDeduction / 10000).toLocaleString()}만원` : "기본세율"}</small></td>`))),
     row("= 산출세액 (국세)", r => cell(val(r, "tax")), "sub"),
     row("+ 지방소득세 (10%)", r => cell(val(r, "localTax"))),
     row("= 총 납부예상세액", r => cell(val(r, "totalTax")), "total"),
