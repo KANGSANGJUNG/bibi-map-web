@@ -5434,7 +5434,7 @@ function feasLoanCalc(fp, st, feasTab) {
 }
 function renderFeasLoanResultHtml(fp, st, feasTab) {
   const c = feasLoanCalc(fp, st, feasTab);
-  const mw = v => fmtKoreanWonMan(Math.round(Number(v) || 0));
+  const mw = v => { const n = Math.round(Number(v) || 0); return (n < 0 ? "-" : "") + fmtKoreanWonMan(Math.abs(n)); };
   const pctTxt = v => (v === null || v === undefined || !isFinite(v)) ? "-" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
   const row = (k, v, cls) => `<div class="fl-res-row${cls ? " " + cls : ""}"><span>${k}</span><b>${v}</b></div>`;
   return `

@@ -381,9 +381,10 @@
     var out = [];
     parts.forEach(function (t) {
       var s = t.replace(STOP_RE, "");
+      // [2026.12.27.12 보정] "뭐야·있나요" 같은 의문사만 있는 말은 토큰에서 뺀다(엉뚱한 문서 매칭 방지)
       if (s && s.length >= 1) out.push(s);
-      if (s !== t && t.length >= 2) out.push(t);
     });
+    if (!out.length) out = parts.slice();
     // 중복 제거
     var seen = {};
     return out.filter(function (t) { return seen[t] ? false : (seen[t] = 1); });
@@ -627,13 +628,17 @@
       var top = hits[0].it;
       html = answerCardHtml(top);
       if (hits.length > 1) {
-        var alt = hits.slice(1, 4).map(function (h) {
+        var seenQ = {};
+        seenQ[top.q] = 1;
+        (top.follow || []).forEach(function (f) { seenQ[f] = 1; });
+        var altHits = hits.slice(1).filter(function (h) { return !seenQ[h.it.q] && !seenQ[h.it.title]; });
+        var alt = altHits.slice(0, 2).map(function (h) {
           return '<button type="button" class="hb-chip hb-chip-inline" data-hbask="' + esc(h.it.q) + '">' + esc(h.it.title) + "</button>";
         }).join("");
-        html += '<div class="hb-related hb-alt"><span class="hb-related-lbl">관련 도움말</span>' + alt + "</div>";
+        if (alt) html += '<div class="hb-related hb-alt"><span class="hb-related-lbl">관련 도움말</span>' + alt + "</div>";
       }
       // 후속 추천 칩
-      var fu = (top.follow || []).concat(hits.slice(1, 2).map(function (h) { return h.it.q; }));
+      var fu = (top.follow || []).concat(hits.slice(1, 2).filter(function (h) { return (top.follow || []).indexOf(h.it.q) === -1; }).map(function (h) { return h.it.q; }));
       setChips(fu.slice(0, 4));
     } else {
       html = fallbackHtml(q);
