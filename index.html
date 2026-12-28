@@ -20,25 +20,26 @@
 })();
 </script>
 <title>비비맵 - 매물분석</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.29.1">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.29.1">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.29.1">
-<link rel="manifest" href="/manifest.json?v=2026.12.29.1">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.29.2">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.29.2">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.29.2">
+<link rel="manifest" href="/manifest.json?v=2026.12.29.2">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/common_modal.css?v=2026.12.29.1">
-<link rel="stylesheet" href="/map.css?v=2026.12.29.1">
-<link rel="stylesheet" href="/registry_ui.css?v=2026.12.29.1">
-<link rel="stylesheet" href="/report_ui.css?v=2026.12.29.1">
-<link rel="stylesheet" href="/help_bot.css?v=2026.12.29.1">
+<link rel="stylesheet" href="/common_modal.css?v=2026.12.29.2">
+<link rel="stylesheet" href="/map.css?v=2026.12.29.2">
+<link rel="stylesheet" href="/registry_ui.css?v=2026.12.29.2">
+<link rel="stylesheet" href="/report_ui.css?v=2026.12.29.2">
+<link rel="stylesheet" href="/deck_ui.css?v=2026.12.29.2">
+<link rel="stylesheet" href="/help_bot.css?v=2026.12.29.2">
 </head>
 <body>
 <div class="app-shell">
   <header class="cm-header">
     <div class="cm-brand" style="gap:9px;">
-      <img class="brand-logo" src="/icons/logo.png?v=2026.12.29.1" alt="비비맵" width="30" height="30">
+      <img class="brand-logo" src="/icons/logo.png?v=2026.12.29.2" alt="비비맵" width="30" height="30">
       <span style="font-size:17px;font-weight:900;letter-spacing:-0.03em;">비비맵 <span style="font-size:13px;font-weight:600;color:var(--ink-muted);letter-spacing:-0.01em;">- 매물분석</span></span>
     </div>
     <div class="cm-header-tools">
@@ -84,13 +85,9 @@
       <div class="sidebar-body" id="sidebarBody"></div>
 
       <div class="sidebar-foot">
-        <!-- [2026.12.28.1] 분석 리포트(PPT형 PDF) · 30일 임시 보관함 · 이 필지로 매물 등록 -->
+        <!-- [2026.12.29.2] 사업성 분석 + 분석 리포트 통합(3단계 · 6종 목적 · 3D 매스 · PPT 리포트) · 보관함은 창 상단 탭 -->
         <div class="sidebar-foot-btns">
-          <button type="button" class="btn btn-primary" id="btnAnalysisReport" style="flex:1;min-width:0;" title="PPT형 PDF 분석 리포트 (대상 6종)">📊 분석 리포트</button>
-          <button type="button" class="btn btn-outline" id="btnReportVaultTop" style="flex:1;min-width:0;" title="30일 임시 보관함">📁 리포트 보관함</button>
-        </div>
-        <div class="sidebar-foot-btns">
-          <button type="button" class="btn btn-primary" id="btnFeasibility" style="flex:1;min-width:0;">📊 사업성 분석</button>
+          <button type="button" class="btn btn-primary" id="btnFeasibility" style="flex:1.4;min-width:0;" title="분석 · 사업성 · PPT 리포트 (목적 6종 · 3D 매스 · 자동 분할)">📊 분석 · 리포트</button>
           <button type="button" class="btn btn-outline" id="btnTaxCalc" style="flex:1;min-width:0;" title="양도소득세 · 취득세 계산">🧮 세금 계산</button>
         </div>
         <div class="sidebar-foot-btns">
@@ -240,9 +237,11 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/registry_ui.js?v=2026.12.29.1"></script>
-<script src="/report_ui.js?v=2026.12.29.1"></script>
-<script src="/map.js?v=2026.12.29.1"></script>
-<script src="/help_bot.js?v=2026.12.29.1"></script>
+<script src="/registry_ui.js?v=2026.12.29.2"></script>
+<script src="/report_ui.js?v=2026.12.29.2"></script>
+<script src="/common_modal.js?v=2026.12.29.2"></script>
+<script src="/deck_ui.js?v=2026.12.29.2"></script>
+<script src="/map.js?v=2026.12.29.2"></script>
+<script src="/help_bot.js?v=2026.12.29.2"></script>
 </body>
 </html>

@@ -4171,8 +4171,10 @@ function ensureLandPlan(pnu, p) {
       LAND_PLAN.loading[pnu] = false;
       if (LAND_PLAN.prom) LAND_PLAN.prom[pnu] = null;
       if (appState.dtab === "land" && (activeParcel().pnu || "") === pnu) renderSidebar();
-      if (appState.feasibilityModalPnu === pnu && document.getElementById("infoModal").classList.contains("open")) {
-        openFeasibilityModal(activeParcel());
+      if (window.DeckUI && window.DeckUI.isOpen && window.DeckUI.isOpen()) {
+        try { window.DeckUI.refreshData(); } catch (e) {}
+      } else if (appState.feasibilityModalPnu === pnu && document.getElementById("infoModal").classList.contains("open")) {
+        openLegacyFeasibilityModal(activeParcel());
       }
     });
   LAND_PLAN.prom[pnu] = prom;
@@ -7035,8 +7037,10 @@ function setAreaUnit(unit) {
   const modal = document.getElementById("infoModal");
   const modalOpen = modal && modal.classList.contains("open");
   const pnu = activeParcel().pnu || "";
-  if (modalOpen && pnu && appState.feasibilityModalPnu === pnu) {
-    openFeasibilityModal(activeParcel());
+  if (window.DeckUI && window.DeckUI.isOpen && window.DeckUI.isOpen()) {
+    try { window.DeckUI.refreshData(); } catch (e) {}
+  } else if (modalOpen && pnu && appState.feasibilityModalPnu === pnu) {
+    openLegacyFeasibilityModal(activeParcel());
   }
   if (modalOpen && _valInfoOpenPnu !== null) refreshOpenValInfo();
   if (compMap.open) renderCompMapBody(activeParcel(), compMap.idx);
@@ -7524,8 +7528,11 @@ function ensureFeasMortgageRates() {
     .finally(() => {
       FeasLoans.ratesLoading = false;
       try {
-        const modal = document.getElementById("infoModal");
-        if (modal && modal.classList.contains("open") && document.getElementById("feasLoanSection")) openFeasibilityModal(activeParcel());
+        if (window.DeckUI && window.DeckUI.isOpen && window.DeckUI.isOpen()) { window.DeckUI.refreshData(); }
+        else {
+          const modal = document.getElementById("infoModal");
+          if (modal && modal.classList.contains("open") && document.getElementById("feasLoanSection")) openLegacyFeasibilityModal(activeParcel());
+        }
       } catch (e) {}
     });
 }
@@ -7591,7 +7598,7 @@ function bindFeasLoanEvents(p, dObj) {
   }));
 }
 
-function openFeasibilityModal(p) {
+function openLegacyFeasibilityModal(p) {
   /* [2026.12.27.11] 도로 필지 등 제외 대상은 사업성 계산 없이 제외 안내만 표시 */
   const _ex0 = (p && p.feasibilityExcluded && p.feasibilityExcluded.text) ? p.feasibilityExcluded : feasibilityExclusion(p);
   if (_ex0 && _ex0.text) {
@@ -7682,6 +7689,15 @@ function openFeasibilityModal(p) {
   }
 }
 
+/* [2026.12.29.2] 사업성 분석 + 분석 리포트 통합 창 — DeckUI(목적 6종 · 3칸 비교 · 3D 매스 · PPT 리포트)로 연결.
+   기존 openLegacyFeasibilityModal 은 모듈 미로드 시에만 폴백. */
+function openFeasibilityModal(p) {
+  if (window.DeckUI && typeof window.DeckUI.open === "function") {
+    try { return window.DeckUI.open(p || activeParcel()); } catch (e) { try { console.warn("[DeckUI]", e); } catch (e2) {} }
+  }
+  return openLegacyFeasibilityModal(p);
+}
+
 document.getElementById("btnFeasibility").addEventListener("click", () => {
   openFeasibilityModal(activeParcel());
 });
@@ -7706,6 +7722,7 @@ if (_navNoticeBtn) _navNoticeBtn.addEventListener("click", () => {
 let modalPrevState = null;
 
 function closeInfoModal() {
+  try { if (window.DeckUI && window.DeckUI.isOpen && window.DeckUI.isOpen()) window.DeckUI.onModalClose(); } catch (e) {}
   appState.modalEscClose = false;
   const _restoreLock = appState.modalCloseLock;
   appState.modalCloseLock = false;
@@ -7726,7 +7743,7 @@ function closeInfoModal() {
   if (fMx) { fMx.style.display = "none"; fMx.textContent = "⤢ 최대화"; fMx.onclick = null; }
   const fCard = document.querySelector("#infoModal .modal-card");
   if (fCard) {
-    fCard.classList.remove("feas-modal", "feas-max", "tax-modal");
+    fCard.classList.remove("feas-modal", "feas-max", "tax-modal", "deck-modal", "deck-max");
     if (!appState.roadviewModalOpen) { fCard.style.width = ""; fCard.style.height = ""; fCard.style.transform = ""; fCard.dataset.dragX = ""; fCard.dataset.dragY = ""; }
   }
   if (appState.roadviewModalOpen) {
@@ -7737,6 +7754,8 @@ function closeInfoModal() {
     const card = document.querySelector("#infoModal .modal-card");
     if (card) { card.classList.remove("rv-modal", "rv-max"); card.style.width = ""; card.style.height = ""; card.style.position = ""; }
   }
+  const mcEl = document.getElementById("modalContent");
+  if (mcEl) mcEl.classList.remove("deck-hosting");
   document.getElementById("infoModal").classList.remove("open");
 }
 
@@ -8088,8 +8107,10 @@ function mapRegistryAfterAnalyzed(p, reg, prefix) {
     renderTaxModal(p);
     if (typeof RegistryUI !== "undefined") RegistryUI.setHint("taxReg", okHint, hintColor);
   }
-  if (feasOpen) {
-    openFeasibilityModal(p);
+  if (window.DeckUI && window.DeckUI.isOpen && window.DeckUI.isOpen()) {
+    try { window.DeckUI.refreshData(); } catch (e) {}
+  } else if (feasOpen) {
+    openLegacyFeasibilityModal(p);
     if (typeof RegistryUI !== "undefined") RegistryUI.setHint("feasReg", okHint, hintColor);
   }
   showBibiToast((reg && reg.parsed) ? "등기부 PDF를 분석했어요! (서버 저장 안 함)" : (((reg && reg.warnings && reg.warnings[0]) || "분석 완료")));
@@ -11537,6 +11558,7 @@ async function mapFetchLookupForReport(q) {
 function openMapReportModal() {
   const p = activeParcel();
   if (!p) return;
+  if (window.DeckUI && typeof window.DeckUI.open === "function") { try { return window.DeckUI.open(p); } catch (e) {} }
   if (!window.ReportUI) { showBibiToast("리포트 모듈을 불러오지 못했어요. 새로고침 후 다시 시도해 주세요."); return; }
   ensureMapOfficeSettings();
   const sv = (typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
@@ -11594,6 +11616,75 @@ function mapAddListingFromCurrent() {
     },
   });
 })();
+/* ══════════════════════════════════════════════════════════════════════
+ * [2026.12.29.2] 매물분석(/map) — 분석 · 사업성 · 리포트 통합 모듈(DeckUI) 연결
+ * ══════════════════════════════════════════════════════════════════════ */
+(function configureDeckUI() {
+  if (!window.DeckUI) return;
+  window.DeckUI.configure({
+    toast: (msg) => showBibiToast(msg),
+    confirm: (msg, opts) => (typeof bibiConfirm === "function" ? bibiConfirm(msg, opts || {}) : Promise.resolve(window.confirm(msg))),
+    activeParcel: () => activeParcel(),
+    openModal: (title, html) => openModal(title, html),
+    exclusionOf: (p) => ((p && p.feasibilityExcluded && p.feasibilityExcluded.text) ? p.feasibilityExcluded : feasibilityExclusion(p)),
+    openExcluded: (p, ex) => {
+      openModal(`사업성 분석 · ${(p && p.jibun) || ""}`, `<div class="info-card"><div class="lp-warn">${escapeHtml((ex && ex.text) || "사업성 분석 대상이 아닙니다.")}</div></div>`);
+      appState.modalCloseLock = true;
+      const card = document.querySelector("#infoModal .modal-card");
+      if (card) { card.classList.remove("deck-modal", "deck-max"); card.classList.add("feas-modal"); }
+    },
+    getLandPlan: (pnu) => (pnu && LAND_PLAN.cache[pnu]) || null,
+    getLandPlanError: (pnu) => (pnu && LAND_PLAN.error[pnu]) || "",
+    isLandPlanLoading: (pnu) => !!(pnu && LAND_PLAN.loading[pnu]),
+    ensureLandPlan: (pnu, p) => ensureLandPlan(pnu, p),
+    ensureAct: (pnu, p) => new Promise((resolve) => {
+      try { ensureLandAct(pnu, p); } catch (e) {}
+      let n = 0;
+      const iv = setInterval(() => {
+        n += 1;
+        if (LAND_ACT.cache[pnu] || LAND_ACT.error[pnu] || !LAND_ACT.loading[pnu] || n > 40) { clearInterval(iv); resolve(); }
+      }, 150);
+    }),
+    getActItems: (p) => {
+      const pnu = String((p && p.pnu) || "").trim();
+      const d = pnu && LAND_ACT.cache[pnu];
+      return (d && Array.isArray(d.items)) ? d.items : [];
+    },
+    getParcelPolygons: (p) => {
+      try {
+        const L = appState.lastLookup;
+        const pnu = String((p && p.pnu) || "").trim();
+        const lastPnu = String((L && L.data && (L.data.store_pnu || (L.data.place && L.data.place.pnu) || L.data.pnu)) || "").trim();
+        if (L && L.data && Array.isArray(L.data.polygons) && L.data.polygons.length && (!pnu || !lastPnu || pnu === lastPnu)) return L.data.polygons;
+      } catch (e) {}
+      return (p && Array.isArray(p.polygons)) ? p.polygons : [];
+    },
+    getRegistry: (p) => {
+      const pp = (p && p._parcel) || p || activeParcel();
+      const sv = (pp && typeof loadMapRegistry === "function") ? loadMapRegistry(pp) : null;
+      return sv ? (sv.summary || null) : null;
+    },
+    ensureMortgageRates: () => { try { ensureFeasMortgageRates(); } catch (e) {} },
+    getRatesAvg: () => {
+      try { const r = FeasLoans.rates; return (r && r.ok && r.summary) ? (Number(r.summary.avg) || 0) : 0; } catch (e) { return 0; }
+    },
+    ensureOffice: () => { try { ensureMapOfficeSettings(); } catch (e) {} },
+    getSettings: () => appState.officeSettings || {},
+    getUser: () => appState.me || {},
+    listingOf: (p) => mapParcelToListing(p || activeParcel()),
+    openAddListing: (opts) => {
+      const qs = "manager?add=1&addr=" + encodeURIComponent(opts.address || "") +
+        "&pnu=" + encodeURIComponent(opts.pnu || "") + "&report=" + encodeURIComponent(opts.reportId || "");
+      let w = null;
+      try { w = window.open(qs, "bibi_manager"); } catch (e) {}
+      if (!w) { try { location.href = qs; } catch (e) {} }
+    },
+    openRegistry: (it, addr) => {
+      if (typeof openIrosWithAddress === "function") openIrosWithAddress(addr || (it && it.address) || mapReportPnu() || "");
+    },
+  });
+})();
+
 (function bindMapReportButtons() {
   const b1 = document.getElementById("btnAnalysisReport");
   if (b1) b1.addEventListener("click", openMapReportModal);

@@ -1915,6 +1915,37 @@ def report_ui_css():
     return resp
 
 
+# ── [2026.12.29.2] 분석 · 사업성 · 리포트 통합 모듈(매물분석 전용) + 로컬 Three.js 번들 ──
+@app.get("/common_modal.js")
+def common_modal_js():
+    resp = make_response(send_from_directory(BASE_DIR, "common_modal.js", mimetype="application/javascript"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/deck_ui.js")
+def deck_ui_js():
+    resp = make_response(send_from_directory(BASE_DIR, "deck_ui.js", mimetype="application/javascript"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/deck_ui.css")
+def deck_ui_css():
+    resp = make_response(send_from_directory(BASE_DIR, "deck_ui.css", mimetype="text/css"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/vendor/<path:filename>")
+def vendor_file(filename):
+    """[2026.12.29.2] 무료 3D 매스 뷰어용 로컬 벤더(Three.js, MIT) — 외부 CDN 없이 서빙."""
+    vendor_dir = os.path.join(BASE_DIR, "vendor")
+    resp = make_response(send_from_directory(vendor_dir, filename, mimetype="application/javascript"))
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
 # ── [2026.12.27.12] 비비맵 무료 도움말 챗봇(매물분석 · 매물관리 공용) ──────────────────────────
 @app.get("/help_bot.js")
 def help_bot_js():
@@ -8485,6 +8516,351 @@ def parcel_polygon():
     return jsonify(payload)
 
 
+# ── [2026.12.29.2] 무료 3D 신축 매스 뷰어 — 주변 건물 윤곽·높이 컨텍스트 ──────────────
+#   · 대상 필지 경계: VWorld 연속지적도 LP_PA_CBND_BUBUN
+#   · 주변 건물: VWorld GIS건물통합정보 LT_C_BLDGINFO(높이·층수·용도) → 없으면 LT_C_SPBD(윤곽·층수)
+#   · 반경 80m(BOX 조회 후 중심점 거리로 필터), 120동 제한, 7일 캐시, 6초 타임아웃
+#   · VWORLD_API_KEY 없음/타임아웃/응답 없음 → 지어낸 이름·주소 없이 '개략 주변 매스'(approximate=True) 폴백
+PARCEL_3D_TTL_SEC = 7 * 24 * 3600
+PARCEL_3D_APPROX_TTL_SEC = 3600
+PARCEL_3D_RADIUS_M = 80
+PARCEL_3D_MAX_BUILDINGS = 120
+
+
+def _p3d_centroid(ring):
+    """[[lat,lng],...] 링의 단순 중심(경계상자 중앙)."""
+    if not isinstance(ring, list) or not ring:
+        return None
+    lats = [float(p[0]) for p in ring if isinstance(p, (list, tuple)) and len(p) >= 2]
+    lngs = [float(p[1]) for p in ring if isinstance(p, (list, tuple)) and len(p) >= 2]
+    if not lats or not lngs:
+        return None
+    return ((min(lats) + max(lats)) / 2.0, (min(lngs) + max(lngs)) / 2.0)
+
+
+def _p3d_dist_m(lat1, lng1, lat2, lng2):
+    try:
+        r = 6371000.0
+        p1, p2 = math.radians(float(lat1)), math.radians(float(lat2))
+        dp = p2 - p1
+        dl = math.radians(float(lng2) - float(lng1))
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * r * math.asin(min(1.0, math.sqrt(a)))
+    except Exception:
+        return None
+
+
+def _p3d_point_in_ring(lat, lng, ring):
+    """[[lat,lng],...] 링 안쪽 여부(ray casting)."""
+    if not isinstance(ring, list) or len(ring) < 3:
+        return False
+    inside = False
+    try:
+        n = len(ring)
+        j = n - 1
+        for i in range(n):
+            yi, xi = float(ring[i][0]), float(ring[i][1])
+            yj, xj = float(ring[j][0]), float(ring[j][1])
+            if ((xi > lng) != (xj > lng)) and (lat < (yj - yi) * (lng - xi) / ((xj - xi) or 1e-15) + yi):
+                inside = not inside
+            j = i
+    except Exception:
+        return False
+    return inside
+
+
+def _p3d_num(v, default=None):
+    try:
+        if v is None:
+            return default
+        s = str(v).strip().replace(",", "")
+        if not s:
+            return default
+        n = float(s)
+        return n if math.isfinite(n) else default
+    except Exception:
+        return default
+
+
+def _p3d_building_metrics(props):
+    """VWorld 건물 속성에서 (높이 m, 높이 출처, 지상층수, 지하층수, 이름, 주용도)를 방어적으로 읽는다."""
+    props = props if isinstance(props, dict) else {}
+    h = None
+    for k in ("height", "hg", "strc_hg", "bld_hg", "건물높이", "ht"):
+        h = _p3d_num(props.get(k))
+        if h is not None and 0 < h <= 400:
+            break
+        h = None
+    floors = None
+    for k in ("grnd_flr", "gro_flo_co", "grnd_flr_co", "grnd_flr_ct", "flr_co", "ground_flr"):
+        n = _p3d_num(props.get(k))
+        if n is not None and 0 < n <= 200:
+            floors = int(n)
+            break
+    ugr = None
+    for k in ("ugrnd_flr", "under_flr", "ugrnd_flr_co", "basement_flr"):
+        n = _p3d_num(props.get(k))
+        if n is not None and 0 <= n <= 20:
+            ugr = int(n)
+            break
+    name = ""
+    for k in ("buld_nm", "bld_nm", "name", "건물명", "건물이름"):
+        v = props.get(k)
+        if v is not None and str(v).strip():
+            name = str(v).strip()[:120]
+            break
+    purps = ""
+    for k in ("main_purps", "purps", "main_purps_nm", "use_nm", "용도"):
+        v = props.get(k)
+        if v is not None and str(v).strip():
+            purps = str(v).strip()[:80]
+            break
+    if h is not None:
+        return h, "height", floors, ugr, name, purps
+    if floors is not None:
+        return round(floors * 3.3, 1), "floors", floors, ugr, name, purps
+    return 12.0, "default", floors or 3, ugr, name, purps
+
+
+def _p3d_vworld_features(layer, geom_filter, size=400, timeout=6.0, host_url=""):
+    key = (os.environ.get("VWORLD_API_KEY") or "").strip()
+    if not key:
+        return [], "no_key"
+    domain = _vworld_domain(host_url)
+    params = {
+        "service": "data", "version": "2.0", "request": "GetFeature", "data": layer,
+        "key": key, "domain": domain, "geomFilter": geom_filter,
+        "crs": "EPSG:4326", "format": "json", "geometry": "true", "attribute": "true",
+        "size": str(size), "page": "1",
+    }
+    try:
+        r = requests.get(
+            "https://api.vworld.kr/req/data", params=params,
+            headers={"Referer": domain + "/", "User-Agent": "Mozilla/5.0"},
+            timeout=timeout,
+        )
+        if r.status_code != 200:
+            return [], f"http_{r.status_code}"
+        d = r.json()
+    except Exception:
+        return [], "timeout"
+    resp = d.get("response") if isinstance(d, dict) else None
+    if not isinstance(resp, dict):
+        return [], "bad_response"
+    if resp.get("status") == "NOT_FOUND":
+        return [], "not_found"
+    if resp.get("status") != "OK":
+        return [], "vworld_error"
+    try:
+        feats = (((resp.get("result") or {}).get("featureCollection") or {}).get("features")) or []
+        return (feats if isinstance(feats, list) else []), "ok"
+    except Exception:
+        return [], "parse_error"
+
+
+def _p3d_target_polygons(pnu, host_url=""):
+    """VWorld 연속지적도에서 PNU 필지 경계 조회 → (polygons, jibun, addr)."""
+    if not pnu or not re.fullmatch(r"\d{19}", pnu):
+        return [], "", ""
+    key = (os.environ.get("VWORLD_API_KEY") or "").strip()
+    if not key:
+        return [], "", ""
+    domain = _vworld_domain(host_url)
+    try:
+        r = requests.get(
+            "https://api.vworld.kr/req/data",
+            params={
+                "service": "data", "request": "GetFeature", "data": "LP_PA_CBND_BUBUN",
+                "key": key, "domain": domain, "attrFilter": f"pnu:=:{pnu}",
+                "crs": "EPSG:4326", "format": "json", "geometry": "true", "attribute": "true", "size": "10",
+            },
+            headers={"Referer": domain + "/", "User-Agent": "Mozilla/5.0"}, timeout=6,
+        )
+        if r.status_code != 200:
+            return [], "", ""
+        d = r.json()
+        resp = d.get("response") if isinstance(d, dict) else None
+        if not isinstance(resp, dict) or resp.get("status") != "OK":
+            return [], "", ""
+        feats = (((resp.get("result") or {}).get("featureCollection") or {}).get("features")) or []
+        polys, jibun, addr = [], "", ""
+        for feat in feats:
+            if not isinstance(feat, dict):
+                continue
+            polys.extend(_geojson_polygons_to_latlng(feat.get("geometry")))
+            props = feat.get("properties") or {}
+            if isinstance(props, dict):
+                jibun = jibun or str(props.get("jibun") or props.get("jibun_nm") or "").strip()
+                addr = addr or str(props.get("addr") or props.get("addr_nm") or "").strip()
+        return polys, jibun, addr
+    except Exception:
+        return [], "", ""
+
+
+def _p3d_approx_blocks(lat, lng, radius_m, seed_text=""):
+    """VWorld 응답이 없을 때 쓰는 개략 주변 매스 — 실명·주소 없이 결정적 의사난수 블록만 만든다."""
+    import random
+    try:
+        seed = abs(hash(str(seed_text or f"{lat:.5f},{lng:.5f}"))) % (2 ** 31)
+    except Exception:
+        seed = 12345
+    rnd = random.Random(f"bibi3d:{seed}:{round(lat, 5)}:{round(lng, 5)}")
+    out = []
+    r_eff = max(40.0, float(radius_m))
+    for i in range(16):
+        ang = (i / 16.0) * 2 * math.pi + rnd.uniform(-0.18, 0.18)
+        dist = rnd.uniform(max(16.0, r_eff * 0.30), max(28.0, r_eff * 0.92))
+        dn = dist * math.cos(ang)
+        de = dist * math.sin(ang)
+        dy = dn / 111320.0
+        dx = de / (111320.0 * math.cos(math.radians(float(lat))))
+        clat = float(lat) + dy
+        clng = float(lng) + dx
+        w = rnd.uniform(7.0, 14.0)  # 동서 m
+        d = rnd.uniform(7.0, 14.0)  # 남북 m
+        rot = rnd.uniform(-0.35, 0.35)
+        h = rnd.choice([7.0, 10.0, 13.0, 16.0, 20.0, 24.0]) + rnd.uniform(-1.5, 2.5)
+        # 사각형 네 꼭짓점(로컬 m → 위경도)
+        corners = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
+        ring = []
+        for (ex, ny) in corners:
+            rx = ex * math.cos(rot) - ny * math.sin(rot)
+            ry = ex * math.sin(rot) + ny * math.cos(rot)
+            ring.append([round(clat + ry / 111320.0, 7), round(clng + rx / (111320.0 * math.cos(math.radians(clat))), 7)])
+        out.append({
+            "id": f"approx-{i + 1}", "name": "", "purps": "", "height_m": round(max(4.0, min(60.0, h)), 1),
+            "height_source": "approx", "floors": max(1, int(round(h / 3.3))), "under_floors": 0,
+            "polygons": [[ring]], "approx": True,
+        })
+    return out
+
+
+@app.get("/api/parcel_3d_context")
+def parcel_3d_context():
+    """[2026.12.29.2] 무료 3D 신축 매스 뷰어용 주변 건물 컨텍스트.
+    · 로그인 필수(_MAP_API_PROTECTED). 반경 80m 이내 실제 건물 윤곽·높이 → 없으면 개략 매스(approximate=True)."""
+    pnu = (request.args.get("pnu") or "").strip()
+    if pnu and not re.fullmatch(r"\d{19}", pnu):
+        return jsonify(ok=False, error="PNU(19자리 숫자) 형식이 올바르지 않습니다."), 400
+    lat = _p3d_num(request.args.get("lat"))
+    lng = _p3d_num(request.args.get("lng"))
+    try:
+        radius = int(float(request.args.get("radius") or PARCEL_3D_RADIUS_M))
+    except Exception:
+        radius = PARCEL_3D_RADIUS_M
+    radius = max(30, min(120, radius))
+    if lat is not None and lng is not None:
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            return jsonify(ok=False, error="좌표 형식이 올바르지 않습니다."), 400
+    elif not pnu:
+        return jsonify(ok=False, error="pnu 또는 lat·lng가 필요합니다."), 400
+    ckey = f"vworld_3d:{pnu or 'xy'}:{'' if lat is None else round(lat, 5)}:{'' if lng is None else round(lng, 5)}:{radius}"
+    hit = _cache_read(ckey, PARCEL_3D_TTL_SEC)
+    if isinstance(hit, dict) and hit.get("ok"):
+        out = dict(hit)
+        out["cached"] = True
+        return jsonify(out)
+
+    host_url = request.host_url
+    target_polys = []
+    jibun = ""
+    addr = ""
+    if pnu:
+        target_polys, jibun, addr = _p3d_target_polygons(pnu, host_url)
+    # 대상 중심: 전달 좌표 → 필지 경계 중심 순으로 결정
+    center = None
+    if lat is not None and lng is not None:
+        center = (float(lat), float(lng))
+    elif target_polys:
+        c = _p3d_centroid(target_polys[0][0])
+        if c:
+            center = c
+    if not center:
+        return jsonify(ok=False, error="필지 좌표를 확인하지 못했습니다. 지도를 다시 조회한 뒤 시도해 주세요.", approximate=True, target={"pnu": pnu, "polygons": []}, buildings=[])
+
+    clat, clng = center[0], center[1]
+    buildings = []
+    source = ""
+    approximate = False
+    fallback_reason = ""
+    vworld_status = ""
+
+    # VWorld 조회 — 반경을 위경도 상자로 바꿔 BOX 조회 후 실제 거리로 거른다.
+    key_exists = bool((os.environ.get("VWORLD_API_KEY") or "").strip())
+    if key_exists:
+        d_lat = radius / 111320.0
+        d_lng = radius / (111320.0 * max(0.2, math.cos(math.radians(clat))))
+        box = f"BOX({clng - d_lng:.6f},{clat - d_lat:.6f},{clng + d_lng:.6f},{clat + d_lat:.6f})"
+        feats = []
+        for layer in ("LT_C_BLDGINFO", "LT_C_SPBD"):
+            feats, vworld_status = _p3d_vworld_features(layer, box, size=400, timeout=6.0, host_url=host_url)
+            if feats:
+                source = f"vworld_{layer}"
+                break
+        if feats:
+            for idx, feat in enumerate(feats):
+                if not isinstance(feat, dict):
+                    continue
+                props = feat.get("properties") or {}
+                if not isinstance(props, dict):
+                    props = {}
+                polys = _geojson_polygons_to_latlng(feat.get("geometry"))
+                if not polys:
+                    continue
+                c = _p3d_centroid(polys[0][0])
+                if not c:
+                    continue
+                bl, bg = c
+                dist = _p3d_dist_m(clat, clng, bl, bg)
+                if dist is None or dist > radius:
+                    continue
+                # 대상 필지 안의 건물(철거 대상 기존 건물)은 주변 매스에서 제외
+                in_target = False
+                for poly in target_polys:
+                    if poly and _p3d_point_in_ring(bl, bg, poly[0]):
+                        in_target = True
+                        break
+                    if poly and len(poly) > 1:
+                        for hole in poly[1:]:
+                            if _p3d_point_in_ring(bl, bg, hole):
+                                in_target = True
+                                break
+                    if in_target:
+                        break
+                fpnu = str(props.get("pnu") or "").strip()
+                if in_target or (pnu and fpnu == pnu):
+                    continue
+                height_m, hsrc, floors, ugr, name, purps = _p3d_building_metrics(props)
+                buildings.append({
+                    "id": str(feat.get("id") or f"bldg-{idx}"), "name": name, "purps": purps,
+                    "height_m": height_m, "height_source": hsrc, "floors": floors or 0, "under_floors": ugr or 0,
+                    "polygons": polys, "dist_m": round(dist, 1), "pnu": fpnu,
+                })
+            buildings.sort(key=lambda b: b.get("dist_m") or 0)
+            buildings = buildings[:PARCEL_3D_MAX_BUILDINGS]
+        if not buildings:
+            fallback_reason = "no_buildings" if vworld_status in ("ok", "not_found") else (vworld_status or "vworld_unavailable")
+    else:
+        fallback_reason = "no_key"
+
+    if not buildings:
+        approximate = True
+        buildings = _p3d_approx_blocks(clat, clng, radius, seed_text=pnu or "")
+        source = "approx_blocks"
+
+    payload = {
+        "ok": True, "pnu": pnu, "center": [round(clat, 7), round(clng, 7)],
+        "target": {"pnu": pnu, "polygons": target_polys, "jibun": jibun, "addr": addr},
+        "buildings": buildings, "approximate": approximate, "source": source or "approx_blocks",
+        "fallback_reason": fallback_reason, "radius_m": radius, "count": len(buildings),
+        "cached": False,
+        "note": ("VWorld GIS건물통합정보 실데이터(윤곽·높이·층수) 반경 %dm" % radius) if not approximate
+                else ("개략 주변 매스 — VWorld 건물 자료를 불러오지 못해 위치·규모를 개략적으로 표시합니다(%s)" % (fallback_reason or "fallback")),
+    }
+    _cache_write(ckey, payload)
+    return jsonify(payload)
+
+
 @app.get("/api/tile")
 def tile_proxy():
     try:
@@ -9846,7 +10222,7 @@ _MAP_API_PROTECTED = (
     "/api/land_act", "/api/ordinance", "/api/law_search", "/api/land_plan_detail",
     "/api/parcel_polygon", "/api/tile", "/api/map_image", "/api/legal_place",
     "/api/broker_suggest", "/api/broker_search", "/api/broker_index_status", "/api/biz_status",
-    "/api/registry-pdf/", "/api/analysis_reports",
+    "/api/registry-pdf/", "/api/analysis_reports", "/api/parcel_3d_context",
 )
 
 
