@@ -20,25 +20,25 @@
 })();
 </script>
 <title>비비맵 - 매물관리</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.28.5">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.28.5">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.28.5">
-<link rel="manifest" href="/manifest.json?v=2026.12.28.5">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.28.6">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.28.6">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.28.6">
+<link rel="manifest" href="/manifest.json?v=2026.12.28.6">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/common_modal.css?v=2026.12.28.5">
-<link rel="stylesheet" href="/manager.css?v=2026.12.28.5">
-<link rel="stylesheet" href="/registry_ui.css?v=2026.12.28.5">
-<link rel="stylesheet" href="/report_ui.css?v=2026.12.28.5">
-<link rel="stylesheet" href="/help_bot.css?v=2026.12.28.5">
+<link rel="stylesheet" href="/common_modal.css?v=2026.12.28.6">
+<link rel="stylesheet" href="/manager.css?v=2026.12.28.6">
+<link rel="stylesheet" href="/registry_ui.css?v=2026.12.28.6">
+<link rel="stylesheet" href="/report_ui.css?v=2026.12.28.6">
+<link rel="stylesheet" href="/help_bot.css?v=2026.12.28.6">
 </head>
 <body>
 <div class="app" id="app" data-mtab="list">
   <header class="topbar">
     <a class="brand" href="manager">
-      <img class="brand-logo" src="/icons/logo.png?v=2026.12.28.5" alt="비비맵" width="28" height="28">
+      <img class="brand-logo" src="/icons/logo.png?v=2026.12.28.6" alt="비비맵" width="28" height="28">
       <span>비비맵 - 매물관리</span>
     </a>
     <div class="top-actions">
@@ -208,21 +208,21 @@
             <span>🏛️ 공적 자료 (조회 자동 입력)</span>
             <span class="form-section-sub">읽기 전용</span>
           </div>
-          <div class="field">
+          <div class="field" id="areaLandField">
             <label id="lblAreaLand">대지면적 (㎡)</label>
             <input id="fAreaLand" type="number" min="0" step="0.01" placeholder="조회 시 자동 입력">
             <div class="field-hint" id="hintAreaLand"></div>
           </div>
-          <div class="field">
+          <div class="field" id="areaSupField">
             <label id="lblAreaSup">공급 / 연면적 (㎡)</label>
             <input id="fAreaSup" type="number" min="0" step="0.01" placeholder="조회 시 자동 입력">
             <div class="field-hint" id="hintAreaSup"></div>
           </div>
-          <div class="field">
+          <div class="field" id="approvalField">
             <label>사용승인일</label>
             <input id="fApproval" placeholder="조회 시 자동 입력">
           </div>
-          <div class="field">
+          <div class="field" id="totalFloorField">
             <label>총 층수</label>
             <input id="fTotalFloor" placeholder="조회 시 자동 입력">
           </div>
@@ -264,7 +264,7 @@
               <button type="button" class="btn btn-sm btn-ico" id="btnRegistryOpen">등기부 열람 ↗</button>
             </div>
           </div>
-          <div class="field">
+          <div class="field" id="areaExField">
             <label id="lblAreaEx">전용면적 (㎡)</label>
             <input id="fAreaEx" type="number" min="0" step="0.01" placeholder="예: 84.5">
             <div class="field-hint" id="hintAreaEx"></div>
@@ -279,15 +279,15 @@
             <input id="fRent" type="text" inputmode="numeric" placeholder="예: 250">
             <div class="field-hint" id="hintRent"></div>
           </div>
-          <div class="field">
+          <div class="field" id="mgmtField">
             <label>관리비 (만원/월)</label>
             <input id="fMgmt" type="text" inputmode="numeric" placeholder="예: 10">
           </div>
-          <div class="field">
-            <label>입주가능일 (광고 필수)</label>
+          <div class="field" id="moveInField">
+            <label id="lblMoveIn">입주가능일 (광고 필수)</label>
             <input id="fMoveIn" placeholder="예: 즉시입주 / 2027-01 중순">
           </div>
-          <div class="field">
+          <div class="field" id="violationField">
             <label>건축물 위반/미등기 표기 (광고 필수)</label>
             <select id="fViolation">
               <option value="적법">적법</option>
@@ -295,15 +295,15 @@
               <option value="미등기건물">미등기건물</option>
             </select>
           </div>
-          <div class="field">
+          <div class="field" id="parkingField">
             <label>주차 대수</label>
             <input id="fParking" placeholder="예: 가능 2대 / 불가">
           </div>
-          <div class="field">
-            <label>방향 (및 기준)</label>
+          <div class="field" id="directionField">
+            <label id="lblDirection">방향 (및 기준)</label>
             <input id="fDirection" placeholder="예: 남동향 (주실 기준 / 출입구 기준)">
           </div>
-          <div class="field">
+          <div class="field" id="roomsField">
             <label>방 / 욕실 수</label>
             <input id="fRooms" placeholder="예: 방3 / 욕실2">
           </div>
@@ -662,7 +662,7 @@
 <!-- 멀티 중개사 로그인 / 가입 오버레이 -->
 <div class="auth-overlay" id="authOverlay">
   <div class="auth-card">
-    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2026.12.28.5" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
+    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2026.12.28.6" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
     <p class="auth-sub" id="authSub">공인중개사를 위한 매물관리 · 매물분석 서비스</p>
     <div class="auth-err" id="authErr"></div>
 
@@ -751,9 +751,9 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/registry_ui.js?v=2026.12.28.5"></script>
-<script src="/report_ui.js?v=2026.12.28.5"></script>
-<script src="/manager.js?v=2026.12.28.5"></script>
-<script src="/help_bot.js?v=2026.12.28.5"></script>
+<script src="/registry_ui.js?v=2026.12.28.6"></script>
+<script src="/report_ui.js?v=2026.12.28.6"></script>
+<script src="/manager.js?v=2026.12.28.6"></script>
+<script src="/help_bot.js?v=2026.12.28.6"></script>
 </body>
 </html>

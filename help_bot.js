@@ -8,7 +8,7 @@
   "use strict";
   if (global.HelpBot) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.5";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.6";
 
   var CATS = [
     { key: "valuation", label: "추정가" },
@@ -990,7 +990,7 @@
   "use strict";
   if (global.BibiTour) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.5";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.6";
   var DONE_KEY = { map: "bibi_tour_done_map_v1", manager: "bibi_tour_done_manager_v1" };
   var RESUME_KEY = "bibi_tour_resume_manager_v1";
 
@@ -1422,6 +1422,20 @@
             return clickedIn("#btnGeocode") && (now() - S.lastClickAt) > 400;
           }
         },
+        /* [2026.12.28.6] 유형별 맞춤 입력 안내 — 현재 유형에서 숨겨진 필드(form-mgmt 등)는 show() 가 자동으로 건너뛴다 */
+        {
+          id: "form-type", sel: "#fPropType", title: "물건 종류별 맞춤 입력",
+          text: "물건 종류를 고르면 아래 입력 항목이 그 유형에 맞게 바뀌어요. 토지는 대지면적·거래 조건만, 아파트는 전용면적·관리비까지 표시돼요.",
+          info: true, autoMs: 2400
+        },
+        {
+          id: "form-area", sel: function () {
+            var ex = byId("fAreaEx");
+            return isVisible(ex) ? ex : byId("fAreaLand");
+          }, selLabel: "#fAreaEx|#fAreaLand", title: "면적 확인",
+          text: "조회로 채워진 면적을 확인해 보세요. 지금 유형에 맞는 면적만 보여요.",
+          info: true, autoMs: 2200
+        },
         {
           id: "form-price", sel: "#fPrice", title: "가격 입력",
           text: "매매가(또는 보증금)를 만원 단위로 넣어 보세요.",
@@ -1433,6 +1447,11 @@
             if (!digits || digits === "0") return false;
             return v !== (S.flags.formPriceStart || "");
           }
+        },
+        {
+          id: "form-mgmt", sel: "#fMgmt", title: "관리비 입력",
+          text: "관리비가 있으면 넣어 보세요. 주택·준주택은 월 10만원 이상이면 세부 비목 칸이 나타나요.",
+          info: true, autoMs: 2200
         },
         {
           id: "form-save", sel: "#btnSave", title: "저장",

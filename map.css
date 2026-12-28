@@ -2624,6 +2624,38 @@ html[data-view-mode="pc"] .modal-card,
   border: 1px solid rgba(245, 158, 11, .4);
   word-break: keep-all;
 }
+/* [2026.12.28.6] 추정가 신뢰도 배지 — 추정가 제목 옆 1개(초록=높음 · 파랑=보통 · 주황=낮음). 누르면 산정 기준 팝업 */
+.val-trust {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform .12s, filter .12s;
+}
+.val-trust .vt-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; flex-shrink: 0; }
+.val-trust:hover { filter: brightness(1.04); }
+.val-trust:active { transform: scale(.97); }
+.val-trust:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.val-trust.high { color: var(--green-ink); background: var(--green-soft); border-color: rgba(15, 118, 110, .45); }
+.val-trust.mid { color: var(--accent); background: var(--accent-soft); border-color: rgba(37, 99, 235, .40); }
+.val-trust.low { color: var(--amber-ink); background: var(--amber-soft); border-color: rgba(217, 119, 6, .48); }
+:root[data-theme="dark"] .val-trust.high { border-color: rgba(52, 211, 153, .45); }
+:root[data-theme="dark"] .val-trust.mid { border-color: rgba(96, 165, 250, .45); }
+:root[data-theme="dark"] .val-trust.low { border-color: rgba(251, 191, 36, .50); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .val-trust.high { border-color: rgba(52, 211, 153, .45); }
+  :root:not([data-theme="light"]) .val-trust.mid { border-color: rgba(96, 165, 250, .45); }
+  :root:not([data-theme="light"]) .val-trust.low { border-color: rgba(251, 191, 36, .50); }
+}
+
 /* [2026.12.28.2] 추정가 신뢰도 경고 배지(특수 지목 · 초소형 필지 · 비교사례 부족 · 배수 괴리 · 호실 거래) */
 .val-warns {
   display: flex;
@@ -3094,6 +3126,13 @@ details.land-acc .info-card { background: transparent; border: 0; padding: 0; ma
 details.land-acc .land-acc-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 details.land-acc .land-acc-act .lp-note { flex: 1 1 160px; }
 details.land-acc .jiga-chart-head { margin-bottom: 4px; }
+
+/* ── [2026.12.28.6] 건물 탭 아코디언 — 토지 탭 .land-acc 스타일 재사용 + 제목 줄 배지·내부 여백 보정 ── */
+details.bldg-acc > summary.land-acc-head > .bldg-acc-title { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+details.bldg-acc > summary.land-acc-head > .bldg-acc-title > .val-badge { margin-left: 0 !important; }
+details.bldg-acc > .land-acc-body > .regui-box { margin-bottom: 0; }
+details.bldg-acc > .land-acc-body > .lp-note:first-child { margin-top: 0; }
+details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 
 /* [2026.12.28.4] 탭별 지연 로딩 스켈레톤 — 아직 안 불러온 탭을 처음 열 때 표시 */
 .info-card.tab-load-card { padding: 16px 14px; min-height: 110px; }

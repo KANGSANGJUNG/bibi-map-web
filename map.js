@@ -1666,8 +1666,8 @@ function renderAptRentCrossHtml(p) {
     ? (prices.monthRent > 0 ? (isPyeongUnit() ? `전용평당 월 ${fmtManCommaNum(prices.monthRent)}만원` : `전용 ㎡당 월 ${fmtManCommaNum(prices.monthRent / PYEONG_SQM)}만원`) : "월세 표본 없음")
     : (prices.unit > 0 ? (isPyeongUnit() ? `전용평당 ${fmtManCommaNum(prices.unit)}만원` : `전용 ㎡당 ${fmtManCommaNum(prices.unit / PYEONG_SQM)}만원`) : "표본 없음");
   const refBadge = (rm && rm.ref_label) ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(rm.ref_label)}</span>` : "";
-  return `<div class="info-card" id="rentMarketCard">
-    <h3>적정 매매 · 전세 · 월세 시세 ${refBadge || `<span class="val-badge" style="margin-left:4px;">참고</span>`}${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${escapeHtml(areaTxt)} 기준</span>` : ""}</h3>
+  /* [2026.12.28.6] 건물 탭 아코디언 개편 — 제목은 요약줄(renderAptRentCrossTitleHtml)로 옮기고 본문만 반환 */
+  return `<div id="rentMarketCard" class="bldg-acc-inner">
     ${tabsHtml}
     ${pickerHtml}
     ${pyeongFallbackHtml}
@@ -1675,6 +1675,15 @@ function renderAptRentCrossHtml(p) {
     ${section}
     <div class="floor-source">출처: ${escapeHtml(prices.source || "추정가·전·월세 실거래")} · 호실 전용면적(건축물대장 전유부) × 전용 단가 = 호실별 참고 추정치입니다.</div>
   </div>`;
+}
+
+function renderAptRentCrossTitleHtml(p) {
+  const rm = p.rentMarket || null;
+  const areaTxt = (rm && rm.target_area_m2)
+    ? (isPyeongUnit() ? `전용 ${(rm.target_area_m2 / PYEONG_SQM).toFixed(1)}평` : `전용 ${Number(rm.target_area_m2).toFixed(1)}㎡`)
+    : "";
+  const refBadge = (rm && rm.ref_label) ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(rm.ref_label)}</span>` : "";
+  return `적정 매매 · 전세 · 월세 시세 ${refBadge || `<span class="val-badge" style="margin-left:4px;">참고</span>`}${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${escapeHtml(areaTxt)} 기준</span>` : ""}`;
 }
 
 /* [2026.12.27.3] 나대지(건물 없음) 판별 — 건물 탭 '층별 적정 보증금·월세·권리금'(floorRentCard) 이중 차단.
@@ -1960,6 +1969,59 @@ function renderValuationWarnings(p) {
     <div class="val-warn-note">${list.map(w => `<div>· ${escapeHtml(w.text || w.label || "")}</div>`).join("")}</div>`;
 }
 
+/* [2026.12.28.6] 추정가 신뢰도 배지 — 추정가 제목 옆 짧은 배지 1개(높음/보통/낮음).
+   서버의 valuation.warnings(및 평형별 use.warnings) · 표본 수(comp_count) · 산정 방식을 기준으로 판정하고,
+   누르면 기존 `!` 산정 기준 팝업(valInfoHtml)이 열려 사유·신뢰구간을 확인할 수 있다. */
+function valuationTrustInfo(p) {
+  const v = (p && p.valuation) || null;
+  if (!v) return null;
+  const use = (typeof activeValuation === "function") ? activeValuation(p) : null;
+  if (!use || !(Number(use.est_total) > 0)) return null;
+  const warns = [];
+  const seen = {};
+  const addW = arr => (Array.isArray(arr) ? arr : []).forEach(w => {
+    const c = String((w && w.code) || "");
+    const k = c || String((w && w.label) || "");
+    if (!k || seen[k]) return;
+    seen[k] = 1;
+    warns.push(w);
+  });
+  addW(v.warnings);
+  addW(use.warnings);
+  const hardCodes = ["special_jimok", "small_parcel", "few_comps", "discrepancy"];
+  const hard = warns.filter(w => hardCodes.indexOf(String((w && w.code) || "")) >= 0);
+  const info = warns.filter(w => String((w && w.code) || "") === "unit_trade");
+  const compCount = Number(use.comp_count || v.comp_count || 0);
+  const method = String(use.method || v.method || "");
+  const isUnit = method === "apt_recent_median" || method === "unit_recent_median";
+  const relaxed = !!(use.grade_filter && use.grade_filter.relaxed);
+  const fellBack = !v.ok; /* 비교사례 부족 등으로 '단순 평당가 참고' 폴백만 있을 때 */
+  if (fellBack || hard.length) {
+    const why = hard.length
+      ? hard.map(w => w.label || w.text || "").filter(Boolean).join(" · ")
+      : "비교사례가 부족해 단순 평당가로 참고 추정한 금액입니다.";
+    return { level: "low", label: "신뢰 낮음", codes: hard.map(w => String(w.code || "")), text: why };
+  }
+  const enough = isUnit ? compCount >= 3 : compCount >= 5;
+  if (!warns.length && enough && !relaxed) {
+    return {
+      level: "high", label: "신뢰 높음", codes: [],
+      text: isUnit ? `최근 실거래 ${compCount}건 기준` : `비교사례 ${compCount}건 · 신뢰도 경고 없음`,
+    };
+  }
+  const why = [];
+  info.forEach(w => why.push(w.label || w.text || ""));
+  if (!enough) why.push(isUnit ? `최근 실거래 ${compCount}건(표본 적음)` : `비교사례 ${compCount}건(표본 적음)`);
+  if (relaxed) why.push("급지 유사 필터 완화");
+  return { level: "mid", label: "신뢰 보통", codes: info.map(w => String(w.code || "")), text: why.filter(Boolean).join(" · ") || "일반 추정" };
+}
+function valuationTrustBadgeHtml(p) {
+  const t = valuationTrustInfo(p);
+  if (!t) return "";
+  const title = `추정가 신뢰도: ${t.label}${t.text ? " · " + t.text : ""} — 누르면 산정 기준 팝업이 열립니다`;
+  return `<button type="button" class="val-trust ${t.level}" id="btnValTrustBadge" data-trust="${t.level}" aria-label="추정가 신뢰도 ${escapeHtml(t.label)} · 산정 기준 보기" title="${escapeHtml(title)}"><span class="vt-dot" aria-hidden="true"></span>${escapeHtml(t.label)}</button>`;
+}
+
 function renderValuationHero(p) {
   const v = p.valuation;
   if (!v) {
@@ -2034,8 +2096,8 @@ function renderValuationHero(p) {
   return `
     <div class="val-hero">
       <div class="val-hero-top">
-        <span class="val-hero-title" style="display:inline-flex;align-items:center;gap:6px;">
-          <span>추정가</span>${shopHouseBadgeHtml(p)}
+        <span class="val-hero-title" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span>추정가</span>${valuationTrustBadgeHtml(p)}${shopHouseBadgeHtml(p)}
           <button type="button" id="btnValInfoModal" aria-label="추정가 산정 기준 보기" style="width:22px;height:22px;border-radius:999px;border:0;background:transparent;color:var(--accent);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;opacity:.92;transition:transform .12s,opacity .12s;" onmouseover="this.style.transform='scale(1.12)';this.style.opacity='1';" onmouseout="this.style.transform='';this.style.opacity='.92';">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12.5"/><circle cx="12" cy="16" r="0.8" fill="currentColor" stroke="none"/></svg>
           </button>
@@ -2104,6 +2166,33 @@ function bindLandAccEvents(p) {
   if (bldBtn) bldBtn.addEventListener("click", () => {
     const tb = document.querySelector('.d-tab[data-dtab="building"]');
     if (tb) tb.click();
+  });
+}
+
+/* [2026.12.28.6] 건물 탭 아코디언 열림/닫힘 상태 — 필지별로 기억(기본 모두 펼침).
+   토지 탭의 details.land-acc / .land-acc-head / .land-acc-body / .land-acc-caret 스타일을 그대로 재사용하고,
+   건물 탭 섹션 표시 순서는 기존 화면 그대로 유지한다. */
+function bldgAccState(p) {
+  const key = (p && (p.pnu || p.jibun)) || "";
+  if (!appState.bldgAccMap || typeof appState.bldgAccMap !== "object") appState.bldgAccMap = {};
+  if (!appState.bldgAccMap[key]) appState.bldgAccMap[key] = { key: key, open: {} };
+  return appState.bldgAccMap[key];
+}
+function bldgAccWrap(p, key, titleHtml, bodyHtml) {
+  if (!bodyHtml) return "";
+  const acc = bldgAccState(p);
+  const openAttr = (acc.open && acc.open[key] === false) ? "" : " open";
+  return `<details class="info-card land-acc bldg-acc" data-bacc="${escapeHtml(key)}" id="bldAcc_${escapeHtml(key)}"${openAttr}>` +
+    `<summary class="land-acc-head"><span class="bldg-acc-title">${titleHtml}</span><span class="land-acc-caret" aria-hidden="true">▾</span></summary>` +
+    `<div class="land-acc-body">${bodyHtml}</div></details>`;
+}
+function bindBldgAccEvents(p) {
+  const acc = bldgAccState(p);
+  document.querySelectorAll("#sidebarBody details.bldg-acc").forEach(d => {
+    d.addEventListener("toggle", () => {
+      const k = d.dataset.bacc;
+      if (k) acc.open[k] = !!d.open;
+    });
   });
 }
 
@@ -2404,13 +2493,20 @@ function renderRemodelBadge(p) {
   return `<span class="val-badge" style="margin-left:0;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">🏗 ${escapeHtml(h.badge || ("리모델링 " + types.join("·")))}</span> <span style="font-size:11px;color:var(--ink-muted);font-weight:600;">${alts.length}건 (${escapeHtml(types.join("·"))})</span>`;
 }
 
+/* [2026.12.28.6] 건물 탭 아코디언 개편 — 제목은 아코디언 요약줄(buildingHistoryAccTitle)로 옮기고 본문만 반환 */
 function renderBuildingHistoryCard(p) {
   const h = p.buildingHistory;
   if (!h) return "";
-  if (!h.ok) return `<div class="info-card"><h3>건축 이력 · 리모델링</h3><div class="lp-note">건축 인허가 이력을 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.</div></div>`;
+  if (!h.ok) return `<div id="bldHistoryCard"><div class="lp-note">건축 인허가 이력을 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.</div></div>`;
   const ev = Array.isArray(h.events) ? h.events : [];
   const rows = ev.map(e => `<div style="display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:12px;line-height:1.5;word-break:keep-all;"><span style="font-weight:800;color:var(--accent);flex-shrink:0;">${escapeHtml(e.date || "")}</span><div style="min-width:0;"><span style="font-weight:800;">${escapeHtml(e.kind || "")}${e.gubun ? ` · ${escapeHtml(e.gubun)}` : ""}</span>${e.use ? ` <span style="color:var(--ink-muted);">${escapeHtml(e.use)}</span>` : ""}${e.area_text ? ` · ${escapeHtml(e.area_text)}` : ""}${e.name ? ` — ${escapeHtml(e.name)}` : ""}${e.progress ? `<div style="font-size:11px;color:var(--ink-muted);">${escapeHtml(e.progress)}</div>` : ""}</div></div>`).join("");
-  return `<div class="info-card" id="bldHistoryCard"><h3>건축 이력 · 리모델링${h.remodel ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">🏗 ${escapeHtml(h.badge || "리모델링 이력")}</span>` : ""}</h3><div class="lp-note" style="margin-top:0;">${escapeHtml(h.source || "건축HUB 건축인허가")} 기준 · 대수선·증축·개축·용도변경 이력</div>${rows || (!h.note ? `<div class="lp-note" style="margin-top:6px;">건축HUB 건축인허가 대장에서 이 필지의 인허가 이력을 찾지 못했습니다(등재 누락 가능).</div>` : "")}${h.note ? `<div class="lp-note">${escapeHtml(h.note)}</div>` : ""}</div>`;
+  return `<div id="bldHistoryCard"><div class="lp-note" style="margin-top:0;">${escapeHtml(h.source || "건축HUB 건축인허가")} 기준 · 대수선·증축·개축·용도변경 이력</div>${rows || (!h.note ? `<div class="lp-note" style="margin-top:6px;">건축HUB 건축인허가 대장에서 이 필지의 인허가 이력을 찾지 못했습니다(등재 누락 가능).</div>` : "")}${h.note ? `<div class="lp-note">${escapeHtml(h.note)}</div>` : ""}</div>`;
+}
+function buildingHistoryAccTitle(p) {
+  const h = p && p.buildingHistory;
+  if (!h) return "";
+  const badge = (h.ok && h.remodel) ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">🏗 ${escapeHtml(h.badge || "리모델링 이력")}</span>` : "";
+  return `건축 이력 · 리모델링${badge}`;
 }
 
 function syncExternalMapLinks(p) {
@@ -3006,6 +3102,16 @@ function renderSidebar() {
         openValInfoModal(p, use, v || {});
       });
     }
+    /* [2026.12.28.6] 신뢰도 배지(버튼) 클릭 → 기존 `!` 산정 기준 팝업 바로 열기 */
+    const valTrustBtn = document.getElementById("btnValTrustBadge");
+    if (valTrustBtn) {
+      valTrustBtn.addEventListener("click", (ev) => {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        if (!use) return;
+        _valInfoOpenPnu = (p.pnu || p.jibun || "");
+        openValInfoModal(p, use, v || {});
+      });
+    }
     body.querySelectorAll("[data-pyeong]").forEach(btn => {
       btn.addEventListener("click", () => {
         appState.pyeongKey = { pnu: pyeongStateKey(p), key: Number(btn.dataset.pyeong) };
@@ -3145,13 +3251,13 @@ function renderSidebar() {
     if (appState.bldDongParc !== dongParcKey) { appState.bldDong = ""; appState.bldDongParc = dongParcKey; appState.bldDongScroll = 0; appState.aptRoomKey = ""; appState.aptRoomFloor = ""; appState.aptRoomHo = ""; }
     /* [2026.12.27.1] 공동주택(아파트·연립·다세대·오피스텔) = 호실별 거래 유형. 적정 시세 단면도·층→호실 선택을 공통 적용 */
     const isCoHouse = ["아파트", "연립·다세대", "오피스텔"].indexOf(p.propKind || "") >= 0;
-    const legacyStoreCard = `
-      <div class="info-card" id="floorStoreCardOld">
-        <h3>층별현황 · 입점 업체${(p.stores && p.stores.length) ? ` <span style="font-weight:700;color:var(--accent);">${p.stores.length}곳</span>` : ""}</h3>
-        ${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}
-        ${renderFloorStoreHtml(p)}
-      </div>`;
-    let floorCard = "";
+    /* [2026.12.28.6] 건물 탭 아코디언 개편 — 토지 탭의 details.land-acc 스타일 재사용, 섹션 순서는 기존 화면 그대로:
+       ① 건축물 대장 요약 ② 건축 이력 · 리모델링 ③ 동별/층별 현황(층별현황·입점 업체) ④ 공동주택 적정 매매·전세·월세 시세
+       ⑤ 층별 적정 보증금·월세·권리금 추정 ⑥ 등기부등본. 열림/닫힘 상태는 필지별로 기억한다. */
+    const legacyStoreTitle = `층별현황 · 입점 업체${(p.stores && p.stores.length) ? ` <span style="font-weight:700;color:var(--accent);">${p.stores.length}곳</span>` : ""}`;
+    const legacyStoreBody = `<div id="floorStoreCardOld">${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}${renderFloorStoreHtml(p)}</div>`;
+    let floorAccHtml = "";
+    let storesAccHtml = "";
     if (hasDongTabs) {
       let cur = appState.bldDong || "";
       if (cur !== "__shop__" && !dongs.some(d => d.name === cur)) cur = dongs[0].name;
@@ -3165,25 +3271,21 @@ function renderSidebar() {
         `<div class="bld-dong-tabs ul-tabs" id="bldDongTabs" role="tablist" aria-label="동별 보기" data-tabcount="${dongs.length + (hasShopTab ? 1 : 0)}">` + dongTabBtns + `</div>` +
         `<button type="button" class="bld-dong-nav" id="bldDongNext" aria-label="다음 동" title="다음 동" style="display:none;" disabled>${chevR}</button>` +
         `</div>`;
-      floorCard = `<div class="info-card" id="floorStoreCard">
-        <h3>동별 현황 · 층별 단면도 ${cur === "__shop__" ? "· 🏪 상가" : `· ${escapeHtml(cur)}`}</h3>
-        ${tabsHtml}
-        ${cur === "__shop__" ? renderAptShopTabHtml(p) : renderDongFloorsHtml(p, cur)}
-      </div>`;
+      floorAccHtml = bldgAccWrap(p, "floors",
+        `동별 현황 · 층별 단면도 ${cur === "__shop__" ? "· 🏪 상가" : `· ${escapeHtml(cur)}`}`,
+        `<div id="floorStoreCard">${tabsHtml}\n        ${cur === "__shop__" ? renderAptShopTabHtml(p) : renderDongFloorsHtml(p, cur)}</div>`);
     } else if (isCoHouse) {
       const ep = p.exclusiveParts || null;
-      floorCard = `<div class="info-card" id="floorStoreCard">
-        <h3>층별 현황 · 호실별 시세${(ep && ep.room_count) ? ` <span style="font-weight:700;color:var(--accent);">${ep.room_count}호</span>` : ""}${(ac && ac.available) ? ` <span class="val-badge" style="margin-left:4px;">🏪 상가 연면적 ${fmtArea(ac.shop_area_m2)}</span>` : ""}</h3>
-        ${renderCoHouseFloorsHtml(p)}
-      </div>${(p.stores && p.stores.length) ? legacyStoreCard : ""}`;
+      floorAccHtml = bldgAccWrap(p, "floors",
+        `층별 현황 · 호실별 시세${(ep && ep.room_count) ? ` <span style="font-weight:700;color:var(--accent);">${ep.room_count}호</span>` : ""}${(ac && ac.available) ? ` <span class="val-badge" style="margin-left:4px;">🏪 상가 연면적 ${fmtArea(ac.shop_area_m2)}</span>` : ""}`,
+        `<div id="floorStoreCard">${renderCoHouseFloorsHtml(p)}</div>`);
+      if (p.stores && p.stores.length) storesAccHtml = bldgAccWrap(p, "stores", legacyStoreTitle, legacyStoreBody);
     } else {
-      floorCard = legacyStoreCard;
+      floorAccHtml = bldgAccWrap(p, "floors", legacyStoreTitle, legacyStoreBody);
     }
     /* [2026.12.27.1] 건물 탭 배치 순서 전 유형 통일: 건물 현황(동·층·호실) → 적정 시세(매매·전세·월세) → 등기부등본 */
     const showRentCross = isCoHouse && appState.bldDong !== "__shop__";
-    body.innerHTML = `
-      <div class="info-card">
-        <h3>건축물 대장 요약${shopHouseBadgeHtml(p)}</h3>
+    const bldgLedgerBodyHtml = `
         ${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}
         <div class="kv-grid">
           <div><div class="kv-label">주용도</div><div class="kv-val">${p.bldgUse}</div></div>
@@ -3197,18 +3299,21 @@ function renderSidebar() {
         </div>
         ${p.buildingSource ? `<div class="lp-note" style="margin-top:6px;"><strong style="color:var(--ink);">자료 출처</strong> ${escapeHtml(p.buildingSource)}${p.buildingSourceNote ? ` — ${escapeHtml(p.buildingSourceNote)}` : ""}</div>` : ""}
         <div style="font-size:10.5px;color:var(--ink-muted);line-height:1.5;margin-top:6px;word-break:keep-all;">※ 건축HUB 건축물대장 API에는 위반건축물 여부 항목이 없어, 지자체 공개자료 연동 전까지는 '확인 불가'로 표시합니다.</div>
-        ${ledgerActionsHtml("building", p)}
-      </div>
-      ${renderBuildingHistoryCard(p)}
-      ${floorCard}
-      ${showRentCross ? renderAptRentCrossHtml(p) : ""}
-      ${(!isCoHouse && p.propKind !== "토지" && !isUnknownKindParcel(p) && p.floorRent && !isVacantLandParcel(p)) ? `
-      <div class="info-card" id="floorRentCard">
-        <h3>층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span></h3>
-        ${renderFloorRentHtml(p)}
-      </div>` : ""}
-      ${registryQuickBarHtml(p)}
+        ${ledgerActionsHtml("building", p)}`;
+    const floorRentAccHtml = (!isCoHouse && p.propKind !== "토지" && !isUnknownKindParcel(p) && p.floorRent && !isVacantLandParcel(p))
+      ? bldgAccWrap(p, "floorRent", `층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span>`,
+          `<div id="floorRentCard">${renderFloorRentHtml(p)}</div>`)
+      : "";
+    body.innerHTML = `
+      ${bldgAccWrap(p, "ledger", `건축물 대장 요약${shopHouseBadgeHtml(p)}`, bldgLedgerBodyHtml)}
+      ${bldgAccWrap(p, "history", buildingHistoryAccTitle(p), renderBuildingHistoryCard(p))}
+      ${floorAccHtml}
+      ${storesAccHtml}
+      ${showRentCross ? bldgAccWrap(p, "rent", renderAptRentCrossTitleHtml(p), renderAptRentCrossHtml(p)) : ""}
+      ${floorRentAccHtml}
+      ${bldgAccWrap(p, "reg", "📄 등기부등본", registryQuickBarHtml(p))}
     `;
+    bindBldgAccEvents(p);
     body.querySelectorAll("[data-blddong]").forEach(btn => {
       btn.addEventListener("click", () => {
         /* [2026.12.27.1] 동 탭 클릭 직전 현재 scrollLeft 를 명시 저장 → 재렌더 후 그 위치를 그대로 복원(맨 끝 탭 클릭 시 처음으로 돌아가던 버그 수정) */

@@ -1973,27 +1973,98 @@ function updateAreaHints() {
   });
 }
 
-function syncDealUnitVisibility() {
+/* [2026.12.28.6] 매물 등록/수정 창 — 부동산 유형별 입력 항목 실시간 전환.
+   · 새 등록(openAddModal) · 수정(openEditModal) · 주소 조회 후 유형 자동 변경 · 유형 드롭다운 직접 변경 모두 이 함수 하나로 동기화한다.
+   · 숨김은 display:none 만 적용하고 입력값은 그대로 둔다(유형을 잠깐 바꿔도 입력값 보존). */
+function formTypeProfile(prop) {
+  const t = String(prop === undefined || prop === null ? "" : prop).trim();
+  const isLand = t === "토지";
+  const isAptLike = ["아파트", "오피스텔", "연립/다세대"].indexOf(t) >= 0;
+  const isDetached = t === "단독/다가구";
+  const isHousing = isAptLike || isDetached;
+  const isCommercial = ["상가", "공장/창고", "사무실"].indexOf(t) >= 0;
+  const isEtc = !isLand && !isHousing && !isCommercial; /* 기타·미확인(구버전 저장값 등) → 안전한 공통 항목 */
+  return { t: t, isLand: isLand, isAptLike: isAptLike, isDetached: isDetached, isHousing: isHousing, isCommercial: isCommercial, isEtc: isEtc };
+}
+function setFieldShown(id, show) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = show ? "" : "none";
+}
+function syncFormFieldsByType() {
   const deal = document.getElementById("fDealType").value;
   const prop = document.getElementById("fPropType").value;
+  const tp = formTypeProfile(prop);
   const isSale = deal === "매매";
   const hasFloorRows = _lastLookupFloorRows.length > 0;
-  const floorSelWrap = document.getElementById("floorSelectWrap");
-  const floorInpWrap = document.getElementById("floorInputWrap");
   const rentWrap = document.getElementById("rentFieldWrap");
   const mgmtWrap = document.getElementById("mgmtDetailWrap");
   const secTitle = document.getElementById("unitSectionTitle");
   const secSub = document.getElementById("unitSectionSub");
   const priceLbl = document.getElementById("priceLabel");
-  if (floorSelWrap) floorSelWrap.style.display = (!isSale && hasFloorRows) ? "flex" : "none";
-  if (floorInpWrap) floorInpWrap.style.display = (!isSale && !hasFloorRows) ? "flex" : "none";
+
+  /* ① 공적 자료 — 토지는 건물 전용 항목(공급/연면적 · 사용승인일 · 총층수) 숨김 */
+  setFieldShown("areaLandField", true);
+  setFieldShown("areaSupField", !tp.isLand);
+  setFieldShown("approvalField", !tp.isLand);
+  setFieldShown("totalFloorField", !tp.isLand);
+  /* ② 거래 조건 · 상세 정보 — 토지: 전용면적 · 관리비 · 위반/미등기 · 주차 · 방향 숨김 / 방·욕실은 주거유형만 */
+  setFieldShown("areaExField", !tp.isLand);
+  setFieldShown("mgmtField", !tp.isLand);
+  setFieldShown("moveInField", true);
+  setFieldShown("violationField", !tp.isLand);
+  setFieldShown("parkingField", !tp.isLand);
+  setFieldShown("directionField", !tp.isLand);
+  setFieldShown("roomsField", tp.isHousing);
+  setFieldShown("unitRegistryOpenWrap", true);
+
+  /* ③ 층·호실 선택(건축물대장 전유부) — 아파트·오피스텔·연립/다세대 + 상가·공장/창고(구분건물 호실), 단독·토지·기타는 숨김 */
+  const hoWrap = document.getElementById("unitHoSelectWrap");
+  const allowUnitHo = (tp.isAptLike || tp.isCommercial) && _lastExclusiveRooms.length > 0;
+  if (hoWrap) hoWrap.style.display = allowUnitHo ? "" : "none";
+  /* ④ 동일 지번 복수 임대 층·호실 선택 / 수기 해당 층·호실 — 토지는 숨김, 나머지는 거래유형 규칙 유지 */
+  const floorSelWrap = document.getElementById("floorSelectWrap");
+  const floorInpWrap = document.getElementById("floorInputWrap");
+  if (floorSelWrap) floorSelWrap.style.display = (!tp.isLand && !isSale && hasFloorRows) ? "flex" : "none";
+  if (floorInpWrap) floorInpWrap.style.display = (!tp.isLand && !isSale && !hasFloorRows) ? "flex" : "none";
   if (rentWrap) rentWrap.style.display = (deal === "월세" || deal === "단기임대") ? "flex" : "none";
-  const isHousing = ["아파트", "오피스텔", "연립/다세대", "단독/다가구"].includes(prop);
   const mgmtVal = Number(document.getElementById("fMgmt").value || 0);
-  if (mgmtWrap) mgmtWrap.style.display = (isHousing && mgmtVal >= 10) ? "flex" : "none";
-  if (secTitle) secTitle.textContent = isSale ? "💰 매매 조건 · 상세 정보" : "🚪 층·호실별 임대 조건 · 상세 정보";
-  if (secSub) secSub.textContent = isSale ? "매매 전체 기준" : `${deal} · 선택한 층/호실 기준`;
+  if (mgmtWrap) mgmtWrap.style.display = (tp.isHousing && mgmtVal >= 10) ? "flex" : "none";
+
+  if (secTitle) secTitle.textContent = isSale ? "💰 매매 조건 · 상세 정보" : (tp.isLand ? "🚪 임대 조건 · 상세 정보" : "🚪 층·호실별 임대 조건 · 상세 정보");
+  if (secSub) secSub.textContent = isSale ? "매매 전체 기준" : (tp.isLand ? `${deal} · 토지 전체 기준` : `${deal} · 선택한 층/호실 기준`);
   if (priceLbl) priceLbl.textContent = isSale ? "매매가 (만원)" : "보증금 (만원)";
+
+  /* ⑤ 라벨·예시 문구 — 유형에 맞는 표현으로 */
+  const lblMoveIn = document.getElementById("lblMoveIn");
+  if (lblMoveIn) lblMoveIn.textContent = tp.isLand ? "인도·잔금 가능일" : "입주가능일 (광고 필수)";
+  const fMoveIn = document.getElementById("fMoveIn");
+  if (fMoveIn) fMoveIn.placeholder = tp.isLand ? "예: 즉시 인도 / 2027-01 잔금" : "예: 즉시입주 / 2027-01 중순";
+  const lblDirection = document.getElementById("lblDirection");
+  if (lblDirection) lblDirection.textContent = tp.isHousing ? "방향 (주실 기준)" : (tp.isCommercial ? "방향 (출입구 기준)" : "방향 (및 기준)");
+  const fDirection = document.getElementById("fDirection");
+  if (fDirection) fDirection.placeholder = tp.isHousing ? "예: 남동향 (주실 기준)" : "예: 남동향 (출입구 기준)";
+  const fFeatures = document.getElementById("fFeatures");
+  if (fFeatures) {
+    fFeatures.placeholder = tp.isLand
+      ? "예: 대로변 접도, 용도지역·건폐율/용적률 참고, 즉시 인도 가능"
+      : (tp.isCommercial ? "예: 권리금 협의, 코너 자리, 층고·하역 편리"
+        : (tp.isHousing ? "예: 역세권 도보 3분, 올수리, 즉시 입주 가능" : "예: 위치·특징·거래 조건 참고 사항"));
+  }
+
+  /* ⑥ 등기부 열람 안내 — 아파트·오피스텔·연립/다세대는 주소·동·층·호실, 상가·공장은 호실 선택 시 주소·층·호실, 그 외는 주소 */
+  const hint = document.getElementById("unitRegistryOpenHint");
+  if (hint) {
+    const hasUnit = String((document.getElementById("fFloor") || {}).value || "").trim().length > 0
+      || !!((document.getElementById("fUnitHoSelect") || {}).value) || !!((document.getElementById("fFloorSelect") || {}).value);
+    const tail = "자동으로 복사해 인터넷등기소 열람을 엽니다.";
+    hint.textContent = tp.isAptLike
+      ? `선택한 주소·동·층·호실을 ${tail}`
+      : ((tp.isCommercial && hasUnit) ? `선택한 주소·층·호실을 ${tail}` : `선택한 주소를 ${tail}`);
+  }
+}
+function syncDealUnitVisibility() {
+  /* 기존 호출부 호환 — 유형별 전환을 포함한 통합 동기화로 연결 */
+  syncFormFieldsByType();
 }
 
 function parseExtra(it) {
@@ -2073,6 +2144,7 @@ function guessPropType(p) {
 function generateDraftText(kind) {
   const addr = document.getElementById("fAddress").value.trim();
   const propType = document.getElementById("fPropType").value || "상가";
+  const tp = formTypeProfile(propType);
   const dealType = document.getElementById("fDealType").value || "매매";
   const floor = document.getElementById("fFloor").value.trim();
   const totalFloor = document.getElementById("fTotalFloor").value.trim();
@@ -2083,7 +2155,7 @@ function generateDraftText(kind) {
   const dong = parts.find(x => /(동|읍|면|리)$/.test(x)) || parts[parts.length - 2] || "";
   const p = _lastParcelData || {};
   if (kind === "title") {
-    const bits = [dong, floor && floor !== "전체" ? floor : "", propType, dealType].filter(Boolean);
+    const bits = [dong, (!tp.isLand && floor && floor !== "전체") ? floor : "", propType, dealType].filter(Boolean);
     return bits.join(" ") || `${propType} ${dealType}`;
   }
   if (kind === "features") {
@@ -2091,10 +2163,10 @@ function generateDraftText(kind) {
     if (p.zone) lines.push(`용도지역: ${p.zone}`);
     if (p.jimok) lines.push(`지목: ${p.jimok}`);
     if (areaLand > 0) lines.push(`대지면적 ${areaLand}㎡(약 ${sqmToPy(areaLand)}평)`);
-    if (areaEx > 0) lines.push(`전용면적 ${areaEx}㎡(약 ${sqmToPy(areaEx)}평)`);
-    else if (areaSup > 0) lines.push(`연면적 ${areaSup}㎡(약 ${sqmToPy(areaSup)}평)`);
-    if (floor || totalFloor) lines.push(`층수: ${[floor, totalFloor ? `/ 총 ${totalFloor}` : ""].filter(Boolean).join(" ")}`);
-    if (p.approvalDate) lines.push(`사용승인일: ${p.approvalDate}`);
+    if (!tp.isLand && areaEx > 0) lines.push(`전용면적 ${areaEx}㎡(약 ${sqmToPy(areaEx)}평)`);
+    else if (!tp.isLand && areaSup > 0) lines.push(`연면적 ${areaSup}㎡(약 ${sqmToPy(areaSup)}평)`);
+    if (!tp.isLand && (floor || totalFloor)) lines.push(`층수: ${[floor, totalFloor ? `/ 총 ${totalFloor}` : ""].filter(Boolean).join(" ")}`);
+    if (!tp.isLand && p.approvalDate) lines.push(`사용승인일: ${p.approvalDate}`);
     return lines.join(", ") || `${addr} ${propType} ${dealType} 매물입니다.`;
   }
   if (kind === "private") {
@@ -2156,6 +2228,15 @@ function openAddModal(prefillAddr = "", opts = {}) {
   document.getElementById("existingOnParcelWrap").style.display = "none";
   _lastParcelData = null;
   _lastLookupFloorRows = [];
+  /* [2026.12.28.6] 새 등록을 열면 이전 필지의 전유부 호실·바닥 선택 상태를 비운다 */
+  _lastExclusiveRooms = [];
+  _unitFloorKeys = [];
+  const _hoWrapAdd = document.getElementById("unitHoSelectWrap");
+  if (_hoWrapAdd) _hoWrapAdd.style.display = "none";
+  const _hoSelAdd = document.getElementById("fUnitHoSelect");
+  if (_hoSelAdd) _hoSelAdd.innerHTML = `<option value="">호실을 선택하세요</option>`;
+  const _flSelAdd = document.getElementById("fUnitFloorSelect");
+  if (_flSelAdd) _flSelAdd.innerHTML = `<option value="">층을 선택하세요</option>`;
   setOfficialReadonly(false);
   setListingFormLocked(false);
   renderListingPhotos(null, false);
@@ -2515,6 +2596,7 @@ function fillUnitHoOptions(floorKey) {
     if (sup && Number(r.supply_m2 || 0) > 0) sup.value = sqmToInputVal(Number(r.supply_m2 || 0));
     updateAreaHints();
     if (typeof toast === "function") toast("호실 정보를 입력했어요: " + floorTxt);
+    syncFormFieldsByType();
   });
 })();
 
@@ -2746,20 +2828,26 @@ if (_btnCancelContractConfirm) _btnCancelContractConfirm.addEventListener("click
 
 function buildAdContent(it, tab) {
   const s = STATE.settings || {};
+  /* [2026.12.28.6] 유형별 광고 문구 — 숨긴 항목(토지의 전용면적·관리비·층수·방/욕실 등)은 억지로 넣지 않는다 */
+  const tp = formTypeProfile(it.prop_type || "상가");
+  const isLand = tp.isLand;
   const priceStr = priceText(it);
-  const mgmtStr = Number(it.mgmt_fee_man || 0) > 0 ? `월 ${it.mgmt_fee_man}만원` : "별도 문의";
+  const mgmtStr = (!isLand && Number(it.mgmt_fee_man || 0) > 0) ? `월 ${it.mgmt_fee_man}만원` : "";
   const exStr = Number(it.area_exclusive_sqm || 0) > 0 ? `${it.area_exclusive_sqm}㎡ (약 ${sqmToPy(it.area_exclusive_sqm)}평)` : "확인 중";
   const supStr = Number(it.area_supply_sqm || 0) > 0 ? `${it.area_supply_sqm}㎡ (약 ${sqmToPy(it.area_supply_sqm)}평)` : "";
   const landStr = Number(it.area_land_sqm || 0) > 0 ? `${it.area_land_sqm}㎡ (약 ${sqmToPy(it.area_land_sqm)}평)` : "";
   const flStr = [it.floor, it.total_floor ? `총 ${it.total_floor}` : ""].filter(Boolean).join(" / ") || "확인 중";
   const ex = parseExtra(it);
-  const violStr = ex.violation && ex.violation !== "적법" ? ` [${ex.violation}]` : "";
-  const moveStr = ex.move_in ? `입주가능일: ${ex.move_in}` : "입주가능일: 협의";
+  const violStr = (!isLand && ex.violation && ex.violation !== "적법") ? ` [${ex.violation}]` : "";
+  const moveLabel = isLand ? "인도·잔금 가능일" : "입주가능일";
+  const moveStr = ex.move_in ? `${moveLabel}: ${ex.move_in}` : `${moveLabel}: 협의`;
   const md = ex.mgmt_detail || {};
-  const mgmtBreak = (!md.unknown && Number(it.mgmt_fee_man || 0) >= 10)
-    ? [["일반", md.gen],["전기", md.elec],["수도", md.water],["가스", md.gas],["난방", md.heat],["인터넷", md.net],["TV", md.tv],["기타", md.etc]]
-        .filter(([,v]) => v).map(([k,v]) => `${k} ${v}만`).join(", ")
-    : (md.unknown ? "세부 비목 의뢰인 미제시(확인 불가)" : "");
+  const mgmtBreak = tp.isHousing
+    ? ((!md.unknown && Number(it.mgmt_fee_man || 0) >= 10)
+        ? [["일반", md.gen],["전기", md.elec],["수도", md.water],["가스", md.gas],["난방", md.heat],["인터넷", md.net],["TV", md.tv],["기타", md.etc]]
+            .filter(([,v]) => v).map(([k,v]) => `${k} ${v}만`).join(", ")
+        : (md.unknown ? "세부 비목 의뢰인 미제시(확인 불가)" : ""))
+    : "";
   const officeBlock = [
     `[중개사무소 정보]`,
     `• 사무소명: ${s.office_name || "미입력"}`,
@@ -2782,11 +2870,11 @@ function buildAdContent(it, tab) {
       `"${it.address} 핵심 ${it.prop_type} 매물, 바로 핵심만 보여 드립니다!"`,
       ``,
       `[3~20초 핵심 스펙]`,
-      `• 거래 조건: ${priceStr} (관리비 ${mgmtStr})`,
-      `• 면적: 전용 ${exStr}${landStr ? ` / 대지 ${landStr}` : ""}`,
-      `• 층수·방향: ${flStr}${it.direction ? ` · ${it.direction}` : ""}`,
-      it.parking ? `• 주차: ${it.parking}` : null,
-      it.approval_date ? `• 사용승인일: ${fmtDateStr(it.approval_date)}` : null,
+      `• 거래 조건: ${priceStr}${mgmtStr ? ` (관리비 ${mgmtStr})` : ""}`,
+      isLand ? `• 면적: 대지 ${landStr || "확인 중"}` : `• 면적: 전용 ${exStr}${landStr ? ` / 대지 ${landStr}` : ""}`,
+      isLand ? null : `• 층수·방향: ${flStr}${it.direction ? ` · ${it.direction}` : ""}`,
+      (!isLand && it.parking) ? `• 주차: ${it.parking}` : null,
+      (!isLand && it.approval_date) ? `• 사용승인일: ${fmtDateStr(it.approval_date)}` : null,
       ``,
       `[20~35초 포인트]`,
       it.features ? it.features : `현장 답사 및 실거래 비교 분석은 아래 연락처로 문의 주세요.`,
@@ -2803,9 +2891,9 @@ function buildAdContent(it, tab) {
   if (tab === "sns") {
     return [
       `[${it.deal_type}] ${it.title}`,
-      `💰 ${priceStr} (관리비 ${mgmtStr})`,
+      `💰 ${priceStr}${mgmtStr ? ` (관리비 ${mgmtStr})` : ""}`,
       `📍 ${it.address}`,
-      `📐 전용 ${exStr}${flStr !== "확인 중" ? ` · ${flStr}` : ""}`,
+      isLand ? `📐 대지 ${landStr || "확인 중"}` : `📐 전용 ${exStr}${flStr !== "확인 중" ? ` · ${flStr}` : ""}`,
       it.features ? `\n✨ ${it.features}` : "",
       `\n📞 문의: ${s.office_name || "비비 부동산"} ${s.office_phone || ""}`,
       `등록번호: ${s.reg_no || "미입력"}`,
@@ -2822,16 +2910,16 @@ function buildAdContent(it, tab) {
     `■ 매물 기본 정보 (공인중개사법 표시·광고 기준)`,
     `• 소재지: ${it.address}`,
     `• 거래 형태 / 금액: ${priceStr}`,
-    `• 관리비: ${mgmtStr}`,
+    mgmtStr ? `• 관리비: ${mgmtStr}` : null,
     `• 중개대상물 종류: ${it.prop_type}`,
-    `• 전용면적: ${exStr}`,
-    supStr ? `• 공급/연면적: ${supStr}` : null,
+    isLand ? null : `• 전용면적: ${exStr}`,
+    (!isLand && supStr) ? `• 공급/연면적: ${supStr}` : null,
     landStr ? `• 대지면적: ${landStr}` : null,
-    `• 해당층 / 총층: ${flStr}`,
-    it.rooms ? `• 방 / 욕실: ${it.rooms}` : null,
-    it.direction ? `• 방향: ${it.direction}` : null,
-    it.parking ? `• 주차: ${it.parking}` : null,
-    it.approval_date ? `• 사용승인일: ${fmtDateStr(it.approval_date)}` : null,
+    isLand ? null : `• 해당층 / 총층: ${flStr}`,
+    (!isLand && tp.isHousing && it.rooms) ? `• 방 / 욕실: ${it.rooms}` : null,
+    (!isLand && it.direction) ? `• 방향: ${it.direction}` : null,
+    (!isLand && it.parking) ? `• 주차: ${it.parking}` : null,
+    (!isLand && it.approval_date) ? `• 사용승인일: ${fmtDateStr(it.approval_date)}` : null,
     ``,
     it.features ? `■ 매물 특징\n${it.features}\n` : null,
     `자세한 현장 안내와 주변 실거래·추정가 비교가 필요하시면 언제든 편하게 연락 주세요!`,
@@ -2846,13 +2934,15 @@ function renderAdModal() {
   const it = STATE.adItem;
   if (!it) return;
   const s = STATE.settings || {};
+  const tp = formTypeProfile(it.prop_type || "상가");
   const missing = [];
   if (!s.reg_no) missing.push("사무소 등록번호");
   if (!s.office_addr) missing.push("사무소 소재지");
   if (!s.office_phone) missing.push("대표 연락처");
-  if (!Number(it.area_exclusive_sqm || 0) && !Number(it.area_land_sqm || 0)) missing.push("면적");
-  if (!it.approval_date) missing.push("사용승인일");
-  if (!it.floor) missing.push("층수");
+  /* [2026.12.28.6] 유형별 체크리스트 — 토지는 대지면적만, 나머지도 숨긴 항목(사용승인일·층수)은 요구하지 않는다 */
+  if (tp.isLand ? !(Number(it.area_land_sqm || 0) > 0) : (!Number(it.area_exclusive_sqm || 0) && !Number(it.area_land_sqm || 0))) missing.push("면적");
+  if (!tp.isLand && !it.approval_date) missing.push("사용승인일");
+  if (!tp.isLand && !it.floor) missing.push("층수");
 
   document.getElementById("adCheckBox").innerHTML = missing.length
     ? `<span class="check-warn">⚠️ 공인중개사법 표시·광고 체크:</span> 아래 항목을 채워 두면 더 안전해요 → <b>${esc(missing.join(", "))}</b>`
@@ -2883,6 +2973,16 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.28.6", date: "2026-12-28", title: "건물 탭 아코디언 개편 · 추정가 신뢰도 배지 · 유형별 맞춤형 매물 등록 창", items: [
+    "건물 탭을 기존 화면 순서 그대로 아코디언으로 개편 — ① 건축물 대장 요약 ② 건축 이력·리모델링 ③ 동별/층별 현황(층별현황·입점 업체) ④ 공동주택 적정 매매·전세·월세 시세 ⑤ 층별 적정 보증금·월세·권리금 추정 ⑥ 등기부등본. 토지 탭과 같은 아코디언 디자인을 쓰고 제목을 누르면 펼치기/접기, 열림 상태는 필지별로 기억합니다(기본 모두 펼침)",
+    "추정가 제목 옆에 짧은 신뢰도 배지 1개 추가 — 경고 없음+표본 충분은 초록 ‘신뢰 높음’, 일반 추정·호실 거래 참고는 파랑 ‘신뢰 보통’, 특수 지목·초소형 필지·비교사례 부족·배수 괴리 등 신뢰도 경고가 있으면 주황 ‘신뢰 낮음’. 배지를 누르면 기존 산정 기준(!) 팝업이 바로 열려 사유와 신뢰구간을 확인할 수 있고, 메인 카드는 깔끔한 모습 그대로입니다",
+    "매물 등록·수정 창을 부동산 유형별 맞춤 입력으로 개편 — 토지는 대지면적·거래 조건만 보이고 건물 관련 항목(공급/연면적·사용승인일·총층수·전용면적·층·호실·관리비·위반/미등기·주차·방향·방/욕실)은 숨김. 입주가능일은 토지에서 ‘인도·잔금 가능일’로 바뀝니다. 상가·공장/창고는 방/욕실 수와 주택 관리비 세부 비목을 숨기고 방향은 ‘출입구 기준’, 등기부 안내는 통건물이면 ‘선택한 주소를…’, 호실을 고르면 ‘선택한 주소·층·호실을…’로 바뀝니다",
+    "아파트·오피스텔·연립/다세대는 전용·공급면적·관리비(정액 월 10만원 이상 세부 비목)·입주가능일·위반/미등기·주차·방향(주실 기준)·방/욕실 수를 그대로 유지하고 등기부 안내는 ‘선택한 주소·동·층·호실을…’, 단독/다가구는 전유부 층·호실 드롭다운만 빼고 주소 기준 안내로 맞췄습니다",
+    "유형을 잠깐 바꿨다 되돌려도 입력해 둔 값은 그대로 보존되고, 광고 문구 생성·표시광고 체크리스트도 유형에 맞는 항목만 쓰고 숨긴 항목을 요구하지 않습니다",
+    "매물 등록 창의 ‘등기부 열람 ↗’ 버튼을 연결 — 선택한 주소(·층·호실)를 클립보드에 복사하고 인터넷등기소를 엽니다",
+    "매물 등록 ‘▶ 따라하기’에 물건 종류별 맞춤 입력·면적·관리비 단계를 추가 — 현재 유형에서 숨겨진 필드는 자동으로 건너뛰고 보이는 다음 단계로 이어집니다",
+    "자산 버전을 2026.12.28.6으로 일괄 갱신했습니다"
+  ] },
   { ver: "2026.12.28.5", date: "2026-12-28", title: "대장 요약본(토지대장·건축물대장 A4/PDF) + 정부24·세움터 바로 열기 · Pretendard 웹폰트 실연동 · 토지이용계획의 사업성 블록 제거 · 행위제한 검색 스크롤 튐 수정", items: [
     "토지 탭 ‘토지대장 정보’ 아코디언에 [📄 토지대장 요약본] + [정부24 바로 열기(주소 복사)] 버튼 추가 — 소재지(지번·도로명)·고유번호(PNU)·지목·면적(㎡·평)·용도지역·지구·구역·개별공시지가(최근 연도·변동 추이)·토지소유정보(소유구분·공유인수·소유권 변동일자·원인·거주지구분)를 실데이터로 채운 참고용 A4 요약본을 모달로 보여 주고 [🖨️ 인쇄 / PDF 저장]으로 A4 세로 출력합니다",
     "건물 탭 ‘건축물 대장 요약’ 카드에 [📄 건축물대장 요약본] + [세움터 바로 열기(주소 복사)] 버튼 추가 — 소재지·건물명·주용도·구조·대지면적·건축면적·연면적(㎡·평)·건폐율·용적률(미기재 시 ‘건축물대장 미기재’)·규모(지상/지하 층수)·세대·가구수·주차대수·사용승인일과 층별 현황 표를 보여 줍니다. 건축물대장이 없는 순수 토지 필지는 요약본 버튼 대신 안내만 표시합니다",
@@ -3504,6 +3604,9 @@ document.getElementById("btnSave").addEventListener("click", saveListing);
 document.getElementById("btnDelete").addEventListener("click", deleteListing);
 /* [2026.12.28.3] 클릭 이벤트 객체가 preserveExisting 인자로 넘어가 제목·특징·비공개 메모 자동 초안과 유형 추정이 건너뛰어지던 버그 수정 */
 document.getElementById("btnGeocode").addEventListener("click", () => geocodeFormAddress());
+/* [2026.12.28.6] 매물 등록 창 '등기부 열람 ↗' — 선택한 주소(·층·호실)를 복사해 인터넷등기소 열기(기존에는 연결이 빠져 있었음) */
+const _btnRegistryOpenEl = document.getElementById("btnRegistryOpen");
+if (_btnRegistryOpenEl) _btnRegistryOpenEl.addEventListener("click", () => openIrosFromManager(document.getElementById("fAddress").value.trim()));
 document.getElementById("btnSettings").addEventListener("click", openSettingsModal);
 document.getElementById("btnSaveSettings").addEventListener("click", saveSettings);
 document.getElementById("mapAddrForm").addEventListener("submit", e => {
@@ -3563,6 +3666,7 @@ document.getElementById("fFloorSelect").addEventListener("change", e => {
   const val = e.target.value;
   if (val === "") {
     document.getElementById("fFloor").value = "";
+    syncFormFieldsByType();
     return;
   }
   const f = _lastLookupFloorRows[Number(val)];
@@ -3572,6 +3676,7 @@ document.getElementById("fFloorSelect").addEventListener("change", e => {
   document.getElementById("fFloor").value = label;
   if (area > 0) document.getElementById("fAreaEx").value = area;
   updateAreaHints();
+  syncFormFieldsByType();
   const deal = document.getElementById("fDealType").value;
   const dup = sameParcelListings(document.getElementById("fAddress").value)
     .find(m => String(m.floor || "").trim() === label && m.deal_type === deal && String(m.id) !== String(document.getElementById("fId").value || ""));
@@ -3711,8 +3816,10 @@ document.getElementById("qInput").addEventListener("input", e => {
   renderList();
 });
 document.getElementById("fDealType").addEventListener("change", syncDealUnitVisibility);
-document.getElementById("fPropType").addEventListener("change", syncDealUnitVisibility);
+document.getElementById("fPropType").addEventListener("change", syncFormFieldsByType);
 document.getElementById("fMgmt").addEventListener("input", syncDealUnitVisibility);
+/* [2026.12.28.6] 층·호실 선택/수기 입력이 바뀌면 등기부 안내 문구(주소 vs 주소·층·호실)도 즉시 맞춘다 */
+document.getElementById("fFloor").addEventListener("input", syncFormFieldsByType);
 
 // === 법정 서식 (확인·설명서 4종 + 거래계약서) ===
 let _legalItem = null;
