@@ -4799,6 +4799,9 @@ function ledgerBldIsCollective(p) {
   }
   const pk = String((p && p.propKind) || "").trim();
   if (pk === "아파트" || pk === "연립·다세대" || pk === "오피스텔") return true;
+  /* 주용도가 공동주택·아파트·오피스텔이면 구분소유 건물 — 집합건축물대장(표제부, 갑) */
+  const mp = String((b && b.main_purps) || (p && p.bldgUse) || "").trim();
+  if (/공동주택|아파트|오피스텔/.test(mp)) return true;
   const ep = p && p.exclusiveParts;
   if (ep && ((Array.isArray(ep.rooms) && ep.rooms.length > 0) || Number(ep.room_count) > 0)) return true;
   const dd = p && p.dongData;
