@@ -1983,10 +1983,135 @@ def load():
     return jsonify(ok=True, has_public_api_key=True)
 
 
+# ── [2026.12.28.7] 전역 앱 설정(app_settings) — 관리자 콘솔의 따라하기(BibiTour) 노출 ON/OFF ──
+#   · 기본값 OFF: 관리자가 /admin 에서 켜기 전까지 일반 사용자에게 ▶ 따라하기 버튼·첫 방문 자동 투어를 노출하지 않는다.
+#   · Supabase(app_settings 테이블) 우선, 테이블이 없으면 SQLite 폴백(재배포 전 임시) —
+#     supabase_schema.sql 의 app_settings DDL 을 한 번 실행하면 재배포·재기동에도 영구 보존된다.
+_APP_SETTINGS_CACHE = {}
+_APP_SETTINGS_LOCK = threading.Lock()
+_APP_SETTINGS_SUPABASE_MISSING = False
+_APP_SETTINGS_TTL_SEC = 10.0
+
+
+def _app_settings_supabase_mode():
+    return bool(supabase_store.is_enabled()) and not _APP_SETTINGS_SUPABASE_MISSING
+
+
+def _app_settings_table_missing(msg: str) -> bool:
+    return (
+        ("PGRST205" in msg) or ("(404)" in msg)
+        or ("Could not find the table" in msg)
+        or ("app_settings" in msg and "does not exist" in msg)
+    )
+
+
+def _app_setting_get(key, default=""):
+    """전역 설정 값 읽기(10초 캐시). Supabase 테이블이 없으면 SQLite 로 안전하게 폴백한다."""
+    global _APP_SETTINGS_SUPABASE_MISSING
+    key = str(key or "").strip()
+    if not key:
+        return default
+    now = time.time()
+    with _APP_SETTINGS_LOCK:
+        hit = _APP_SETTINGS_CACHE.get(key)
+        if hit and (now - hit[0]) < _APP_SETTINGS_TTL_SEC:
+            return hit[1]
+    val = None
+    found = False
+    if _app_settings_supabase_mode():
+        try:
+            val = supabase_store.get_app_setting(key, None)
+            found = val is not None
+        except Exception as e:  # noqa: BLE001
+            if _app_settings_table_missing(str(e)):
+                _APP_SETTINGS_SUPABASE_MISSING = True
+                try:
+                    app.logger.warning("[app_settings] Supabase app_settings 테이블 없음 → SQLite 폴백. supabase_schema.sql 의 app_settings DDL 을 실행해 주세요.")
+                except Exception:
+                    pass
+            found = False
+    if not found and not _app_settings_supabase_mode():
+        try:
+            conn = auth_db.get_db()
+            try:
+                row = conn.execute("SELECT v FROM app_settings WHERE k = ?", (key,)).fetchone()
+                if row is not None:
+                    val = row[0]
+                    found = True
+            finally:
+                conn.close()
+        except Exception:
+            found = False
+    if not found:
+        return default
+    with _APP_SETTINGS_LOCK:
+        _APP_SETTINGS_CACHE[key] = (time.time(), str(val))
+    return str(val)
+
+
+def _app_setting_set(key, value):
+    """전역 설정 저장 → (mode, ok). 저장 후 캐시를 비운다."""
+    global _APP_SETTINGS_SUPABASE_MISSING
+    key = str(key or "").strip()
+    val = str(value)
+    ok = False
+    mode = "sqlite_fallback"
+    if _app_settings_supabase_mode():
+        try:
+            ok = bool(supabase_store.set_app_setting(key, val))
+            mode = "supabase"
+        except Exception as e:  # noqa: BLE001
+            if _app_settings_table_missing(str(e)):
+                _APP_SETTINGS_SUPABASE_MISSING = True
+            ok = False
+    if not ok:
+        mode = "sqlite_fallback"
+        try:
+            conn = auth_db.get_db()
+            try:
+                conn.execute(
+                    "INSERT INTO app_settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                    (key, val),
+                )
+                conn.commit()
+                ok = True
+            finally:
+                conn.close()
+        except Exception:
+            ok = False
+    with _APP_SETTINGS_LOCK:
+        _APP_SETTINGS_CACHE.pop(key, None)
+    return mode, ok
+
+
+def _setting_truthy(v) -> bool:
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return bool(v)
+    return str(v if v is not None else "").strip().lower() in ("1", "true", "yes", "on", "y", "켜기", "on ")
+
+
+def _tour_enabled() -> bool:
+    """[2026.12.28.7] 따라하기(BibiTour) 사용자 노출 여부 — 기본 OFF."""
+    return _setting_truthy(_app_setting_get("tour_enabled", "0"))
+
+
+def _app_settings_public():
+    return {
+        "tour_enabled": _tour_enabled(),
+        "storage": ("supabase" if _app_settings_supabase_mode() else "sqlite_fallback"),
+    }
+
+
 @app.get("/api/config")
 def api_config():
-    """프론트엔드 런타임 설정. KAKAO_JS_KEY는 요청마다 환경변수에서 읽는다(하드코딩 금지)."""
-    resp = jsonify(kakaoJsKey=(os.environ.get("KAKAO_JS_KEY") or "").strip())
+    """프론트엔드 런타임 설정. KAKAO_JS_KEY는 요청마다 환경변수에서 읽는다(하드코딩 금지).
+    [2026.12.28.7] tour_enabled — 관리자 설정(기본 OFF). true 일 때만 ▶ 따라하기 버튼·자동 투어를 노출한다."""
+    resp = jsonify(
+        kakaoJsKey=(os.environ.get("KAKAO_JS_KEY") or "").strip(),
+        tour_enabled=_tour_enabled(),
+    )
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
@@ -3586,8 +3711,16 @@ def _live_apt_similar_real(danji_items, lat: float, lng: float, exclude_id=None,
         and it.get("_dist", 99.0) <= 1.5
         and it.get("id") != exclude_id
     ]
-    for it in cands[:max_danjis]:
-        rts = zigbang_rt_prices(it.get("id"), "sales", 2)
+    pick = cands[:max_danjis]
+    rts_list = None
+    if pick:
+        try:
+            with ThreadPoolExecutor(max_workers=min(3, len(pick))) as ex:
+                rts_list = list(ex.map(lambda it: zigbang_rt_prices(it.get("id"), "sales", 2), pick))
+        except Exception:
+            rts_list = None
+    for idx, it in enumerate(pick):
+        rts = rts_list[idx] if (rts_list is not None and idx < len(rts_list)) else zigbang_rt_prices(it.get("id"), "sales", 2)
         got = 0
         for rt in rts:
             if rt.get("rtDealType", "sales") != "sales" or rt.get("isCancellation"):
@@ -3680,6 +3813,49 @@ def _compose_similar_meta(prop_kind, similar, apt_live=False, base_sim=False):
     return similar_meta
 
 
+class _DoneFuture:
+    """ThreadPoolExecutor 를 만들 수 없을 때 submit 과 같은 인터페이스(result)를 제공하는 즉시 완료 future."""
+    __slots__ = ("_value", "_error")
+
+    def __init__(self, fn, args=(), kwargs=None):
+        self._value = None
+        self._error = None
+        try:
+            self._value = fn(*args, **(kwargs or {}))
+        except Exception as e:  # noqa: BLE001
+            self._error = e
+
+    def result(self, timeout=None):
+        if self._error is not None:
+            raise self._error
+        return self._value
+
+
+def _parallel_submit(pool, futs, key, fn, *a, **k):
+    """[2026.12.28.7] 서로 독립적인 외부 호출을 스레드 풀에 백그라운드로 제출한다.
+    풀을 만들지 못한 경우에는 즉시 실행한 결과를 같은(result) 인터페이스로 보관해 흐름을 그대로 유지한다."""
+    if pool is not None:
+        try:
+            futs[key] = pool.submit(fn, *a, **k)
+            return futs[key]
+        except Exception:
+            pass
+    futs[key] = _DoneFuture(fn, a, k)
+    return futs[key]
+
+
+def _parallel_result(futs, key, default=None, timeout=30.0):
+    """제출한 future 결과를 기다린다. future 가 없으면 default. 예외·타임아웃도 default 로 안전하게 넘긴다."""
+    f = (futs or {}).get(key)
+    if f is None:
+        return default
+    try:
+        v = f.result(timeout=timeout)
+    except Exception:
+        return default
+    return default if v is None else v
+
+
 def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind="", danji_items=None, building=None, floors=None, include_rent_similar=True):
     """로컬(사직동·동래구·평산동) 실거래에 전국 실시간(직방 아파트 실거래·콘마켓 유사거래)을 결합한다.
     [2026.12.28.4] include_rent_similar=False(lazy=1 첫 조회)면 유사거래 전·월세 보강(_fintate_rent_similar_items)을
@@ -3701,39 +3877,39 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     prop_kind, refine_basis = _refine_prop_kind_by_floors(prop_kind, building, pnu, floors=floors)
     if refine_basis:
         basis = refine_basis
+    # [2026.12.28.7] step3 속도 개선 — 직방 단지·실거래, 핀테이트 필지거래·주변거래, 콘마켓 유사거래처럼
+    #   서로 독립적인 외부 호출을 ThreadPoolExecutor 로 동시에 시작해 순차 대기를 없앤다.
+    #   결과·정렬·중복 제거 로직은 기존과 동일하고, 각 호출 실패는 기존처럼 빈 값으로 안전하게 폴백한다.
+    futs = {}
+    pool = None
+    try:
+        pool = ThreadPoolExecutor(max_workers=6)
+    except Exception:
+        pool = None
+    fintate_kinds = ("상업·업무", "토지", "단독주택", "공장·창고", "연립·다세대", "오피스텔")
+    pnu_ok = isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()
+
     live_meta = {}
     danji = None
     danji_id = None
-
-    # 1) 직방: PNU → 아파트 단지 → 실거래
-    if prop_kind in ("", "아파트"):
-        danji_id = zigbang_danji_by_pnu(pnu)
-    if danji_id:
-        danji = zigbang_danji_detail_cached(danji_id)
-        live_meta["danji_id"] = danji_id
-        live_meta["danji_name"] = (danji or {}).get("name") or ""
     live_exact = []
     live_rent_exact = []
-    if danji_id and prop_kind in ("", "아파트"):
-        if not prop_kind:
-            prop_kind = "아파트"
-            basis = "직방 단지 매칭(지번 PNU)"
-        rts = zigbang_rt_prices(danji_id, "sales", 30)
-        live_exact = [
-            _zb_trade_item(rt, danji or {})
-            for rt in rts
-            if rt.get("rtDealType", "sales") == "sales" and not rt.get("isCancellation")
-        ]
-        # [2026.12.26.6] 직방 전세·월세 실거래(dealType=rent) — 실거래/매물 탭 전체·매매·전세·월세 필터용
-        try:
-            rts_rent = zigbang_rt_prices(danji_id, "rent", 30) or []
-            live_rent_exact = [
-                _zb_trade_item(rt, danji or {})
-                for rt in rts_rent
-                if str(rt.get("rtDealType") or "").strip().lower() in ("charter", "rent") and not rt.get("isCancellation")
-            ]
-        except Exception:
-            live_rent_exact = []
+
+    # 1) 직방: PNU → 아파트 단지 → 실거래 (독립 호출은 백그라운드로 먼저 시작)
+    if prop_kind in ("", "아파트"):
+        _parallel_submit(pool, futs, "danji_id", zigbang_danji_by_pnu, pnu)
+    if pnu_ok and prop_kind in fintate_kinds:
+        _parallel_submit(pool, futs, "fintate_trades", _fintate_parcel_trades, pnu)
+    if "danji_id" in futs:
+        danji_id = _parallel_result(futs, "danji_id", None)
+    if danji_id:
+        _parallel_submit(pool, futs, "danji_detail", zigbang_danji_detail_cached, danji_id)
+        if prop_kind in ("", "아파트"):
+            if not prop_kind:
+                prop_kind = "아파트"
+                basis = "직방 단지 매칭(지번 PNU)"
+            _parallel_submit(pool, futs, "zb_sales", zigbang_rt_prices, danji_id, "sales", 30)
+            _parallel_submit(pool, futs, "zb_rent", zigbang_rt_prices, danji_id, "rent", 30)
 
     # 2) 유형을 알 수 없을 때 토지이음 지목으로 추정
     if not prop_kind:
@@ -3753,17 +3929,49 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
             prop_kind = hint_kind
             basis = "검색 힌트 기준"
 
+    # 유형이 정해진 지금, 나머지 외부 조회(직방 평형 확대 · 핀테이트 주변 · 콘마켓 유사)도 백그라운드로 동시에 시작한다.
+    if prop_kind == "아파트" and danji_id:
+        _parallel_submit(pool, futs, "zb_full", zigbang_rt_prices_full, danji_id, "sales", 100)
+    if pnu_ok and lat is not None and lng is not None and prop_kind in FINTATE_NEARBY_TYPE:
+        _parallel_submit(pool, futs, "ft_nearby", _fintate_nearby_items, lat, lng, prop_kind, umd, pnu)
+    if pnu_ok and lat is not None and lng is not None and prop_kind in ("상업·업무", "토지", "단독주택", "공장·창고"):
+        _parallel_submit(pool, futs, "cm_similar", _cm_fetch_similar, pnu, lat, lng,
+                         CM_ICON_BY_KIND.get(prop_kind, "all"), 500, 50)
+
+    # 1-계속) 단지 상세·실거래(매매·전월세) 결과 수집 — 단지 조회로 유형이 아파트로 바뀐 경우 포함
+    if danji_id:
+        danji = _parallel_result(futs, "danji_detail", None)
+        live_meta["danji_id"] = danji_id
+        live_meta["danji_name"] = (danji or {}).get("name") or ""
+    if danji_id and prop_kind == "아파트":
+        rts = _parallel_result(futs, "zb_sales", []) or []
+        live_exact = [
+            _zb_trade_item(rt, danji or {})
+            for rt in rts
+            if rt.get("rtDealType", "sales") == "sales" and not rt.get("isCancellation")
+        ]
+        # [2026.12.26.6] 직방 전세·월세 실거래(dealType=rent) — 실거래/매물 탭 전체·매매·전세·월세 필터용
+        try:
+            rts_rent = _parallel_result(futs, "zb_rent", []) or []
+            live_rent_exact = [
+                _zb_trade_item(rt, danji or {})
+                for rt in rts_rent
+                if str(rt.get("rtDealType") or "").strip().lower() in ("charter", "rent") and not rt.get("isCancellation")
+            ]
+        except Exception:
+            live_rent_exact = []
+
     # 2.5) 핀테이트: 전국 필지 실거래 (국토부 토지·상업·업무·단독·연립·오피스텔 원본을 필지에 매칭)
     fintate_exact = []
     fintate_prior = []
-    fintate_kinds = ("상업·업무", "토지", "단독주택", "공장·창고", "연립·다세대", "오피스텔")
-    if (
-        isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()
-        and prop_kind in fintate_kinds
-    ):
+    fintate_rows = None
+    if pnu_ok and prop_kind in fintate_kinds:
+        if "fintate_trades" not in futs:
+            _parallel_submit(pool, futs, "fintate_trades", _fintate_parcel_trades, pnu)
+        fintate_rows = _parallel_result(futs, "fintate_trades", []) or []
         f_jibun = _jibun_from_pnu(pnu)
         f_all = []
-        for row in _fintate_parcel_trades(pnu):
+        for row in fintate_rows:
             item = _fintate_trade_item(row, umd, f_jibun)
             if item:
                 f_all.append(item)
@@ -3797,10 +4005,13 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     apt_area_types = None
     if prop_kind == "아파트":
         apt_full_trades.extend(ctx.get("all_exact_trades") or [])
-        if isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit():
+        if pnu_ok:
             try:
+                if "fintate_trades" not in futs:
+                    _parallel_submit(pool, futs, "fintate_trades", _fintate_parcel_trades, pnu)
+                rows_apt = fintate_rows if fintate_rows is not None else (_parallel_result(futs, "fintate_trades", []) or [])
                 fj = _jibun_from_pnu(pnu)
-                for row in _fintate_parcel_trades(pnu):
+                for row in rows_apt:
                     item = _fintate_trade_item(row, umd, fj)
                     if item and item.get("kind") == "아파트":
                         apt_full_trades.append(item)
@@ -3808,7 +4019,10 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
                 pass
         if danji_id:
             try:
-                zb = zigbang_rt_prices_full(danji_id, "sales", 100)
+                if "zb_full" in futs:
+                    zb = _parallel_result(futs, "zb_full", {}) or {}
+                else:
+                    zb = zigbang_rt_prices_full(danji_id, "sales", 100) or {}
                 if zb.get("areaInfos"):
                     apt_area_types = zb["areaInfos"]
                 for rt in (zb.get("data") or []):
@@ -3821,25 +4035,16 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     #   핀테이트 주변 실거래(3.5)는 시간을 아끼려고 이 콘마켓 조회와 동시에(스레드) 받아 둔다.
     cm_exact = []
     cm_similar = []
-    ft_future = None
-    ft_pool = None
     if (
-        isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()
-        and lat is not None and lng is not None
-        and prop_kind in FINTATE_NEARBY_TYPE
-    ):
-        try:
-            ft_pool = ThreadPoolExecutor(max_workers=1)
-            ft_future = ft_pool.submit(_fintate_nearby_items, lat, lng, prop_kind, umd, pnu)
-        except Exception:
-            ft_future = None
-    if (
-        isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()
+        pnu_ok
         and lat is not None and lng is not None
         and prop_kind in ("상업·업무", "토지", "단독주택", "공장·창고")
     ):
         icon = CM_ICON_BY_KIND.get(prop_kind, "all")
-        rows = _cm_fetch_similar(pnu, lat, lng, icon, 500, 50)
+        if "cm_similar" in futs:
+            rows = _parallel_result(futs, "cm_similar", []) or []
+        else:
+            rows = _cm_fetch_similar(pnu, lat, lng, icon, 500, 50)
 
         def _kind_of(r):
             return CM_KIND_BY_ICON.get(r.get("icon_type") or "", "기타")
@@ -3925,16 +4130,21 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     #   · 예: 사직동 98-8 조회 시 콘마켓에 없는 사직동 98-11(2024-07-16 26억)이 잡힌다.
     #   · 실패·429 면 빈 목록 → 콘마켓 결과만 그대로 쓰는 안전 폴백.
     ft_similar = []
-    if ft_future is not None:
-        try:
-            ft_similar = ft_future.result(timeout=3.0) or []
-        except Exception:
-            ft_similar = []
-    if ft_pool is not None:
-        try:
-            ft_pool.shutdown(wait=False)
-        except Exception:
-            pass
+    if (
+        pnu_ok
+        and lat is not None and lng is not None
+        and prop_kind in FINTATE_NEARBY_TYPE
+    ):
+        if "ft_nearby" in futs:
+            try:
+                ft_similar = futs["ft_nearby"].result(timeout=3.0) or []
+            except Exception:
+                ft_similar = []
+        else:
+            try:
+                ft_similar = _fintate_nearby_items(lat, lng, prop_kind, umd, pnu) or []
+            except Exception:
+                ft_similar = []
     ft_had = bool(ft_similar)
     cm_had = bool(cm_similar)
     if ft_similar or cm_similar:
@@ -4130,6 +4340,13 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
 
     # 유사거래 출처 (실제로 화면에 실린 항목 기준으로 정직하게)
     similar_meta = _compose_similar_meta(prop_kind, similar, apt_live=bool(apt_live), base_sim=bool(base_sim))
+
+    # [2026.12.28.7] 공용 스레드 풀 정리(남은 작업은 결과를 쓰지 않아도 스스로 끝난다)
+    if pool is not None:
+        try:
+            pool.shutdown(wait=False)
+        except Exception:
+            pass
 
     return {
         "prop_kind": prop_kind,
@@ -5125,6 +5342,33 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
     }
 
 
+def _last_sale_trade_basic(exact_trades, prop_kind=""):
+    """[2026.12.28.7] 최근 실거래 → 현재 추정가 비교 카드용 — 이 필지의 최신 매매 실거래 1건(전세·월세·이전 건물 제외)."""
+    best = None
+    for t in exact_trades or []:
+        if not isinstance(t, dict) or t.get("prev_building"):
+            continue
+        if str(t.get("deal_type") or "") in ("전세", "월세"):
+            continue
+        if prop_kind and t.get("kind") and t.get("kind") != prop_kind:
+            continue
+        amt = _man_from_amount(t.get("deal_amount")) * 10000
+        ym = str(t.get("deal_ym") or "")
+        if amt <= 0 or not (len(ym) == 6 and ym.isdigit()):
+            continue
+        if best is None or ym > best["deal_ym"]:
+            try:
+                area = round(float(t.get("area") or 0), 2)
+            except Exception:
+                area = 0.0
+            best = {
+                "deal_ym": ym, "deal_day": str(t.get("deal_day") or ""),
+                "deal_amount_won": int(round(amt)), "area": area,
+                "floor": str(t.get("floor") or ""), "source": str(t.get("source") or ""),
+            }
+    return best
+
+
 def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None, floors=None, shop_house=None, apt_full_trades=None, apt_area_types=None):
     """매물 추정가 (참고 추정치). 100% 실제 자료만 사용.
 
@@ -5183,6 +5427,11 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                 apt["missing_pyeongs"] = missing_pts
             if apt_area_types:
                 apt["area_type_count"] = len(apt_area_types)
+            # [2026.12.28.7] 최근 실거래 → 현재 추정가 비교 카드용 최신 매매 실거래
+            try:
+                apt["last_sale_trade"] = _last_sale_trade_basic(exact_trades, prop_kind)
+            except Exception:
+                apt["last_sale_trade"] = None
             return apt
         method_key = "apt_recent_median" if prop_kind == "아파트" else "unit_recent_median"
         return {"ok": False, "method": method_key, "badge": "추정가 산정 보류", "reason": f"최근 {prop_kind} 실거래(면적·금액) 자료가 부족해 추정가를 계산하지 않았습니다.", "disclaimer": disclaimer,
@@ -5629,6 +5878,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
 
     # 당해 필지 최근 실거래(자기거래)의 공시지가 배수가 동네 중앙값과 ±50% 이상 벌어지면 괴리 경고
     own = None
+    own_trade = None
     for t in exact_trades or []:
         if not isinstance(t, dict) or t.get("prev_building"):
             continue
@@ -5643,11 +5893,15 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             continue
         jg = None
         jg_ym = ""
+        jg_used = None
         if target_rows:
             try:
-                jg, jg_ym, _uy = _jiga_at_year(target_rows, yr)
+                jg, jg_ym, jg_used = _jiga_at_year(target_rows, yr)
             except Exception:
                 jg = None
+        # [2026.12.28.7] 거래 당시 공시지가 이력이 없으면 현재 공시지가로 대신 계산하되,
+        #   비교 카드에는 '거래 당시 공시지가'를 지어내지 않도록 None 으로 남긴다.
+        jg_fallback = not bool(jg)
         if not jg:
             jg = target_jiga
         if not jg:
@@ -5655,6 +5909,20 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         r = amt / (jg * target_area)
         if own is None or ym > own[0]:
             own = (ym, r, amt, jg_ym)
+            try:
+                ar_t = round(float(t.get("area") or 0), 2)
+            except Exception:
+                ar_t = 0.0
+            own_trade = {
+                "deal_ym": ym, "deal_day": str(t.get("deal_day") or ""),
+                "deal_amount_won": int(round(amt)), "area": ar_t,
+                "floor": str(t.get("floor") or ""), "source": str(t.get("source") or ""),
+                # 공시지가 이력이 없어 현재 공시지가로 대신 계산한 경우, '거래 당시 배수'를 지어내지 않도록 None 으로 둔다
+                "ratio_at_trade": (None if jg_fallback else round(r, 2)),
+                "jiga_at_trade": (None if jg_fallback else int(jg)),
+                "jiga_at_trade_ym": ("" if jg_fallback else str(jg_ym or "")),
+                "jiga_at_trade_year": (None if jg_fallback else jg_used),
+            }
     if own and med and med > 0:
         ym_o, tr, amt_o, jym_o = own
         diff_pct = (tr / med - 1.0) * 100.0
@@ -5748,6 +6016,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         "reason": "",
         "warnings": warnings,
         "discrepancy": discrepancy,
+        # [2026.12.28.7] 최근 실거래 → 현재 추정가 비교 카드용 — 최신 매매 실거래의 거래 당시 공시지가·배수
+        "last_sale_trade": own_trade,
         "jimok": jimok_t,
         "special_jimok": (jimok_t if (prop_kind == "토지" and jimok_t in (SPECIAL_HOLD_JIMOK + SPECIAL_CAUTION_JIMOK)) else ""),
     }
@@ -8862,7 +9132,7 @@ def _sse_event(event, data):
 @app.get("/api/lookup_stream")
 def lookup_stream():
     """[2026.12.27.11] 실제 조회 단계별 SSE 진행 스트림.
-    ① 좌표 · 필지 경계 → ② 토지 · 건축물대장 → ③ 실거래 · 매물 → ④ 추정가 정리(완료 payload).
+    ① 좌표 · 필지 경계 → ② 토지 · 건축물대장 → ③ 실거래 · 비교사례 → ④ 추정가 정리(완료 payload).
     각 단계가 끝날 때마다 실제 소요 시간(sec 구간 · total_sec 누적)을 보낸다.
     refresh=1 이면 /api/lookup 과 같은 캐시 우회. error 이벤트는 {"ok": false, "error": ..., "status": ...}."""
     q = (request.args.get("q") or "").strip()
@@ -8909,7 +9179,7 @@ def lookup_stream():
 def _lookup_pipeline(q, host_url="", lazy=False):
     """[2026.12.27.11] /api/lookup(JSON) 과 /api/lookup_stream(SSE) 이 함께 쓰는 4단계 조회 파이프라인.
     yield ("step", {step,label,detail,sec,total_sec,...}) · ("done", payload) · ("error", {ok:False,error,_status}).
-    단계: ① 좌표·필지 경계 → ② 토지·건축물대장 → ③ 실거래·매물 → ④ 추정가 정리.
+    단계: ① 좌표·필지 경계 → ② 토지·건축물대장 → ③ 실거래·비교사례 → ④ 추정가 정리.
     [2026.12.28.4] lazy=True — /map 첫 조회용 경량 모드. 추정가 탭에 꼭 필요한 것(좌표·필지 경계·주소·PNU·
     prop_kind·hasBuilding·토지 기본(지목·면적·용도지역·공시지가·추이)·건축물대장·실거래/유사거래·추정가)만
     가져오고, 토지소유정보·건축 이력·전유부·상가 시세·적정 시세·직방 매물·전·월세 보강은 탭을 열 때
@@ -9031,14 +9301,28 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "sec": round(time.time() - t0, 1), "total_sec": round(time.time() - t_all, 1),
     })
 
-    # ── ③ 실거래 · 매물 ───────────────────────────────────────────────
+    # ── ③ 실거래 · 비교사례 ───────────────────────────────────────────────
     t0 = time.time()
-    store_data = _store_payload()
+    # [2026.12.28.7] lazy=1 첫 조회 응답에는 상가 목록(stores=[])을 쓰지 않으므로 _store_payload 를 아예 읽지 않는다.
+    store_data = None if lazy else _store_payload()
     store_pnu = pnu_guess
 
+    # [2026.12.28.7] 직방 주변 단지 목록은 이 조회에서 최대 1번만 외부 호출한다(유형이 뒤늦게 아파트로 바뀌어도 중복 대기 없음).
     danji_items = None
+    danji_tried = False
+
+    def _ensure_danji_items():
+        nonlocal danji_items, danji_tried
+        if danji_items is None and not danji_tried:
+            danji_tried = True
+            try:
+                danji_items = _zigbang_on_danjis(found["lat"], found["lng"]) or []
+            except Exception:
+                danji_items = []
+        return danji_items
+
     if prop_kind in ("아파트", ""):
-        danji_items = _zigbang_on_danjis(found["lat"], found["lng"])
+        _ensure_danji_items()
     # [2026.12.28.2] 층별현황을 유형 세분(prop_kind) 전에 준비해 augment_with_live_trades에 넘긴다
     #   (기존에는 중복 제거된 floor_uses로만 셈해 오피스텔·연립 세분을 놓쳤다).
     floor_data = _floor_payload()
@@ -9056,12 +9340,14 @@ def _lookup_pipeline(q, host_url="", lazy=False):
             floor_source = CM_BUILDING_SOURCE
             floor_fetched = ""
     aug = augment_with_live_trades(
-        ctx, store_pnu, found["lat"], found["lng"], land=land, umd=umd, danji_items=danji_items, building=building,
+        ctx, store_pnu, found["lat"], found["lng"], land=land, umd=umd,
+        danji_items=danji_items if danji_items else [], building=building,
         floors=floors, include_rent_similar=not lazy,
     )
     prop_kind = aug["prop_kind"]
-    if prop_kind in ("아파트", "") and danji_items is None:
-        danji_items = _zigbang_on_danjis(found["lat"], found["lng"])
+    if prop_kind in ("아파트", "") and not danji_items:
+        # 이미 시도했으면 _ensure_danji_items 가 다시 호출하지 않는다(같은 조회에서 직방 중복 대기 방지)
+        danji_items = _ensure_danji_items()
     # [2026.12.28.4] lazy 첫 조회에서는 건물·매물·적정 시세 관련은 탭을 열 때 /api/parcel_tab 으로 가져온다.
     stores = [] if lazy else (stores_for_pnu(store_pnu) if len(store_pnu) == 19 else [])
     # 상가주택(상업·업무 + 층별 주거·상가 혼합) 판별 — 추정가 건물값 분리 계산·보조 배지에 사용
@@ -9100,7 +9386,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         except Exception:
             building_history = None
     yield ("step", {
-        "step": 3, "label": "③ 실거래 · 매물", "detail": "실거래 · 유사거래 · 매물 집계",
+        "step": 3, "label": "③ 실거래 · 비교사례", "detail": "실거래 · 유사거래 집계",
         "prop_kind": prop_kind,
         "trades": len(aug.get("exact_trades") or []), "similar": len(aug.get("similar_trades") or []),
         "listings": len(listings or []),
@@ -9157,8 +9443,8 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "apt_commercial": apt_commercial,
         "stores": stores,
         "store_pnu": store_pnu,
-        "store_stdr_ym": store_data.get("stdrYm"),
-        "store_source": store_data.get("source") or "소상공인시장진흥공단 상가(상권)정보",
+        "store_stdr_ym": (store_data or {}).get("stdrYm"),
+        "store_source": (store_data or {}).get("source") or "소상공인시장진흥공단 상가(상권)정보",
         "floors": floors,
         "floor_pnu": store_pnu,
         "floor_fetched": floor_fetched,
@@ -10547,7 +10833,44 @@ def admin_overview():
             "suspended_users": sum(1 for x in user_list if x["status"] == "suspended"),
             "total_listings": total_listings,
         }
-        return jsonify(ok=True, admin=auth_db.public_user(admin), stats=stats, users=user_list)
+        return jsonify(ok=True, admin=auth_db.public_user(admin), stats=stats, users=user_list, settings=_app_settings_public())
+    finally:
+        _close_db(conn)
+
+
+@app.get("/api/admin/settings")
+def admin_get_settings():
+    """[2026.12.28.7] 관리자 전용 전역 설정 조회 — 따라하기(BibiTour) 사용자 노출 ON/OFF."""
+    conn = _get_listings_db()
+    try:
+        _, err = _require_admin(conn)
+        if err:
+            return err
+        return jsonify(ok=True, settings=_app_settings_public())
+    finally:
+        _close_db(conn)
+
+
+@app.put("/api/admin/settings")
+@app.post("/api/admin/settings")
+def admin_put_settings():
+    """[2026.12.28.7] 관리자 전용 전역 설정 저장 — {tour_enabled: true|false}. 관리자 권한 필수."""
+    conn = _get_listings_db()
+    try:
+        admin, err = _require_admin(conn)
+        if err:
+            return err
+        b = request.get_json(silent=True) or {}
+        if "tour_enabled" in b:
+            on = _setting_truthy(b.get("tour_enabled"))
+            mode, ok = _app_setting_set("tour_enabled", "1" if on else "0")
+            if not ok:
+                return jsonify(ok=False, error="설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."), 500
+            try:
+                app.logger.info("[admin_settings] tour_enabled=%s by admin uid=%s (%s)", "1" if on else "0", admin.get("id") if hasattr(admin, "get") else "", mode)
+            except Exception:
+                pass
+        return jsonify(ok=True, settings=_app_settings_public())
     finally:
         _close_db(conn)
 

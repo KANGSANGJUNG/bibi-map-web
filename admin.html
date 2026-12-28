@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>비비 매물관리 · 관리자 콘솔</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.28.6">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.28.6">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.28.6">
-<link rel="manifest" href="/manifest.json?v=2026.12.28.6">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.28.7">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.28.7">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.28.7">
+<link rel="manifest" href="/manifest.json?v=2026.12.28.7">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -22,7 +22,7 @@
   } catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
 })();
 </script>
-<link rel="stylesheet" href="/common_modal.css?v=2026.12.28.6">
+<link rel="stylesheet" href="/common_modal.css?v=2026.12.28.7">
 <style>
   :root {
     --bg: #0b1120; --panel: #111827; --card: #172033; --border: #263248;
@@ -133,6 +133,22 @@
   /* [2026.12.27.1] 밝게/어둡게 버튼 — manager.html · index.html .theme-pill 과 동일한 모양(아이콘·크기·색상·테두리·글자) */
   .theme-pill { display:inline-flex; align-items:center; gap:4px; height:30px; padding:0 11px; border-radius:999px; border:1px dashed var(--border); background:transparent; color:var(--muted); font-size:11.5px; font-weight:800; white-space:nowrap; cursor:pointer; flex:0 0 auto; transition:background .15s, color .15s, border-color .15s; }
   .theme-pill:hover { color:var(--ink); border-color:var(--muted); background:var(--card); }
+  /* [2026.12.28.7] 기능 설정 — 따라하기(BibiTour) 사용자 노출 ON/OFF 토글 스위치 */
+  .set-row { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px 18px; flex-wrap:wrap; }
+  .set-title { font-size:14px; font-weight:900; color:var(--ink); margin-bottom:4px; }
+  .set-desc { font-size:12px; color:var(--muted); line-height:1.6; word-break:keep-all; max-width:640px; }
+  .set-state { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:800; padding:3px 9px; border-radius:999px; border:1px solid var(--border); background:var(--card); white-space:nowrap; }
+  .set-state.on { color:#065f46; background:rgba(16,185,129,.16); border-color:rgba(16,185,129,.45); }
+  .set-state.off { color:var(--muted); }
+  .switch { position:relative; display:inline-flex; align-items:center; width:54px; height:30px; flex:0 0 auto; cursor:pointer; }
+  .switch input { position:absolute; opacity:0; width:0; height:0; }
+  .switch-track { position:absolute; inset:0; border-radius:999px; background:#334155; border:1px solid var(--border); transition:background .15s; }
+  html[data-theme="light"] .switch-track { background:#cbd5e1; }
+  .switch-thumb { position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:999px; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.3); transition:transform .15s; }
+  .switch input:checked + .switch-track { background:var(--green); border-color:var(--green); }
+  .switch input:checked ~ .switch-thumb { transform:translateX(24px); }
+  .switch input:focus-visible + .switch-track { outline:2px solid var(--accent); outline-offset:2px; }
+  .switch input:disabled ~ .switch-track { opacity:.55; }
   html[data-theme="dark"] .theme-pill { color:#cbd5e1; border-color:rgba(148,163,184,.5); }
   html[data-theme="light"] .theme-pill { color:#475569; border-color:#cbd5e1; }
 </style>
@@ -140,7 +156,7 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <img class="brand-logo" src="/icons/logo.png?v=2026.12.28.6" alt="비비맵" width="28" height="28">
+    <img class="brand-logo" src="/icons/logo.png?v=2026.12.28.7" alt="비비맵" width="28" height="28">
     <span>비비 매물관리</span>
     <span class="badge-admin">관리자</span>
   </div>
@@ -170,7 +186,7 @@
 })();
 </script>
 <script>
-const ST = { tab: "users", filter: "all", admin: null, stats: {}, users: [], listings: [] };
+const ST = { tab: "users", filter: "all", admin: null, stats: {}, users: [], listings: [], settings: { tour_enabled: false } };
 
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, m => (
@@ -353,6 +369,7 @@ async function loadOverview() {
   ST.admin = data.admin;
   ST.stats = data.stats;
   ST.users = data.users || [];
+  if (data.settings && typeof data.settings === "object") ST.settings = Object.assign({ tour_enabled: false }, data.settings);
   if (ST.tab === "listings") {
     const lr = await fetch("api/admin/listings").then(r => r.json());
     ST.listings = lr.listings || [];
@@ -490,6 +507,47 @@ function renderListingsTable() {
   `;
 }
 
+/* [2026.12.28.7] 기능 설정 탭 — 따라하기(BibiTour) 사용자 노출 ON/OFF (기본 OFF · 숨김) */
+function renderSettingsPanel() {
+  const on = !!(ST.settings && ST.settings.tour_enabled === true);
+  return `
+    <div class="set-row">
+      <div>
+        <div class="set-title">▶ 따라하기(BibiTour) 사용자 노출</div>
+        <div class="set-desc">켜면 매물분석·매물관리의 모든 <b>▶ 따라하기</b> 버튼(헤더 · 모달 · 설정창 · 도움말 안쪽)과 첫 방문 자동 투어가 일반 사용자에게 보입니다. 끄면(기본값) 완전히 숨겨집니다.</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="set-state ${on ? "on" : "off"}" id="tourEnabledState">${on ? "ON · 사용자에게 보임" : "OFF · 숨김"}</span>
+        <label class="switch" title="따라하기 사용자 노출 ON/OFF">
+          <input type="checkbox" id="tourEnabledToggle" ${on ? "checked" : ""} aria-label="따라하기(BibiTour) 사용자 노출">
+          <span class="switch-track"></span>
+          <span class="switch-thumb"></span>
+        </label>
+      </div>
+    </div>
+    <div style="padding:0 18px 14px;font-size:11.5px;color:var(--muted);line-height:1.6;">※ 기본값은 <b>OFF(숨김)</b> 입니다. 변경하면 즉시 저장되며, 사용자 화면(매물분석·매물관리)을 새로 열거나 새로고침하면 반영됩니다.</div>
+  `;
+}
+
+async function setTourEnabled(on) {
+  const toggle = document.getElementById("tourEnabledToggle");
+  if (toggle) toggle.disabled = true;
+  try {
+    const res = await fetch("api/admin/settings", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tour_enabled: !!on }),
+    });
+    const data = await res.json();
+    if (!data.ok) { toast(data.error || "설정 저장 실패"); if (toggle) { toggle.checked = !on; toggle.disabled = false; } return; }
+    ST.settings = Object.assign({ tour_enabled: false }, data.settings || {});
+    toast(ST.settings.tour_enabled ? "따라하기 사용자 노출을 ON(보임)으로 저장했어요." : "따라하기 사용자 노출을 OFF(숨김)로 저장했어요.");
+    render();
+  } catch (e) {
+    toast("설정 저장 중 오류가 발생했어요.");
+    if (toggle) { toggle.checked = !on; toggle.disabled = false; }
+  }
+}
+
 function render() {
   const s = ST.stats || {};
   document.getElementById("content").innerHTML = `
@@ -504,6 +562,7 @@ function render() {
     <div class="tabs" role="tablist">
       <button type="button" role="tab" aria-selected="${ST.tab === "users"}" class="tab ${ST.tab === "users" ? "active" : ""}" onclick="switchTab('users')">👥 중개사 계정 관리</button>
       <button type="button" role="tab" aria-selected="${ST.tab === "listings"}" class="tab ${ST.tab === "listings" ? "active" : ""}" onclick="switchTab('listings')">📋 전체 매물 현황</button>
+      <button type="button" role="tab" aria-selected="${ST.tab === "settings"}" class="tab ${ST.tab === "settings" ? "active" : ""}" onclick="switchTab('settings')">⚙️ 기능 설정</button>
       ${ST.tab === "users" ? `
         <div class="filter-chips" id="adminStatusFilters">
           ${[["all","전체"],["pending","승인 대기"],["active","활성"],["suspended","정지"]].map(([k,l]) =>
@@ -513,10 +572,13 @@ function render() {
       ` : ""}
     </div>
 
-    <div class="panel">
-      ${ST.tab === "users" ? renderUsersTable() : renderListingsTable()}
+    <div class="panel" id="adminPanel">
+      ${ST.tab === "users" ? renderUsersTable() : (ST.tab === "listings" ? renderListingsTable() : renderSettingsPanel())}
     </div>
   `;
+  /* [2026.12.28.7] 기능 설정 토글 — 바뀌는 즉시 서버에 저장 */
+  const tourToggle = document.getElementById("tourEnabledToggle");
+  if (tourToggle) tourToggle.addEventListener("change", () => { setTourEnabled(tourToggle.checked); });
 }
 
 async function switchTab(tab) {
@@ -524,6 +586,12 @@ async function switchTab(tab) {
   if (tab === "listings") {
     const lr = await fetch("api/admin/listings").then(r => r.json());
     ST.listings = lr.listings || [];
+  }
+  if (tab === "settings") {
+    try {
+      const sr = await fetch("api/admin/settings", { cache: "no-store" }).then(r => r.json());
+      if (sr && sr.ok && sr.settings) ST.settings = Object.assign({ tour_enabled: false }, sr.settings);
+    } catch (e) {}
   }
   render();
 }

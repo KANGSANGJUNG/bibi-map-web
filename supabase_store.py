@@ -566,6 +566,34 @@ def delete_user(uid: int):
     _req("DELETE", "users", params={"id": f"eq.{int(uid)}"}, prefer="return=minimal")
 
 
+def get_app_setting(key: str, default=None):
+    """[2026.12.28.7] 전역 앱 설정 한 건 읽기(app_settings). 없거나 실패하면 default."""
+    try:
+        rows = _req("GET", "app_settings", params={"select": "v", "k": f"eq.{key}", "limit": "1"})
+    except Exception:
+        return default
+    if not rows:
+        return default
+    try:
+        return rows[0].get("v")
+    except Exception:
+        return default
+
+
+def set_app_setting(key: str, value: str) -> bool:
+    """[2026.12.28.7] 전역 앱 설정 저장(app_settings upsert). 실패 시 False."""
+    try:
+        _req(
+            "POST", "app_settings",
+            params={"on_conflict": "k"},
+            json_body={"k": str(key), "v": str(value)},
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+        return True
+    except Exception:
+        return False
+
+
 def list_all_listings_admin():
     listings = _req("GET", "listings", params={"order": "updated_at.desc,id.desc"})
     users = _req("GET", "users", params={"select": "id,name,office_name,email"})

@@ -8,7 +8,7 @@
   "use strict";
   if (global.HelpBot) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.6";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.7";
 
   var CATS = [
     { key: "valuation", label: "추정가" },
@@ -774,6 +774,7 @@
   }
 
   function runTour() {
+    if (!_tourEnabled) return; /* [2026.12.28.7] 관리자 설정 tour_enabled 가 OFF 면 따라하기 차단 */
     var T = global.BibiTour;
     if (!T || typeof T.start !== "function") return;
     close();
@@ -990,7 +991,42 @@
   "use strict";
   if (global.BibiTour) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.6";
+  /* ── [2026.12.28.7] 따라하기 노출 게이트 (관리자 /admin 설정 tour_enabled · 기본 OFF) ──
+     OFF 이면 모든 ▶ 따라하기 버튼(헤더·모달·설정창·도움말 내부)과 첫 방문 자동 투어를 숨기고 막는다.
+     /api/config 의 tour_enabled === true 일 때만 기존대로 노출한다. */
+  var _tourEnabled = false;
+  var _tourConfigPromise = null;
+  function _injectTourGateCss() {
+    try {
+      if (document.getElementById("bibiTourGateCss")) return;
+      var st = document.createElement("style");
+      st.id = "bibiTourGateCss";
+      st.textContent = "html.bibi-tour-off #helpBotTourBtn, html.bibi-tour-off .hb-tour-chip, html.bibi-tour-off .tour-btn, html.bibi-tour-off [data-tour] { display: none !important; }";
+      (document.head || document.documentElement).appendChild(st);
+    } catch (e) {}
+  }
+  function _applyTourGate() {
+    try { document.documentElement.classList.toggle("bibi-tour-off", !_tourEnabled); } catch (e) {}
+    try { global.__bibiTourEnabled = !!_tourEnabled; } catch (e) {}
+  }
+  function _loadTourGate() {
+    if (_tourConfigPromise) return _tourConfigPromise;
+    _injectTourGateCss();
+    _applyTourGate(); /* 기본 OFF 를 먼저 적용해 버튼이 잠깐 보이는 깜빡임을 막는다 */
+    _tourConfigPromise = Promise.resolve()
+      .then(function () { return global.fetch("api/config", { cache: "no-store" }); })
+      .then(function (r) { return r.json(); })
+      .then(function (cfg) {
+        _tourEnabled = !!(cfg && cfg.tour_enabled === true);
+        _applyTourGate();
+        return _tourEnabled;
+      })
+      .catch(function () { _tourEnabled = false; _applyTourGate(); return false; });
+    return _tourConfigPromise;
+  }
+  _loadTourGate();
+
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.7";
   var DONE_KEY = { map: "bibi_tour_done_map_v1", manager: "bibi_tour_done_manager_v1" };
   var RESUME_KEY = "bibi_tour_resume_manager_v1";
 
@@ -1992,6 +2028,7 @@
 
   function start(opts) {
     opts = opts || {};
+    if (!_tourEnabled) return false; /* [2026.12.28.7] tour_enabled OFF — 자동·수동 투어 모두 차단 */
     if (S.active) return true;
     var page = opts.page || detectPage();
     if (!page) return false;
@@ -2053,6 +2090,7 @@
   }
   /* ── [2026.12.28.1] 입력 창(모달) 열림 시 1회 체험 가이드 자동 시작 ─────────── */
   function startModalTour(key) {
+    if (!_tourEnabled) return false; /* [2026.12.28.7] tour_enabled OFF — 모달 따라하기 차단 */
     if (S.active) return false;
     var items = modalTourSteps(key);
     if (!items.length) return false;
@@ -2082,6 +2120,7 @@
   }
   function modalWatchTick() {
     if (S.active) return;
+    if (!_tourEnabled) return; /* [2026.12.28.7] tour_enabled OFF — 자동 모달 투어 차단 */
     var key = detectModalTour();
     if (!key || modalDoneHas(key)) return;
     /* [2026.12.28.3] 설정·분석 리포트 따라하기는 헤더의 ▶ 따라하기 버튼으로만 시작한다(모달을 열었다는 이유로 자동 시작하지 않음) */
@@ -2108,6 +2147,13 @@
 
   function watch() {
     if (watchTimer) return;
+    if (!_tourEnabled) {
+      /* [2026.12.28.7] /api/config 응답 전이거나 tour_enabled OFF — 켜져 있으면 그때 자동 투어를 다시 시도한다 */
+      if (_tourConfigPromise) {
+        _tourConfigPromise.then(function (on) { if (on) { watchTimer = null; watch(); } });
+      }
+      return;
+    }
     var page = detectPage();
     if (!page) return;
     var key = DONE_KEY[page];
@@ -2141,6 +2187,7 @@
     if (tourBtnBound) return;
     tourBtnBound = true;
     document.addEventListener("click", function (e) {
+      if (!_tourEnabled) return; /* [2026.12.28.7] tour_enabled OFF 면 모달 ▶ 따라하기 버튼 클릭 무시 */
       var b = e && e.target && e.target.closest ? e.target.closest("[data-tour]") : null;
       if (!b) return;
       var kind = String(b.getAttribute("data-tour") || "");
@@ -2170,6 +2217,8 @@
   else initTour();
 
   global.BibiTour = {
+    isEnabled: function () { return !!_tourEnabled; },
+    ready: function () { return _loadTourGate(); },
     start: start,
     stop: function () { finish(false); },
     isActive: function () { return S.active; },

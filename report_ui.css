@@ -122,26 +122,29 @@
 .rep-print-only { display: none; }
 #reportModal .modal-foot .btn { white-space: nowrap; }
 
-/* 인쇄(→ PDF로 저장): 리포트 슬라이드만 가로형 PPT 한 장씩 출력 */
+/* 인쇄(→ PDF로 저장): 리포트 슬라이드만 가로형 PPT 한 장씩 출력
+   [2026.12.28.7] 인쇄 백지 버그 근본 수정 — 예전에는 이 @media print 규칙이 전역이라 /map 의 대장(토지대장·건축물대장)·
+   매물관리 법정서식 인쇄까지 body *{visibility:hidden} 로 지워 버렸다.
+   이제 모든 규칙을 html.report-print-mode 아래로만 적용하고(리포트 인쇄 버튼 report_ui.js reportPrint 가 추가·해제),
+   @page 규칙은 클래스로 스코프할 수 없으므로 reportPrint 가 인쇄하는 동안에만 <style id="reportPrintPageStyle"> 로 넣는다. */
 @media print {
-  @page { size: A4 landscape; margin: 0; }
-  html, body { background: #fff !important; height: auto !important; overflow: visible !important; margin: 0 !important; }
-  /* 화면 앱 레이아웃(숨김)이 앞 페이지를 차지하지 않게 — 리포트 모달만 인쇄 흐름에 남긴다 */
-  body > *:not(#reportModal) { display: none !important; }
-  body * { visibility: hidden !important; }
-  #reportModal, #reportModal * { visibility: visible !important; }
-  #reportModal { position: static !important; display: block !important; background: none !important; padding: 0 !important; inset: auto !important; }
-  #reportModal .modal.report-modal { position: static !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; resize: none !important; overflow: visible !important; background: transparent !important; }
-  #reportModal .modal-head, #reportModal .modal-foot, #reportModal .no-print, #reportModal .rep-preview-tools { display: none !important; }
-  #reportModal .modal-body { display: block !important; overflow: visible !important; padding: 0 !important; }
-  #reportModal .rep-preview-wrap { background: transparent !important; padding: 0 !important; margin: 0 !important; border-radius: 0 !important; overflow: visible !important; }
-  #reportModal .rep-slides { display: block !important; margin: 0 !important; padding: 0 !important; gap: 0 !important; }
-  #reportModal .rep-slide { width: 297mm !important; height: 206mm !important; max-width: none !important; aspect-ratio: auto !important; border-radius: 0 !important; box-shadow: none !important; box-sizing: border-box !important; overflow: hidden !important; page-break-after: always; break-after: page; page-break-inside: avoid; break-inside: avoid; margin: 0 !important; }
-  #reportModal .rep-slide-inner { box-sizing: border-box !important; height: 100% !important; }
-  #reportModal .rep-slide:last-child { page-break-after: auto; break-after: auto; }
-  #reportModal .rep-slide-inner { padding: 16mm 18mm 12mm !important; }
-  #reportModal .rep-print-only { display: block !important; }
-  #reportModal .rep-target-grid, #reportModal .rep-input-grid { display: none !important; }
+  html.report-print-mode, html.report-print-mode body { background: #fff !important; height: auto !important; overflow: visible !important; margin: 0 !important; }
+  /* 화면 앱 레이아웃(숨김)이 앞 페이지를 차지하지 않게 — 리포트 인쇄 모드에서 리포트 모달만 인쇄 흐름에 남긴다 */
+  html.report-print-mode body > *:not(#reportModal) { display: none !important; }
+  html.report-print-mode body * { visibility: hidden !important; }
+  html.report-print-mode #reportModal, html.report-print-mode #reportModal * { visibility: visible !important; }
+  html.report-print-mode #reportModal { position: static !important; display: block !important; background: none !important; padding: 0 !important; inset: auto !important; }
+  html.report-print-mode #reportModal .modal.report-modal { position: static !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; resize: none !important; overflow: visible !important; background: transparent !important; }
+  html.report-print-mode #reportModal .modal-head, html.report-print-mode #reportModal .modal-foot, html.report-print-mode #reportModal .no-print, html.report-print-mode #reportModal .rep-preview-tools { display: none !important; }
+  html.report-print-mode #reportModal .modal-body { display: block !important; overflow: visible !important; padding: 0 !important; }
+  html.report-print-mode #reportModal .rep-preview-wrap { background: transparent !important; padding: 0 !important; margin: 0 !important; border-radius: 0 !important; overflow: visible !important; }
+  html.report-print-mode #reportModal .rep-slides { display: block !important; margin: 0 !important; padding: 0 !important; gap: 0 !important; }
+  html.report-print-mode #reportModal .rep-slide { width: 297mm !important; height: 206mm !important; max-width: none !important; aspect-ratio: auto !important; border-radius: 0 !important; box-shadow: none !important; box-sizing: border-box !important; overflow: hidden !important; page-break-after: always; break-after: page; page-break-inside: avoid; break-inside: avoid; margin: 0 !important; }
+  html.report-print-mode #reportModal .rep-slide-inner { box-sizing: border-box !important; height: 100% !important; }
+  html.report-print-mode #reportModal .rep-slide:last-child { page-break-after: auto; break-after: auto; }
+  html.report-print-mode #reportModal .rep-slide-inner { padding: 16mm 18mm 12mm !important; }
+  html.report-print-mode #reportModal .rep-print-only { display: block !important; }
+  html.report-print-mode #reportModal .rep-target-grid, html.report-print-mode #reportModal .rep-input-grid { display: none !important; }
 }
 
 .rep-overlay .report-modal.report-max { position: fixed !important; inset: 10px !important; margin: 0 !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; transform: none !important; resize: none; }

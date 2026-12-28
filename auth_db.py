@@ -146,6 +146,15 @@ def get_db() -> sqlite3.Connection:
         )
         """
     )
+    # [2026.12.28.7] 전역 앱 설정(Supabase app_settings 테이블이 없을 때의 SQLite 폴백) — 예: tour_enabled
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS app_settings (
+            k TEXT PRIMARY KEY,
+            v TEXT DEFAULT ''
+        )
+        """
+    )
     # [2026.12.28.1] 분석 리포트 30일 임시 보관함 — Supabase 테이블이 없을 때의 안전 폴백 저장소
     conn.execute(
         """

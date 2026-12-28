@@ -712,17 +712,19 @@
   .fee-calc-sub { font-size:10px; font-weight:600; color:var(--muted); }
   .fee-calc-actions { display:flex; justify-content:flex-end; }
   .fee-calc-note { font-size:10.5px; line-height:1.55; color:var(--muted); word-break:keep-all; }
+  /* [2026.12.28.7] 인쇄 백지 버그 수정 — 법정서식 인쇄 규칙을 html.legal-print-mode 아래로만 적용한다.
+     (예전에는 전역 body *{visibility:hidden} 이라 매물관리의 분석 리포트 인쇄까지 지웠다. manager.js printLegalModal 이 클래스 추가·해제) */
   @media print {
     @page { size: A4; margin: 10mm; }
-    body, html { background: #fff !important; color: #000 !important; }
-    body * { visibility: hidden !important; }
-    #legalPrintArea, #legalPrintArea * { visibility: visible !important; }
-    #legalPrintArea {
+    html.legal-print-mode, html.legal-print-mode body { background: #fff !important; color: #000 !important; }
+    html.legal-print-mode body * { visibility: hidden !important; }
+    html.legal-print-mode #legalPrintArea, html.legal-print-mode #legalPrintArea * { visibility: visible !important; }
+    html.legal-print-mode #legalPrintArea {
       display: block !important; position: fixed !important; left: 0; top: 0; width: 100%;
       background: #fff !important; color: #000 !important; padding: 0 !important;
       border: 0 !important; box-shadow: none !important; z-index: 99999;
     }
-    .no-print { display: none !important; }
+    html.legal-print-mode .no-print { display: none !important; }
   }
   /* 법정서식 A4 문서 미리보기 / 인쇄 전용 스타일 */
   .lform {

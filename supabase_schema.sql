@@ -101,9 +101,16 @@ CREATE INDEX IF NOT EXISTS idx_analysis_reports_user
 CREATE INDEX IF NOT EXISTS idx_analysis_reports_listing
     ON public.analysis_reports (listing_id);
 
+-- [2026.12.28.7] 전역 앱 설정(관리자 콘솔) — 예: tour_enabled ('1' 노출 / '0'·없음 숨김)
+CREATE TABLE IF NOT EXISTS public.app_settings (
+    k TEXT PRIMARY KEY,
+    v TEXT NOT NULL DEFAULT ''
+);
+
 -- 보안: 서비스 롤 키(서버 전용)만 접근하도록 RLS 활성화
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.oauth_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.listings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.analysis_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;

@@ -531,6 +531,13 @@ function _renderReportBody() {
 }
 
 
+/* [2026.12.28.7] 리포트 인쇄 모드 — 인쇄 규칙은 html.report-print-mode 아래에서만 적용되므로
+   인쇄하는 동안에만 클래스를 붙이고 @page(가로 A4 · 여백 0)를 임시 스타일로 넣는다. 인쇄가 끝나면 반드시 해제한다. */
+function reportPrintCleanup() {
+  try { document.documentElement.classList.remove("report-print-mode"); } catch (e) {}
+  try { const s = document.getElementById("reportPrintPageStyle"); if (s) s.remove(); } catch (e) {}
+}
+
 function reportPrint() {
   if (!ReportState.slidesHtml || ReportState.loading) return;
   const it = _repIt() || {};
@@ -538,7 +545,21 @@ function reportPrint() {
   const prevTitle = document.title;
   const safeAddr = String(it.address || it.title || "물건").replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 40);
   document.title = `비비맵 분석리포트_${tgt.name.replace(/[\\/:*?"<>|]/g, "")}_${safeAddr}`;
-  try { window.print(); } catch (e) {}
+  try {
+    if (!document.getElementById("reportPrintPageStyle")) {
+      const st = document.createElement("style");
+      st.id = "reportPrintPageStyle";
+      st.textContent = "@page { size: A4 landscape; margin: 0; }";
+      document.head.appendChild(st);
+    }
+    document.documentElement.classList.add("report-print-mode");
+  } catch (e) {}
+  let cleaned = false;
+  const cleanup = () => { if (cleaned) return; cleaned = true; reportPrintCleanup(); };
+  try { window.addEventListener("afterprint", cleanup, { once: true }); } catch (e) {}
+  try { window.print(); } catch (e) { cleanup(); }
+  /* window.print() 가 돌아온 뒤(인쇄 대화상자가 닫힌 동기 브라우저)에도 한 번 더 보장 정리한다 */
+  setTimeout(cleanup, 1200);
   setTimeout(() => { try { document.title = prevTitle; } catch (e) {} }, 800);
 }
 
@@ -1247,6 +1268,8 @@ function openEl(id) {
 function closeReportModal() {
   var el = document.getElementById("reportModal");
   if (el) el.classList.remove("open");
+  /* [2026.12.28.7] 리포트 창을 닫으면 인쇄 모드도 반드시 해제 */
+  try { if (typeof reportPrintCleanup === "function") reportPrintCleanup(); } catch (e) {}
   var body = document.getElementById("reportBody");
   if (body) body.innerHTML = "";
   ReportState.preview = false;
