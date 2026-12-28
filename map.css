@@ -2647,6 +2647,44 @@ html[data-view-mode="pc"] .modal-card,
   border: 1px solid rgba(245, 158, 11, .4);
   word-break: keep-all;
 }
+/* [2026.12.28.2] 추정가 신뢰도 경고 배지(특수 지목 · 초소형 필지 · 비교사례 부족 · 배수 괴리 · 호실 거래) */
+.val-warns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.val-warn-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--amber-ink, var(--ink));
+  background: var(--amber-soft, rgba(245, 158, 11, .14));
+  border: 1px solid rgba(245, 158, 11, .45);
+  word-break: keep-all;
+}
+.val-warn-badge.info {
+  color: var(--accent);
+  background: var(--accent-soft, rgba(59, 130, 246, .12));
+  border-color: rgba(59, 130, 246, .4);
+}
+.val-warn-note {
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink-muted);
+  background: var(--surface-alt, rgba(127, 127, 127, .07));
+  border: 1px solid var(--border);
+  word-break: keep-all;
+}
 .sim-deal-badge {
   display: inline-flex;
   align-items: center;

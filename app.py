@@ -95,10 +95,16 @@ def get_db():
     return conn
 
 
+# [2026.12.28.2] '성수동2가'·'수성동3가'·'동인동1가'처럼 동 이름 뒤에 'N가'가 붙는 법정동 표기도
+#   하나의 동 토큰으로 인식한다. 예전 정규식은 '동' 바로 뒤 숫자 '2'를 번지로 잘못 읽어
+#   '성수동2가 835' → 지번 '2' → 토지이음 PNU 1120011400100020000(다른 동)으로 샜다.
+_DONG_GA = r"(?:\d{1,2}가)?"
+
+
 def extract_jibun(text: str):
     t = (text or "").strip()
     # '사직동 98-8' 처럼 동·읍·면·리 뒤에 오는 지번만 취한다 (도로명 주소의 건물번호를 지번으로 오인하지 않게).
-    m = re.search(r"(?:동|읍|면|리)\s*산?\s*(\d{1,4})(?:-(\d{1,4}))?", t)
+    m = re.search(r"(?:동|읍|면|리)" + _DONG_GA + r"\s*산?\s*(\d{1,4})(?:-(\d{1,4}))?", t)
     if not m and re.fullmatch(r"산?\s*\d{1,4}(?:-\d{1,4})?", t):
         m = re.fullmatch(r"산?\s*(\d{1,4})(?:-(\d{1,4}))?", t)
     if not m:
@@ -109,7 +115,8 @@ def extract_jibun(text: str):
 
 
 def extract_umd(text: str):
-    m = re.search(r"([가-힣0-9]+(?:동|읍|면))", text or "")
+    # '일산동구'의 '일산동'처럼 시·군·구 이름 일부를 동으로 잘라 쓰지 않도록 뒤에 한글이 오지 않는 토큰만 취한다.
+    m = re.search(r"([가-힣]+(?:동|읍|면)" + _DONG_GA + r")(?![가-힣])", text or "")
     return m.group(1) if m else None
 
 
@@ -195,7 +202,7 @@ def stores_for_pnu(pnu: str):
 def pnu_from_query(q: str):
     """'부산광역시 동래구 사직동 98-8' 같은 지번 문자열에서 상가정보 색인용 PNU를 만든다."""
     text = q or ""
-    m = re.search(r"(?:동|읍|면|리)\s*(?:산\s*)?(\d{1,4})(?:-(\d{1,4}))?", text)
+    m = re.search(r"(?:동|읍|면|리)" + _DONG_GA + r"\s*(?:산\s*)?(\d{1,4})(?:-(\d{1,4}))?", text)
     if not m:
         return None
     dongs = _store_payload().get("dongs") or []
@@ -213,7 +220,7 @@ def pnu_from_query(q: str):
         return None
     bun = m.group(1).zfill(4)
     ji = (m.group(2) or "0").zfill(4)
-    gbn = "2" if re.search(r"(?:동|읍|면|리)\s*산", text) else "1"
+    gbn = "2" if re.search(r"(?:동|읍|면|리)" + _DONG_GA + r"\s*산", text) else "1"
     return f"{hit['code']}{gbn}{bun}{ji}"
 
 
@@ -236,6 +243,18 @@ _COMM_KW = (
 )
 _HOUSE_KW = ("단독주택", "다가구", "다중주택")
 _ROW_KW = ("다세대", "연립주택", "연립")
+
+
+_SCHOOL_NAME_KW = ("초등학교", "중학교", "고등학교", "대학교", "유치원", "특수학교")
+
+
+def _is_school_building(building) -> bool:
+    """건축물대장 주용도가 '교육연구시설'이고 건물명이 학교인 경우 — 상업·업무로 단정하지 않기 위한 확인이다."""
+    b = building or {}
+    txt = f"{b.get('main_purps') or ''} {b.get('bld_nm') or ''}"
+    if "교육연구" not in txt:
+        return False
+    return any(k in txt for k in _SCHOOL_NAME_KW)
 
 
 def classify_main_purps(main_purps: str) -> str:
@@ -275,64 +294,94 @@ def _is_vacant_land_building(building) -> bool:
     return tot <= 0 and arch <= 0 and grnd <= 0 and ugrnd <= 0
 
 
-def _refine_prop_kind_by_floors(prop_kind: str, building, pnu):
-    """건축물대장 주용도가 '공동주택'·'업무시설'처럼 뭉뚱그려져 있을 때
-    기타용도(useEtc/etc_purps) 및 층별 주용도(다세대주택/연립주택·오피스텔)로 유형을 세분한다.
+def _floor_kind_shares(floors, building=None):
+    """층별현황 목록 → 유형별 면적 비중(분류되는 층만 모수).
+    예전에는 중복 제거된 floor_uses(문자열 목록)로 개수만 셈해 '오피스텔+근생' 건물의
+    오피스텔 비중이 1/2·1/3로 줄어 세분을 놓쳤다. 이제 실제 층 면적으로 가중한다."""
+    rows = [f for f in (floors or []) if isinstance(f, dict)]
+    if not rows and building:
+        rows = [{"mainPurps": u, "area": 0} for u in (building.get("floor_uses") or []) if u]
+    agg = collections.defaultdict(float)
+    for f in rows:
+        u = str(f.get("mainPurps") or "").strip()
+        if not u:
+            continue
+        k = classify_main_purps(u)
+        if not k:
+            continue
+        try:
+            a = float(f.get("area") or 0)
+        except Exception:
+            a = 0.0
+        agg[k] += a if a > 0 else 1.0
+    total = sum(agg.values())
+    if total <= 0:
+        return {}
+    return {k: v / total for k, v in agg.items()}
 
-    예) 사직동 99-36: 주용도 '공동주택' → 층별 주용도 다세대주택 5/6층 → '연립·다세대'
-        신길동 90-28: 주용도 '공동주택' · 기타용도 '다세대주택' → '연립·다세대'
-        사직동 112-4: 주용도 '업무시설' → 층별 주용도 오피스텔 8/12층 → '오피스텔'
-    반환: (prop_kind, basis) — 세분했을 때만 basis가 채워진다.
+
+def _refine_prop_kind_by_floors(prop_kind: str, building, pnu, floors=None):
+    """건축물대장 주용도가 '공동주택'·'업무시설'처럼 뭉뚱그려져 있을 때
+    층별 주용도(면적 가중 과반)와 기타용도(etc_purps)로 유형을 보수적으로 세분한다.
+
+    [2026.12.28.2] 전국 건물 전수 점검에서 나온 오분류 수정:
+      · 역삼동 719-24 등 업무시설 18층(층별 오피스텔 24/30층) → 예전엔 중복제거 floor_uses '1/3'로 상업·업무에 남음 → 오피스텔
+      · 부전동 394-34 공동주택 5층(층별 다세대 5/6층) → 예전엔 '1/2'로 아파트에 남음 → 연립·다세대
+      · 중동 1199-4 공동주택(아파트 86%·오피스텔 12%) → 기타용도 문자열에 '오피스텔'이 있다는 이유로 오피스텔이 되던 것 → 아파트 유지
+    반환: (prop_kind, basis) — 세분·보정했을 때만 basis가 채워진다.
     """
     if prop_kind not in ("아파트", "상업·업무", ""):
         return prop_kind, ""
-    # 1) 건축물대장 기타용도(etc_purps)에 다세대·연립·오피스텔이 명시돼 있으면 최우선으로 세분
-    etc_purps = ((building or {}).get("etc_purps") or "").strip()
-    if etc_purps:
-        ek = classify_main_purps(etc_purps)
-        if prop_kind == "아파트" and ek in ("연립·다세대", "오피스텔"):
-            return ek, f"건축물대장 기타용도({etc_purps}) 기준"
-        if prop_kind in ("상업·업무", "") and ek in ("오피스텔", "연립·다세대"):
-            return ek, f"건축물대장 기타용도({etc_purps}) 기준"
-    # 2) 층별 주용도(로컬 사직동 → building.floor_uses → 전국 핀테이트 floors 캐시)
-    uses = []
-    if isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit():
-        uses = [f.get("mainPurps") or "" for f in floors_for_pnu(pnu)]
-    if not uses and building:
-        uses = [u for u in (building.get("floor_uses") or []) if u]
-    if not uses and isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit():
-        detail = _fintate_parcel_detail(pnu)
+    b = building or {}
+    # 1) 층별 주용도 — 실제 층 면적 가중 비중이 50%를 넘는 유형만 채택한다
+    rows = floors
+    if not rows and isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit():
+        rows = floors_for_pnu(pnu)
+    if not rows:
+        detail = _fintate_parcel_detail(pnu) if (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()) else None
         if detail:
-            uses = [
-                (f.get("use") or f.get("useEtc") or "")
-                for f in (detail.get("floors") or [])
-                if isinstance(f, dict)
-            ]
-    uses = [u for u in uses if u]
-    if not uses:
-        return prop_kind, ""
-    cnt = collections.Counter()
-    for u in uses:
-        k = classify_main_purps(u)
-        if k in ("아파트", "연립·다세대", "오피스텔", "상업·업무"):
-            cnt[k] += 1
-    if not cnt:
-        return prop_kind, ""
-    ranked = cnt.most_common()
-    if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
-        return prop_kind, ""  # 동률이면 주용도를 그대로 둔다
-    top, n = ranked[0]
-    if n / len(uses) <= 0.5:
-        return prop_kind, ""
-    if prop_kind == "아파트" and top not in ("연립·다세대", "오피스텔"):
-        return prop_kind, ""
-    if prop_kind in ("상업·업무", "") and top not in ("오피스텔", "연립·다세대"):
-        return prop_kind, ""
-    raw_top = collections.Counter(
-        u for u in uses if classify_main_purps(u) == top
-    ).most_common(1)[0][0]
-    basis = f"건축물대장 층별 주용도({raw_top} {n}/{len(uses)}층) 기준"
-    return top, basis
+            rows = _fintate_floors(detail, _fintate_pick_building(detail))
+    shares = _floor_kind_shares(rows, b)
+    if shares:
+        top_kind, top_share = max(shares.items(), key=lambda kv: kv[1])
+    else:
+        top_kind, top_share = None, 0.0
+    if top_kind and top_share > 0.5:
+        pct = f"{top_share * 100:.0f}%"
+        if prop_kind == "아파트" and top_kind in ("연립·다세대", "오피스텔"):
+            return top_kind, f"건축물대장 층별 주용도({top_kind} 면적 {pct}) 기준"
+        if prop_kind in ("상업·업무", "") and top_kind in ("오피스텔", "연립·다세대"):
+            return top_kind, f"건축물대장 층별 주용도({top_kind} 면적 {pct}) 기준"
+        if prop_kind == "아파트" and top_kind == "아파트":
+            return "아파트", ""  # 층별도 아파트 과반 → 기타용도 문자열에 오피스텔이 있어도 아파트 유지
+        if prop_kind == "상업·업무" and top_kind == "상업·업무":
+            return "상업·업무", ""
+    # 2) 층별 근거가 약할 때만 기타용도(etc_purps)로 보수적 세분
+    etc = (b.get("etc_purps") or "").strip()
+    if etc:
+        has_off = "오피스텔" in etc
+        has_row = any(k in etc for k in _ROW_KW)
+        has_apt = "아파트" in etc
+        if prop_kind == "아파트":
+            if has_apt:
+                return prop_kind, ""
+            if has_off and has_row:
+                nm = b.get("bld_nm") or ""
+                if "오피스텔" in nm:
+                    return "오피스텔", f"건축물대장 기타용도({etc}) · 건물명 기준"
+                if top_kind in ("연립·다세대", "오피스텔") and top_share > 0.34:
+                    return top_kind, f"건축물대장 층별 주용도({top_kind} 면적 {top_share * 100:.0f}%) 기준"
+                return "오피스텔", f"건축물대장 기타용도({etc}) 기준"
+            if has_off:
+                return "오피스텔", f"건축물대장 기타용도({etc}) 기준"
+            if has_row:
+                return "연립·다세대", f"건축물대장 기타용도({etc}) 기준"
+        if prop_kind in ("상업·업무", ""):
+            if has_off and not has_row:
+                return "오피스텔", f"건축물대장 기타용도({etc}) 기준"
+            if has_row and not has_off:
+                return "연립·다세대", f"건축물대장 기타용도({etc}) 기준"
+    return prop_kind, ""
 
 
 def _norm_name(s: str) -> str:
@@ -764,12 +813,45 @@ def _cm_floors(d):
     return out
 
 
-_SAN_JIBUN_RE = re.compile(r"(?:동|읍|면|리)\s*산\s*\d")
+_SAN_JIBUN_RE = re.compile(r"(?:동|읍|면|리)" + _DONG_GA + r"\s*산\s*\d")
 
 
 def _is_san_jibun_text(text: str) -> bool:
     """주소 문자열의 지번이 산(임야) 필지인지 — 예: '사직동 산 14', '사직동 산22-6번지'."""
     return bool(_SAN_JIBUN_RE.search(str(text or "")))
+
+
+def _pnu_jibun_matches(pnu, jibun, san=False) -> bool:
+    """19자리 PNU의 번지·산 구분이 주소 지번과 같은지."""
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit() and jibun):
+        return False
+    try:
+        bun = str(int(pnu[11:15]))
+        ji = str(int(pnu[15:19]))
+    except Exception:
+        return False
+    jb = f"{bun}-{ji}" if ji != "0" else bun
+    return jb == str(jibun) and (pnu[10] == "2") == bool(san)
+
+
+def _reconcile_pnu_with_jibun(pnu, jibun, san=False):
+    """[2026.12.28.2] 지오코딩이 돌려준 PNU가 주소의 지번과 다르면 같은 법정동 코드·산 구분으로 번지만 바꿔 바로잡는다.
+
+    예: '대구 수성구 범어동 665-3' 조회에 이웃 678-3(대구동산초학교) PNU가 내려와
+        다른 필지의 건축물대장·토지이음이 붙던 문제. 주소 글자가 우선이다.
+    """
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+        return pnu
+    if not jibun:
+        return pnu
+    if _pnu_jibun_matches(pnu, jibun, san):
+        return pnu
+    parts = str(jibun).split("-")
+    bun = parts[0].zfill(4) if parts and parts[0].isdigit() else ""
+    ji = (parts[1] if len(parts) > 1 else "0").zfill(4)
+    if not (bun.isdigit() and ji.isdigit()):
+        return pnu
+    return f"{pnu[:10]}{'2' if san else '1'}{bun}{ji}"
 
 
 def find_building(query: str, resolved_addr: str):
@@ -795,7 +877,7 @@ def find_building(query: str, resolved_addr: str):
             building = matches[0]
 
     if not building and not q_san:
-        clean_q = re.sub(r"부산광역시|경상남도|양산시|동래구|[가-힣0-9]+(?:동|읍|면)", "", query or "").strip()
+        clean_q = re.sub(r"부산광역시|경상남도|양산시|동래구|[가-힣0-9]+(?:동|읍|면)" + _DONG_GA, "", query or "").strip()
         if clean_q and len(clean_q) >= 2 and not re.fullmatch(r"[\d\-]+", clean_q):
             matches = [
                 b for b in scoped_blds
@@ -829,15 +911,24 @@ def trade_context(umd, jkey, names, building=None, hint_kind="", min_name_len=3)
                     break
     base_exact = jibun_hits or name_hits
 
-    prop_kind = classify_main_purps((building or {}).get("main_purps") or "")
+    mp_raw = (building or {}).get("main_purps") or ""
+    prop_kind = classify_main_purps(mp_raw)
+    prop_basis = f"건축물대장 주용도({mp_raw})" if (prop_kind and mp_raw) else ""
+    # [2026.12.28.2] 학교 건물(교육연구시설 + 건물명 초·중·고·대학교)은 상업·업무로 단정하지 않는다.
+    if prop_kind == "상업·업무" and _is_school_building(building):
+        prop_kind = "기타"
+        prop_basis = f"건축물대장 주용도({mp_raw or '교육연구시설'}) · 학교 건물"
     if not prop_kind and base_exact:
         kinds = {t.get("kind") for t in base_exact if t.get("kind")}
         if len(kinds) == 1:
             prop_kind = next(iter(kinds))
+            prop_basis = "같은 필지 실거래 유형 기준"
     if not prop_kind and building and "아파트" in ((building.get("bld_nm") or "")):
         prop_kind = "아파트"
+        prop_basis = f"건물명({building.get('bld_nm')}) 기준"
     if not prop_kind and hint_kind:
         prop_kind = hint_kind
+        prop_basis = "검색 힌트 기준"
 
     exact_trades = base_exact
     if prop_kind:
@@ -891,6 +982,7 @@ def trade_context(umd, jkey, names, building=None, hint_kind="", min_name_len=3)
         "dong_total": len(umd_trades),
         "dong_kind_total": len(pool),
         "prop_kind": prop_kind,
+        "basis": prop_basis,
         "excluded_cancelled": meta.get("excluded_cancelled"),
         "db_first_ym": str(meta.get("first_ym") or ""),
         "db_last_ym": str(meta.get("last_ym") or ""),
@@ -981,7 +1073,7 @@ def _kakao_reverse_jibun(lat, lng):
             continue
         bcode = str(addr.get("b_code") or "").strip()
         pnu = ""
-        m = re.search(r"(?:동|읍|면|리)\s*(산)?\s*(\d{1,4})(?:-(\d{1,4}))?", jibun)
+        m = re.search(r"(?:동|읍|면|리)" + _DONG_GA + r"\s*(산)?\s*(\d{1,4})(?:-(\d{1,4}))?", jibun)
         if bcode.isdigit() and len(bcode) == 10 and m:
             bun = m.group(2).zfill(4)
             ji = (m.group(3) or "0").zfill(4)
@@ -1257,8 +1349,8 @@ def _normalize_lookup_query(q: str) -> str:
     s = re.sub(r"\s+", " ", (q or "").strip())
     if not s:
         return ""
-    s = re.sub(r"((?:동|읍|면|리))\s*(산?\s*\d{1,4}(?:-\d{1,4})?)", r"\1 \2", s)
-    s = re.sub(r"((?:시|군|구))([가-힣]+(?:동|읍|면|리))", r"\1 \2", s)
+    s = re.sub(r"((?:동|읍|면|리)(?:\d{1,2}가)?)\s*(산?\s*\d{1,4}(?:-\d{1,4})?)", r"\1 \2", s)
+    s = re.sub(r"((?:시|군|구))([가-힣]+(?:동|읍|면|리)(?:\d{1,2}가)?)", r"\1 \2", s)
     return s.strip()
 
 
@@ -1282,7 +1374,7 @@ def _addr_matches_jibun_query(addr: str, q: str) -> bool:
     if dong and dong not in a:
         return False
     if jkey:
-        m = re.search(r"(?:동|읍|면|리)산?(\d{1,4}(?:-\d{1,4})?)", a)
+        m = re.search(r"(?:동|읍|면|리)(?:\d{1,2}가)?\s*산?(\d{1,4}(?:-\d{1,4})?)", a)
         if not m or _jibun_key(m.group(1)) != _jibun_key(jkey):
             return False
     for tok in re.split(r"\s+", re.sub(r"산?\d{1,4}(?:-\d{1,4})?", " ", q or "")):
@@ -2185,13 +2277,14 @@ def parcel_trades():
     danji_items = None
     if lat is not None and lng is not None and prop_kind in ("아파트", ""):
         danji_items = _zigbang_on_danjis(lat, lng)
+    fl = floors_for_pnu(pnu) if len(pnu) == 19 else []
     aug = augment_with_live_trades(
-        ctx, pnu, lat, lng, land=None, umd=umd, hint_kind=hint_kind, danji_items=danji_items, building=building
+        ctx, pnu, lat, lng, land=None, umd=umd, hint_kind=hint_kind, danji_items=danji_items, building=building,
+        floors=fl,
     )
     prop_kind = aug["prop_kind"]
     similar = aug["similar_trades"]
     similar_meta = aug["similar_meta"]
-    fl = floors_for_pnu(pnu) if len(pnu) == 19 else []
     shop_house = _shop_house_info(prop_kind, building, fl)
     valuation = compute_valuation(
         None, None, building, prop_kind, aug["exact_trades"], similar,
@@ -2221,6 +2314,7 @@ def parcel_trades():
     return jsonify(
         ok=True,
         prop_kind=prop_kind,
+        prop_kind_basis=(aug.get("trades_meta") or {}).get("basis") or "",
         exact_trades=aug["exact_trades"],
         nearby_trades=aug["nearby_trades"],
         similar_trades=similar,
@@ -3441,7 +3535,7 @@ def _merge_live_similar(cm_rows, ft_items):
 def _live_parcel_key(t):
     """유사거래 항목의 필지 식별 키(주소 지번 우선, 없으면 PNU·콘마켓 id)."""
     nm = str(t.get("name") or "")
-    m = re.search(r"([가-힣]+(?:동|읍|면|리))\s*(산)?\s*(\d{1,4})(?:-(\d{1,4}))?", nm)
+    m = re.search(r"([가-힣]+(?:동|읍|면|리)" + _DONG_GA + r")\s*(산)?\s*(\d{1,4})(?:-(\d{1,4}))?", nm)
     if m:
         bun = str(int(m.group(3)))
         ji = str(int(m.group(4))) if m.group(4) else ""
@@ -3531,7 +3625,7 @@ def _period_of(items):
     return text, first[:4], last[:4], int(last[:4]) - int(first[:4]) + 1
 
 
-def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind="", danji_items=None, building=None):
+def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind="", danji_items=None, building=None, floors=None):
     """로컬(사직동·동래구·평산동) 실거래에 전국 실시간(직방 아파트 실거래·콘마켓 유사거래)을 결합한다."""
     meta = dict(ctx.get("trades_meta") or {})
     prop_kind = ctx.get("prop_kind") or ""
@@ -3542,10 +3636,12 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     basis = meta.get("basis") or ""
     if not basis and prop_kind and building:
         mp = (building or {}).get("main_purps") or ""
-        if mp and classify_main_purps(mp) == prop_kind:
+        if _is_school_building(building):
+            basis = f"건축물대장 주용도({mp or '교육연구시설'}) · 학교 건물"
+        elif mp and classify_main_purps(mp) == prop_kind:
             basis = f"건축물대장 주용도({mp})"
-    # 주용도가 '공동주택'·'업무시설'처럼 뭉뚱그려진 건물은 층별 주용도로 연립·다세대/오피스텔을 가른다
-    prop_kind, refine_basis = _refine_prop_kind_by_floors(prop_kind, building, pnu)
+    # 주용도가 '공동주택'·'업무시설'처럼 뭉뚱그려진 건물은 층별 주용도(면적 가중)로 연립·다세대/오피스텔을 가른다
+    prop_kind, refine_basis = _refine_prop_kind_by_floors(prop_kind, building, pnu, floors=floors)
     if refine_basis:
         basis = refine_basis
     live_meta = {}
@@ -4067,6 +4163,19 @@ VAL_MAX_PROBE = 30
 VAL_MIN_GRADE_N = 3
 VAL_GRADE_LO, VAL_GRADE_HI = 0.5, 2.0
 VAL_RATIO_LO, VAL_RATIO_HI = 0.6, 12.0
+# [2026.12.28.2] 특수 지목 — 도로·구거·하천 등 공공·제한 지목은 일반 대지 배수로 억지 추정하지 않고 보류한다.
+#   (백테스트: 역삼동 693-40 지목 도로 +376% — 1건만 빠도 전체 MdAPE 13.2%→약 11.8%)
+SPECIAL_HOLD_JIMOK = ("도로", "구거", "하천", "유지", "제방", "철도용지", "수도용지", "공원", "광장", "묘지", "사적지")
+# 농지·임야 등은 거래되지만 대지와 시세가 달라 '참고 · 신뢰도 낮음' 경고와 넓은 신뢰구간을 붙인다.
+SPECIAL_CAUTION_JIMOK = ("전", "답", "과수원", "목장용지", "임야", "농지", "염전", "유원지", "학교용지", "종교용지", "주유소용지", "창고용지")
+VAL_LOW_AREA_M2 = 20.0
+VAL_LOW_COMP_N = 5
+VAL_DISCREPANCY_PCT = 0.5
+VAL_WIDEN_FRAC = 0.4
+VAL_OLD_BLD_AGE = 30
+VAL_OLD_BLD_HALF_LIFE = 25.0
+VAL_OLD_BLD_FLOOR = 0.05
+VAL_UNIT_HALF_LIFE_MONTHS = 18.0
 VAL_MIN_AREA_M2 = 10.0
 VAL_MIN_PRICE_WON = 20_000_000
 VAL_HALF_LIFE_YEARS = 5.0
@@ -4281,7 +4390,7 @@ def _man_from_amount(v):
 def _short_addr(addr: str):
     """'부산광역시 동래구 사직동 99-36번지' → '사직동 99-36'."""
     a = str(addr or "").strip()
-    m = re.search(r"([가-힣0-9]+(?:동|읍|면|리))\s*(산)?\s*(\d{1,4})(?:-(\d{1,4}))?", a)
+    m = re.search(r"([가-힣0-9]+(?:동|읍|면|리)" + _DONG_GA + r")\s*(산)?\s*(\d{1,4})(?:-(\d{1,4}))?", a)
     if m:
         bun = m.group(3)
         ji = m.group(4)
@@ -4292,7 +4401,7 @@ def _short_addr(addr: str):
 
 def _pnu_from_parcel_address(addr: str, bcode: str):
     """콘마켓 필지 주소 + 대상 필지의 법정동코드(10자리) → 19자리 PNU."""
-    m = re.search(r"(?:동|읍|면|리)\s*(산)?\s*(\d{1,4})(?:-(\d{1,4}))?", str(addr or ""))
+    m = re.search(r"(?:동|읍|면|리)" + _DONG_GA + r"\s*(산)?\s*(\d{1,4})(?:-(\d{1,4}))?", str(addr or ""))
     if not m or not (isinstance(bcode, str) and len(bcode) == 10 and bcode.isdigit()):
         return ""
     bun = m.group(2).zfill(4)
@@ -4473,27 +4582,41 @@ def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트", target_c
     if not pool:
         return None
     latest_mi = max(x["mi"] for x in pool)
+    # [2026.12.28.2] 최근 거래 가중 — 공동주택(아파트·연립·다세대·오피스텔) 전수 백테스트에서
+    #   오래된 저가 거래가 중앙값·이상치 필터를 끌어내려 최근 거래까지 이상치로 버려지던 문제(우동 230-1 −58%, 금곡동 64-8 −42%)를 고쳤다.
+    #   ① 24개월 내 2건 이상이면 그 창을 먼저 쓰고(부족 시 60개월 → 최근 8건 → 전체)
+    #   ② 이상치 기준·중앙값·사분위를 모두 최근 거래일수록 무겁게(반감기 18개월) 가중해 구한다.
+    pool_sorted = sorted(pool, key=lambda x: (x["mi"], str(x["t"].get("deal_day") or "").zfill(2)), reverse=True)
     win = [x for x in pool if latest_mi - x["mi"] <= 24]
-    if len(win) < 3:
-        win = pool[:20]
+    if len(win) < 2:
+        win60 = [x for x in pool if latest_mi - x["mi"] <= 60]
+        if len(win60) >= 2:
+            win = win60
+        elif len(pool_sorted) >= 2:
+            win = pool_sorted[:8]
+        else:
+            win = pool_sorted
     win.sort(key=lambda x: (x["mi"], str(x["t"].get("deal_day") or "").zfill(2)), reverse=True)
     ref = win[0]
     ref_area = ref["area"]
     band = [x for x in win if abs(x["area"] - ref_area) <= ref_area * 0.07]
     use = band if len(band) >= 3 else win
     use = use[:10]
-    vals0 = sorted(x["unit"] for x in use)
-    med0 = _pct(vals0, 0.5)
+
+    def _recency_w(x):
+        return 0.5 ** (max(0, latest_mi - x["mi"]) / VAL_UNIT_HALF_LIFE_MONTHS)
+
+    med0 = _weighted_pct([(x["unit"], _recency_w(x)) for x in use], 0.5)
     kept = [x for x in use if 0.75 * med0 <= x["unit"] <= 1.35 * med0]
     dropped = len(use) - len(kept)
     if len(kept) < 2:
         kept = use
         dropped = 0
     kept = kept[:8]
-    vals = sorted(x["unit"] for x in kept)
-    med = _pct(vals, 0.5)
-    q1 = _pct(vals, 0.25)
-    q3 = _pct(vals, 0.75)
+    weighted = [(x["unit"], _recency_w(x)) for x in kept]
+    med = _weighted_pct(weighted, 0.5)
+    q1 = _weighted_pct(weighted, 0.25)
+    q3 = _weighted_pct(weighted, 0.75)
     ref_py = ref_area / PY_SQM
     scope = ("동일 단지" if prop_kind == "아파트" else "동일 필지") if src == "exact" else ("인근 단지" if prop_kind == "아파트" else "인근 유사")
     same_complex = (src == "exact")
@@ -4565,7 +4688,7 @@ def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트", target_c
         "dropped_count": dropped,
         "comp_radius_m": FINTATE_NEARBY_RADIUS_M,
         "basis": f"최근 거래 면적 {round(ref_area, 1):,}㎡({ref_py:.1f}평) × 평당 실거래가 중앙값 {med:,.0f}만원/평{area_note}",
-        "note": "전용면적 기준 평당 실거래가의 중앙값입니다. 동일 단지 최근 24개월 실거래를 우선 사용하고, 부족하면 인근 단지 실거래를 참고합니다.",
+        "note": "전용면적 기준 평당 실거래가의 중앙값입니다. 동일 단지 최근 24개월 실거래를 우선 사용하고(2건 미만이면 60개월 → 최근 8건 순으로 넓힘), 부족하면 인근 단지 실거래를 참고합니다. 오래된 거래일수록 가중치를 낮춰(반감기 1.5년) 가중 중앙값을 씁니다.",
         "disclaimer": "감정평가액이 아닌 참고용 추정치입니다 (층·향·수리 상태·특수관계 거래 미반영).",
         "reason": "",
     }
@@ -4630,6 +4753,10 @@ def _shop_house_info(prop_kind, building, floors):
     if res_m2 <= 0 or com_m2 <= 0:
         return None
     tot = res_m2 + com_m2 + oth_m2
+    # [2026.12.28.2] 주거·상가가 둘 다 연면적의 5% 이상일 때만 상가주택으로 본다.
+    #   (업무시설 19층 중 66.7㎡ 단독주택 1실처럼 사실상 업무 빌딩을 상가주택으로 묶던 것 방지)
+    if tot <= 0 or res_m2 / tot < 0.05 or com_m2 / tot < 0.05:
+        return None
     res_share = res_m2 / (res_m2 + com_m2)
     res_alloc = res_m2 + oth_m2 * res_share
     com_alloc = com_m2 + oth_m2 * (1.0 - res_share)
@@ -4747,7 +4874,14 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
     strct_raw = building.get("strct") or ""
     useful_life, strct_label = _useful_life_years(strct_raw)
     age = max(0, int(now_year) - bld_year)
-    remain_ratio = max(0.20, round(1.0 - (age / float(useful_life)) * 0.90, 4))
+    # [2026.12.28.2] 노후(30년+) 건물은 잔준가치를 더 빠르게 감가한다 — 반감기 25년 지수감가(최소 5%).
+    #   백테스트 39건 적산법 비교에서 노후 21건 MdAPE 35.3%→15.6%·전체 13.2%→12.0%(±20% 65.9→67.1%).
+    if age >= VAL_OLD_BLD_AGE:
+        remain_ratio = max(VAL_OLD_BLD_FLOOR, round(0.5 ** (age / VAL_OLD_BLD_HALF_LIFE), 4))
+        remain_rule = f"노후({VAL_OLD_BLD_AGE}년+) 지수감가 (반감기 {VAL_OLD_BLD_HALF_LIFE:g}년 · 최소 {VAL_OLD_BLD_FLOOR*100:g}%)"
+    else:
+        remain_ratio = max(0.20, round(1.0 - (age / float(useful_life)) * 0.90, 4))
+        remain_rule = "정액 감가 (내용연수 기준 · 최소 20%)"
     cost_split = _shop_house_cost_split(shop_house, tot_area)
     if cost_split:
         replacement_new = int(cost_split["total_cost_new"])
@@ -4851,6 +4985,7 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
         "bld_strct": strct_label,
         "bld_useful_life": useful_life,
         "bld_remain_pct": round(remain_ratio * 100.0, 1),
+        "bld_remain_rule": remain_rule,
         "bld_new_cost": replacement_new,
         "bld_unit_won_m2": unit_won_m2,
         "bld_unit_man_py": unit_man_py,
@@ -4904,8 +5039,13 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
     strct_raw = building.get("strct") or ""
     useful_life, strct_label = _useful_life_years(strct_raw)
     age = max(0, int(now_year) - bld_year)
-    # 정액법 감가 (내용연수 경과 시 최소 잔존가치 20% 유지 — 전국 백테스트 반영)
-    remain_ratio = max(0.20, round(1.0 - (age / float(useful_life)) * 0.90, 4))
+    # [2026.12.28.2] 노후(30년+) 지수감가 — 적산법과 동일 기준
+    if age >= VAL_OLD_BLD_AGE:
+        remain_ratio = max(VAL_OLD_BLD_FLOOR, round(0.5 ** (age / VAL_OLD_BLD_HALF_LIFE), 4))
+        remain_rule = f"노후({VAL_OLD_BLD_AGE}년+) 지수감가 (반감기 {VAL_OLD_BLD_HALF_LIFE:g}년 · 최소 {VAL_OLD_BLD_FLOOR*100:g}%)"
+    else:
+        remain_ratio = max(0.20, round(1.0 - (age / float(useful_life)) * 0.90, 4))
+        remain_rule = "정액 감가 (내용연수 기준 · 최소 20%)"
     unit_won_m2 = int((BUILD_COST_REF.get("official") or {}).get("won_per_m2") or 1920997)
     unit_man_py = int((BUILD_COST_REF.get("official") or {}).get("man_per_pyeong") or 635)
     cost_split = _shop_house_cost_split(shop_house, tot_area)
@@ -4947,6 +5087,7 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
         "bld_strct": strct_label,
         "bld_useful_life": useful_life,
         "bld_remain_pct": round(remain_ratio * 100.0, 1),
+        "bld_remain_rule": remain_rule,
         "bld_new_cost": replacement_new,
         "bld_unit_won_m2": unit_won_m2,
         "bld_unit_man_py": unit_man_py,
@@ -5054,6 +5195,19 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             "target_lat": target_lat, "target_lng": target_lng, "shop_house": shop_house or None,
         }
 
+    # [2026.12.28.2] 특수 지목 보류 — 도로·구거·하천 등 공공·제한 지목은 일반 대지 배수로 억지 추정하지 않는다.
+    jimok_t = str((land or {}).get("jimok") or "").strip()
+    if prop_kind == "토지" and jimok_t in SPECIAL_HOLD_JIMOK:
+        return {
+            "ok": False, "method": "jiga_ratio", "badge": "추정가 산정 보류",
+            "reason": f"지목이 '{jimok_t}'인 필지는 공공용지·제한 지목이라 일반 대지 시세(공시지가 배수)로 추정하지 않습니다.",
+            "held": {"code": "special_jimok", "jimok": jimok_t},
+            "special_jimok": jimok_t, "jimok": jimok_t,
+            "target_jiga": target_jiga, "target_jiga_ym": target_jiga_ym, "target_area": round(target_area, 1),
+            "target_lat": target_lat, "target_lng": target_lng, "shop_house": shop_house or None,
+            "disclaimer": disclaimer,
+        }
+
     bcode = ""
     if isinstance(target_pnu, str) and len(target_pnu) == 19 and target_pnu.isdigit():
         bcode = target_pnu[:10]
@@ -5071,7 +5225,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
 
     def _comp_bcode(addr):
         """비교사례 주소의 법정동코드(10자리). 대상과 같은 동이면 대상 bcode, 다른 동이면 지번 검색으로 확인(30일 캐시)."""
-        m = re.search(r"([가-힣]+(?:시|군|구))\s+([가-힣0-9]+(?:동|읍|면))", addr or "")
+        m = re.search(r"([가-힣]+(?:시|군|구))\s+([가-힣0-9]+(?:동|읍|면)" + _DONG_GA + r")(?![가-힣])", addr or "")
         if not m:
             return bcode
         if target_umd and m.group(2) == target_umd:
@@ -5096,7 +5250,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         if len(c["cm_pnu"]) == 19 and c["cm_pnu"].isdigit():
             c["pnu"] = c["cm_pnu"]
         nm = c["name"] or ""
-        addr = nm if re.search(r"(?:동|읍|면|리)\s*(?:산\s*)?\d", nm) else ""
+        addr = nm if re.search(r"(?:동|읍|면|리)" + _DONG_GA + r"\s*(?:산\s*)?\d", nm) else ""
+
         if not addr:
             pid = c["cm_pid"] or c["cm_pnu"]
             if pid:
@@ -5412,6 +5567,115 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         split = _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_tm.tm_year, shop_house=shop_house)
         badge_txt = f"공시지가 배수 비교 ({med:.2f}배 · {window_txt} {len(comps)}건)"
         method_lbl = "공시지가 배수 비교"
+    # ── [2026.12.28.2] 추정가 신뢰도 경고 배지 · 신뢰구간 확장 ────────────────
+    warnings = []
+    discrepancy = None
+    ci_low, ci_high = est_low, est_high
+
+    def _widen_ci(frac=VAL_WIDEN_FRAC):
+        nonlocal ci_low, ci_high
+        ci_low = min(ci_low, int(round(est_total * (1.0 - frac))))
+        ci_high = max(ci_high, int(round(est_total * (1.0 + frac))))
+
+    if prop_kind == "토지" and jimok_t in SPECIAL_CAUTION_JIMOK:
+        warnings.append({
+            "code": "special_jimok", "label": f"특수 지목({jimok_t}) · 참고",
+            "text": (
+                f"지목이 '{jimok_t}'인 농지·임야 등은 대지와 시세가 달라 일반 대지 배수로 계산한 참고값입니다. "
+                "신뢰구간을 넓혔습니다."
+            ),
+        })
+        _widen_ci()
+
+    if target_area < VAL_LOW_AREA_M2:
+        warnings.append({
+            "code": "small_parcel", "label": "초소형 필지 · 신뢰도 낮음",
+            "text": (
+                f"대지면적이 {target_area:g}㎡로 {VAL_LOW_AREA_M2:g}㎡ 미만이라 ㎡당 가격 변동이 큽니다. "
+                "신뢰구간을 넓혔습니다."
+            ),
+        })
+        _widen_ci()
+
+    if len(comps) < VAL_LOW_COMP_N:
+        warnings.append({
+            "code": "few_comps", "label": "비교사례 부족 · 신뢰도 낮음",
+            "text": f"비교사례가 {len(comps)}건뿐이라 표본이 적습니다. 신뢰구간을 넓혔습니다.",
+        })
+        _widen_ci()
+
+    # 당해 필지 최근 실거래(자기거래)의 공시지가 배수가 동네 중앙값과 ±50% 이상 벌어지면 괴리 경고
+    own = None
+    for t in exact_trades or []:
+        if not isinstance(t, dict) or t.get("prev_building"):
+            continue
+        if str(t.get("deal_type") or "") in ("전세", "월세"):
+            continue
+        if prop_kind and t.get("kind") and t.get("kind") != prop_kind:
+            continue
+        amt = _man_from_amount(t.get("deal_amount")) * 10000
+        ym = str(t.get("deal_ym") or "")
+        yr = ym[:4]
+        if amt <= 0 or not (len(yr) == 4 and yr.isdigit()):
+            continue
+        jg = None
+        jg_ym = ""
+        if target_rows:
+            try:
+                jg, jg_ym, _uy = _jiga_at_year(target_rows, yr)
+            except Exception:
+                jg = None
+        if not jg:
+            jg = target_jiga
+        if not jg:
+            continue
+        r = amt / (jg * target_area)
+        if own is None or ym > own[0]:
+            own = (ym, r, amt, jg_ym)
+    if own and med and med > 0:
+        ym_o, tr, amt_o, jym_o = own
+        diff_pct = (tr / med - 1.0) * 100.0
+        if abs(diff_pct) >= VAL_DISCREPANCY_PCT * 100.0:
+            discrepancy = {
+                "target_ratio": round(tr, 2), "median_ratio": round(med, 2),
+                "diff_pct": round(diff_pct, 1), "deal_ym": ym_o, "deal_amount_won": int(round(amt_o)),
+                "jiga_ym": jym_o,
+            }
+            warnings.append({
+                "code": "discrepancy", "label": "특수 가치 · 동네 평균 대비 배수 차이 큼",
+                "text": (
+                    f"이 필지 최근 거래({ym_o[:4]}년)는 공시지가의 {tr:.2f}배로 동네 비교사례 중앙값 {med:.2f}배보다 "
+                    f"{abs(diff_pct):.0f}% {'높' if diff_pct > 0 else '낮'}습니다. 고층·고밀도·개발 기대 등 특수 사정이 반영됐을 수 있어 "
+                    "신뢰구간을 넓혔습니다."
+                ),
+            })
+            _widen_ci()
+
+    # 집합건물(호실·지분) 거래가 실거래에 섞여 있으면 필지 전체 추정가와 비교 불가 안내
+    if building and float(building.get("tot_area") or 0) > 0:
+        _tot = float(building.get("tot_area") or 0)
+        _unit_tr = False
+        for t in exact_trades or []:
+            if not isinstance(t, dict) or t.get("prev_building"):
+                continue
+            if str(t.get("deal_type") or "") in ("전세", "월세"):
+                continue
+            try:
+                a = float(t.get("area") or 0)
+            except Exception:
+                a = 0.0
+            if a > 0 and a < _tot * 0.6:
+                _unit_tr = True
+                break
+        if _unit_tr:
+            warnings.append({
+                "code": "unit_trade", "label": "호실 거래 · 필지 전체 추정가와 비교 불가",
+                "text": "실거래에 건물 일부(호실·지분) 거래가 있습니다. 이 추정가는 필지·건물 전체 기준이라 호실 거래가와 직접 비교할 수 없습니다.",
+            })
+
+    if warnings:
+        note = note + " " + " ".join(w["text"] for w in warnings)
+    est_low, est_high = ci_low, ci_high
     return {
         "ok": True,
         "method": "jiga_ratio",
@@ -5459,6 +5723,10 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         "note": note,
         "disclaimer": disclaimer,
         "reason": "",
+        "warnings": warnings,
+        "discrepancy": discrepancy,
+        "jimok": jimok_t,
+        "special_jimok": (jimok_t if (prop_kind == "토지" and jimok_t in (SPECIAL_HOLD_JIMOK + SPECIAL_CAUTION_JIMOK)) else ""),
     }
 
 
@@ -5483,6 +5751,8 @@ def _no_listing_meta(prop_kind: str = ""):
         note = "직방에서 공장·창고 매물은 지원하지 않습니다. 네이버 부동산·콘마켓에서 확인하세요."
     elif prop_kind in ("아파트", "연립·다세대", "오피스텔", "단독주택", "상가주택", "상업·업무"):
         note = "현재 등록된 직방 매물이 없습니다."
+    elif prop_kind == "기타":
+        note = "학교·공공시설 등은 공개 매물 자동 연동 대상이 아닙니다."
     else:
         note = "현재 이 필지의 공개 매물 연동 전입니다 (네이버 부동산·콘마켓 링크로 확인하세요)"
     return {
@@ -6179,7 +6449,9 @@ def build_listings(lat, lng, prop_kind, jkey, building, danji_items, umd, danji=
 
 def get_bcode_for_address(addr: str):
     # Extract 시군구 + 동/읍/면 (e.g., "양산시 평산동", "동래구 사직동")
-    m = re.search(r"([가-힣]+(?:시|군|구))\s+([가-힣0-9]+(?:동|읍|면))", addr or "")
+    # [2026.12.28.2] '일산동구'를 '일산동'으로 잘라 검색하거나 '성수동2가'를 '성수동'으로 뭉개지 않게
+    #   동·읍·면 토큰은 뒤에 한글이 붙지 않는 것만 취하고 'N가'를 포함한다.
+    m = re.search(r"([가-힣]+(?:시|군|구))\s+([가-힣0-9]+?(?:동|읍|면)(?:\d{1,2}가)?)(?![가-힣])", addr or "")
     if not m:
         return None
     area_q = f"{m.group(1)} {m.group(2)}"
@@ -6198,8 +6470,8 @@ def get_bcode_for_address(addr: str):
     return None
 
 
-def fetch_eum_land(resolved_addr: str, query: str):
-    bcode = get_bcode_for_address(resolved_addr) or get_bcode_for_address(query)
+def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
+    bcode = get_bcode_for_address(resolved_addr) or get_bcode_for_address(query) or (bcode_hint if (isinstance(bcode_hint, str) and len(bcode_hint) == 10 and bcode_hint.isdigit()) else "")
     if not bcode:
         return None
     jkey = extract_jibun(query) or extract_jibun(resolved_addr)
@@ -6208,7 +6480,7 @@ def fetch_eum_land(resolved_addr: str, query: str):
     parts = jkey.split("-")
     bun = parts[0].zfill(4)
     ji = (parts[1] if len(parts) > 1 else "0").zfill(4)
-    land_gbn = "2" if re.search(r"(?:동|읍|면|리)\s*산", query + " " + (resolved_addr or "")) else "1"
+    land_gbn = "2" if re.search(r"(?:동|읍|면|리)" + _DONG_GA + r"\s*산", query + " " + (resolved_addr or "")) else "1"
     pnu = f"{bcode}{land_gbn}{bun}{ji}"
     try:
         params = {
@@ -8607,6 +8879,11 @@ def _lookup_pipeline(q, host_url=""):
     polygons = vw.get("polygons") or []
     if not found.get("pnu") and vw.get("pnu"):
         found["pnu"] = vw["pnu"]
+    # [2026.12.28.2] 주소 지번과 지오코딩 PNU 불일치 보정 — 범어동 665-3 조회에 이웃 678-3(학교) PNU가 내려와
+    #   다른 필지 건축물대장·토지이음이 붙던 문제. 주소 글자(지번·산 여부)를 기준으로 번지만 바로잡는다.
+    addr_jb = extract_jibun(found.get("address") or "") or extract_jibun(q)
+    addr_san = _is_san_jibun_text(found.get("address") or "") or _is_san_jibun_text(q)
+    found["pnu"] = _reconcile_pnu_with_jibun(found.get("pnu") or "", addr_jb, addr_san)
     yield ("step", {
         "step": 1, "label": "① 좌표 · 필지 경계", "detail": "지오코딩 · 필지 경계 확인",
         "address": found.get("address") or q, "jibun": extract_jibun(found.get("address") or "") or extract_jibun(q),
@@ -8617,7 +8894,7 @@ def _lookup_pipeline(q, host_url=""):
 
     # ── ② 토지 · 건축물대장 ───────────────────────────────────────────
     t0 = time.time()
-    land = fetch_eum_land(found["address"], q)
+    land = fetch_eum_land(found["address"], q, bcode_hint=((found.get("pnu") or "")[:10] if len(found.get("pnu") or "") == 19 else ""))
     if isinstance(land, dict):
         # 토지이음 장애로 조례 상한을 못 받아도 법제처 원문으로 확인한 국토계획법 시행령 기본 상한을 참고값으로 내려준다.
         zfb = _canonical_zone(land.get("zone") or "") or (land.get("zone") or "").strip()
@@ -8661,6 +8938,11 @@ def _lookup_pipeline(q, host_url=""):
         if fintate_detail is not None:
             fb = _fintate_building_to_fields(fintate_detail, pnu_guess, q, found.get("address") or "")
             if fb:
+                # [2026.12.28.2] 안전장치: 건물 지번이 이 필지 지번과 다르면 붙이지 않는다(이웃 필지 건물 오매칭 방지).
+                _fb_jb = extract_jibun(fb.get("plat_plc") or "")
+                if addr_jb and _fb_jb and (_fb_jb != addr_jb or _is_san_jibun_text(fb.get("plat_plc") or "") != addr_san):
+                    fb = None
+            if fb:
                 building = fb
                 building_source = FINTATE_BUILDING_SOURCE
                 building_source_note = _fintate_building_note(fintate_detail)
@@ -8697,13 +8979,8 @@ def _lookup_pipeline(q, host_url=""):
     danji_items = None
     if prop_kind in ("아파트", ""):
         danji_items = _zigbang_on_danjis(found["lat"], found["lng"])
-    aug = augment_with_live_trades(
-        ctx, store_pnu, found["lat"], found["lng"], land=land, umd=umd, danji_items=danji_items, building=building
-    )
-    prop_kind = aug["prop_kind"]
-    if prop_kind in ("아파트", "") and danji_items is None:
-        danji_items = _zigbang_on_danjis(found["lat"], found["lng"])
-    stores = stores_for_pnu(store_pnu) if len(store_pnu) == 19 else []
+    # [2026.12.28.2] 층별현황을 유형 세분(prop_kind) 전에 준비해 augment_with_live_trades에 넘긴다
+    #   (기존에는 중복 제거된 floor_uses로만 셈해 오피스텔·연립 세분을 놓쳤다).
     floor_data = _floor_payload()
     floors = floors_for_pnu(store_pnu) if len(store_pnu) == 19 else []
     floor_source = floor_data.get("source") or "국토교통부 건축HUB 건축물대장 층별현황"
@@ -8718,6 +8995,14 @@ def _lookup_pipeline(q, host_url=""):
         if floors:
             floor_source = CM_BUILDING_SOURCE
             floor_fetched = ""
+    aug = augment_with_live_trades(
+        ctx, store_pnu, found["lat"], found["lng"], land=land, umd=umd, danji_items=danji_items, building=building,
+        floors=floors,
+    )
+    prop_kind = aug["prop_kind"]
+    if prop_kind in ("아파트", "") and danji_items is None:
+        danji_items = _zigbang_on_danjis(found["lat"], found["lng"])
+    stores = stores_for_pnu(store_pnu) if len(store_pnu) == 19 else []
     # 상가주택(상업·업무 + 층별 주거·상가 혼합) 판별 — 추정가 건물값 분리 계산·보조 배지에 사용
     shop_house = _shop_house_info(prop_kind, building, floors)
     # 공동주택 전유부(호실별 전용·공용면적) — 건설물대장 전유공용면적 API, 7일 캐시, 실패 시 자동 폴백
@@ -8791,6 +9076,7 @@ def _lookup_pipeline(q, host_url=""):
         "building_source": building_source,
         "building_source_note": building_source_note,
         "prop_kind": prop_kind,
+        "prop_kind_basis": (aug.get("trades_meta") or {}).get("basis") or "",
         "exact_trades": aug["exact_trades"],
         "nearby_trades": aug["nearby_trades"],
         "similar_trades": aug["similar_trades"],

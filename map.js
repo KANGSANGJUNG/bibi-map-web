@@ -439,6 +439,8 @@ function fmtTradeLine(t) {
 function applyTradeData(p, data) {
   if (!p || !data || !data.ok) return;
   p.propKind = data.prop_kind || "";
+  /* [2026.12.28.2] 유형 판별 근거(주용도 · 층별 면적 비율 · 지목)를 API에서 그대로 받아 안내 팝업에 노출 */
+  p.propKindBasis = data.prop_kind_basis || (data.trades_meta && data.trades_meta.basis) || "";
   /* [2026.12.27.3] 건축물대장(building) 유무 — 나대지 판별·건물 탭 적정 추정치 이중 차단용 */
   if (Object.prototype.hasOwnProperty.call(data, "building")) p.hasBuilding = !!data.building;
   p.tradesMeta = data.trades_meta || null;
@@ -1862,7 +1864,7 @@ function renderValuationSplit(use) {
       </div>
       ${sp.bld_exceeds_total ? `<div class="val-split-sub" style="color:var(--red);font-weight:700;margin-top:5px;">⚠ ${escapeHtml(sp.note)}</div>` : ""}
       ${sp.bld_cost_split ? `<div class="val-split-sub" style="margin-top:5px;">※ 층별 용도 면적 분리 적용 — 상가 ${escapeHtml(fmtArea(sp.bld_cost_split.commercial_area_m2))} × ${Number(sp.bld_cost_split.commercial_unit_man_py || 635).toLocaleString()}만원/평 + 주택 ${escapeHtml(fmtArea(sp.bld_cost_split.residential_area_m2))} × ${Number(sp.bld_cost_split.residential_unit_man_py || 687.6).toLocaleString()}만원/평</div>` : ""}
-      ${Number(sp.bld_age_years || 0) >= 30 ? `<div class="val-old-badge">⚠ 노후 건물 ${Number(sp.bld_age_years)}년${sp.bld_approval_year ? ` (${sp.bld_approval_year}년 사용승인)` : ""} · 잔존가치 하한 20% 적용 — 건물 상태·리모델링에 따라 실제 가치 차이가 클 수 있어요</div>` : ""}
+      ${Number(sp.bld_age_years || 0) >= 30 ? `<div class="val-old-badge">⚠ 노후 건물 ${Number(sp.bld_age_years)}년${sp.bld_approval_year ? ` (${sp.bld_approval_year}년 사용승인)` : ""} · ${escapeHtml(sp.bld_remain_rule || "노후 지수감가 (반감기 25년 · 최소 5%)")} 적용 — 건물 상태·리모델링에 따라 실제 가치 차이가 클 수 있어요</div>` : ""}
     </div>`;
 }
 
@@ -1944,6 +1946,16 @@ function fmtUnitPriceByMode(use) {
   if (isPyeongUnit()) return Number(use.unit_man_py) > 0 ? `${Number(use.unit_man_py).toLocaleString()}만원/평` : "-";
   if (Number(use.est_unit_sqm) > 0) return `${Math.round(Number(use.est_unit_sqm) / 10000).toLocaleString()}만원/㎡`;
   return Number(use.unit_man_py) > 0 ? `${Math.round(Number(use.unit_man_py) / PYEONG_SQM).toLocaleString()}만원/㎡` : "-";
+}
+
+/* [2026.12.28.2] 추정가 신뢰도 경고 — 특수 지목 · 초소형 필지 · 비교사례 부족 · 배수 괴리 · 호실 거래 */
+function renderValuationWarnings(p) {
+  const v = (p && p.valuation) || {};
+  const use = (typeof activeValuation === "function") ? activeValuation(p) : null;
+  const list = (Array.isArray(v.warnings) && v.warnings.length) ? v.warnings : ((use && Array.isArray(use.warnings)) ? use.warnings : []);
+  if (!list.length) return "";
+  return `<div class="val-warns">${list.map(w => `<span class="val-warn-badge${w.code === "unit_trade" ? " info" : ""}" title="${escapeHtml(w.text || "")}">⚠ ${escapeHtml(w.label || "")}</span>`).join("")}</div>
+    <div class="val-warn-note">${list.map(w => `<div>· ${escapeHtml(w.text || w.label || "")}</div>`).join("")}</div>`;
 }
 
 function renderValuationHero(p) {
@@ -2032,6 +2044,7 @@ function renderValuationHero(p) {
         <span class="val-hero-range">범위 ${escapeHtml(fmtEokShort(use.est_low))} ~ ${escapeHtml(fmtEokShort(use.est_high))}</span>
       </div>
       <div class="val-hero-sub">${escapeHtml(areaTxt)}${isUnitHouse ? ` <span class="val-basis-area">(${escapeHtml(basisAreaTxt)} · 1세대 기준)</span>` : ""}</div>
+      ${renderValuationWarnings(p)}
       ${renderValuationSplit(use)}
     </div>`;
 }
@@ -2113,6 +2126,7 @@ function valInfoHtml(p, useObj, valObj) {
         row("건물 구조 · 사용승인", `${escapeHtml(sp.bld_strct || "-")} · ${Number(sp.bld_approval_year) > 0 ? `${Number(sp.bld_approval_year)}년` : "-"}`),
         Number(sp.bld_tot_area) > 0 ? row("연면적", escapeHtml("연면적 " + fmtAreaDual(sp.bld_tot_area))) : "",
         row("사용한 기간 / 보통 수명", `${Number(sp.bld_age_years || 0)}년 / ${Number(sp.bld_useful_life || 0)}년`),
+        row("감가 방식", escapeHtml(sp.bld_remain_rule || (Number(sp.bld_age_years || 0) >= 30 ? "노후 지수감가 (반감기 25년 · 최소 5%)" : "정액 감가 (내용연수 기준 · 최소 20%)"))),
         row(`지금 새로 지으면 드는 비용${bldHelpTip}`, `약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}`),
         csp ? row("└ 상가 부분 (근린생활시설 단가)", `${escapeHtml(fmtArea(csp.commercial_area_m2, "-"))} × ${escapeHtml(bldUnitTxt(csp.commercial_unit_man_py, csp.commercial_unit_won_m2))} = 약 ${escapeHtml(fmtEokShort(csp.commercial_cost_new))}`) : "",
         csp ? row("└ 주택 부분 (다가구 주택 단가)", `${escapeHtml(fmtArea(csp.residential_area_m2, "-"))} × ${escapeHtml(bldUnitTxt(csp.residential_unit_man_py, csp.residential_unit_won_m2))} = 약 ${escapeHtml(fmtEokShort(csp.residential_cost_new || csp.cost))}`) : "",
@@ -2185,8 +2199,11 @@ function valInfoHtml(p, useObj, valObj) {
     `);
   }
 
+  // [2026.12.28.2] 신뢰도 경고 카드 — 추정가 카드 배지와 같은 내용을 산정 기준 팝업에서도 자세히 보여 준다
+  const warnList = (Array.isArray(vv.warnings) && vv.warnings.length) ? vv.warnings : ((Array.isArray(useObj.warnings)) ? useObj.warnings : []);
+  const warnCard = warnList.length ? card("⚠ 추정가 신뢰도 · 주의", warnList.map(w => row(escapeHtml(w.label || "주의"), escapeHtml(w.text || ""))).join("")) : "";
   // [2026.12.26.6] 맨 밑 중복 비교사례 리스트 삭제 — `표본 N건` 요약(기준 출처 카드의 비교 대상)만 유지
-  return top + calcCard + landCard + bldCard + guideCard + card("📚 기준 출처", srcRows) + card("📌 별도 항목", extraHtml);
+  return top + warnCard + calcCard + landCard + bldCard + guideCard + card("📚 기준 출처", srcRows) + card("📌 별도 항목", extraHtml);
 }
 
 let _valInfoOpenPnu = null;
@@ -2410,37 +2427,43 @@ function propKindLabel(k) {
   if (key === "단독주택") return "단독/다가구";
   if (key === "상업·업무") return "상업/업무";
   if (key === "공장·창고") return "공장/창고";
+  if (key === "기타") return "기타";
   return key || "유형 미확인";
 }
 
+/* [2026.12.28.2] 유형 판별 기준 전수 점검 반영 — 층별 주용도는 '실제 층 면적 가중 과반(50% 초과)'만 채택하고,
+   기타용도(etc_purps)는 층별 근거가 약할 때만 보조로 본다. 학교 등 비거래 시설은 '기타', 자료 부족은 '유형 미확인(확인 필요)'. */
 const PROP_KIND_GUIDE = [
   { key: "아파트", label: "아파트", icon: "🏢",
-    detect: "건축물대장 주용도에 '공동주택·아파트'가 포함된 공동주택 단지(직방 단지 매칭 포함). 층별 주용도가 연립·다세대·오피스텔로 확인되면 그 유형으로 세분합니다.",
+    detect: "건축물대장 주용도에 '공동주택·아파트'가 포함된 공동주택 단지(직방 단지 매칭 포함). 층별 주용도 면적 과반이 연립·다세대·오피스텔이면 그 유형으로 세분합니다.",
     data: "실거래 — 국토교통부 아파트 실거래 + 직방 단지 실거래(매매·전세·월세) / 추정가 — 전용면적 평당 실거래 중앙값(평형별) / 매물 — 직방 단지 매물" },
   { key: "연립·다세대", label: "연립·다세대", icon: "🏘️",
-    detect: "건축물대장 주용도에 '다세대·연립주택·연립'이 포함. 주용도가 '공동주택'처럼 뭉뚱그려진 건물은 기타용도·층별 주용도로 세분합니다.",
+    detect: "건축물대장 주용도에 '다세대·연립주택·연립'이 포함되거나, 주용도가 '공동주택'으로 뭉뚱그려진 건물의 층별 주용도 면적 과반이 다세대·연립주택인 경우.",
     data: "실거래 — 핀테이트 필지거래(국토부 원본) + 콘마켓(매매), 전·월세는 핀테이트 주변 거래(반경 500m) / 추정가 — 전용면적 평당 실거래 중앙값 / 매물 — 직방 빌라·원룸 임대 매물" },
   { key: "오피스텔", label: "오피스텔", icon: "🏢",
-    detect: "건축물대장 주용도에 '오피스텔'이 포함. 주용도가 '업무시설'인 건물도 기타용도·층별 주용도가 오피스텔이면 오피스텔로 세분합니다.",
+    detect: "건축물대장 주용도에 '오피스텔'이 포함되거나, 주용도가 '업무시설'인 건물의 층별 주용도 면적 과반이 오피스텔인 경우(기타용도가 오피스텔이면 보조 근거).",
     data: "실거래 — 핀테이트 필지거래(국토부 원본) + 콘마켓(매매), 전·월세는 핀테이트 주변 거래(반경 500m) / 추정가 — 전용면적 평당 실거래 중앙값 / 매물 — 직방 오피스텔 매물" },
   { key: "단독주택", label: "단독/다가구", icon: "🏠",
     detect: "건축물대장 주용도에 '단독주택·다가구·다중주택'이 포함.",
     data: "실거래 — 핀테이트 필지거래(국토부 단독·다가구) + 콘마켓(매매, 반경 500m) / 추정가 — 적산법(공시지가 배수 + 건물 원가법) / 매물 — 직방 원룸·빌라 임대 매물" },
   { key: "상가주택", label: "상가주택", icon: "🏪",
-    detect: "'상업·업무' 건물 중 건축물대장 층별 용도에 주거(다가구·주택)와 상가(근린생활시설 등)가 함께 있는 건물에 붙는 보조 유형.",
+    detect: "'상업·업무' 건물 중 건축물대장 층별 용도에 주거(다가구·주택)와 상가(근린생활시설 등)가 함께 있고, 주거·상가 면적이 둘 다 연면적의 5% 이상인 건물에 붙는 보조 유형.",
     data: "추정가 — 적산법 건물값을 층별 용도 면적 비율로 상가·주택 단가 분리 / 매물 — 직방 상가 매물과 원룸·빌라 임대 매물을 함께 표시(배지로 구분)" },
   { key: "상업·업무", label: "상업/업무", icon: "🏬",
-    detect: "건축물대장 주용도에 '근린생활·업무·판매·숙박·위락·운동·의료·교육연구·문화·종교·상가·소매·자동차·장례·동물'이 포함. 지목이 '대'여도 건축물대장이 없거나 면적·층수가 0인 나대지는 '토지'로 분류합니다.",
+    detect: "건축물대장 주용도에 '근린생활·업무·판매·숙박·위락·운동·의료·교육연구·문화·종교·상가·소매·자동차·장례·동물'이 포함. 지목이 '대'여도 건축물대장이 없거나 면적·층수가 0인 나대지는 '토지'로 분류합니다. 학교(초·중·고·대학교)처럼 비거래 공공시설은 '기타'로 둡니다.",
     data: "실거래 — 핀테이트 필지거래(국토부 상업·업무) + 콘마켓(매매, 반경 500m). 상업·업무는 매매만 공개되어 전·월세는 없습니다 / 추정가 — 적산법 / 매물 — 직방 상가·점포 매물(반경 700m, 매매 우선·가까운 순 최대 10건; 25m 안은 '이 필지(추정)', 그 밖은 '주변 상가 · 거리')" },
   { key: "토지", label: "토지", icon: "🌳",
-    detect: "건축물대장이 없거나 건물 면적·층수가 모두 0인 나대지, 또는 건축물대장 없이 토지이음 지목이 '대' 외(전·답·임야 등)인 필지.",
+    detect: "건축물대장이 없거나 건물 면적·층수가 모두 0인 나대지, 또는 건축물대장 없이 토지이음 지목이 '대' 외(전·답·임야 등)인 필지. 지목이 '도로·구거·하천·유지·제방' 등이면 추정가를 보류합니다.",
     data: "실거래 — 핀테이트 필지거래(국토부 토지) + 콘마켓(반경 500m) / 추정가 — 적산법(공시지가 배수) / 매물 — 공개 토지 매물 연동 없음(네이버 부동산·콘마켓 안내)" },
   { key: "공장·창고", label: "공장/창고", icon: "🏭",
     detect: "건축물대장 주용도에 '공장·창고·위험물저장·분뇨·자원순환·운수'가 포함.",
     data: "실거래 — 핀테이트 필지거래(국토부 원본) + 콘마켓(매매, 반경 500m) / 추정가 — 적산법 / 매물 — 공개 매물 연동 전(네이버 부동산·콘마켓 안내)" },
+  { key: "기타", label: "기타", icon: "🏛️",
+    detect: "학교(교육연구시설+초·중·고·대학교) 등 주거·상업·토지 거래 유형으로 단정할 수 없는 건축물.",
+    data: "실거래·추정가 자동 계산 대상이 아니며 유형 안내만 표시합니다." },
   { key: "", label: "유형 미확인", icon: "❔",
-    detect: "건축물대장 주용도·지목·층별 용도로 어느 유형에도 해당하지 않는 경우.",
-    data: "국토교통부 실거래가 등 공개 자료를 기준으로 조회합니다." },
+    detect: "건축물대장 주용도·지목·층별 용도로 유형을 판단할 자료가 부족한 경우 — 억지로 단정하지 않고 '확인 필요'로 표시합니다.",
+    data: "국토교통부 실거래가 등 공개 자료를 기준으로 조회합니다. 유형 안내 팝업의 '판별 근거'를 확인하세요." },
 ];
 
 function renderParcelKindRow(p) {
@@ -2451,8 +2474,10 @@ function renderParcelKindRow(p) {
   const sh = (typeof shopHouseInfo === "function") ? shopHouseInfo(p) : null;
   // [2026.12.27.12] 이전 색감 복원 — 기본은 파란 accent(pill-toggle on 계열), 상업·업무는 주황(amber)
   const amberKind = (pk === "상업·업무");
+  // [2026.12.28.2] 유형 배지에 판별 근거를 툴팁으로 표시
+  const kindBasis = String((p && (p.propKindBasis || (p.tradesMeta && p.tradesMeta.basis))) || "");
   // [2026.12.27.13] 라벨(`부동산 유형:`)과 실제 유형명(`<b>`)을 구분 — 보조색/보통 굵기 vs 진한 강조색/굵게
-  el.innerHTML = `<span class="p-kind-badge${pk ? (amberKind ? " amber" : "") : " unknown"}"><span class="p-kind-lbl">부동산 유형:</span><b>${escapeHtml(label)}</b></span>` +
+  el.innerHTML = `<span class="p-kind-badge${pk ? (amberKind ? " amber" : "") : " unknown"}"${kindBasis ? ` title="${escapeHtml(kindBasis)}"` : ""}><span class="p-kind-lbl">부동산 유형:</span><b>${escapeHtml(label)}</b></span>` +
     (sh ? `<span class="p-kind-sub">🏪 상가주택</span>` : "") +
     `<button type="button" class="p-kind-help${pk ? (amberKind ? " amber" : "") : " unknown"}" id="btnPropKindHelp" aria-label="부동산 유형 안내 보기" title="부동산 유형 안내" aria-haspopup="dialog">!</button>`;
   const btn = document.getElementById("btnPropKindHelp");
@@ -2463,7 +2488,7 @@ function propKindGuideHtml(p) {
   const pk = String((p && p.propKind) || "");
   const sh = (typeof shopHouseInfo === "function") ? shopHouseInfo(p) : null;
   const curLabel = propKindLabel(pk);
-  const basis = (p && p.tradesMeta && p.tradesMeta.basis) ? String(p.tradesMeta.basis) : "";
+  const basis = String((p && (p.propKindBasis || (p.tradesMeta && p.tradesMeta.basis))) || "");
   const rows = PROP_KIND_GUIDE.map(g => {
     const on = (g.key === pk) || (g.key === "상가주택" && !!sh);
     return `<div class="pkind-item${on ? " on" : ""}" data-pkind="${escapeHtml(g.key || "unknown")}">
@@ -2476,7 +2501,7 @@ function propKindGuideHtml(p) {
     <div class="pkind-pop-current">
       <span class="pkind-pop-cur-lbl">현재 조회 중인 필지의 부동산 유형</span>
       <b class="pkind-pop-cur-val">${escapeHtml(curLabel)}</b>${sh ? `<span class="pkind-cur-tag">상가주택</span>` : ""}
-      ${basis ? `<div class="pkind-pop-basis">판별 근거: ${escapeHtml(basis)}</div>` : ""}
+      ${basis ? `<div class="pkind-pop-basis">판별 근거: ${escapeHtml(basis)}</div>` : (!pk ? `<div class="pkind-pop-basis">판별 근거가 부족해 유형을 단정하지 않았습니다 — 건축물대장 주용도·지목을 확인해 주세요.</div>` : "")}
     </div>
     ${rows}
     <div class="pkind-pop-foot">부동산 유형은 건축물대장 주용도와 토지이음 지목을 바탕으로 앱이 자동 판별합니다. 같은 필지라도 건축물대장이 바뀌면 유형이 달라질 수 있습니다.</div>`;
