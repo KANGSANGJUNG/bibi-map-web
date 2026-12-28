@@ -3094,3 +3094,17 @@ details.land-acc .info-card { background: transparent; border: 0; padding: 0; ma
 details.land-acc .land-acc-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 details.land-acc .land-acc-act .lp-note { flex: 1 1 160px; }
 details.land-acc .jiga-chart-head { margin-bottom: 4px; }
+
+/* [2026.12.28.4] 탭별 지연 로딩 스켈레톤 — 아직 안 불러온 탭을 처음 열 때 표시 */
+.info-card.tab-load-card { padding: 16px 14px; min-height: 110px; }
+.tab-load-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: var(--heading, var(--ink)); margin-bottom: 8px; }
+.tab-load-spinner { width: 16px; height: 16px; flex-shrink: 0; border-radius: 999px; border: 2.5px solid var(--border); border-top-color: var(--accent); animation: tabLoadSpin .8s linear infinite; }
+@keyframes tabLoadSpin { to { transform: rotate(360deg); } }
+.tab-skel-line { height: 12px; border-radius: 7px; margin-top: 8px; background: linear-gradient(90deg, var(--surface-alt, #eef2f7) 25%, var(--border, #dbe3ee) 37%, var(--surface-alt, #eef2f7) 63%); background-size: 400% 100%; animation: tabSkelShimmer 1.25s ease-in-out infinite; }
+.tab-skel-line.short { width: 42%; }
+.tab-skel-line.mid { width: 68%; }
+@keyframes tabSkelShimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) {
+  .tab-load-spinner { animation-duration: 2s; }
+  .tab-skel-line { animation: none; }
+}

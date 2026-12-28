@@ -2640,7 +2640,248 @@ function propKindGuideHtml(p) {
 }
 
 function openPropKindHelpModal(p) {
+  p = p || activeParcel();
+  /* [2026.12.28.4] 지연 로딩 — 유형 안내 ③ 자료 근거의 매물 건수가 비지 않도록 매물 탭을 먼저 1회 불러온다(캐시 저장) */
+  if (p && p.lazyMode && !isUnknownKindParcel(p) && (p.tabPending || []).indexOf("listings") >= 0 && !(p._tabLoaded && p._tabLoaded.listings)) {
+    loadParcelTab(p, "listings", {}).then(() => openModal("부동산 유형 안내", propKindGuideHtml(activeParcel() || p)));
+    return;
+  }
   openModal("부동산 유형 안내", propKindGuideHtml(p));
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   [2026.12.28.4] 탭별 지연 로딩(Lazy Load) + 필지별 메모리 캐시
+   · /map 첫 조회(lazy=1)는 추정가 탭 필수 최소만 받고, 나머지 탭은 처음 열 때 /api/parcel_tab 으로 그 탭만 조회
+   · 같은 필지 안에서는 p._tabLoaded[tab] 캐시를 재사용 — 다른 탭 갔다 돌아와도 재조회 0건(즉시 표시)
+   · 필지 ↻ 새로고침은 p._forceRefresh = true 로 모든 탭이 refresh=1 강제 갱신
+   · 다른 필지로 전환한 뒤 늦게 도착한 이전 필지 응답은 토큰·PNU 가드로 화면을 덮어쓰지 않는다
+   ══════════════════════════════════════════════════════════════════════════ */
+const LAZY_TAB_LABEL = { land: "토지 정보", building: "건물 정보", deals: "실거래", similar: "유사거래", listings: "매물" };
+
+function parcelTabKeyFor(dtab) {
+  if (!dtab || dtab === "valuation") return "";
+  return Object.prototype.hasOwnProperty.call(LAZY_TAB_LABEL, dtab) ? dtab : "";
+}
+
+function lazyTabShouldGate(p, tab) {
+  if (!p || !p.lazyMode || !tab) return false;
+  if (!(Array.isArray(p.tabPending) && p.tabPending.indexOf(tab) >= 0)) return false;
+  /* 유형 미확인·기타 시설은 유사거래·매물 자동 분석을 아예 호출하지 않는다 */
+  if (isUnknownKindParcel(p) && (tab === "similar" || tab === "listings")) return false;
+  return !(p._tabLoaded && p._tabLoaded[tab]);
+}
+
+function tabSkeletonHtml(tab, errMsg) {
+  const label = LAZY_TAB_LABEL[tab] || "정보";
+  if (errMsg) {
+    return `<div class="info-card tab-load-card" id="tabLoadCard" data-tab="${escapeHtml(tab)}">
+      <div class="tab-load-title">${escapeHtml(label)}를 불러오지 못했어요</div>
+      <div class="lp-note" style="margin:4px 0 10px;">${escapeHtml(errMsg)}</div>
+      <button type="button" class="pill-toggle on" id="tabLoadRetry" data-tab="${escapeHtml(tab)}" style="min-height:34px;padding:0 14px;">다시 불러오기</button>
+    </div>`;
+  }
+  return `<div class="info-card tab-load-card" id="tabLoadCard" data-tab="${escapeHtml(tab)}" aria-busy="true" role="status">
+    <div class="tab-load-title"><span class="tab-load-spinner" aria-hidden="true"></span>${escapeHtml(label)} 불러오는 중…</div>
+    <div class="tab-skel-line"></div>
+    <div class="tab-skel-line short"></div>
+    <div class="tab-skel-line"></div>
+    <div class="tab-skel-line mid"></div>
+  </div>`;
+}
+
+function lazyTabGateHtml(p, tab) {
+  if (!lazyTabShouldGate(p, tab)) return null;
+  const err = (p._tabError && p._tabError[tab]) || "";
+  return tabSkeletonHtml(tab, err);
+}
+
+function bindLazyTabRetry(p, tab) {
+  const btn = document.getElementById("tabLoadRetry");
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    if (p._tabError) delete p._tabError[tab];
+    loadParcelTab(p, tab, { refresh: true });
+  });
+}
+
+function scheduleParcelTabLoad(p, dtab) {
+  const tab = parcelTabKeyFor(dtab);
+  if (!lazyTabShouldGate(p, tab)) return;
+  if (p._tabLoading && p._tabLoading[tab]) return;
+  if (p._tabProm && p._tabProm[tab]) return;
+  if (p._tabError && p._tabError[tab]) return;
+  loadParcelTab(p, tab, {});
+}
+
+function loadParcelTab(p, tab, opts) {
+  if (!p || !tab || tab === "valuation" || tab === "act") return Promise.resolve(null);
+  p._tabLoading = p._tabLoading || {};
+  p._tabLoaded = p._tabLoaded || {};
+  p._tabError = p._tabError || {};
+  p._tabToken = p._tabToken || {};
+  p._tabProm = p._tabProm || {};
+  if (p._tabLoading[tab]) return p._tabProm[tab] || Promise.resolve(null);
+  if (p._tabLoaded[tab] && !(opts && opts.refresh)) return Promise.resolve(null);
+  const seq = (p._tabSeq || 0) + 1;
+  p._tabSeq = seq;
+  p._tabToken[tab] = seq;
+  p._tabLoading[tab] = true;
+  p._tabError[tab] = "";
+  const forced = !!(opts && opts.refresh) || !!p._forceRefresh;
+  const myPnu = p.pnu || "";
+  const qs = new URLSearchParams();
+  qs.set("tab", tab);
+  if (p._lookupQ) qs.set("q", p._lookupQ);
+  if (p.pnu) qs.set("pnu", p.pnu);
+  if (p.lat !== undefined && p.lat !== null && Number.isFinite(Number(p.lat)) && Number(p.lat) !== 0) qs.set("lat", String(p.lat));
+  if (p.lng !== undefined && p.lng !== null && Number.isFinite(Number(p.lng)) && Number(p.lng) !== 0) qs.set("lng", String(p.lng));
+  if (p.propKind !== undefined) qs.set("prop_kind", p.propKind || "");
+  if (p.zone) qs.set("zone", p.zone);
+  if (Number(p.landSqm) > 0) qs.set("area", String(p.landSqm));
+  if (p.jimok) qs.set("jimok", p.jimok);
+  if (forced) qs.set("refresh", "1");
+  /* 처음 누른 탭이면 로딩 스켈레톤을 먼저 보여 준다 */
+  if (activeParcel() === p && parcelTabKeyFor(appState.dtab) === tab) renderSidebar();
+  const prom = fetch(`api/parcel_tab?${qs.toString()}`, { cache: "no-store" })
+    .then(r => r.json())
+    .then(d => {
+      /* 요청 토큰·PNU 가드 — 더 새로운 요청이 있거나 필지가 바뀌었으면 이 응답은 버린다 */
+      if (p._tabToken[tab] !== seq) return null;
+      if ((p.pnu || "") !== myPnu) return null;
+      if (!d || !d.ok) throw new Error((d && d.error) || "정보를 불러오지 못했습니다.");
+      applyParcelTabData(p, tab, d);
+      p._tabLoaded[tab] = true;
+      p._tabError[tab] = "";
+      /* 지금 보고 있는 필지·탭일 때만 다시 그린다(다른 필지 화면을 덮어쓰지 않음) */
+      if (activeParcel() === p && parcelTabKeyFor(appState.dtab) === tab) renderSidebar();
+      return d;
+    })
+    .catch(err => {
+      if (p._tabToken[tab] !== seq) return null;
+      p._tabError[tab] = (err && err.message) || "네트워크 오류로 불러오지 못했습니다.";
+      if (activeParcel() === p && parcelTabKeyFor(appState.dtab) === tab) renderSidebar();
+      return null;
+    })
+    .finally(() => {
+      if (p._tabToken[tab] === seq) {
+        p._tabLoading[tab] = false;
+        p._tabProm[tab] = null;
+      }
+    });
+  p._tabProm[tab] = prom;
+  return prom;
+}
+
+function applyParcelTabData(p, tab, d) {
+  if (!p || !d) return;
+  if (tab === "land") {
+    if (d.land && typeof d.land === "object") {
+      const ld = d.land;
+      if (ld.pnu) p.pnu = ld.pnu;
+      if (ld.loc) p.jibun = ld.loc;
+      if (ld.area) p.landSqm = ld.area;
+      if (ld.jimok) p.jimok = ld.jimok;
+      if (ld.zone) p.zone = ld.zone;
+      if (ld.eum_url) p.eumUrl = ld.eum_url;
+      if (ld.road_side) p.roadCond = ld.road_side;
+      if (ld.official_won) {
+        p.officialWon = ld.official_won;
+        p.officialYm = ld.official_ym;
+        p.officialPrice = Number((ld.official_won / 10000).toFixed(2));
+      }
+      if (ld.trend) p.trend = ld.trend;
+      if (ld.trend_labels) p.trendLabels = ld.trend_labels;
+    }
+    p.landOwnership = d.land_ownership || (d.land && d.land.ownership) || null;
+    p.roadOwnership = d.road_ownership || (d.land && d.land.road_ownership) || null;
+  } else if (tab === "building") {
+    if (d.building_history !== undefined) p.buildingHistory = d.building_history || null;
+    if (d.building_source) p.buildingSource = d.building_source;
+    if (d.building_source_note !== undefined) p.buildingSourceNote = d.building_source_note || "";
+    p.stores = Array.isArray(d.stores) ? d.stores : (d.stores === undefined ? (p.stores || []) : []);
+    p.storeMeta = { stdrYm: d.store_stdr_ym || (p.storeMeta && p.storeMeta.stdrYm) || "", source: d.store_source || (p.storeMeta && p.storeMeta.source) || "소상공인시장진흥공단 상가(상권)정보" };
+    if (Array.isArray(d.floors) && d.floors.length && !(Array.isArray(p.floorRows) && p.floorRows.length)) {
+      p.floorRows = d.floors;
+      p.floorMeta = { fetched: d.floor_fetched || "", source: d.floor_source || "국토교통부 건축HUB 건축물대장 층별현황" };
+    }
+    if (d.exclusive_parts !== undefined) p.exclusiveParts = d.exclusive_parts || null;
+    if (d.dong_data !== undefined) p.dongData = d.dong_data || null;
+    if (d.apt_commercial !== undefined) p.aptCommercial = d.apt_commercial || null;
+    if (d.floor_rent !== undefined) p.floorRent = d.floor_rent;
+    if (d.rent_market !== undefined) p.rentMarket = d.rent_market;
+    if (d.feasibility_excluded !== undefined) p.feasibilityExcluded = d.feasibility_excluded || null;
+  } else if (tab === "deals") {
+    if (Array.isArray(d.exact_trades)) {
+      p.exactTradeItems = d.exact_trades.map(parseTradeItem);
+      p.deals = d.exact_trades.map(fmtTradeLine);
+      if (p.exactTradeItems.length) p.priceText = p.exactTradeItems[0].amountText;
+    }
+    if (Array.isArray(d.nearby_trades)) p.nearbyItems = d.nearby_trades.map(parseTradeItem);
+    if (d.trades_meta !== undefined) p.tradesMeta = d.trades_meta || null;
+    if (d.apt_commercial !== undefined) p.aptCommercial = d.apt_commercial || null;
+  } else if (tab === "similar") {
+    if (Array.isArray(d.similar_trades)) {
+      p.similarItems = d.similar_trades.map(parseTradeItem);
+      p.similar = d.similar_trades.map(fmtTradeLine);
+    }
+    if (d.similar_meta !== undefined) p.similarMeta = d.similar_meta || null;
+    if (d.apt_commercial !== undefined) p.aptCommercial = d.apt_commercial || null;
+  } else if (tab === "listings") {
+    if (Array.isArray(d.listings)) p.listingItems = d.listings.map(parseListingItem);
+    if (d.listing_meta !== undefined) p.listingMeta = d.listing_meta || null;
+    if (d.apt_commercial !== undefined) p.aptCommercial = d.apt_commercial || null;
+  }
+  /* 분석 리포트 등 탭 외부 기능이 쓰는 appState.lastLookup.data 도 같은 필지면 함께 갱신 */
+  try {
+    const L = appState.lastLookup;
+    if (L && L.key && p._lookupKey && L.key === p._lookupKey && L.data && L.data.ok) {
+      const ld = L.data;
+      if (tab === "land") {
+        if (d.land !== undefined) ld.land = d.land;
+        if (d.land_ownership !== undefined) ld.land_ownership = d.land_ownership;
+        if (d.road_ownership !== undefined) ld.road_ownership = d.road_ownership;
+      } else if (tab === "building") {
+        ["building_history", "building_source", "building_source_note", "stores", "store_stdr_ym", "store_source", "floors", "floor_source", "floor_fetched", "exclusive_parts", "dong_data", "apt_commercial", "floor_rent", "rent_market"].forEach(k => { if (d[k] !== undefined) ld[k] = d[k]; });
+      } else if (tab === "listings") {
+        if (d.listings !== undefined) ld.listings = d.listings;
+        if (d.listing_meta !== undefined) ld.listing_meta = d.listing_meta;
+        if (d.apt_commercial !== undefined) ld.apt_commercial = d.apt_commercial;
+      } else if (tab === "similar") {
+        if (d.similar_trades !== undefined) ld.similar_trades = d.similar_trades;
+        if (d.similar_meta !== undefined) ld.similar_meta = d.similar_meta;
+        if (d.apt_commercial !== undefined) ld.apt_commercial = d.apt_commercial;
+      } else if (tab === "deals") {
+        if (d.exact_trades !== undefined) ld.exact_trades = d.exact_trades;
+        if (d.nearby_trades !== undefined) ld.nearby_trades = d.nearby_trades;
+        if (d.trades_meta !== undefined) ld.trades_meta = d.trades_meta;
+        if (d.apt_commercial !== undefined) ld.apt_commercial = d.apt_commercial;
+      }
+    }
+  } catch (e) {}
+}
+
+function ensureParcelTabsLoaded(p, tabs) {
+  if (!p || !p.lazyMode) return Promise.resolve();
+  const pending = Array.isArray(p.tabPending) ? p.tabPending : [];
+  const want = (tabs || ["land", "building", "deals", "similar", "listings"]).filter(t => t !== "act" && pending.indexOf(t) >= 0);
+  if (isUnknownKindParcel(p)) {
+    const only = want.filter(t => t === "land" || t === "building");
+    return Promise.all(only.map(t => loadParcelTab(p, t, {}).catch(() => null)));
+  }
+  return Promise.all(want.map(t => loadParcelTab(p, t, {}).catch(() => null)));
+}
+
+function clearParcelTabCaches(pnu, q) {
+  const keys = [];
+  if (pnu) keys.push(pnu);
+  if (q) keys.push(q);
+  keys.forEach(k => {
+    try { delete LAND_PLAN.cache[k]; delete LAND_PLAN.error[k]; } catch (e) {}
+    try { delete LAND_ACT.cache[k]; delete LAND_ACT.error[k]; } catch (e) {}
+  });
+  try {
+    Object.keys(SHOP_EXCL.data || {}).forEach(k => { if (pnu && String(k).indexOf(pnu) === 0) { delete SHOP_EXCL.data[k]; delete SHOP_EXCL.tried[k]; } });
+  } catch (e) {}
 }
 
 function renderSidebar() {
@@ -2672,6 +2913,18 @@ function renderSidebar() {
   const isSimilarTab = appState.dtab === "similar";
   const hasAptSwitch = !!(p.propKind === "아파트" && p.aptCommercial && p.aptCommercial.available);
   if (body && body.classList && body.classList.toggle) body.classList.toggle("deals-mode", (isDealsTab || isSimilarTab) && hasAptSwitch);
+  /* [2026.12.28.4] 탭별 지연 로딩 — 아직 안 불러온 탭이면 로딩 스켈레톤(또는 오류+다시 불러오기)만 먼저 그린다 */
+  const _lazyTabKey = parcelTabKeyFor(appState.dtab);
+  scheduleParcelTabLoad(p, appState.dtab);
+  const _lazyGate = lazyTabGateHtml(p, _lazyTabKey);
+  if (_lazyGate !== null) {
+    body.innerHTML = _lazyGate;
+    bindLazyTabRetry(p, _lazyTabKey);
+    if (appState.dtab !== "similar" && appState.dtab !== "valuation" && typeof clearKakaoSimilarPins === "function") clearKakaoSimilarPins();
+    if (appState.dtab !== "deals" && appState.dtab !== "listings" && typeof clearKakaoDealPins === "function") clearKakaoDealPins();
+    if (typeof syncKakaoRadiusCircle === "function") syncKakaoRadiusCircle(desiredRadiusMeters(p), p);
+    return;
+  }
   const heroHtml = renderValuationHero(p);
   if (appState.dtab === "valuation") {
     if (isUnknownKindParcel(p)) {
@@ -3595,6 +3848,8 @@ function ensureLandPlan(pnu, p) {
   if (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))) {
     params.set("lat", String(p.lat)); params.set("lng", String(p.lng));
   }
+  /* [2026.12.28.4] ↻ 새로고침 후 첫 로드면 서버 캐시도 우회(refresh=1) */
+  if (p && p._forceRefresh) params.set("refresh", "1");
   fetch(`api/land_plan_detail?${params.toString()}`)
     .then(r => r.json())
     .then(data => {
@@ -4284,11 +4539,13 @@ function renderOrdinanceCard(data) {
     </div>`;
 }
 
-function ensureLandAct(pnu) {
+function ensureLandAct(pnu, p) {
   if (!pnu || LAND_ACT.cache[pnu] || LAND_ACT.loading[pnu]) return;
   LAND_ACT.loading[pnu] = true;
   LAND_ACT.error[pnu] = null;
-  fetch(`api/land_act?pnu=${encodeURIComponent(pnu)}`)
+  /* [2026.12.28.4] 행위제한도 탭별 지연 API(/api/parcel_tab?tab=act)로 통일한다 */
+  const force = !!(p && p._forceRefresh);
+  fetch(`api/parcel_tab?tab=act&pnu=${encodeURIComponent(pnu)}${force ? "&refresh=1" : ""}`)
     .then(r => r.json())
     .then(data => {
       if (data && data.ok && data.items && data.items.length) {
@@ -4378,7 +4635,7 @@ function renderActTab(body, p) {
   const data = LAND_ACT.cache[pnu];
   if (!data) {
     if (!LAND_ACT.error[pnu]) {
-      ensureLandAct(pnu);
+      ensureLandAct(pnu, p);
       body.innerHTML = `
         <div class="info-card" style="text-align:center;padding:26px 14px;color:var(--ink-muted);font-size:13px;">
           토지이음에서 행위제한을 불러오는 중…
@@ -5064,7 +5321,8 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
     return;
   }
   try {
-    const refreshQs = forceRefresh ? "&refresh=1" : "";
+    /* [2026.12.28.4] lazy=1 — /map 첫 조회는 추정가 탭 필수 최소만 받고 나머지 탭은 열 때 /api/parcel_tab 으로 지연 조회 */
+    const refreshQs = (forceRefresh ? "&refresh=1" : "") + "&lazy=1";
     // [2026.12.27.11] 실제 단계별 SSE(/api/lookup_stream) 우선 → 프록시 버퍼링·연결 중단·오류 시 일반 JSON(/api/lookup) 자동 폴백
     let data = null;
     let streamOk = false;
@@ -5187,6 +5445,26 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       custom.exclusiveParts = data.exclusive_parts || null;
       custom.dongData = data.dong_data || null;
       custom.feasibilityExcluded = data.feasibility_excluded || null;
+
+      /* [2026.12.28.4] 탭별 지연 로딩 상태 — 서버 lazy 응답의 pending_tabs 만 탭을 열 때 추가 조회한다 */
+      custom._lookupQ = q;
+      custom._lookupKey = qKey;
+      custom.lazyMode = !!data.lazy;
+      custom.tabPending = Array.isArray(data.pending_tabs) ? data.pending_tabs.slice() : [];
+      custom._tabLoaded = {};
+      custom._tabLoading = {};
+      custom._tabError = {};
+      custom._tabToken = {};
+      custom._tabProm = {};
+      custom._tabSeq = 0;
+      custom._tabPnu = custom.pnu || "";
+      custom._forceRefresh = !!forceRefresh;
+      if (forceRefresh) clearParcelTabCaches(custom.pnu || data.store_pnu || "", q);
+      /* [2026.12.28.4] 분석 리포트 재료 — lazy 첫 조회에서 빠진 탭 데이터는 parcel_tab 응답이 이 js 으로 반영된다 */
+      if (appState.lastLookup && appState.lastLookup.data && appState.lastLookup.data.ok) {
+        appState.lastLookup.data.lazy = custom.lazyMode;
+        appState.lastLookup.data.pending_tabs = custom.tabPending.slice();
+      }
 
       applyTradeData(custom, data);
       saveSearchHistory({
@@ -9997,10 +10275,23 @@ async function ensureMapOfficeSettings() {
     if (r && r.ok && r.settings) appState.officeSettings = r.settings;
   } catch (e) {}
 }
-function mapFetchLookupForReport(q) {
+async function mapFetchLookupForReport(q) {
   const last = appState.lastLookup;
-  if (last && last.key === _normAddrKey(q) && last.data && last.data.ok) {
-    return Promise.resolve({ lookup: last.data, error: "" });
+  const p = activeParcel();
+  /* [2026.12.28.4] 주소 문자열이 아니라 지금 열려 있는 필지가 그 조회 결과인지로도 매칭한다(_lookupKey·PNU).
+     부산광역시 동래구 사직동 98-8 처럼 주소창엔 풀주소, 마지막 검색은 '사직동98-8'인 경우에도 같은 필지면 캐시를 쓴다. */
+  const pnu = String((p && p.pnu) || "").trim();
+  const lastPnu = String((last && last.data && (last.data.store_pnu || (last.data.place && last.data.place.pnu) || last.data.pnu)) || "").trim();
+  const sameParcel = !!(last && last.data && last.data.ok && p && p._lookupKey && p._lookupKey === last.key);
+  const matched = !!(last && last.data && last.data.ok && (
+    last.key === _normAddrKey(q) || sameParcel || (pnu && lastPnu && /^\d{19}$/.test(pnu) && pnu === lastPnu)
+  ));
+  if (matched) {
+    /* lazy 첫 조회의 빠진 탭 데이터(토지소유·적정 시세·매물 등)를 자동으로 먼저 1회 로드(캐시 저장)한 뒤 리포트에 넘긴다 */
+    if (p && p.lazyMode) {
+      try { await ensureParcelTabsLoaded(p); } catch (e) {}
+    }
+    return { lookup: last.data, error: "" };
   }
   return fetch(`api/lookup?q=${encodeURIComponent(q)}`).then(r => r.json()).then(r => {
     if (r && r.ok) return { lookup: r, error: "" };

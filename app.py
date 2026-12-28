@@ -3633,8 +3633,57 @@ def _period_of(items):
     return text, first[:4], last[:4], int(last[:4]) - int(first[:4]) + 1
 
 
-def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind="", danji_items=None, building=None, floors=None):
-    """로컬(사직동·동래구·평산동) 실거래에 전국 실시간(직방 아파트 실거래·콘마켓 유사거래)을 결합한다."""
+def _compose_similar_meta(prop_kind, similar, apt_live=False, base_sim=False):
+    """[2026.12.28.4] 유사거래 출처·기간 메타 — augment_with_live_trades 와 /api/parcel_tab?tab=similar(전·월세 보강)가 함께 쓴다."""
+    sim_src = []
+    sim_period, _, _, _ = _period_of(similar)
+    sim_has_cm = any(t.get("source") == "콘마켓" for t in similar)
+    sim_has_ft = any(t.get("source") == "핀테이트" for t in similar)
+    sim_has_rent = any(t.get("deal_type") in ("전세", "월세") for t in similar)
+    sim_has_rent_ft = any(t.get("deal_type") in ("전세", "월세") and t.get("source") == "핀테이트" for t in similar)
+    if prop_kind == "아파트" and apt_live:
+        sim_src.append("직방 실시간 단지 시세·인근 단지 실거래")
+    if sim_has_cm:
+        sim_src.append("콘마켓 실시간 유사거래(반경 500m)")
+    if sim_has_ft:
+        sim_src.append("핀테이트 실시간 주변거래(반경 500m)")
+    if sim_has_rent_ft:
+        sim_src.append("국토교통부 전·월세 실거래(핀테이트·반경 500m)")
+    rent_ref_labels = []
+    for t in similar:
+        rl = t.get("ref_label")
+        if rl and rl not in rent_ref_labels:
+            rent_ref_labels.append(rl)
+    if rent_ref_labels:
+        sim_src.append(" + ".join(rent_ref_labels) + " 전·월세")
+    if base_sim:
+        sim_src.append("국토교통부 실거래가")
+    similar_meta = {
+        "source": " + ".join(dict.fromkeys(sim_src)),
+        "period": sim_period,
+        "count": len(similar),
+    }
+    if sim_has_cm or sim_has_ft:
+        kind_txt = prop_kind or "토지·상업·업무"
+        if sim_has_cm and sim_has_ft:
+            similar_meta["note"] = f"콘마켓 공개 API + 핀테이트 주변거래 보강 · 국토부 {kind_txt} 실거래"
+        elif sim_has_ft:
+            similar_meta["note"] = f"핀테이트 공개 API 기준(반경 500m) · 국토부 {kind_txt} 실거래"
+        else:
+            similar_meta["note"] = f"콘마켓 공개 API 기준 · 국토부 {kind_txt} 실거래 일부 누락 가능"
+    if sim_has_rent:
+        base_note = similar_meta.get("note") or f"핀테이트 공개 API 기준(반경 500m) · 국토부 {prop_kind} 실거래"
+        similar_meta["note"] = base_note + " + 전·월세 실거래" + ((" (" + " · ".join(rent_ref_labels) + ")") if rent_ref_labels else "")
+    if prop_kind and prop_kind != "아파트":
+        # [2026.12.27.10] 유사거래(콘마켓·핀테이트 주변거래)는 반경 500m — 지도 반경 점선 원 표시 조건
+        similar_meta["radius_m"] = FINTATE_NEARBY_RADIUS_M
+    return similar_meta
+
+
+def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind="", danji_items=None, building=None, floors=None, include_rent_similar=True):
+    """로컬(사직동·동래구·평산동) 실거래에 전국 실시간(직방 아파트 실거래·콘마켓 유사거래)을 결합한다.
+    [2026.12.28.4] include_rent_similar=False(lazy=1 첫 조회)면 유사거래 전·월세 보강(_fintate_rent_similar_items)을
+    생략하고, 유사거래 탭을 열 때 /api/parcel_tab?tab=similar 에서 한 번만 보강한다."""
     meta = dict(ctx.get("trades_meta") or {})
     prop_kind = ctx.get("prop_kind") or ""
     local_exact = ctx.get("exact_trades") or []
@@ -3969,12 +4018,17 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
 
     # 5.5) 공동주택(아파트·연립·다세대·오피스텔) 주변 전·월세 실거래를 유사거래에 합친다
     #      → 유사거래 탭의 전체 · 매매 · 전세 · 월세 필터가 실제로 동작한다.
+    # [2026.12.28.4] lazy=1 첫 조회에서는 이 전·월세 보강을 유사거래 탭을 열 때(/api/parcel_tab?tab=similar)로 미룬다.
     rent_sim = []
+    sim_rent_deferred = False
     if prop_kind in ("아파트", "연립·다세대", "오피스텔") and lat is not None and lng is not None:
-        try:
-            rent_sim = _fintate_rent_similar_items(lat, lng, prop_kind, umd=umd, target_pnu=pnu, limit=10, danji_id=danji_id) or []
-        except Exception:
-            rent_sim = []
+        if include_rent_similar:
+            try:
+                rent_sim = _fintate_rent_similar_items(lat, lng, prop_kind, umd=umd, target_pnu=pnu, limit=10, danji_id=danji_id) or []
+            except Exception:
+                rent_sim = []
+        else:
+            sim_rent_deferred = True
     if rent_sim:
         similar = list(similar) + rent_sim
 
@@ -4075,48 +4129,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     })
 
     # 유사거래 출처 (실제로 화면에 실린 항목 기준으로 정직하게)
-    sim_src = []
-    sim_period, _, _, _ = _period_of(similar)
-    sim_has_cm = any(t.get("source") == "콘마켓" for t in similar)
-    sim_has_ft = any(t.get("source") == "핀테이트" for t in similar)
-    sim_has_rent = any(t.get("deal_type") in ("전세", "월세") for t in similar)
-    sim_has_rent_ft = any(t.get("deal_type") in ("전세", "월세") and t.get("source") == "핀테이트" for t in similar)
-    if prop_kind == "아파트" and apt_live:
-        sim_src.append("직방 실시간 단지 시세·인근 단지 실거래")
-    if sim_has_cm:
-        sim_src.append("콘마켓 실시간 유사거래(반경 500m)")
-    if sim_has_ft:
-        sim_src.append("핀테이트 실시간 주변거래(반경 500m)")
-    if sim_has_rent_ft:
-        sim_src.append("국토교통부 전·월세 실거래(핀테이트·반경 500m)")
-    rent_ref_labels = []
-    for t in similar:
-        rl = t.get("ref_label")
-        if rl and rl not in rent_ref_labels:
-            rent_ref_labels.append(rl)
-    if rent_ref_labels:
-        sim_src.append(" + ".join(rent_ref_labels) + " 전·월세")
-    if base_sim:
-        sim_src.append("국토교통부 실거래가")
-    similar_meta = {
-        "source": " + ".join(dict.fromkeys(sim_src)),
-        "period": sim_period,
-        "count": len(similar),
-    }
-    if sim_has_cm or sim_has_ft:
-        kind_txt = prop_kind or "토지·상업·업무"
-        if sim_has_cm and sim_has_ft:
-            similar_meta["note"] = f"콘마켓 공개 API + 핀테이트 주변거래 보강 · 국토부 {kind_txt} 실거래"
-        elif sim_has_ft:
-            similar_meta["note"] = f"핀테이트 공개 API 기준(반경 500m) · 국토부 {kind_txt} 실거래"
-        else:
-            similar_meta["note"] = f"콘마켓 공개 API 기준 · 국토부 {kind_txt} 실거래 일부 누락 가능"
-    if sim_has_rent:
-        base_note = similar_meta.get("note") or f"핀테이트 공개 API 기준(반경 500m) · 국토부 {prop_kind} 실거래"
-        similar_meta["note"] = base_note + " + 전·월세 실거래" + ((" (" + " · ".join(rent_ref_labels) + ")") if rent_ref_labels else "")
-    if prop_kind and prop_kind != "아파트":
-        # [2026.12.27.10] 유사거래(콘마켓·핀테이트 주변거래)는 반경 500m — 지도 반경 점선 원 표시 조건
-        similar_meta["radius_m"] = FINTATE_NEARBY_RADIUS_M
+    similar_meta = _compose_similar_meta(prop_kind, similar, apt_live=bool(apt_live), base_sim=bool(base_sim))
 
     return {
         "prop_kind": prop_kind,
@@ -4132,6 +4145,8 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "apt_area_types": apt_area_types,
         "rent_trades": live_rent_exact,
         "danji_id": danji_id,
+        "sim_rent_deferred": bool(sim_rent_deferred),
+        "similar_flags": {"apt_live": bool(apt_live), "base_sim": bool(base_sim)},
     }
 
 
@@ -7063,48 +7078,46 @@ def fetch_land_act(pnu: str):
     }
 
 
-@app.get("/api/land_act")
-def land_act():
-    pnu = re.sub(r"\D", "", request.args.get("pnu") or "")
-    if len(pnu) != 19:
-        return jsonify(ok=False, error="PNU(19자리)가 필요합니다."), 400
+def _land_act_data(pnu):
+    """[2026.12.28.4] 행위제한 응답 본문 — /api/land_act 와 /api/parcel_tab?tab=act 가 함께 쓴다.
+    → (dict, status) 형태로 돌려준다."""
     conn = get_db()
     try:
         row = conn.execute(
             "SELECT payload, ts FROM land_act_cache WHERE pnu = ?", (pnu,)
         ).fetchone()
         now = time.time()
-        if row and (now - (row[1] or 0)) < LAND_ACT_TTL_SEC:
+        if row and (now - (row[1] or 0)) < LAND_ACT_TTL_SEC and not _is_force_refresh():
             cached = json.loads(row[0])
             # 조례 추출 이전 버전 캐시는 새로 조회한다
             if "ordinances" in cached:
-                return jsonify(cached)
+                return cached, 200
         try:
             data = fetch_land_act(pnu)
         except Exception as exc:
             if row:
                 cached = json.loads(row[0])
                 cached["stale"] = True
-                return jsonify(cached)
+                return cached, 200
             is_outage = "EUM_TEMP_OUTAGE" in str(exc)
-            return jsonify(
-                ok=False,
-                pnu=pnu,
-                error_code="EUM_TEMP_OUTAGE" if is_outage else "LAND_ACT_ERROR",
-                error=(
+            return {
+                "ok": False,
+                "pnu": pnu,
+                "error_code": "EUM_TEMP_OUTAGE" if is_outage else "LAND_ACT_ERROR",
+                "error": (
                     "토지이음 일시 장애(코드:-1)로 행위제한 상세표를 불러올 수 없어요. 아래 법제처 용도지역 조례 원문으로 확인해 주세요."
                     if is_outage
                     else "토지이음 행위제한을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
                 ),
-            )
+            }, 200
         if not data.get("items"):
             if row:
-                return jsonify(json.loads(row[0]))
-            return jsonify(
-                ok=False,
-                pnu=pnu,
-                error="토지이음에서 행위제한 정보를 찾지 못했습니다.",
-            )
+                return json.loads(row[0]), 200
+            return {
+                "ok": False,
+                "pnu": pnu,
+                "error": "토지이음에서 행위제한 정보를 찾지 못했습니다.",
+            }, 200
         # 법제처 매칭이 미완료면 15분만 캐시해 다음 조회에서 다시 시도한다
         ttl = LAND_ACT_PARTIAL_TTL_SEC if data.get("ordinance_meta_pending") else LAND_ACT_TTL_SEC
         cache_ts = now - (LAND_ACT_TTL_SEC - ttl)
@@ -7113,9 +7126,18 @@ def land_act():
             (pnu, json.dumps(data, ensure_ascii=False), cache_ts),
         )
         conn.commit()
-        return jsonify(data)
+        return data, 200
     finally:
         conn.close()
+
+
+@app.get("/api/land_act")
+def land_act():
+    pnu = re.sub(r"\D", "", request.args.get("pnu") or "")
+    if len(pnu) != 19:
+        return jsonify(ok=False, error="PNU(19자리)가 필요합니다."), 400
+    body, status = _land_act_data(pnu)
+    return jsonify(body), status
 
 
 @app.get("/api/ordinance")
@@ -7997,7 +8019,18 @@ def compute_land_rent_yield(zone, lat, lng, buildable):
 
 @app.get("/api/land_plan_detail")
 def land_plan_detail():
-    """토지 탭 「토지이용계획」 상세: 지역·지구등 전체 + 조례 건폐율·용적률 상한 + 신축 가능 규모·예상 건축비."""
+    """토지 탭 「토지이용계획」 상세: 지역·지구등 전체 + 조례 건폐율·용적률 상한 + 신축 가능 규모·예상 건축비.
+    [2026.12.28.4] refresh=1 이면 이번 요청만 캐시를 우회해 다시 조회한다(↻ 새로고침)."""
+    refresh = _arg_truthy(request.args.get("refresh"))
+    token = _FORCE_REFRESH.set(True) if refresh else None
+    try:
+        return _land_plan_detail_impl()
+    finally:
+        if token is not None:
+            _FORCE_REFRESH.reset(token)
+
+
+def _land_plan_detail_impl():
     t0 = time.time()
     pnu = re.sub(r"\D", "", request.args.get("pnu") or "")
     if len(pnu) != 19:
@@ -8784,10 +8817,15 @@ def legal_place():
     return jsonify(out), (200 if out.get("ok") else 400)
 
 
+def _arg_truthy(v):
+    return str(v or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 @app.get("/api/lookup")
 def lookup():
     """[2026.12.27.8] ↻ 새로고침 — refresh=1(또는 true)이면 이번 요청만 캐시 읽기를 우회하고
-    새로 조회한 값으로 캐시를 갱신한다. contextvars 플래그는 finally 에서 반드시 복구한다."""
+    새로 조회한 값으로 캐시를 갱신한다. contextvars 플래그는 finally 에서 반드시 복구한다.
+    [2026.12.28.4] lazy=1 이면 /map 첫 조회용 경량 응답(추정가 탭 필수 최소만, 나머지 탭은 /api/parcel_tab)."""
     refresh_arg = str(request.args.get("refresh") or "").strip().lower()
     if refresh_arg not in ("1", "true", "yes", "on"):
         return _lookup_impl()
@@ -8800,10 +8838,11 @@ def lookup():
 
 def _lookup_impl():
     q = (request.args.get("q") or "").strip()
+    lazy = _arg_truthy(request.args.get("lazy"))
     if not q:
         return jsonify(ok=False, error="지번이나 주소를 입력해 주세요."), 400
     payload = None
-    for kind, data in _lookup_pipeline(q, request.host_url):
+    for kind, data in _lookup_pipeline(q, request.host_url, lazy=lazy):
         if kind == "done":
             payload = data
         elif kind == "error":
@@ -8829,6 +8868,7 @@ def lookup_stream():
     q = (request.args.get("q") or "").strip()
     refresh_arg = str(request.args.get("refresh") or "").strip().lower()
     refresh = refresh_arg in ("1", "true", "yes", "on")
+    lazy = _arg_truthy(request.args.get("lazy"))
     host_url = request.host_url
 
     def generate():
@@ -8838,7 +8878,7 @@ def lookup_stream():
                 yield _sse_event("error", {"ok": False, "error": "지번이나 주소를 입력해 주세요.", "status": 400})
                 return
             try:
-                gen = _lookup_pipeline(q, host_url)
+                gen = _lookup_pipeline(q, host_url, lazy=lazy)
                 while True:
                     try:
                         ev = next(gen)
@@ -8866,10 +8906,14 @@ def lookup_stream():
     return resp
 
 
-def _lookup_pipeline(q, host_url=""):
+def _lookup_pipeline(q, host_url="", lazy=False):
     """[2026.12.27.11] /api/lookup(JSON) 과 /api/lookup_stream(SSE) 이 함께 쓰는 4단계 조회 파이프라인.
     yield ("step", {step,label,detail,sec,total_sec,...}) · ("done", payload) · ("error", {ok:False,error,_status}).
-    단계: ① 좌표·필지 경계 → ② 토지·건축물대장 → ③ 실거래·매물 → ④ 추정가 정리."""
+    단계: ① 좌표·필지 경계 → ② 토지·건축물대장 → ③ 실거래·매물 → ④ 추정가 정리.
+    [2026.12.28.4] lazy=True — /map 첫 조회용 경량 모드. 추정가 탭에 꼭 필요한 것(좌표·필지 경계·주소·PNU·
+    prop_kind·hasBuilding·토지 기본(지목·면적·용도지역·공시지가·추이)·건축물대장·실거래/유사거래·추정가)만
+    가져오고, 토지소유정보·건축 이력·전유부·상가 시세·적정 시세·직방 매물·전·월세 보강은 탭을 열 때
+    /api/parcel_tab 으로 지연 조회한다. 기본(lazy=False)은 기존과 100% 동일하다."""
     t_all = time.time()
 
     # ── ① 좌표 · 필지 경계 ─────────────────────────────────────────────
@@ -8928,9 +8972,10 @@ def _lookup_pipeline(q, host_url=""):
     building = find_building(q, found["address"])
     pnu_guess = (found.get("pnu") or "") or (land or {}).get("pnu") or pnu_from_query(found.get("address") or "") or pnu_from_query(q) or ""
     # [2026.12.27.15] 토지소유정보(VWorld getPossessionAttr) — 실패·키누락·timeout에도 조회 전체는 정상 진행
+    # [2026.12.28.4] lazy 모드에서는 토지소유정보를 토지 탭을 열 때(/api/parcel_tab?tab=land) 지연 조회한다.
     land_ownership = None
     road_ownership = None
-    if len(pnu_guess) == 19 and pnu_guess.isdigit():
+    if (not lazy) and len(pnu_guess) == 19 and pnu_guess.isdigit():
         try:
             land_ownership = _vworld_land_ownership(pnu_guess, host_url, (land or {}).get("jimok") or "")
         except Exception:
@@ -9012,18 +9057,19 @@ def _lookup_pipeline(q, host_url=""):
             floor_fetched = ""
     aug = augment_with_live_trades(
         ctx, store_pnu, found["lat"], found["lng"], land=land, umd=umd, danji_items=danji_items, building=building,
-        floors=floors,
+        floors=floors, include_rent_similar=not lazy,
     )
     prop_kind = aug["prop_kind"]
     if prop_kind in ("아파트", "") and danji_items is None:
         danji_items = _zigbang_on_danjis(found["lat"], found["lng"])
-    stores = stores_for_pnu(store_pnu) if len(store_pnu) == 19 else []
+    # [2026.12.28.4] lazy 첫 조회에서는 건물·매물·적정 시세 관련은 탭을 열 때 /api/parcel_tab 으로 가져온다.
+    stores = [] if lazy else (stores_for_pnu(store_pnu) if len(store_pnu) == 19 else [])
     # 상가주택(상업·업무 + 층별 주거·상가 혼합) 판별 — 추정가 건물값 분리 계산·보조 배지에 사용
     shop_house = _shop_house_info(prop_kind, building, floors)
     # 공동주택 전유부(호실별 전용·공용면적) — 건설물대장 전유공용면적 API, 7일 캐시, 실패 시 자동 폴백
     exclusive_parts = None
     dong_data = None
-    if prop_kind in ("아파트", "연립·다세대", "오피스텔") and len(store_pnu) == 19:
+    if (not lazy) and prop_kind in ("아파트", "연립·다세대", "오피스텔") and len(store_pnu) == 19:
         try:
             exclusive_parts = _exclusive_parts_info(store_pnu)
         except Exception:
@@ -9032,20 +9078,23 @@ def _lookup_pipeline(q, host_url=""):
             dong_data = _dong_data(store_pnu)
         except Exception:
             dong_data = None
-    listings, listing_meta = build_listings(
-        found["lat"], found["lng"], prop_kind, jkey, building, danji_items or [], umd, danji=aug.get("danji"),
-        target_pnu=store_pnu, floors=floors, shop_house=shop_house,
-    )
+    if lazy:
+        listings, listing_meta = None, None
+    else:
+        listings, listing_meta = build_listings(
+            found["lat"], found["lng"], prop_kind, jkey, building, danji_items or [], umd, danji=aug.get("danji"),
+            target_pnu=store_pnu, floors=floors, shop_house=shop_house,
+        )
     # 아파트 단지 필지에 상가 정보(입점 업체·대장 상가 층·주변 상가 매물)가 있으면 분리 표시용으로 함께 내려보낸다.
     apt_commercial = None
-    if prop_kind == "아파트":
+    if (not lazy) and prop_kind == "아파트":
         try:
             apt_commercial = _apt_commercial_info(found["lat"], found["lng"], stores, floors, pnu=store_pnu, umd=umd)
         except Exception:
             apt_commercial = None
-    floor_rent = compute_floor_rent(found["lat"], found["lng"], prop_kind, floors=floors, building=building)
+    floor_rent = None if lazy else compute_floor_rent(found["lat"], found["lng"], prop_kind, floors=floors, building=building)
     building_history = None
-    if len(store_pnu) == 19:
+    if (not lazy) and len(store_pnu) == 19:
         try:
             building_history = _permit_history_cached(store_pnu)
         except Exception:
@@ -9065,15 +9114,17 @@ def _lookup_pipeline(q, host_url=""):
         cm_rows=aug.get("cm_rows"), target_pnu=store_pnu, floors=floors, shop_house=shop_house,
         apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
     )
-    rent_market = compute_rent_market(
-        found["lat"], found["lng"], prop_kind,
-        target_area=(valuation or {}).get("target_area") or 0,
-        sale_est=(valuation or {}).get("est_total") or 0,
-        building=building, umd=umd,
-        rent_trades=aug.get("rent_trades") or [],
-        danji_id=aug.get("danji_id"),
-        similar_trades=aug.get("similar_trades") or [],
-    )
+    rent_market = None
+    if not lazy:
+        rent_market = compute_rent_market(
+            found["lat"], found["lng"], prop_kind,
+            target_area=(valuation or {}).get("target_area") or 0,
+            sale_est=(valuation or {}).get("est_total") or 0,
+            building=building, umd=umd,
+            rent_trades=aug.get("rent_trades") or [],
+            danji_id=aug.get("danji_id"),
+            similar_trades=aug.get("similar_trades") or [],
+        )
     feasibility_excluded = None
     try:
         feasibility_excluded = _feasibility_exclusion(prop_kind, building, land)
@@ -9118,6 +9169,19 @@ def _lookup_pipeline(q, host_url=""):
         "has_public_api_key": True,
         "polygons": polygons,
     }
+    if lazy:
+        # [2026.12.28.4] 경량 응답 — 클라이언트는 pending_tabs 의 탭이 열릴 때 /api/parcel_tab 으로 지연 로드한다.
+        pending_tabs = _pending_tabs_for_lazy(prop_kind)
+        payload["lazy"] = True
+        payload["pending_tabs"] = pending_tabs
+        _lazy_ctx_store(q, {
+            "q": q, "found": found, "land": land, "building": building, "floors": floors,
+            "floor_source": floor_source, "floor_fetched": floor_fetched, "store_pnu": store_pnu,
+            "prop_kind": prop_kind, "umd": umd, "jkey": jkey, "shop_house": shop_house,
+            "valuation": valuation, "aug": aug, "danji_items": danji_items,
+            "building_source": building_source, "building_source_note": building_source_note,
+            "store_data": store_data, "lat": found.get("lat"), "lng": found.get("lng"),
+        })
     payload["_timing"] = {
         "step4_sec": round(time.time() - t0, 1),
         "total_sec": round(time.time() - t_all, 1),
@@ -9128,6 +9192,318 @@ def _lookup_pipeline(q, host_url=""):
         "sec": payload["_timing"]["step4_sec"], "total_sec": payload["_timing"]["total_sec"],
     })
     yield ("done", payload)
+
+
+# ── [2026.12.28.4] 탭별 지연 로딩(/api/parcel_tab) + 필지별 경량 컨텍스트 캐시 ─────────────────
+#   · /map 첫 조회(lazy=1)가 추정가 탭에 필요한 최소 데이터만 가져오고,
+#     나머지 탭(토지·건물·실거래·유사거래·매물·행위제한)은 탭을 열 때 /api/parcel_tab 으로 그 탭 데이터만 조회한다.
+#   · 첫 조회 결과의 재계산에 필요한 중간값(land·building·floors·aug·valuation 등)을 필지(PNU)별로
+#     30분 동안 메모리에 보관한다. 캐시가 비면(서버 재시작 등) 같은 주소로 경량 조회를 한 번 다시 돌려 복원한다.
+_LAZY_CTX_TTL_SEC = 1800
+_LAZY_CTX_MAX = 48
+_LAZY_CTX_CACHE = {}
+
+
+def _pending_tabs_for_lazy(prop_kind):
+    """lazy 첫 조회 뒤 클라이언트가 탭을 열 때 추가로 불러와야 하는 탭 목록.
+    · 실거래/유사거래 목록은 추정가 산정·대표 거래가에 이미 쓴 것을 그대로 캐시 재사용한다.
+    · 아파트는 단지 내 상가(apt_commercial)가 실거래·유사거래·매물 탭 전환에 필요해 그때 받는다.
+    · 유형 미확인/기타(비거래 시설)는 추정가·유사거래·매물을 아예 호출하지 않고 토지·건물만 받는다."""
+    pk = prop_kind or ""
+    if pk in ("", "기타"):
+        return ["land", "building"]
+    pending = ["land", "building", "listings"]
+    if pk in ("아파트", "연립·다세대", "오피스텔"):
+        pending.append("similar")
+    if pk == "아파트":
+        pending.append("deals")
+    return pending
+
+
+def _lazy_ctx_key(pnu, q=""):
+    p = re.sub(r"\D", "", str(pnu or ""))
+    if len(p) == 19:
+        return "pnu:" + p
+    qq = re.sub(r"\s+", " ", str(q or "").strip())
+    return ("q:" + qq) if qq else ""
+
+
+def _lazy_ctx_store(q, ctx):
+    found = (ctx or {}).get("found") or {}
+    land = (ctx or {}).get("land")
+    keys = set()
+    for cand in ((ctx or {}).get("store_pnu"), found.get("pnu"), (land.get("pnu") if isinstance(land, dict) else "")):
+        k = _lazy_ctx_key(cand, "")
+        if k:
+            keys.add(k)
+    if not keys:
+        k = _lazy_ctx_key("", q)
+        if k:
+            keys.add(k)
+    if not keys:
+        return
+    now = time.time()
+    try:
+        for k in [k for k, v in list(_LAZY_CTX_CACHE.items()) if now - v["ts"] > _LAZY_CTX_TTL_SEC]:
+            _LAZY_CTX_CACHE.pop(k, None)
+        while len(_LAZY_CTX_CACHE) >= _LAZY_CTX_MAX:
+            oldest = min(_LAZY_CTX_CACHE.items(), key=lambda kv: kv[1]["ts"])[0]
+            _LAZY_CTX_CACHE.pop(oldest, None)
+    except Exception:
+        pass
+    for k in keys:
+        _LAZY_CTX_CACHE[k] = {"ts": now, "ctx": ctx}
+
+
+def _lazy_ctx_get(pnu, q=""):
+    key = _lazy_ctx_key(pnu, q)
+    hit = _LAZY_CTX_CACHE.get(key) if key else None
+    if not hit:
+        return None
+    if (time.time() - hit["ts"]) > _LAZY_CTX_TTL_SEC:
+        _LAZY_CTX_CACHE.pop(key, None)
+        return None
+    return hit["ctx"]
+
+
+def _lazy_ctx_rebuild(q, host_url):
+    """컨텍스트 캐시가 비었을 때 같은 주소로 경량 조회를 한 번 더 돌려 복원한다(서버 재시작·다른 인스턴스 대비)."""
+    if not q:
+        return None
+    payload = None
+    for kind, data in _lookup_pipeline(q, host_url, lazy=True):
+        if kind == "done":
+            payload = data
+        elif kind == "error":
+            return None
+    if not payload:
+        return None
+    pnu = (payload.get("store_pnu") or "") or ((payload.get("place") or {}).get("pnu") or "")
+    return _lazy_ctx_get(pnu, q)
+
+
+@app.get("/api/parcel_tab")
+def parcel_tab():
+    """[2026.12.28.4] 탭별 지연 로딩 전용 API — /map 첫 조회(lazy=1) 뒤 탭을 열 때 그 탭 데이터만 조회한다.
+    tab=land|building|deals|similar|listings|act · refresh=1 이면 서버 캐시 우회 + 컨텍스트 재구축.
+    로그인 잠금(_MAP_API_PROTECTED) 적용."""
+    tab = (request.args.get("tab") or "").strip().lower()
+    if tab not in ("land", "building", "deals", "similar", "listings", "act"):
+        return jsonify(ok=False, error="tab 값이 올바르지 않습니다."), 400
+    refresh = _arg_truthy(request.args.get("refresh"))
+    token = _FORCE_REFRESH.set(True) if refresh else None
+    try:
+        return _parcel_tab_impl(tab, refresh)
+    finally:
+        if token is not None:
+            _FORCE_REFRESH.reset(token)
+
+
+def _parcel_tab_impl(tab, refresh=False):
+    args = request.args
+    pnu = re.sub(r"\D", "", args.get("pnu") or "")
+    q = (args.get("q") or "").strip()
+    if tab == "act":
+        if len(pnu) != 19:
+            return jsonify(ok=False, pnu=pnu, error="PNU(19자리)가 필요합니다."), 400
+        body, status = _land_act_data(pnu)
+        return jsonify(body), status
+
+    ctx = None
+    if refresh:
+        ctx = _lazy_ctx_rebuild(q, request.host_url) if q else _lazy_ctx_get(pnu if len(pnu) == 19 else "", q)
+    else:
+        ctx = _lazy_ctx_get(pnu if len(pnu) == 19 else "", q)
+    if ctx is None and q:
+        ctx = _lazy_ctx_rebuild(q, request.host_url)
+    if ctx is None:
+        return jsonify(ok=False, code="CTX_MISSING", error="필지 정보를 다시 불러와 주세요."), 409
+    if refresh:
+        # 기존 컨텍스트를 재사용한 경우에도 이 탭 계산값·지연 플래그를 비운다(강제 갱신).
+        ctx = dict(ctx)
+        ctx["computed"] = {}
+        if isinstance(ctx.get("land"), dict):
+            lnd2 = dict(ctx["land"])
+            lnd2.pop("ownership", None)
+            lnd2.pop("road_ownership", None)
+            ctx["land"] = lnd2
+        aug2 = dict(ctx.get("aug") or {})
+        aug2.pop("similar_trades_full", None)
+        aug2.pop("similar_meta_full", None)
+        if aug2.get("sim_rent_deferred") is not None:
+            aug2["sim_rent_deferred"] = True
+        ctx["aug"] = aug2
+        _lazy_ctx_store(ctx.get("q") or q, ctx)
+    try:
+        body = _parcel_tab_body(tab, ctx)
+    except Exception as e:
+        return jsonify(ok=False, error=f"{tab} 정보를 불러오지 못했습니다: {str(e)[:160]}"), 500
+    body["ok"] = True
+    body["tab"] = tab
+    return jsonify(body)
+
+
+def _parcel_tab_body(tab, ctx):
+    """탭 응답 본문 메모 — 같은 필지 컨텍스트(ctx) 안에서 탭별로 한 번 계산한 결과를 재사용한다(refresh=1 이면 ctx 가 새로 만들어짐)."""
+    computed = ctx.setdefault("computed", {})
+    if tab in computed:
+        return computed[tab]
+    out = _parcel_tab_body_compute(tab, ctx)
+    computed[tab] = out
+    return out
+
+
+def _parcel_tab_body_compute(tab, ctx):
+    """탭별 응답 본문 — 첫 조회 컨텍스트(ctx)와 캐시된 외부 응답만으로 그 탭 데이터를 계산한다."""
+    pnu = ctx.get("store_pnu") or ""
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+        pnu = ((ctx.get("found") or {}).get("pnu") or "")
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+        pnu = ""
+    prop_kind = ctx.get("prop_kind") or ""
+    building = ctx.get("building")
+    floors = ctx.get("floors") or []
+    land = ctx.get("land")
+    lat, lng = ctx.get("lat"), ctx.get("lng")
+    umd = ctx.get("umd") or ""
+    computed = ctx.setdefault("computed", {})
+    try:
+        host_url = request.host_url
+    except Exception:
+        host_url = ""
+
+    def _stores():
+        if "stores" not in computed:
+            computed["stores"] = stores_for_pnu(pnu) if pnu else []
+        return computed["stores"]
+
+    def _apt_commercial():
+        if prop_kind != "아파트":
+            return None
+        if "apt_commercial" not in computed:
+            try:
+                computed["apt_commercial"] = _apt_commercial_info(lat, lng, _stores(), floors, pnu=pnu, umd=umd)
+            except Exception:
+                computed["apt_commercial"] = None
+        return computed["apt_commercial"]
+
+    if tab == "land":
+        lnd = dict(land) if isinstance(land, dict) else (land if land is not None else {})
+        ownership = lnd.get("ownership") if isinstance(lnd, dict) else None
+        road_ownership = lnd.get("road_ownership") if isinstance(lnd, dict) else None
+        if not ownership and pnu:
+            try:
+                ownership = _vworld_land_ownership(pnu, host_url, (lnd or {}).get("jimok") or "")
+            except Exception:
+                ownership = {"available": False, "pnu": pnu, "reason": "error"}
+            try:
+                road_ownership = _road_owner_note((lnd or {}).get("jimok") or "", ownership)
+            except Exception:
+                road_ownership = None
+            if isinstance(lnd, dict):
+                lnd["ownership"] = ownership
+                lnd["road_ownership"] = road_ownership
+                ctx["land"] = lnd
+        return {"land": lnd, "land_ownership": ownership, "road_ownership": road_ownership}
+
+    if tab == "building":
+        stores = _stores()
+        store_data = ctx.get("store_data") or _store_payload()
+        building_history = None
+        if pnu:
+            try:
+                building_history = _permit_history_cached(pnu)
+            except Exception:
+                building_history = None
+        exclusive_parts = None
+        dong_data = None
+        if prop_kind in ("아파트", "연립·다세대", "오피스텔") and pnu:
+            try:
+                exclusive_parts = _exclusive_parts_info(pnu)
+            except Exception:
+                exclusive_parts = None
+            try:
+                dong_data = _dong_data(pnu)
+            except Exception:
+                dong_data = None
+        try:
+            floor_rent = compute_floor_rent(lat, lng, prop_kind, floors=floors, building=building)
+        except Exception:
+            floor_rent = None
+        rent_market = None
+        try:
+            val = ctx.get("valuation") or {}
+            aug = ctx.get("aug") or {}
+            rent_market = compute_rent_market(
+                lat, lng, prop_kind,
+                target_area=val.get("target_area") or 0,
+                sale_est=val.get("est_total") or 0,
+                building=building, umd=umd,
+                rent_trades=aug.get("rent_trades") or [],
+                danji_id=aug.get("danji_id"),
+                similar_trades=aug.get("similar_trades") or [],
+            )
+        except Exception:
+            rent_market = None
+        return {
+            "building_history": building_history,
+            "building_source": ctx.get("building_source") or "",
+            "building_source_note": ctx.get("building_source_note") or "",
+            "stores": stores,
+            "store_stdr_ym": store_data.get("stdrYm"),
+            "store_source": store_data.get("source") or "소상공인시장진흥공단 상가(상권)정보",
+            "floors": floors,
+            "floor_source": ctx.get("floor_source") or "",
+            "floor_fetched": ctx.get("floor_fetched") or "",
+            "exclusive_parts": exclusive_parts,
+            "dong_data": dong_data,
+            "apt_commercial": _apt_commercial(),
+            "floor_rent": floor_rent,
+            "rent_market": rent_market,
+        }
+
+    if tab == "listings":
+        aug = ctx.get("aug") or {}
+        try:
+            listings, listing_meta = build_listings(
+                lat, lng, prop_kind, ctx.get("jkey") or "", building, ctx.get("danji_items") or [],
+                umd, danji=aug.get("danji"), target_pnu=pnu, floors=floors, shop_house=ctx.get("shop_house"),
+            )
+        except Exception:
+            listings, listing_meta = [], None
+        return {"listings": listings or [], "listing_meta": listing_meta, "apt_commercial": _apt_commercial()}
+
+    if tab == "deals":
+        aug = ctx.get("aug") or {}
+        return {
+            "exact_trades": aug.get("exact_trades") or [],
+            "nearby_trades": aug.get("nearby_trades") or [],
+            "trades_meta": aug.get("trades_meta") or None,
+            "apt_commercial": _apt_commercial(),
+        }
+
+    if tab == "similar":
+        aug = ctx.get("aug") or {}
+        similar = list(aug.get("similar_trades") or [])
+        meta = aug.get("similar_meta") or {}
+        if aug.get("similar_trades_full") is not None:
+            similar = aug.get("similar_trades_full") or similar
+            meta = aug.get("similar_meta_full") or meta
+        elif aug.get("sim_rent_deferred") and prop_kind in ("아파트", "연립·다세대", "오피스텔") and lat is not None and lng is not None:
+            try:
+                rent_sim = _fintate_rent_similar_items(lat, lng, prop_kind, umd=umd, target_pnu=pnu, limit=10, danji_id=aug.get("danji_id")) or []
+            except Exception:
+                rent_sim = []
+            if rent_sim:
+                similar = similar + rent_sim
+            flags = aug.get("similar_flags") or {}
+            meta = _compose_similar_meta(prop_kind, similar, apt_live=bool(flags.get("apt_live")), base_sim=bool(flags.get("base_sim")))
+            aug["similar_trades_full"] = similar
+            aug["similar_meta_full"] = meta
+            aug["sim_rent_deferred"] = False
+        return {"similar_trades": similar, "similar_meta": meta, "apt_commercial": _apt_commercial()}
+
+    return {}
 
 
 # ── 비비 매물관리 (/manager · /admin) 멀티 중개사 인증·프로필·관리자 백엔드 ──
@@ -9178,7 +9554,7 @@ def _require_admin(conn):
 _LOGIN_CACHE = {}
 _LOGIN_CACHE_TTL_SEC = 15.0
 _MAP_API_PROTECTED = (
-    "/api/lookup", "/api/lookup_stream", "/api/quick_parcel", "/api/addr_suggest",
+    "/api/lookup", "/api/lookup_stream", "/api/parcel_tab", "/api/quick_parcel", "/api/addr_suggest",
     "/api/mortgage_rates", "/api/exclusive_dong", "/api/land_ownership",
     "/api/stores", "/api/floors", "/api/trades", "/api/parcel_trades",
     "/api/land_act", "/api/ordinance", "/api/law_search", "/api/land_plan_detail",
