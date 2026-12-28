@@ -2099,7 +2099,8 @@ function renderValuationHero(p) {
     ${missTxt ? `<div class="vi-note" id="pyeongMissingNote" style="margin-top:4px;color:var(--amber-ink);">표본 없음: ${escapeHtml(missTxt)}</div>` : ""}
     <div class="vi-note" style="margin-top:4px;">※ 기간 = 해당 평형 실거래 전체 기간 · 표본 = 비교사례(추정가에 반영된 최근 거래) 건수</div>` : "";
   // [2026.12.28.3] 메인 추정가 카드 초깔끔화 — 단일 추정가 숫자 + ! 버튼만.
-  //   범위(신뢰구간) · 계산 방식(적산법 등) · 경고 배지/사유 · 토지/건물 분리 추정은 모두 `산정 기준`(!) 팝업 안에서 상세히 보여 준다.
+  //   범위(신뢰구간) · 계산 방식(적산법 등) · 경고 배지/사유는 모두 `산정 기준`(!) 팝업 안에서 상세히 보여 준다.
+  // [2026.12.28.8] 토지/건물 비율 막대(renderValuationSplit)는 .val-hero-sub 바로 아래에 복구한다(범위·경고 박스는 넣지 않음).
   return `
     <div class="val-hero">
       <div class="val-hero-top">
@@ -2115,6 +2116,7 @@ function renderValuationHero(p) {
         <span class="val-hero-amount">약 ${escapeHtml(fmtEokShort(use.est_total))}</span>
       </div>
       <div class="val-hero-sub">${escapeHtml(areaTxt)}${isUnitHouse ? ` <span class="val-basis-area">(${escapeHtml(basisAreaTxt)} · 1세대 기준)</span>` : ""}</div>
+      ${renderValuationSplit(use)}
     </div>`;
 }
 
