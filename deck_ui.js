@@ -1,5 +1,7 @@
 /* ══════════════════════════════════════════════════════════════════════
- * [2026.12.29.2] deck_ui.js — 매물분석 '분석 · 사업성 · 리포트' 통합 모듈
+ * [2026.12.29.3] deck_ui.js — 매물분석 '분석 · 사업성 · 리포트' 통합 모듈
+ *   · .26: 3D 좌표계(+X 동 · -Z 북) · 카메라 거울 반전 · 태양 방향 · 방위표 N · 실제 도로(VWorld) · 다크모드 KPI 카드
+ *   · .25: [2026.12.29.2] 통합 모듈
  *   1단계 목적 2×3 + 🧭 잘 모르겠어요 3칸 비교 + 대상자
  *   2단계 6종 목적별 시뮬레이션 (+ 매도 상세) — 실데이터 자동 초기값 · 실시간 재계산
  *        철거·신축: 무료 3D 신축 매스 뷰어(Three.js 로컬 번들 + 2D 아이소메트릭 폴백),
@@ -1722,11 +1724,11 @@
         '<td class="r">' + fmtMan(c.totalProjectCostMan) + '원</td>' +
         '<td class="r">' + (c.saleValueMan > 0 ? fmtMan(c.saleValueMan) + '원' : '표본 부족') + '</td>' +
         '<td class="r">' + (c.monthlyRentMan > 0 ? fmtMan(c.monthlyRentMan) + '원' : '-') + '</td>' +
-        '<td class="r">' + (c.profitMan != null ? '<b style="color:' + (c.profitMan >= 0 ? '#1d4ed8' : '#b91c1c') + '">' + fmtMan(c.profitMan) + '원</b>' : '-') + '</td>' +
+        '<td class="r">' + (c.profitMan != null ? '<b class="' + (c.profitMan >= 0 ? 'tx-acc' : 'tx-neg') + '">' + fmtMan(c.profitMan) + '원</b>' : '-') + '</td>' +
         '<td class="r">' + (c.yocPct != null ? c.yocPct + '%' : '-') + '</td></tr>';
     }).join("");
     return '<div class="deck-panel"><h4>📐 추천안 1안 · 대안 2·3안 비교 <small>같은 필지 — 용도·층수·비용·수익 구조</small></h4>' +
-      '<table class="deck-table"><thead><tr><th>안</th><th>규모</th><th class="r">총사업비</th><th class="r">예상 매각가</th><th class="r">예상 월세</th><th class="r">개발이익</th><th class="r">수익률</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="deck-table-scroll"><table class="deck-table"><thead><tr><th>안</th><th>규모</th><th class="r">총사업비</th><th class="r">예상 매각가</th><th class="r">예상 월세</th><th class="r">개발이익</th><th class="r">수익률</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<div class="deck-note">※ 추천 이유 — ' + esc(cases.map(function (c) { return c.tag + "(" + c.name + "): " + c.reason; }).join(" / ")) + '</div></div>';
   }
   function outRemodel() {
@@ -1790,8 +1792,8 @@
       { k: "총 차감 비용", v: fmtMan(r.totalCostsMan) + "원", cls: "total" },
       { k: "세후 순이익", v: fmtMan(r.netProfitMan) + "원", cls: r.netProfitMan >= 0 ? "acc" : "neg" },
     ]) + '</div>' +
-    '<div class="deck-panel" style="margin-top:9px;"><h4>📈 매도가 민감도 (±5%, ±10%)</h4><table class="deck-table"><thead><tr><th>매도가 변동</th><th class="r">매도가</th><th class="r">세후 순이익</th></tr></thead><tbody>' +
-      r.sensitivity.map(function (s) { return '<tr' + (s.deltaPct === 0 ? ' class="sel"' : '') + '><td>' + (s.deltaPct > 0 ? '+' : '') + s.deltaPct + '%</td><td class="r">' + fmtMan(s.sellMan) + '원</td><td class="r" style="color:' + (s.netProfitMan >= 0 ? '#1d4ed8' : '#b91c1c') + '"><b>' + fmtMan(s.netProfitMan) + '원</b></td></tr>'; }).join("") + '</tbody></table></div>';
+    '<div class="deck-panel" style="margin-top:9px;"><h4>📈 매도가 민감도 (±5%, ±10%)</h4><div class="deck-table-scroll"><table class="deck-table"><thead><tr><th>매도가 변동</th><th class="r">매도가</th><th class="r">세후 순이익</th></tr></thead><tbody>' +
+      r.sensitivity.map(function (s) { return '<tr' + (s.deltaPct === 0 ? ' class="sel"' : '') + '><td>' + (s.deltaPct > 0 ? '+' : '') + s.deltaPct + '%</td><td class="r">' + fmtMan(s.sellMan) + '원</td><td class="r"><b class="' + (s.netProfitMan >= 0 ? 'tx-acc' : 'tx-neg') + '">' + fmtMan(s.netProfitMan) + '원</b></td></tr>'; }).join("") + '</tbody></table></div></div>';
     return kpi + detail;
   }
   function outLive() {
@@ -2184,7 +2186,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2026.12.29.2";
+      s.src = "/vendor/three.min.js?v=2026.12.29.3";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
@@ -2411,13 +2413,31 @@
           return { id: b.id, ring: loc, height: sanitizeHeight(b.height_m), approx: true, source: "approx" };
         });
       }
-      V.geom = { parcelPoly: parcelLocal, northY: northY, buildings: blds };
+      /* [2026.12.29.3] 실제 도로 — 폴리곤(연속지적도 도로 필지) 또는 중심선 리본(LT_L_SPRD) */
+      var roadsLocal = [];
+      ((data && data.roads) || []).forEach(function (rd, ri) {
+        if (!rd) return;
+        if (rd.kind === "polygon" && Array.isArray(rd.polygons)) {
+          rd.polygons.forEach(function (poly, pi) {
+            if (!poly) return;
+            var ringRaw = (Array.isArray(poly[0]) && Array.isArray(poly[0][0])) ? poly[0] : poly;
+            var loc = ringToLocal(ringRaw, V.center[0], V.center[1]);
+            if (loc.length >= 3) roadsLocal.push({ kind: "polygon", ring: loc, name: rd.name || "", id: rd.id || ("road-" + ri + "-" + pi) });
+          });
+        } else if (rd.kind === "line" && Array.isArray(rd.path)) {
+          var pathLoc = ringToLocal(rd.path, V.center[0], V.center[1]);
+          var wm = Math.max(2, Math.min(30, Number(rd.width_m) || 7));
+          if (pathLoc.length >= 2) roadsLocal.push({ kind: "line", path: pathLoc, width: wm, name: rd.name || "", id: rd.id || ("road-l" + ri) });
+        }
+      });
+      var roadCount = ((data && data.roads) || []).length;
+      V.geom = { parcelPoly: parcelLocal, northY: northY, buildings: blds, roads: roadsLocal };
       /* UI 칩·안내 */
       var chipSrc = document.getElementById("deck3dChipSource");
       var note = document.getElementById("deck3dNote");
       if (chipSrc) {
         if (data && data.approximate) { chipSrc.textContent = "개략 주변 매스"; chipSrc.className = "deck-3d-chip gold"; }
-        else { chipSrc.textContent = "주변 건물 " + blds.length + "동 · 실데이터"; chipSrc.className = "deck-3d-chip"; }
+        else { chipSrc.textContent = "주변 건물 " + blds.length + "동" + (roadCount > 0 ? " · 도로 " + roadCount + "개" : "") + " · 실데이터"; chipSrc.className = "deck-3d-chip"; }
       }
       if (note) note.textContent = (data && data.note) ? data.note : "무료 3D 매스 뷰어 — 주변 건물 윤곽·높이와 신축 건물의 층별 슬래브를 입체로 보여 줍니다.";
       if (chipSrc && data && data.loading) chipSrc.textContent = "주변 건물 불러오는 중…";
@@ -2528,14 +2548,17 @@
       var grid = new THREE.GridHelper(240, 48, 0xcbd5e1, 0xdde5ee);
       grid.position.y = -0.01; scene.add(grid);
       var parcelGroup = new THREE.Group(); scene.add(parcelGroup);
+      var roadGroup = new THREE.Group(); scene.add(roadGroup);
       var bldGroup = new THREE.Group(); scene.add(bldGroup);
       var slabGroup = new THREE.Group(); scene.add(slabGroup);
       var cornerGroup = new THREE.Group(); scene.add(cornerGroup);
 
+      /* [2026.12.29.3] 표준 오른손 좌표계 — +X = 동(East), +Y = 위(Up), -Z = 북(North), +Z = 남(South)
+         (카카오맵과 동일: 정면(az=0)에서 남쪽(+Z)이 카메라, 북쪽(-Z)이 화면 앞, 오른쪽 = 동(+X)) */
       function shapeFromPoly(poly) {
         var sh = new THREE.Shape();
         for (var i = 0; i < poly.length; i++) {
-          var x = poly[i][0], y = -poly[i][1];
+          var x = poly[i][0], y = poly[i][1];
           if (i === 0) sh.moveTo(x, y); else sh.lineTo(x, y);
         }
         sh.closePath();
@@ -2543,24 +2566,90 @@
       }
       function extrude(poly, z0, z1) {
         var geom = new THREE.ExtrudeGeometry(shapeFromPoly(poly), { depth: Math.max(0.1, z1 - z0), bevelEnabled: false });
+        /* rotateX(-π/2): Shape(x, yNorth) → world(x, height, -yNorth) → 북쪽이 -Z */
         geom.rotateX(-Math.PI / 2);
         geom.translate(0, z0, 0);
         return geom;
       }
+      function isDarkTheme() {
+        try { return document.documentElement.getAttribute("data-theme") === "dark"; } catch (e) { return false; }
+      }
+      /* 중심선 도로(LineString) → width_m 폭의 바닥 리본(Quad Strip) */
+      function ribbonGeometry(path, width, y) {
+        var pos = [], idx = [], hw = Math.max(1, width) / 2;
+        for (var i = 0; i < path.length; i++) {
+          var a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
+          var dx = b[0] - a[0], dy = b[1] - a[1];
+          var len = Math.hypot(dx, dy) || 1;
+          var nx = -dy / len, ny = dx / len;
+          var px = path[i][0], py = path[i][1];
+          pos.push(px + nx * hw, y, -(py + ny * hw));
+          pos.push(px - nx * hw, y, -(py - ny * hw));
+          if (i < path.length - 1) { var k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+        }
+        var g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        return g;
+      }
+      /* 바닥 방위표 — 북쪽(-Z)에 작은 N 배지 */
+      function northSprite(x, z) {
+        try {
+          var cv = document.createElement("canvas"); cv.width = 96; cv.height = 96;
+          var c2 = cv.getContext("2d"); if (!c2) return null;
+          c2.fillStyle = "rgba(185, 28, 28, 0.94)";
+          c2.beginPath(); c2.arc(48, 48, 42, 0, Math.PI * 2); c2.fill();
+          c2.fillStyle = "#ffffff"; c2.font = "900 54px sans-serif"; c2.textAlign = "center"; c2.textBaseline = "middle";
+          c2.fillText("N", 48, 52);
+          var tex = new THREE.CanvasTexture(cv);
+          var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+          sp.position.set(x, 2.6, z);
+          sp.scale.set(5.0, 5.0, 1);
+          return sp;
+        } catch (e) { return null; }
+      }
       V.rebuildGeometry = function () {
         while (parcelGroup.children.length) { var c = parcelGroup.children.pop(); if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }
+        while (roadGroup.children.length) { var rc = roadGroup.children.pop(); if (rc.geometry) rc.geometry.dispose(); if (rc.material) rc.material.dispose(); }
         while (bldGroup.children.length) { var b = bldGroup.children.pop(); if (b.geometry) b.geometry.dispose(); if (b.material) b.material.dispose(); }
         while (slabGroup.children.length) { var s = slabGroup.children.pop(); if (s.geometry) s.geometry.dispose(); if (s.material) s.material.dispose(); }
         while (cornerGroup.children.length) { var q2 = cornerGroup.children.pop(); if (q2.geometry) q2.geometry.dispose(); if (q2.material) q2.material.dispose(); }
         if (!V.geom) return;
+        var darkNow = isDarkTheme();
+        var roadCol = darkNow ? 0x64748b : 0x475569;
+        var roadEdgeCol = darkNow ? 0x94a3b8 : 0x334155;
+        var roadCenterCol = darkNow ? 0xcbd5e1 : 0xf8fafc;
+        /* 실제 도로 — 바닥(0.0)과 필지(0.18) 사이 */
+        (V.geom.roads || []).forEach(function (rd) {
+          try {
+            if (rd.kind === "polygon" && rd.ring && rd.ring.length >= 3) {
+              var rg = extrude(rd.ring, 0, 0.08);
+              var rm = new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ color: roadCol }));
+              rm.receiveShadow = true; rm.castShadow = false;
+              roadGroup.add(rm);
+              var ep = rd.ring.concat([rd.ring[0]]).map(function (pt) { return new THREE.Vector3(pt[0], 0.09, -pt[1]); });
+              roadGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ep), new THREE.LineBasicMaterial({ color: roadEdgeCol, transparent: true, opacity: 0.55 })));
+            } else if (rd.kind === "line" && rd.path && rd.path.length >= 2) {
+              var wg = ribbonGeometry(rd.path, rd.width || 7, 0.06);
+              var wm = new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: roadCol, side: THREE.DoubleSide }));
+              wm.receiveShadow = true; wm.castShadow = false;
+              roadGroup.add(wm);
+              var cp = rd.path.map(function (pt) { return new THREE.Vector3(pt[0], 0.1, -pt[1]); });
+              var cl = new THREE.Line(new THREE.BufferGeometry().setFromPoints(cp), new THREE.LineDashedMaterial({ color: roadCenterCol, dashSize: 1.6, gapSize: 1.2, transparent: true, opacity: 0.78 }));
+              try { cl.computeLineDistances(); } catch (e) {}
+              roadGroup.add(cl);
+            }
+          } catch (e) {}
+        });
         /* 필지 판 */
         var parcel = V.geom.parcelPoly;
         if (parcel && parcel.length >= 3) {
           var pg = extrude(parcel, 0, 0.18);
           var pm = new THREE.Mesh(pg, new THREE.MeshPhongMaterial({ color: 0xd6e4d2, shininess: 0, transparent: true, opacity: 0.96 }));
           pm.receiveShadow = true; parcelGroup.add(pm);
-          var edgeGeo = new THREE.EdgesGeometry(new THREE.BufferGeometry().setFromPoints(parcel.map(function (pt) { return new THREE.Vector3(pt[0], 0.2, pt[1]); })));
-          var lineGeo = new THREE.BufferGeometry().setFromPoints(parcel.concat([parcel[0]]).map(function (pt) { return new THREE.Vector3(pt[0], 0.22, pt[1]); }));
+          var edgeGeo = new THREE.EdgesGeometry(new THREE.BufferGeometry().setFromPoints(parcel.map(function (pt) { return new THREE.Vector3(pt[0], 0.2, -pt[1]); })));
+          var lineGeo = new THREE.BufferGeometry().setFromPoints(parcel.concat([parcel[0]]).map(function (pt) { return new THREE.Vector3(pt[0], 0.22, -pt[1]); }));
           parcelGroup.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x1e3a5f })));
         }
         /* 주변 건물 — 무광 회색 매스 */
@@ -2588,21 +2677,24 @@
             slabGroup.add(ed);
           } catch (e) {}
         });
-        /* 정북 표시 */
+        /* 정북 표시 — 북쪽(-Z) 방향 화살표 + N 배지 */
         try {
           if (V.geom.parcelPoly) {
-            var nx = polyCentroid(V.geom.parcelPoly)[0], ny = V.geom.northY + 4;
-            var pts = [new THREE.Vector3(nx, 0.3, ny), new THREE.Vector3(nx, 0.3, ny + 5)];
+            var nx = polyCentroid(V.geom.parcelPoly)[0], ny = V.geom.northY + 5;
+            var pts = [new THREE.Vector3(nx, 0.3, -ny), new THREE.Vector3(nx, 0.3, -(ny + 5))];
             cornerGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xb91c1c })));
             var cone = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.4, 8), new THREE.MeshBasicMaterial({ color: 0xb91c1c }));
-            cone.position.set(nx, 0.3, ny + 6); cone.rotation.x = Math.PI / 2; cornerGroup.add(cone);
+            cone.position.set(nx, 0.3, -(ny + 6)); cone.rotation.x = -Math.PI / 2; cornerGroup.add(cone);
+            var nBadge = northSprite(nx, -(ny + 10));
+            if (nBadge) cornerGroup.add(nBadge);
           }
         } catch (e) {}
       };
       V.applySun = function () {
         var sp = DeckCalc.sunPosition(V.lat, V.season, V.hour);
         var v = sp.vector; /* x=동, y=북, z=위 */
-        sun.position.set(v[0] * 120, v[2] * 120 + 10, v[1] * 120);
+        /* [2026.12.29.3] world z = -north → 한국 정오(방위 180°, 남쪽)에는 +Z(남)에서 비춰 그림자가 -Z(북)로 뻗는다 */
+        sun.position.set(v[0] * 120, v[2] * 120 + 10, -v[1] * 120);
         sun.target.position.set(0, 0, 0);
         sun.intensity = Math.max(0.25, Math.min(1.5, v[2] * 1.5 + 0.25));
         var rd = document.getElementById("deckSolarReadout");
@@ -2611,7 +2703,8 @@
       V.applyCamera = function () {
         var azr = V.az * Math.PI / 180, elr = V.el * Math.PI / 180;
         var tx = 0, ty = Math.max(4, (Number(V.inputs.floors) || base.floors) * (Number(V.inputs.floorHeightM) || DeckCalc.FLOOR_H) * 0.42), tz = 0;
-        camera.position.set(Math.sin(azr) * Math.cos(elr) * V.dist, ty + Math.sin(elr) * V.dist, -Math.cos(azr) * Math.cos(elr) * V.dist);
+        /* [2026.12.29.3] az=0(정면) → 남쪽(+Z)에서 북쪽(-Z)을 바라봄 · 화면 오른쪽 = 동(+X) */
+        camera.position.set(Math.sin(azr) * Math.cos(elr) * V.dist, ty + Math.sin(elr) * V.dist, Math.cos(azr) * Math.cos(elr) * V.dist);
         camera.lookAt(tx, ty, tz);
       };
       V.resize = function () {
@@ -2626,6 +2719,8 @@
         renderer.render(scene, camera);
         try { return V.canvas.toDataURL("image/png"); } catch (e) { return null; }
       };
+      /* 내부 검증용 참조(읽기 전용) — 방향·태양·도로 그룹 확인 */
+      V._three = { scene: scene, camera: camera, sun: sun, groups: { parcel: parcelGroup, road: roadGroup, bld: bldGroup, slab: slabGroup, corner: cornerGroup } };
       V.rebuildGeometry();
       updateChips();
       V.applySun();
@@ -2679,7 +2774,7 @@
         var target = [0, 0, tz];
         var fwd = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
         var fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1; fwd = [fwd[0] / fl, fwd[1] / fl, fwd[2] / fl];
-        var right = [fwd[2], 0, -fwd[0]]; /* fwd × up(0,0,1) */
+        var right = [fwd[1], -fwd[0], 0]; /* fwd × up(0,0,1) → +X(동)이 화면 오른쪽 */
         var rl = Math.hypot(right[0], right[1], right[2]) || 1; right = [right[0] / rl, right[1] / rl, right[2] / rl];
         var up = [right[1] * fwd[2] - right[2] * fwd[1], right[2] * fwd[0] - right[0] * fwd[2], right[0] * fwd[1] - right[1] * fwd[0]];
         if (up[2] < 0) up = [-up[0], -up[1], -up[2]];
@@ -2700,6 +2795,30 @@
         var sp = DeckCalc.sunPosition(V.lat, V.season, V.hour);
         var sunV = sp.vector;
         var faces = [];
+        /* [2026.12.29.3] 도로 — 바닥에 먼저 깐다 (폴리곤 = 실제 도로 필지, 라인 = width_m 리본) */
+        var dark2d = false;
+        try { dark2d = document.documentElement.getAttribute("data-theme") === "dark"; } catch (e) {}
+        var roadFill2d = dark2d ? "#64748b" : "#475569";
+        (V.geom.roads || []).forEach(function (rd) {
+          try {
+            if (rd.kind === "polygon" && rd.ring && rd.ring.length >= 3) {
+              var rp = rd.ring.map(function (q) { return project([q[0], q[1], 0.04], cam); });
+              if (rp.some(function (q) { return !q; })) return;
+              ctx.beginPath(); rp.forEach(function (q, i) { if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.closePath();
+              ctx.fillStyle = roadFill2d; ctx.globalAlpha = 0.92; ctx.fill(); ctx.globalAlpha = 1;
+              ctx.strokeStyle = dark2d ? "rgba(226,232,240,.45)" : "rgba(15,23,42,.45)"; ctx.lineWidth = 1; ctx.stroke();
+            } else if (rd.kind === "line" && rd.path && rd.path.length >= 2) {
+              var lp2 = rd.path.map(function (q) { return project([q[0], q[1], 0.04], cam); });
+              if (lp2.some(function (q) { return !q; })) return;
+              var midP = rd.path[Math.floor(rd.path.length / 2)];
+              var pa = project([midP[0], midP[1], 0.04], cam), pb = project([midP[0] + (rd.width || 7), midP[1], 0.04], cam);
+              var pxW = (pa && pb) ? Math.max(2, Math.hypot(pb[0] - pa[0], pb[1] - pa[1])) : 6;
+              ctx.strokeStyle = roadFill2d; ctx.lineWidth = pxW; ctx.lineJoin = "round"; ctx.lineCap = "butt";
+              ctx.beginPath(); lp2.forEach(function (q, i) { if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.stroke();
+              ctx.strokeStyle = dark2d ? "rgba(248,250,252,.7)" : "rgba(248,250,252,.85)"; ctx.lineWidth = Math.max(1, pxW * 0.08); ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+            }
+          } catch (e) {}
+        });
         /* 그림자 — 지면에 투영 */
         var drawShadowPoly = function (ring, heightM) {
           if (V.season === "winter" && sp.elevationDeg > 1) { /* 낮은 태양 */ }
@@ -2804,7 +2923,7 @@
       });
       stage.addEventListener("pointermove", function (e) {
         if (!drag) return;
-        V.az = drag.az + (e.clientX - drag.x) * 0.45;
+        V.az = drag.az - (e.clientX - drag.x) * 0.45;
         V.el = Math.max(6, Math.min(82, drag.el + (e.clientY - drag.y) * 0.32));
         V.dirty = true;
       });

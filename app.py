@@ -8525,6 +8525,11 @@ PARCEL_3D_TTL_SEC = 7 * 24 * 3600
 PARCEL_3D_APPROX_TTL_SEC = 3600
 PARCEL_3D_RADIUS_M = 80
 PARCEL_3D_MAX_BUILDINGS = 120
+PARCEL_3D_MAX_ROADS = 60
+PARCEL_3D_ROAD_PAD_M = 20
+PARCEL_3D_ROAD_DEFAULT_WIDTH_M = 7.0
+_P3D_ROAD_JIMOK = "도"
+PARCEL_3D_CACHE_VERSION = "v2"
 
 
 def _p3d_centroid(ring):
@@ -8658,6 +8663,177 @@ def _p3d_vworld_features(layer, geom_filter, size=400, timeout=6.0, host_url="")
         return [], "parse_error"
 
 
+def _p3d_is_road_jibun(jibun):
+    """연속지적도 jibun(예: '808 대', '98-3 도')의 지목이 도로('도')인지."""
+    s = str(jibun or "").strip().replace("\t", " ")
+    if not s:
+        return False
+    parts = s.split()
+    if len(parts) < 2:
+        return False
+    return parts[-1] == _P3D_ROAD_JIMOK
+
+
+def _p3d_geojson_lines(geometry):
+    """GeoJSON LineString/MultiLineString → [[[lat, lng], ...], ...]."""
+    lines = []
+    if not isinstance(geometry, dict):
+        return lines
+    gtype = geometry.get("type")
+    coords = geometry.get("coordinates")
+    if not isinstance(coords, list):
+        return lines
+    if gtype == "LineString":
+        raw_lines = [coords]
+    elif gtype == "MultiLineString":
+        raw_lines = [c for c in coords if isinstance(c, list)]
+    else:
+        return lines
+    for raw in raw_lines:
+        out = []
+        for pt in raw:
+            if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+                continue
+            try:
+                lng, lat = float(pt[0]), float(pt[1])
+            except Exception:
+                continue
+            if math.isfinite(lat) and math.isfinite(lng):
+                out.append([lat, lng])
+        if len(out) >= 2:
+            lines.append(out)
+    return lines
+
+
+def _p3d_road_name(props):
+    props = props if isinstance(props, dict) else {}
+    for k in ("rn", "road_nm", "road_name", "rd_nm", "name", "도로명"):
+        v = props.get(k)
+        if v is not None and str(v).strip():
+            return str(v).strip()[:60]
+    return ""
+
+
+def _p3d_road_width_m(props):
+    props = props if isinstance(props, dict) else {}
+    for k in ("width_m", "width", "road_width", "rw", "wid"):
+        n = _p3d_num(props.get(k))
+        if n is not None and 1.5 <= n <= 40:
+            return round(n, 1)
+    return PARCEL_3D_ROAD_DEFAULT_WIDTH_M
+
+
+def _p3d_round_ring(ring):
+    return [[round(float(p[0]), 6), round(float(p[1]), 6)] for p in ring if isinstance(p, (list, tuple)) and len(p) >= 2]
+
+
+def _p3d_line_midpoint(path):
+    """폴리라인 길이 기준 중간점 — 도로명(rn) 매칭·거리 정렬에 쓴다."""
+    try:
+        if not path:
+            return None
+        if len(path) == 1:
+            return path[0]
+        segs, total = [], 0.0
+        for i in range(len(path) - 1):
+            d = _p3d_dist_m(path[i][0], path[i][1], path[i + 1][0], path[i + 1][1]) or 0.0
+            segs.append(d)
+            total += d
+        if total <= 0:
+            return path[len(path) // 2]
+        half, acc = total / 2.0, 0.0
+        for i, d in enumerate(segs):
+            if d > 0 and acc + d >= half:
+                t = (half - acc) / d
+                return [path[i][0] + (path[i + 1][0] - path[i][0]) * t, path[i][1] + (path[i + 1][1] - path[i][1]) * t]
+            acc += d
+        return path[-1]
+    except Exception:
+        return path[len(path) // 2] if path else None
+
+
+def _p3d_roads(clat, clng, radius, host_url=""):
+    """[2026.12.29.3] 3D 바닥에 깔 실제 도로 — (roads, roads_source).
+    1) 연속지적도 LP_PA_CBND_BUBUN 중 지목 '도' 필지 → 실제 도로 폭 그대로의 폴리곤
+    2) 도로 필지가 없으면 도로명주소 도로 LT_L_SPRD 중심선 → width_m 리본
+    도로명(rn)은 LT_L_SPRD 중심선으로 보강한다(병행 조회 · 실패해도 도로 도형은 유지).
+    """
+    key = (os.environ.get("VWORLD_API_KEY") or "").strip()
+    if not key:
+        return [], ""
+    r_box = float(radius) + float(PARCEL_3D_ROAD_PAD_M)
+    d_lat = r_box / 111320.0
+    d_lng = r_box / (111320.0 * max(0.2, math.cos(math.radians(float(clat)))))
+    box = f"BOX({clng - d_lng:.6f},{clat - d_lat:.6f},{clng + d_lng:.6f},{clat + d_lat:.6f})"
+    roads = []
+    source = ""
+
+    # 도로명주소 도로(중심선) — 이름·폭. 실패해도 도로 표시에는 영향 없음.
+    line_feats, _st_line = _p3d_vworld_features("LT_L_SPRD", box, size=60, timeout=5.0, host_url=host_url)
+    lines = []
+    for idx, feat in enumerate(line_feats or []):
+        if not isinstance(feat, dict):
+            continue
+        props = feat.get("properties") if isinstance(feat.get("properties"), dict) else {}
+        for path in _p3d_geojson_lines(feat.get("geometry")):
+            mid = _p3d_line_midpoint(path) or path[len(path) // 2]
+            dist = _p3d_dist_m(clat, clng, mid[0], mid[1])
+            lines.append({
+                "id": str(feat.get("id") or f"road-line-{idx}"),
+                "name": _p3d_road_name(props), "width_m": _p3d_road_width_m(props),
+                "path": _p3d_round_ring(path),
+                "mid": mid, "dist": dist if dist is not None else 0.0,
+            })
+    lines.sort(key=lambda x: x.get("dist") or 0.0)
+
+    # 1) 연속지적도 도로 필지(지목 '도') → 실제 도로 폴리곤
+    poly_feats, _st_poly = _p3d_vworld_features("LP_PA_CBND_BUBUN", box, size=500, timeout=6.0, host_url=host_url)
+    for idx, feat in enumerate(poly_feats or []):
+        if not isinstance(feat, dict):
+            continue
+        props = feat.get("properties") if isinstance(feat.get("properties"), dict) else {}
+        jibun = str(props.get("jibun") or "").strip()
+        if not _p3d_is_road_jibun(jibun):
+            continue
+        polys = _geojson_polygons_to_latlng(feat.get("geometry"))
+        if not polys:
+            continue
+        c = _p3d_centroid(polys[0][0])
+        dist = _p3d_dist_m(clat, clng, c[0], c[1]) if c else None
+        if dist is None or dist > r_box:
+            continue
+        name = ""
+        best = None
+        for ln in lines:
+            if not ln.get("name"):
+                continue
+            if c and _p3d_point_in_ring(ln["mid"][0], ln["mid"][1], polys[0][0]):
+                name = ln["name"]
+                break
+            d2 = _p3d_dist_m(c[0], c[1], ln["mid"][0], ln["mid"][1]) if c else None
+            if d2 is not None and (best is None or d2 < best[0]):
+                best = (d2, ln["name"])
+        if not name and best and best[0] <= 15.0:
+            name = best[1]
+        roads.append({
+            "id": str(feat.get("id") or f"road-poly-{idx}"), "kind": "polygon",
+            "name": name, "jibun": jibun[:40], "pnu": str(props.get("pnu") or "")[:19],
+            "width_m": None, "dist_m": round(dist, 1),
+            "polygons": [[_p3d_round_ring(ring) for ring in poly] for poly in polys],
+        })
+    if roads:
+        source = "vworld_LP_PA_CBND_BUBUN"
+    else:
+        for ln in lines[:PARCEL_3D_MAX_ROADS]:
+            roads.append({
+                "id": ln["id"], "kind": "line", "name": ln["name"], "jibun": "", "pnu": "",
+                "width_m": ln["width_m"], "dist_m": round(ln["dist"], 1), "path": ln["path"],
+            })
+        if roads:
+            source = "vworld_LT_L_SPRD"
+    return roads[:PARCEL_3D_MAX_ROADS], source
+
+
 def _p3d_target_polygons(pnu, host_url=""):
     """VWorld 연속지적도에서 PNU 필지 경계 조회 → (polygons, jibun, addr)."""
     if not pnu or not re.fullmatch(r"\d{19}", pnu):
@@ -8754,7 +8930,7 @@ def parcel_3d_context():
             return jsonify(ok=False, error="좌표 형식이 올바르지 않습니다."), 400
     elif not pnu:
         return jsonify(ok=False, error="pnu 또는 lat·lng가 필요합니다."), 400
-    ckey = f"vworld_3d:{pnu or 'xy'}:{'' if lat is None else round(lat, 5)}:{'' if lng is None else round(lng, 5)}:{radius}"
+    ckey = f"vworld_3d_{PARCEL_3D_CACHE_VERSION}:{pnu or 'xy'}:{'' if lat is None else round(lat, 5)}:{'' if lng is None else round(lng, 5)}:{radius}"
     hit = _cache_read(ckey, PARCEL_3D_TTL_SEC)
     if isinstance(hit, dict) and hit.get("ok"):
         out = dict(hit)
@@ -8848,10 +9024,20 @@ def parcel_3d_context():
         buildings = _p3d_approx_blocks(clat, clng, radius, seed_text=pnu or "")
         source = "approx_blocks"
 
+    # [2026.12.29.3] 실제 도로 — 실패해도 3D 뷰어는 그대로 동작하도록 안전 폴백
+    roads = []
+    roads_source = ""
+    if key_exists:
+        try:
+            roads, roads_source = _p3d_roads(clat, clng, radius, host_url=host_url)
+        except Exception:
+            roads, roads_source = [], ""
+
     payload = {
         "ok": True, "pnu": pnu, "center": [round(clat, 7), round(clng, 7)],
         "target": {"pnu": pnu, "polygons": target_polys, "jibun": jibun, "addr": addr},
-        "buildings": buildings, "approximate": approximate, "source": source or "approx_blocks",
+        "buildings": buildings, "roads": roads, "roads_source": roads_source, "roads_count": len(roads),
+        "approximate": approximate, "source": source or "approx_blocks",
         "fallback_reason": fallback_reason, "radius_m": radius, "count": len(buildings),
         "cached": False,
         "note": ("VWorld GIS건물통합정보 실데이터(윤곽·높이·층수) 반경 %dm" % radius) if not approximate
