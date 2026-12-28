@@ -1734,6 +1734,11 @@ def root_page():
 @app.get("/map")
 @app.get("/index.html")
 def index_page():
+    # [2026.12.28.1] 매물분석(/map)은 로그인 필수 — 미인증 요청은 / 로그인 화면으로 보내고 로그인 후 ?next= 로 복귀
+    _u, err = _require_login()
+    if err:
+        nxt = request.full_path.rstrip("?") or "/map"
+        return redirect("/?next=" + urllib.parse.quote(nxt, safe=""))
     return send_from_directory(BASE_DIR, "index.html")
 
 
@@ -1791,6 +1796,21 @@ def registry_ui_js():
 @app.get("/registry_ui.css")
 def registry_ui_css():
     resp = make_response(send_from_directory(BASE_DIR, "registry_ui.css", mimetype="text/css"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+# ── [2026.12.28.1] PPT형 PDF 분석 리포트 공통 모듈(매물분석 /map · 매물관리 /manager 공용) ──────────
+@app.get("/report_ui.js")
+def report_ui_js():
+    resp = make_response(send_from_directory(BASE_DIR, "report_ui.js", mimetype="application/javascript"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/report_ui.css")
+def report_ui_css():
+    resp = make_response(send_from_directory(BASE_DIR, "report_ui.css", mimetype="text/css"))
     resp.headers["Cache-Control"] = "no-cache"
     return resp
 
@@ -8851,6 +8871,452 @@ def _require_admin(conn):
     return u, None
 
 
+# ── [2026.12.28.1] 매물분석(/map)·조회/분석 API 로그인 필수 잠금 ─────────────────────
+#   · 로그인 화면·헬스체크·정적 자산·인증 API 는 공개 유지하고, 조회·분석·외부 API 쿼터를 쓰는
+#     엔드포인트만 로그인 세션(활성 계정)을 요구한다. 미인증은 401 {"ok":false,"error":"login_required"}.
+_LOGIN_CACHE = {}
+_LOGIN_CACHE_TTL_SEC = 15.0
+_MAP_API_PROTECTED = (
+    "/api/lookup", "/api/lookup_stream", "/api/quick_parcel", "/api/addr_suggest",
+    "/api/mortgage_rates", "/api/exclusive_dong", "/api/land_ownership",
+    "/api/stores", "/api/floors", "/api/trades", "/api/parcel_trades",
+    "/api/land_act", "/api/ordinance", "/api/law_search", "/api/land_plan_detail",
+    "/api/parcel_polygon", "/api/tile", "/api/map_image", "/api/legal_place",
+    "/api/broker_suggest", "/api/broker_search", "/api/broker_index_status", "/api/biz_status",
+    "/api/registry-pdf/", "/api/analysis_reports",
+)
+
+
+def _login_user_cached(token):
+    """세션 쿠키 → 활성 사용자. 매 요청마다 Supabase/DB 를 치지 않도록 15초 캐시."""
+    if not token:
+        return None
+    now = time.time()
+    hit = _LOGIN_CACHE.get(token)
+    if hit and hit[0] > now:
+        return hit[1]
+    conn = _get_listings_db()
+    try:
+        u = _current_user(conn)
+    except Exception:
+        u = None
+    finally:
+        _close_db(conn)
+    try:
+        if len(_LOGIN_CACHE) > 800:
+            _LOGIN_CACHE.clear()
+        _LOGIN_CACHE[token] = (now + _LOGIN_CACHE_TTL_SEC, u)
+    except Exception:
+        pass
+    return u
+
+
+def _require_login():
+    """[2026.12.28.1] 로그인/활성 계정 검사 — 실패 시 (None, (응답, 상태코드))."""
+    token = request.cookies.get(auth_db.SESSION_COOKIE_NAME) or ""
+    u = _login_user_cached(token)
+    if not u:
+        return None, (jsonify(ok=False, error="login_required", code="UNAUTH"), 401)
+    try:
+        status = u["status"]
+    except Exception:
+        status = (u or {}).get("status") if isinstance(u, dict) else None
+    if str(status or "active") != "active":
+        return None, (jsonify(ok=False, error="login_required", code="FORBIDDEN", status=status), 403)
+    return u, None
+
+
+def _path_is_protected(path):
+    p = path or ""
+    for pref in _MAP_API_PROTECTED:
+        if pref.endswith("/"):
+            if p.startswith(pref):
+                return True
+        elif p == pref or p.startswith(pref + "/"):
+            return True
+    return False
+
+
+@app.before_request
+def _auth_gate_map_apis():
+    if request.method == "OPTIONS":
+        return None
+    if not _path_is_protected(request.path):
+        return None
+    _u, err = _require_login()
+    if err:
+        return err
+    return None
+
+
+# ── [2026.12.28.1] 분석 리포트 30일 임시 보관(analysis_reports) ────────────────────────
+#   · user_id + pnu 기준 임시 보관, expires_at = now + 30일.
+#   · 매물과 연결(POST /link)하면 listing_id 를 연결하고 expires_at = NULL 로 영구 보관 전환.
+#   · Supabase 에 테이블이 없으면(PGRST205/404) 앱이 죽지 않고 SQLite 폴백으로 안전 저장한다.
+ANALYSIS_REPORT_TTL_SEC = 30 * 24 * 3600
+_ANALYSIS_REPORTS_SUPABASE_MISSING = False
+
+
+class _ReportTableMissing(Exception):
+    pass
+
+
+def _now_utc_str(ts=None):
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(ts if ts is not None else time.time()))
+
+
+def _reports_supabase_mode():
+    return bool(supabase_store.is_enabled()) and not _ANALYSIS_REPORTS_SUPABASE_MISSING
+
+
+def _report_supabase_call(fn, *args, **kwargs):
+    global _ANALYSIS_REPORTS_SUPABASE_MISSING
+    try:
+        return fn(*args, **kwargs)
+    except RuntimeError as e:
+        msg = str(e)
+        if ("PGRST205" in msg) or ("(404)" in msg) or ("Could not find the table" in msg) or ("does not exist" in msg and "analysis_reports" in msg):
+            if not _ANALYSIS_REPORTS_SUPABASE_MISSING:
+                _ANALYSIS_REPORTS_SUPABASE_MISSING = True
+                try:
+                    app.logger.warning("[analysis_reports] Supabase 테이블 없음 → SQLite 폴백 전환. supabase_schema.sql 의 analysis_reports DDL 을 실행해 주세요.")
+                except Exception:
+                    pass
+            raise _ReportTableMissing()
+        raise
+
+
+def _report_row_public(r):
+    if r is None:
+        return None
+    d = {k: r[k] for k in r.keys()} if hasattr(r, "keys") else dict(r)
+    try:
+        payload = json.loads(d.get("payload_json") or "{}")
+        if not isinstance(payload, dict):
+            payload = {}
+    except Exception:
+        payload = {}
+    return {
+        "id": d.get("id"),
+        "user_id": d.get("user_id"),
+        "pnu": d.get("pnu") or "",
+        "address": d.get("address") or "",
+        "target_type": d.get("target_type") or "",
+        "title": d.get("title") or "",
+        "payload": payload,
+        "listing_id": d.get("listing_id"),
+        "created_at": d.get("created_at") or "",
+        "updated_at": d.get("updated_at") or "",
+        "expires_at": d.get("expires_at"),
+    }
+
+
+def _ar_purge(uid, now):
+    if _reports_supabase_mode():
+        try:
+            _report_supabase_call(supabase_store.purge_expired_analysis_reports, uid, now)
+            return
+        except _ReportTableMissing:
+            pass
+    conn = auth_db.get_db()
+    try:
+        conn.execute(
+            "DELETE FROM analysis_reports WHERE user_id = ? AND listing_id IS NULL AND expires_at IS NOT NULL AND expires_at < ?",
+            (int(uid), int(now)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _ar_list(uid, pnu=""):
+    now = int(time.time())
+    _ar_purge(uid, now)
+    if _reports_supabase_mode():
+        try:
+            rows = _report_supabase_call(supabase_store.list_analysis_reports, uid, pnu)
+            return [_report_row_public(r) for r in (rows or [])], "supabase"
+        except _ReportTableMissing:
+            pass
+    conn = auth_db.get_db()
+    try:
+        if pnu:
+            rows = conn.execute(
+                "SELECT * FROM analysis_reports WHERE user_id = ? AND pnu = ? ORDER BY updated_at DESC, id DESC",
+                (int(uid), pnu),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM analysis_reports WHERE user_id = ? ORDER BY updated_at DESC, id DESC",
+                (int(uid),),
+            ).fetchall()
+        return [_report_row_public(r) for r in rows], "sqlite_fallback"
+    finally:
+        conn.close()
+
+
+def _ar_get(uid, rid):
+    """소유자 검증 포함 단건 조회 — (row_dict or None, err_response or None)."""
+    if _reports_supabase_mode():
+        try:
+            row = _report_supabase_call(supabase_store.get_analysis_report, rid)
+        except _ReportTableMissing:
+            row = None
+            if not _reports_supabase_mode():
+                pass
+            else:
+                return None, (jsonify(ok=False, error="report not found"), 404)
+        else:
+            if not row:
+                return None, (jsonify(ok=False, error="report not found"), 404)
+            if int(row.get("user_id") or 0) != int(uid):
+                return None, (jsonify(ok=False, error="본인 리포트만 접근할 수 있습니다.", code="FORBIDDEN"), 403)
+            return row, None
+    conn = auth_db.get_db()
+    try:
+        row = conn.execute("SELECT * FROM analysis_reports WHERE id = ?", (int(rid),)).fetchone()
+        if not row:
+            return None, (jsonify(ok=False, error="report not found"), 404)
+        if int(row["user_id"]) != int(uid):
+            return None, (jsonify(ok=False, error="본인 리포트만 접근할 수 있습니다.", code="FORBIDDEN"), 403)
+        return {k: row[k] for k in row.keys()}, None
+    finally:
+        conn.close()
+
+
+def _ar_validate_listing_owner(u, lid):
+    """리포트를 연결할 매물이 본인 소유인지 검증 — (True, None) / (False, err)."""
+    try:
+        lid = int(lid)
+    except Exception:
+        return False, (jsonify(ok=False, error="listing_id 가 필요합니다."), 400)
+    if supabase_store.is_enabled():
+        old = supabase_store.get_listing(lid)
+    else:
+        conn = auth_db.get_db()
+        try:
+            old = conn.execute("SELECT id, owner_user_id FROM listings WHERE id = ?", (lid,)).fetchone()
+        finally:
+            conn.close()
+    if not old:
+        return False, (jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404)
+    owner = old["owner_user_id"] if not isinstance(old, dict) else old.get("owner_user_id")
+    role = u["role"] if not isinstance(u, dict) else u.get("role")
+    if int(owner or 0) != int(u["id"]) and role != "admin":
+        return False, (jsonify(ok=False, error="본인 매물에만 연결할 수 있습니다."), 403)
+    return True, (lid, None)
+
+
+def _ar_payload_json(b):
+    payload = b.get("payload")
+    if payload is None:
+        payload = b.get("payload_json")
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload or "{}")
+        except Exception:
+            payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    txt = json.dumps(payload, ensure_ascii=False)
+    if len(txt) > 400000:
+        return None
+    return txt
+
+
+@app.get("/api/analysis_reports")
+def analysis_reports_list():
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        pnu = (request.args.get("pnu") or "").strip()
+        if pnu and not re.fullmatch(r"\d{19}", pnu):
+            pnu = ""
+        items, mode = _ar_list(u["id"], pnu)
+        return jsonify(
+            ok=True, items=items, storage=mode, storage_fallback=(mode != "supabase"),
+            ddl_file="supabase_schema.sql",
+        )
+    finally:
+        _close_db(conn)
+
+
+@app.post("/api/analysis_reports")
+def analysis_reports_create():
+    b = request.get_json(silent=True) or {}
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        pnu = str(b.get("pnu") or "").strip()
+        if not re.fullmatch(r"\d{19}", pnu):
+            return jsonify(ok=False, error="필지번호(PNU 19자리)가 필요합니다."), 400
+        address = str(b.get("address") or "").strip()[:300]
+        target_type = str(b.get("target_type") or "").strip()[:30]
+        title = str(b.get("title") or "").strip()[:200] or address or "분석 리포트"
+        payload_json = _ar_payload_json(b)
+        if payload_json is None:
+            return jsonify(ok=False, error="리포트 내용이 너무 큽니다."), 413
+        now_ts = int(time.time())
+        now_s = _now_utc_str(now_ts)
+        lid = b.get("listing_id")
+        lid_val = None
+        expires_at = now_ts + ANALYSIS_REPORT_TTL_SEC
+        if lid not in (None, "", 0, "0"):
+            ok, res = _ar_validate_listing_owner(u, lid)
+            if not ok:
+                return res
+            lid_val = res[0]
+            expires_at = None
+        data = {
+            "user_id": int(u["id"]), "pnu": pnu, "address": address,
+            "target_type": target_type, "title": title, "payload_json": payload_json,
+            "listing_id": lid_val, "created_at": now_s, "updated_at": now_s,
+            "expires_at": expires_at,
+        }
+        if _reports_supabase_mode():
+            try:
+                row = _report_supabase_call(supabase_store.create_analysis_report, data)
+                return jsonify(ok=True, report=_report_row_public(row), storage="supabase"), 201
+            except _ReportTableMissing:
+                pass
+        conn2 = auth_db.get_db()
+        try:
+            cols = list(data.keys())
+            cur = conn2.execute(
+                f"INSERT INTO analysis_reports ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})",
+                tuple(data[c] for c in cols),
+            )
+            conn2.commit()
+            row = conn2.execute("SELECT * FROM analysis_reports WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return jsonify(ok=True, report=_report_row_public(row), storage="sqlite_fallback", storage_fallback=True, ddl_file="supabase_schema.sql"), 201
+        finally:
+            conn2.close()
+    finally:
+        _close_db(conn)
+
+
+def _ar_update_impl(rid):
+    b = request.get_json(silent=True) or {}
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        old, err2 = _ar_get(u["id"], rid)
+        if err2:
+            return err2
+        now_ts = int(time.time())
+        now_s = _now_utc_str(now_ts)
+        patch = {"updated_at": now_s}
+        if "address" in b:
+            patch["address"] = str(b.get("address") or "").strip()[:300]
+        if "target_type" in b:
+            patch["target_type"] = str(b.get("target_type") or "").strip()[:30]
+        if "title" in b:
+            patch["title"] = str(b.get("title") or "").strip()[:200]
+        if ("payload" in b) or ("payload_json" in b):
+            pj = _ar_payload_json(b)
+            if pj is None:
+                return jsonify(ok=False, error="리포트 내용이 너무 큽니다."), 413
+            patch["payload_json"] = pj
+        if "listing_id" in b and b.get("listing_id") not in (None, "", 0, "0"):
+            ok, res = _ar_validate_listing_owner(u, b.get("listing_id"))
+            if not ok:
+                return res
+            patch["listing_id"] = res[0]
+            patch["expires_at"] = None
+        if _reports_supabase_mode():
+            try:
+                row = _report_supabase_call(supabase_store.update_analysis_report, rid, patch)
+                return jsonify(ok=True, report=_report_row_public(row), storage="supabase")
+            except _ReportTableMissing:
+                pass
+        conn2 = auth_db.get_db()
+        try:
+            sets = ",".join(f"{k}=?" for k in patch.keys())
+            conn2.execute(f"UPDATE analysis_reports SET {sets} WHERE id = ?", (*patch.values(), int(rid)))
+            conn2.commit()
+            row = conn2.execute("SELECT * FROM analysis_reports WHERE id = ?", (int(rid),)).fetchone()
+            return jsonify(ok=True, report=_report_row_public(row), storage="sqlite_fallback", storage_fallback=True, ddl_file="supabase_schema.sql")
+        finally:
+            conn2.close()
+    finally:
+        _close_db(conn)
+
+
+@app.patch("/api/analysis_reports/<int:rid>")
+@app.put("/api/analysis_reports/<int:rid>")
+def analysis_reports_update(rid: int):
+    return _ar_update_impl(rid)
+
+
+@app.delete("/api/analysis_reports/<int:rid>")
+def analysis_reports_delete(rid: int):
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        _old, err2 = _ar_get(u["id"], rid)
+        if err2:
+            return err2
+        if _reports_supabase_mode():
+            try:
+                _report_supabase_call(supabase_store.delete_analysis_report, rid)
+                return jsonify(ok=True, deleted_id=rid, storage="supabase")
+            except _ReportTableMissing:
+                pass
+        conn2 = auth_db.get_db()
+        try:
+            conn2.execute("DELETE FROM analysis_reports WHERE id = ?", (int(rid),))
+            conn2.commit()
+            return jsonify(ok=True, deleted_id=rid, storage="sqlite_fallback", storage_fallback=True, ddl_file="supabase_schema.sql")
+        finally:
+            conn2.close()
+    finally:
+        _close_db(conn)
+
+
+@app.post("/api/analysis_reports/<int:rid>/link")
+def analysis_reports_link(rid: int):
+    b = request.get_json(silent=True) or {}
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        _old, err2 = _ar_get(u["id"], rid)
+        if err2:
+            return err2
+        ok, res = _ar_validate_listing_owner(u, b.get("listing_id"))
+        if not ok:
+            return res
+        patch = {"listing_id": res[0], "expires_at": None, "updated_at": _now_utc_str()}
+        if _reports_supabase_mode():
+            try:
+                row = _report_supabase_call(supabase_store.update_analysis_report, rid, patch)
+                return jsonify(ok=True, report=_report_row_public(row), linked=True, storage="supabase")
+            except _ReportTableMissing:
+                pass
+        conn2 = auth_db.get_db()
+        try:
+            conn2.execute(
+                "UPDATE analysis_reports SET listing_id = ?, expires_at = NULL, updated_at = ? WHERE id = ?",
+                (patch["listing_id"], patch["updated_at"], int(rid)),
+            )
+            conn2.commit()
+            row = conn2.execute("SELECT * FROM analysis_reports WHERE id = ?", (int(rid),)).fetchone()
+            return jsonify(ok=True, report=_report_row_public(row), linked=True, storage="sqlite_fallback", storage_fallback=True, ddl_file="supabase_schema.sql")
+        finally:
+            conn2.close()
+    finally:
+        _close_db(conn)
+
+
 def _set_session_cookie(resp, token: str):
     is_https = (
         request.headers.get("X-Forwarded-Proto", "").lower() == "https"
@@ -9174,6 +9640,10 @@ def auth_logout():
     conn = _get_listings_db()
     try:
         token = request.cookies.get(auth_db.SESSION_COOKIE_NAME) or ""
+        try:
+            _LOGIN_CACHE.pop(token, None)
+        except Exception:
+            pass
         if supabase_store.is_enabled():
             supabase_store.revoke_session(token)
         else:
@@ -9833,7 +10303,7 @@ def _vworld_land_ownership(pnu, host_url="", jimok=""):
     if len(pnu) != 19 or not pnu.isdigit():
         out["reason"] = "no_pnu"
         return out
-    key = f"landown:v1:{pnu}"
+    key = f"landown:v2:{pnu}"  # [2026.12.28.1] 공유인수 합계 보정으로 캐시 키 버전업(v1 → v2)
     hit = _cache_read(key, LAND_OWNERSHIP_TTL_SEC)
     if isinstance(hit, dict) and hit.get("available"):
         return hit
@@ -9905,7 +10375,10 @@ def _vworld_land_ownership(pnu, host_url="", jimok=""):
             cnrs_list = sorted({int(float(x["공유인수"])) for x in rows if str(x.get("공유인수") or "").strip() not in ("",) and float(x["공유인수"]) > 0})
         except Exception:
             cnrs_list = []
-        cnrs_n = max(cnrs_list) if cnrs_list else (len(rows) if len(rows) > 1 else 0)
+        # [2026.12.28.1] 브이월드는 공유지분을 줄마다 따로 내려주면서 각 줄 공유인수는 1로 줄 수 있다
+        # (예: 사직동 98-8 — row_count 2, 각 공유인수 "1"). 줄 수(row_count)를 반드시 반영한다.
+        row_n = len(rows)
+        cnrs_n = max(max(cnrs_list or [0]), row_n if row_n > 1 else 0)
         out = {
             "available": True,
             "pnu": pnu,

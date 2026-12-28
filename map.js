@@ -285,6 +285,9 @@ let appState = {
   typeFilter: "전체",
   search: "",
   customParcel: null,
+  lastLookup: null,            /* [2026.12.28.1] 마지막 /api/lookup 응답 — 분석 리포트가 재조회 없이 재사용 */
+  officeSettings: null,        /* [2026.12.28.1] 분석 리포트 표지·사무소 정보용 (api/manager/settings) */
+  officeSettingsLoaded: false,
   jibunOn: true,
   composing: false
 };
@@ -3633,9 +3636,11 @@ function renderRoadOwnershipNote(p) {
 }
 
 function renderLandOwnershipCard(p) {
+  /* [2026.12.28.1] 토지소유정보 정리 — 공유 표시는 ‘N명 공유 / 단독 소유’, 하단은 참고 안내 한 줄만 */
   const o = p && p.landOwnership;
   const ro = p && p.roadOwnership;
   const roadTxt = (ro && ro.text) ? `<div class="lp-owner-road">${escapeHtml(ro.text)}</div>` : "";
+  const footNote = `<div class="lp-note">※ 참고용이며 실제 소유권은 등기부로 확인하세요.</div>`;
   if (!o || !o.available) {
     const reasonMap = {
       no_key: "서버에 브이월드 인증키(VWORLD_API_KEY)가 없어 토지소유정보를 조회하지 못했습니다.",
@@ -3651,14 +3656,14 @@ function renderLandOwnershipCard(p) {
       <h3>토지소유정보 <small>국토교통부 토지소유정보</small></h3>
       <div class="lp-owner-empty">${escapeHtml(msg)}</div>
       ${roadTxt}
-      <div class="lp-note">자료원: VWorld 국가중점 API getPossessionAttr · 개인 실명은 공개되지 않습니다.</div>
+      ${footNote}
     </div>`;
   }
   const ownerKind = String(o["소유구분"] || "").trim() || "확인 안 됨";
   const cls = o.owner_class === "public" ? "public" : (o.owner_class === "private" ? "private" : (o.owner_class === "corporate" ? "corporate" : "other"));
   const badge = o.is_public === true ? "국·공유지" : (o.is_public === false ? "사유지" : "구분 확인 필요");
   const cn = Number(o["공유인수합계"] || o["공유인수"] || 0);
-  const cnText = cn > 1 ? `${cn}명 공유` : (cn === 1 ? "1인 단독 소유" : ((o.row_count || 0) > 1 ? `${o.row_count}명 공유` : "단독 소유(공유인수 0)"));
+  const cnText = cn > 1 ? `${cn}명 공유` : "단독 소유";
   const chgDate = o["소유권변동일자"] || "-";
   const chgCause = o["소유권변동원인"] || "-";
   const resdnc = o["거주지구분"] || "-";
@@ -3669,12 +3674,12 @@ function renderLandOwnershipCard(p) {
       <div><div class="kv-label">소유구분</div><div class="kv-val">${escapeHtml(ownerKind)} <span class="owner-badge ${cls}">${badge}</span></div></div>
       <div><div class="kv-label">소유권 변동일자</div><div class="kv-val">${escapeHtml(chgDate)}</div></div>
       <div><div class="kv-label">소유권 변동원인</div><div class="kv-val">${escapeHtml(chgCause)}</div></div>
-      <div><div class="kv-label">공유인수 <small>공유자 수</small></div><div class="kv-val">${escapeHtml(cnText)}</div></div>
+      <div><div class="kv-label">공유인수</div><div class="kv-val">${escapeHtml(cnText)}</div></div>
       <div><div class="kv-label">거주지구분</div><div class="kv-val">${escapeHtml(resdnc)}</div></div>
       ${etc ? `<div><div class="kv-label">대장구분 · 지목</div><div class="kv-val">${escapeHtml(etc)}</div></div>` : ""}
     </div>
     ${roadTxt}
-    <div class="lp-note">자료원: VWorld 국가중점 API getPossessionAttr(국토교통부 토지소유정보)${o["기준일"] ? ` · 기준일 ${escapeHtml(o["기준일"])}` : ""} · ${escapeHtml(o.identity_note || "개인 실명은 공개되지 않습니다.")}</div>
+    ${footNote}
   </div>`;
 }
 
@@ -4895,6 +4900,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
     lookupSettled = true;
     if (data && data.ok && data.place) {
       _lastLookedUpKey = qKey;
+      appState.lastLookup = { key: qKey, q: q, data: data };
       if (showCandidates && data.places && data.places.length >= 2) {
         showSearchDropdown(
           data.places.map(pl => ({
@@ -5458,7 +5464,16 @@ function openModal(title, html) {
   if (fmx) { fmx.style.display = "none"; fmx.textContent = "⤢ 최대화"; fmx.onclick = null; }
   const rmx = document.getElementById("btnRvMax");
   if (rmx) { rmx.style.display = "none"; rmx.textContent = "⤢ 최대화"; rmx.onclick = null; }
+  if (typeof syncInfoTourBtn === "function") syncInfoTourBtn(null);
   document.getElementById("infoModal").classList.add("open");
+}
+
+/* [2026.12.28.1] 모달 헤더의 ▶ 따라하기 — 세금 계산(tax) · 사업성 분석(feas) 창에서만 표시 */
+function syncInfoTourBtn(kind) {
+  const b = document.getElementById("btnInfoTour");
+  if (!b) return;
+  if (kind) { b.style.display = ""; b.setAttribute("data-tour", kind); b.textContent = "▶ 따라하기"; }
+  else { b.style.display = "none"; b.removeAttribute("data-tour"); }
 }
 
 /* [2026.12.27.3] 사업성 분석 창 — 마우스 드래그 크기 조절(resize: both) + 최대화/복원(⤢/⤡) */
@@ -5974,6 +5989,7 @@ function openFeasibilityModal(p) {
     ${dObj ? `<div id="feasLoanSection" style="margin-top:12px;">${feasLoanHtml}</div>` : `<div id="feasLoanSection"></div>`}
   `);
   applyFeasModalChrome(_prevFeas);
+  syncInfoTourBtn("feas");
   appState.modalCloseLock = true; /* [2026.12.27.14] 사업성 분석 창은 배경 클릭·Esc 로 닫히지 않고 ✕ 버튼으로만 닫힘 */
   const mc = document.getElementById("modalContent");
   if (mc) {
@@ -7015,6 +7031,7 @@ function renderTaxModal(parcel) {
   </div>`;
   openModal(title, html);
   applyFeasModalChrome(null);
+  syncInfoTourBtn("tax");
   const card = document.querySelector("#infoModal .modal-card");
   if (card) card.classList.add("tax-modal");
   document.querySelectorAll("#taxTabs [data-taxtab]").forEach(btn => btn.addEventListener("click", () => {
@@ -7048,8 +7065,22 @@ function openTaxCalcModal(p) {
 
 document.getElementById("closeModal").addEventListener("click", closeInfoModal);
 
-document.getElementById("infoModal").addEventListener("click", (e) => {
-  if (e.target !== e.currentTarget) return;
+/* [2026.12.28.1] 배경 클릭 닫힘 가드 — 모달 모서리를 드래그해 바깥에서 mouseup 해도 닫히지 않는다.
+   pointerdown·mousedown·click 의 target 이 모두 배경 자체였을 때만 닫는다. */
+function bindBackdropCloseGuard(el, onClose) {
+  if (!el) return;
+  let downOnBackdrop = false;
+  el.addEventListener("pointerdown", (e) => { downOnBackdrop = (e.target === el); }, true);
+  el.addEventListener("mousedown", (e) => { downOnBackdrop = (e.target === el); }, true);
+  el.addEventListener("click", (e) => {
+    if (e.target !== el) return;
+    if (!downOnBackdrop) return;
+    downOnBackdrop = false;
+    onClose();
+  });
+}
+
+bindBackdropCloseGuard(document.getElementById("infoModal"), () => {
   /* [2026.12.27.14] 사업성 분석 창은 배경 클릭으로 닫히지 않는다 — 닫기(✕) 버튼으로만 닫힘 */
   if (appState.modalCloseLock) return;
   closeInfoModal();
@@ -9356,8 +9387,15 @@ document.addEventListener("click", e => {
 
 document.getElementById("closeCompMap").addEventListener("click", closeCompMapModal);
 
+let _compMapDownOnBackdrop = false;
+(function initCompMapBackdropGuard() {
+  const cm = document.getElementById("compMapModal");
+  if (!cm) return;
+  cm.addEventListener("pointerdown", e => { _compMapDownOnBackdrop = (e.target === cm); }, true);
+  cm.addEventListener("mousedown", e => { _compMapDownOnBackdrop = (e.target === cm); }, true);
+})();
 document.getElementById("compMapModal").addEventListener("click", e => {
-  if (e.target === e.currentTarget) { closeCompMapModal(); return; }
+  if (e.target === e.currentTarget) { if (_compMapDownOnBackdrop) closeCompMapModal(); _compMapDownOnBackdrop = false; return; }
   const hit = e.target && e.target.closest ? e.target.closest("[data-comp-idx]") : null;
   if (hit) {
     const ci = Number(hit.dataset.compIdx);
@@ -9731,3 +9769,151 @@ try {
     }
   });
 } catch (e) {}
+
+/* ══════════════════════════════════════════════════════════════════════
+ * [2026.12.28.1] 매물분석(/map) — 분석 리포트 · 30일 임시 보관함 · 매물 등록 연결
+ *   · 공통 모듈 report_ui.js(ReportUI)를 매물관리와 같은 UI·로직으로 호출
+ *   · 세션 만료(401) 응답이 오면 안내 후 로그인 화면(/)으로 이동
+ * ══════════════════════════════════════════════════════════════════════ */
+function mapPropTypeOf(p) {
+  const pk = String((p && p.propKind) || "");
+  if (pk === "아파트") return "아파트";
+  if (pk === "오피스텔") return "오피스텔";
+  if (pk === "연립·다세대" || pk === "연립/다세대") return "연립/다세대";
+  if (pk === "상업·업무") return "상가";
+  if (pk === "토지") return "토지";
+  return (p && p.type) || "상가";
+}
+function mapParcelToListing(p) {
+  p = p || activeParcel() || {};
+  const addr = String(p.jibun || "").trim();
+  const approval = (p.approval && p.approval !== "-") ? String(p.approval) : "";
+  return {
+    id: null, title: addr, address: addr, road_address: String(p.road || ""),
+    prop_type: mapPropTypeOf(p), deal_type: "매매", status: "",
+    price_man: 0, rent_man: 0, mgmt_fee_man: 0,
+    area_exclusive_sqm: 0, area_supply_sqm: Number(p.bldgSqm || 0), area_land_sqm: Number(p.landSqm || 0),
+    floor: "", total_floor: (p.floors && p.floors !== "-") ? String(p.floors) : "",
+    rooms: "", direction: "", parking: String(p.parkingText || ""), approval_date: approval,
+    features: "", private_memo: "", extra_json: {}, pnu: String(p.pnu || ""),
+    _parcel: p,
+  };
+}
+function mapReportPnu() {
+  const p = activeParcel() || {};
+  const pnu = String(p.pnu || "").trim();
+  return /^\d{19}$/.test(pnu) ? pnu : "";
+}
+async function ensureMapOfficeSettings() {
+  if (appState.officeSettingsLoaded) return;
+  appState.officeSettingsLoaded = true;
+  try {
+    const r = await fetch("api/manager/settings").then(x => x.json());
+    if (r && r.ok && r.settings) appState.officeSettings = r.settings;
+  } catch (e) {}
+}
+function mapFetchLookupForReport(q) {
+  const last = appState.lastLookup;
+  if (last && last.key === _normAddrKey(q) && last.data && last.data.ok) {
+    return Promise.resolve({ lookup: last.data, error: "" });
+  }
+  return fetch(`api/lookup?q=${encodeURIComponent(q)}`).then(r => r.json()).then(r => {
+    if (r && r.ok) return { lookup: r, error: "" };
+    return { lookup: null, error: (r && (r.error || r.message)) || "공적자료를 불러오지 못했습니다." };
+  }).catch(() => ({ lookup: null, error: "네트워크 오류로 공적자료를 불러오지 못했습니다." }));
+}
+function openMapReportModal() {
+  const p = activeParcel();
+  if (!p) return;
+  if (!window.ReportUI) { showBibiToast("리포트 모듈을 불러오지 못했어요. 새로고침 후 다시 시도해 주세요."); return; }
+  ensureMapOfficeSettings();
+  const sv = (typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
+  window.ReportUI.open({
+    listing: mapParcelToListing(p),
+    pnu: mapReportPnu(),
+    reg: sv ? (sv.summary || null) : null,
+  });
+}
+function mapAddListingFromCurrent() {
+  const p = activeParcel() || {};
+  const addr = String(p.jibun || "").trim();
+  const pnu = mapReportPnu();
+  const qs = "manager?add=1&addr=" + encodeURIComponent(addr) + (pnu ? "&pnu=" + encodeURIComponent(pnu) : "");
+  let w = null;
+  try { w = window.open(qs, "bibi_manager"); } catch (e) {}
+  if (!w) { try { location.href = qs; } catch (e) {} }
+  else showBibiToast("매물관리 새 매물 등록 창을 열었어요 — 이 필지의 임시 리포트가 있으면 자동으로 안내합니다.");
+}
+(function initMapReportUI() {
+  if (!window.ReportUI) return;
+  window.ReportUI.configure({
+    toast: (msg) => showBibiToast(msg),
+    confirm: (msg, opts) => (typeof bibiConfirm === "function" ? bibiConfirm(msg, opts || {}) : Promise.resolve(window.confirm(msg))),
+    getSettings: () => appState.officeSettings || {},
+    getUser: () => appState.me || {},
+    getPnuOf: () => mapReportPnu(),
+    getRegistry: (it) => {
+      const p = (it && it._parcel) || activeParcel();
+      const sv = (p && typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
+      return sv ? (sv.summary || null) : null;
+    },
+    registryUploadOpts: () => ({
+      uploadUrl: "api/registry-pdf/analyze",
+      statusUrl: (jobId) => `api/registry-pdf/status/${jobId}`,
+    }),
+    afterRegistryUpload: (it, out) => {
+      const p = (it && it._parcel) || activeParcel();
+      if (!p) return;
+      try {
+        saveMapRegistry(p, out.registry || {});
+        if (typeof mapRegistryRenderResult === "function") mapRegistryRenderResult(p);
+      } catch (e) {}
+    },
+    openRegistry: (it, addr) => {
+      if (typeof openIrosWithAddress === "function") openIrosWithAddress(addr || (it && it.address) || mapReportPnu() || "");
+    },
+    fetchLookup: mapFetchLookupForReport,
+    openAddListing: (opts) => {
+      const qs = "manager?add=1&addr=" + encodeURIComponent(opts.address || "") +
+        "&pnu=" + encodeURIComponent(opts.pnu || "") + "&report=" + encodeURIComponent(opts.reportId || "");
+      let w = null;
+      try { w = window.open(qs, "bibi_manager"); } catch (e) {}
+      if (!w) { try { location.href = qs; } catch (e) {} }
+    },
+  });
+})();
+(function bindMapReportButtons() {
+  const b1 = document.getElementById("btnAnalysisReport");
+  if (b1) b1.addEventListener("click", openMapReportModal);
+  const b2 = document.getElementById("btnReportVaultTop");
+  if (b2) b2.addEventListener("click", () => { if (window.ReportUI) window.ReportUI.openVault(); });
+  const b3 = document.getElementById("btnAddListingFromMap");
+  if (b3) b3.addEventListener("click", mapAddListingFromCurrent);
+  ensureMapOfficeSettings();
+})();
+
+/* [2026.12.28.1] 401 방어 — 세션 만료·미로그인 응답이면 짧게 안내 후 로그인 화면(/)으로 */
+(function installMapAuthGuard() {
+  let redirecting = false;
+  function needLogin() {
+    if (redirecting) return;
+    redirecting = true;
+    try { showBibiToast("로그인이 필요해요. 로그인 화면으로 이동합니다…"); } catch (e) {}
+    setTimeout(() => {
+      try { window.location.replace("/?next=" + encodeURIComponent(location.pathname + location.search)); }
+      catch (e) { location.href = "/"; }
+    }, 900);
+  }
+  if (window.fetch) {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      return origFetch(input, init).then((res) => {
+        try {
+          const url = typeof input === "string" ? input : ((input && input.url) || "");
+          if (res && res.status === 401 && !/api\/auth\//.test(url)) needLogin();
+        } catch (e) {}
+        return res;
+      });
+    };
+  }
+})();

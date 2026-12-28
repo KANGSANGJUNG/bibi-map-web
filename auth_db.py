@@ -146,6 +146,24 @@ def get_db() -> sqlite3.Connection:
         )
         """
     )
+    # [2026.12.28.1] 분석 리포트 30일 임시 보관함 — Supabase 테이블이 없을 때의 안전 폴백 저장소
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS analysis_reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL DEFAULT 0,
+            pnu TEXT NOT NULL DEFAULT '',
+            address TEXT NOT NULL DEFAULT '',
+            target_type TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            listing_id INTEGER,
+            created_at TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT '',
+            expires_at INTEGER
+        )
+        """
+    )
     conn.commit()
     return conn
 

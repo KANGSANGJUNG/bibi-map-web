@@ -8,7 +8,7 @@
   "use strict";
   if (global.HelpBot) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.15";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.1";
 
   var CATS = [
     { key: "valuation", label: "추정가" },
@@ -757,7 +757,16 @@
     var T = global.BibiTour;
     if (!T || typeof T.start !== "function") return;
     close();
-    setTimeout(function () { try { T.start({ auto: false }); } catch (e) {} }, 80);
+    setTimeout(function () {
+      try {
+        /* [2026.12.28.1] 매물관리 — 사무소 정보가 비어 있으면 설정 창을 자동으로 열어 설정 투어부터 이어서 진행 */
+        if (T.page && T.page() === "manager" && T.officeMissing && T.officeMissing()) {
+          var sb = document.getElementById("btnSettings");
+          if (sb && !(T.isActive && T.isActive())) { try { sb.click(); } catch (e) {} }
+        }
+        T.start({ auto: false });
+      } catch (e) {}
+    }, 80);
   }
 
   function bodyEl() { return document.getElementById("helpBotBody"); }
@@ -961,7 +970,7 @@
   "use strict";
   if (global.BibiTour) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.27.15";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.1";
   var DONE_KEY = { map: "bibi_tour_done_map_v1", manager: "bibi_tour_done_manager_v1" };
   var RESUME_KEY = "bibi_tour_resume_manager_v1";
 
@@ -969,7 +978,7 @@
     active: false, page: null, modalKey: "", items: [], idx: 0, el: null, hotEl: null, prevFocus: null,
     stepEnteredAt: 0, lastClickAt: 0, lastClickTarget: null, advancing: false,
     flags: {}, stepOfficeInit: "", tickTimer: 0, autoTimer: 0, _raf: 0, autoStarted: false,
-    /* [2026.12.27.15] 실시간 위치 추적 — 스크롤·리사이즈·ResizeObserver·rAF 스로틀 */
+    /* [2026.12.28.1] 실시간 위치 추적 — 스크롤·리사이즈·ResizeObserver·rAF 스로틀 */
     _restoreTimer: 0, ro: null, observedEls: [], _lastRectKey: "", _lastBubblePos: null,
     instantUntil: 0, _pendingModal: null
   };
@@ -1029,6 +1038,20 @@
     }
     return el(item.sel);
   }
+  /* [2026.12.28.1] 단계 타깃이 입력 가능 요소면 포커스 (말풍선 포커스 뒤에도 입력칸 포커스 유지) */
+  function focusStepInput() {
+    if (!S.active) return;
+    var item = S.items[S.idx] || {};
+    var t = resolveTarget(item);
+    if (!t) return;
+    try {
+      var tn = String(t.tagName || "").toUpperCase();
+      if ((tn === "INPUT" || tn === "TEXTAREA" || tn === "SELECT") && !t.disabled && !t.readOnly) {
+        t.focus({ preventScroll: true });
+      }
+    } catch (e) {}
+  }
+
   function selKey(sel) {
     if (!sel) return null;
     if (typeof sel === "string") return sel;
@@ -1071,6 +1094,15 @@
     return { hasListings: hasListings, settingsOpen: modalOpen("settingsModal"), formOpen: modalOpen("formModal") };
   }
 
+  /* [2026.12.28.1] 사무소 정보 미입력 판별(설정 투어 자동 연결용) */
+  function managerOfficeMissing() {
+    try {
+      if (typeof STATE === "undefined" || !STATE) return false;
+      var st = STATE.settings || {};
+      return !String(st.office_name || "").trim() || !String(st.reg_no || "").trim();
+    } catch (e) { return false; }
+  }
+
   /* ── 단계 정의 — 실제 동작을 하면 done() 이 true 가 되어 자동으로 다음 단계 ── */
   function settingsSteps() {
     return [
@@ -1093,7 +1125,7 @@
             || (isVisible(byId("officeSearchResult")) ? byId("officeSearchResult") : null)
             || byId("sOfficeName");
         }, selLabel: "#officeSuggestDd|#officeSearchResult|#sOfficeName",
-        title: "사무소 선택 · 상태 확인",
+        title: "사무소 선택",
         text: "목록에서 내 사무소를 눌러 자동으로 채워요.",
         onEnter: function () {
           var nm = byId("sOfficeName");
@@ -1104,16 +1136,6 @@
           var nm = byId("sOfficeName");
           var cur = nm ? String(nm.value || "").trim() : "";
           return !!cur && cur !== (S.flags.officeNameInit || "");
-        }
-      },
-      {
-        id: "set-biz", sel: function () { return byId("btnBizStatus") || byId("sBizNo"); }, selLabel: "#btnBizStatus",
-        title: "사업자번호 상태조회",
-        text: "사업자등록번호 10자리를 넣고 상태조회를 눌러 국세청에 확인해 봐요.",
-        onEnter: function () { S.flags.bizAt = now(); S.flags.bizDoneAt = 0; },
-        done: function () {
-          if (S.flags.bizDoneAt && S.flags.bizDoneAt >= S.stepEnteredAt) return true;
-          return clickedIn("#btnBizStatus") && (now() - S.lastClickAt) > 400;
         }
       },
       {
@@ -1274,7 +1296,7 @@
     ];
   }
 
-  /* ── [2026.12.27.15] 입력 창(모달) 체험 가이드 — 매물 등록 · 세금 계산 · 사업성 분석 · 확인·설명서 · 거래계약서 ── */
+  /* ── [2026.12.28.1] 입력 창(모달) 체험 가이드 — 매물 등록 · 세금 계산 · 사업성 분석 · 확인·설명서 · 거래계약서 ── */
   function modalDoneAll() {
     try { var o = JSON.parse(lsGet(MODAL_DONE_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (e) { return {}; }
   }
@@ -1557,7 +1579,7 @@
         S.flags.legalSavedAt = now();
         scheduleCheck();
       });
-      /* [2026.12.27.15] 실시간 위치 추적 — 창 resize · 페이지/모달 내부 스크롤(capture) · visualViewport · ResizeObserver */
+      /* [2026.12.28.1] 실시간 위치 추적 — 창 resize · 페이지/모달 내부 스크롤(capture) · visualViewport · ResizeObserver */
       var _onViewChange = function () { if (S.active) schedulePlace(true); };
       global.addEventListener("resize", _onViewChange);
       global.addEventListener("scroll", _onViewChange, true);
@@ -1787,13 +1809,13 @@
       }
     }
     if (R.root && R.root.classList) { try { R.root.classList.add("bt-live"); } catch (e) {} }
-    if (target && target.scrollIntoView) {
+    /* [2026.12.28.1] 단계 이동 시 타깃을 화면 가운데로 부드럽게 스크롤하고, 입력 가능 요소면 포커스 */
+    if (target) {
+      try { target.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
       try {
-        var vr = target.getBoundingClientRect();
-        var vw = global.innerWidth || document.documentElement.clientWidth || 390;
-        var vh = global.innerHeight || document.documentElement.clientHeight || 640;
-        if (vr.top < 6 || vr.bottom > vh - 6 || vr.left < 0 || vr.right > vw) {
-          target.scrollIntoView({ block: "nearest", inline: "center" });
+        var tn = String(target.tagName || "").toUpperCase();
+        if ((tn === "INPUT" || tn === "TEXTAREA" || tn === "SELECT") && !target.disabled && !target.readOnly) {
+          target.focus({ preventScroll: true });
         }
       } catch (e) {}
     }
@@ -1903,6 +1925,7 @@
     startTicker();
     show(0);
     try { if (R.bubble && R.bubble.focus) R.bubble.focus({ preventScroll: true }); } catch (e) { try { R.bubble && R.bubble.focus && R.bubble.focus(); } catch (e2) {} }
+    focusStepInput();
     try {
       if (global.dispatchEvent && typeof CustomEvent === "function") {
         global.dispatchEvent(new CustomEvent("bibitour:start", { detail: { page: page, auto: !!opts.auto } }));
@@ -1943,7 +1966,7 @@
     }
     return false;
   }
-  /* ── [2026.12.27.15] 입력 창(모달) 열림 시 1회 체험 가이드 자동 시작 ─────────── */
+  /* ── [2026.12.28.1] 입력 창(모달) 열림 시 1회 체험 가이드 자동 시작 ─────────── */
   function startModalTour(key) {
     if (S.active) return false;
     var items = modalTourSteps(key);
@@ -1962,6 +1985,7 @@
     startTicker();
     show(0);
     try { if (R.bubble && R.bubble.focus) R.bubble.focus({ preventScroll: true }); } catch (e) {}
+    focusStepInput();
     try {
       if (global.dispatchEvent && typeof CustomEvent === "function") {
         global.dispatchEvent(new CustomEvent("bibitour:start", { detail: { page: S.page, modal: key, auto: true } }));
@@ -2022,7 +2046,30 @@
     }, 350);
   }
 
-  function initTour() { watch(); startModalWatch(); }
+  /* [2026.12.28.1] 모달 헤더의 ▶ 따라하기([data-tour]) 버튼 — 그 모달 전용 단계별 투어 즉시 실행 */
+  var tourBtnBound = false;
+  function installTourButtons() {
+    if (tourBtnBound) return;
+    tourBtnBound = true;
+    document.addEventListener("click", function (e) {
+      var b = e && e.target && e.target.closest ? e.target.closest("[data-tour]") : null;
+      if (!b) return;
+      var kind = String(b.getAttribute("data-tour") || "");
+      if (!kind) return;
+      if (S.active) { try { finish(false); } catch (err0) {} }
+      if (kind === "settings") { start({ auto: false, page: "manager" }); return; }
+      if (kind === "legal") {
+        var act = document.querySelector("#legalTabs [data-ltab].active");
+        kind = (act && act.getAttribute("data-ltab") === "contract") ? "contract" : "disc";
+      }
+      try {
+        var o = modalDoneAll(); if (o[kind]) { delete o[kind]; lsSet(MODAL_DONE_KEY, JSON.stringify(o)); }
+      } catch (err) {}
+      startModalTour(kind);
+    }, true);
+  }
+
+  function initTour() { installTourButtons(); watch(); startModalWatch(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initTour);
   else initTour();
 
@@ -2043,6 +2090,7 @@
       } catch (e) {}
     },
     modalDone: modalDoneHas,
+    officeMissing: managerOfficeMissing,
     detectModal: detectModalTour,
     modalSteps: modalTourSteps,
     startModal: startModalTour,

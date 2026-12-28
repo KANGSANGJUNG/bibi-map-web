@@ -20,21 +20,22 @@
 })();
 </script>
 <title>비비맵 - 매물분석</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.27.15">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.27.15">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.27.15">
-<link rel="manifest" href="/manifest.json?v=2026.12.27.15">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.28.1">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.28.1">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.28.1">
+<link rel="manifest" href="/manifest.json?v=2026.12.28.1">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
-<link rel="stylesheet" href="/map.css?v=2026.12.27.15">
-<link rel="stylesheet" href="/registry_ui.css?v=2026.12.27.15">
-<link rel="stylesheet" href="/help_bot.css?v=2026.12.27.15">
+<link rel="stylesheet" href="/map.css?v=2026.12.28.1">
+<link rel="stylesheet" href="/registry_ui.css?v=2026.12.28.1">
+<link rel="stylesheet" href="/report_ui.css?v=2026.12.28.1">
+<link rel="stylesheet" href="/help_bot.css?v=2026.12.28.1">
 </head>
 <body>
 <div class="app-shell">
   <header class="cm-header">
     <div class="cm-brand" style="gap:9px;">
-      <img class="brand-logo" src="/icons/logo.png?v=2026.12.27.15" alt="비비맵" width="30" height="30">
+      <img class="brand-logo" src="/icons/logo.png?v=2026.12.28.1" alt="비비맵" width="30" height="30">
       <span style="font-size:17px;font-weight:900;letter-spacing:-0.03em;">비비맵 <span style="font-size:13px;font-weight:600;color:var(--ink-muted);letter-spacing:-0.01em;">- 매물분석</span></span>
     </div>
     <div class="cm-header-tools">
@@ -80,9 +81,17 @@
       <div class="sidebar-body" id="sidebarBody"></div>
 
       <div class="sidebar-foot">
+        <!-- [2026.12.28.1] 분석 리포트(PPT형 PDF) · 30일 임시 보관함 · 이 필지로 매물 등록 -->
+        <div class="sidebar-foot-btns">
+          <button type="button" class="btn btn-primary" id="btnAnalysisReport" style="flex:1;min-width:0;" title="PPT형 PDF 분석 리포트 (대상 6종)">📊 분석 리포트</button>
+          <button type="button" class="btn btn-outline" id="btnReportVaultTop" style="flex:1;min-width:0;" title="30일 임시 보관함">📁 리포트 보관함</button>
+        </div>
         <div class="sidebar-foot-btns">
           <button type="button" class="btn btn-primary" id="btnFeasibility" style="flex:1;min-width:0;">📊 사업성 분석</button>
           <button type="button" class="btn btn-outline" id="btnTaxCalc" style="flex:1;min-width:0;" title="양도소득세 · 취득세 계산">🧮 세금 계산</button>
+        </div>
+        <div class="sidebar-foot-btns">
+          <button type="button" class="btn btn-outline" id="btnAddListingFromMap" style="flex:1;min-width:0;" title="이 필지로 매물 등록 (임시 리포트가 있으면 자동으로 안내)">+ 매물 등록</button>
         </div>
         <div id="feasibilityNotice" class="lp-note" style="display:none;margin:0;text-align:center;line-height:1.45;word-break:keep-all;"></div>
       </div>
@@ -176,6 +185,7 @@
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
       <strong style="font-size:16px;" id="modalTitle">사업성 분석 요약</strong>
       <span style="display:inline-flex;gap:6px;align-items:center;flex-shrink:0;">
+        <button type="button" class="ctrl-btn tour-btn" id="btnInfoTour" style="display:none;min-height:28px;padding:0 10px;font-size:11.5px;white-space:nowrap;" title="이 창 사용법을 단계별로 따라 해 보세요">▶ 따라하기</button>
         <button type="button" class="ctrl-btn" id="btnRvMax" style="display:none;min-height:28px;padding:0 10px;font-size:11.5px;white-space:nowrap;">⤢ 최대화</button>
         <button type="button" class="ctrl-btn" id="btnFeasMax" style="display:none;min-height:28px;padding:0 10px;font-size:11.5px;white-space:nowrap;">⤢ 최대화</button>
         <button type="button" class="ctrl-btn" id="closeModal">✕</button>
@@ -210,8 +220,9 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/registry_ui.js?v=2026.12.27.15"></script>
-<script src="/map.js?v=2026.12.27.15"></script>
-<script src="/help_bot.js?v=2026.12.27.15"></script>
+<script src="/registry_ui.js?v=2026.12.28.1"></script>
+<script src="/report_ui.js?v=2026.12.28.1"></script>
+<script src="/map.js?v=2026.12.28.1"></script>
+<script src="/help_bot.js?v=2026.12.28.1"></script>
 </body>
 </html>

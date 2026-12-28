@@ -3041,3 +3041,12 @@ html[data-view-mode="pc"] .modal-card,
     text-shadow: none;
   }
 }
+
+/* [2026.12.28.1] 모달 헤더의 ▶ 따라하기 버튼 */
+.tour-btn { border: 1px solid var(--accent, #2563EB) !important; color: var(--accent, #2563EB) !important; font-weight: 800 !important; border-radius: 999px !important; }
+.tour-btn:hover { background: var(--accent, #2563EB) !important; color: #fff !important; border-color: var(--accent, #2563EB) !important; }
+.temp-report-banner { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 10px; border-radius: 10px; border: 1.5px dashed #f59e0b; background: rgba(245, 158, 11, .14); color: #fbbf24; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; line-height: 1.5; word-break: keep-all; }
+.temp-report-banner:hover { background: rgba(245, 158, 11, .22); }
+.temp-report-banner span { font-weight: 900; text-decoration: underline; text-underline-offset: 2px; }
+.temp-report-banner .temp-report-sub { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--muted, #93a1b5); text-decoration: none; }
+.temp-report-banner.applied { border-style: solid; border-color: #10b981; background: rgba(16, 185, 129, .14); color: #34d399; cursor: default; }

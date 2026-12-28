@@ -510,6 +510,48 @@ def delete_listing(lid: int):
     _req("DELETE", "listings", params={"id": f"eq.{int(lid)}"}, prefer="return=minimal")
 
 
+# ── [2026.12.28.1] 분석 리포트 30일 임시 보관함(analysis_reports) ──────────────────────
+#   Supabase 테이블이 없으면 _req 가 RuntimeError("PGRST205 …") 를 던지고, app.py 가 SQLite 로 폴백한다.
+def list_analysis_reports(user_id: int, pnu: str = ""):
+    params = {"user_id": f"eq.{int(user_id)}", "order": "updated_at.desc,id.desc"}
+    if pnu:
+        params["pnu"] = f"eq.{pnu}"
+    return _req("GET", "analysis_reports", params=params)
+
+
+def get_analysis_report(rid: int):
+    rows = _req("GET", "analysis_reports", params={"id": f"eq.{int(rid)}", "limit": "1"})
+    return rows[0] if rows else None
+
+
+def create_analysis_report(data: dict):
+    rows = _req("POST", "analysis_reports", json_body=data, prefer="return=representation")
+    return rows[0] if rows else None
+
+
+def update_analysis_report(rid: int, patch: dict):
+    rows = _req("PATCH", "analysis_reports", params={"id": f"eq.{int(rid)}"}, json_body=patch, prefer="return=representation")
+    return rows[0] if rows else None
+
+
+def delete_analysis_report(rid: int):
+    _req("DELETE", "analysis_reports", params={"id": f"eq.{int(rid)}"}, prefer="return=minimal")
+
+
+def purge_expired_analysis_reports(user_id: int, now_epoch: int):
+    """임시 보관(매물 미연결)이면서 만료 시각을 지난 리포트를 자동 정리한다."""
+    _req(
+        "DELETE",
+        "analysis_reports",
+        params={
+            "user_id": f"eq.{int(user_id)}",
+            "listing_id": "is.null",
+            "expires_at": f"lt.{int(now_epoch)}",
+        },
+        prefer="return=minimal",
+    )
+
+
 def count_user_listings(uid: int) -> int:
     rows = _req("GET", "listings", params={"select": "id", "owner_user_id": f"eq.{int(uid)}"})
     return len(rows or [])
@@ -517,6 +559,10 @@ def count_user_listings(uid: int) -> int:
 
 def delete_user(uid: int):
     revoke_user_sessions(uid)
+    try:
+        _req("DELETE", "analysis_reports", params={"user_id": f"eq.{int(uid)}"}, prefer="return=minimal")
+    except Exception:
+        pass
     _req("DELETE", "users", params={"id": f"eq.{int(uid)}"}, prefer="return=minimal")
 
 
