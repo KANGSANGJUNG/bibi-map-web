@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>비비 매물관리 · 관리자 콘솔</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.28.2">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.28.2">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.28.2">
-<link rel="manifest" href="/manifest.json?v=2026.12.28.2">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.28.3">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.28.3">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.28.3">
+<link rel="manifest" href="/manifest.json?v=2026.12.28.3">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <script>
@@ -20,6 +20,7 @@
   } catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
 })();
 </script>
+<link rel="stylesheet" href="/common_modal.css?v=2026.12.28.3">
 <style>
   :root {
     --bg: #0b1120; --panel: #111827; --card: #172033; --border: #263248;
@@ -117,6 +118,10 @@
   }
   .modal-bg.open { display: flex; }
   .modal-bg img { max-width: 92vw; max-height: 86vh; border-radius: 10px; border: 1px solid var(--border); }
+  /* [2026.12.28.3] 이미지 미리보기 — 우측 상단 통일 × 버튼(common_modal.css .modal-x-btn)으로만 닫힘 */
+  #imgModal { position: fixed; }
+  #imgModal .modal-x-btn { position: absolute; top: 14px; right: 14px; z-index: 2; background: rgba(15, 23, 42, .78); color: #fff; border-color: rgba(255, 255, 255, .38); }
+  #imgModal .modal-x-btn:hover { background: rgba(15, 23, 42, .95); color: #fff; }
   .toast {
     position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
     background: #0f172a; color: #fff; border: 1px solid #334155; padding: 9px 16px;
@@ -133,7 +138,7 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <img class="brand-logo" src="/icons/logo.png?v=2026.12.28.2" alt="비비맵" width="28" height="28">
+    <img class="brand-logo" src="/icons/logo.png?v=2026.12.28.3" alt="비비맵" width="28" height="28">
     <span>비비 매물관리</span>
     <span class="badge-admin">관리자</span>
   </div>
@@ -147,25 +152,19 @@
   <div class="empty">관리자 권한 확인 중…</div>
 </div>
 
-<div class="modal-bg" id="imgModal">
+<div class="modal-bg" id="imgModal" role="dialog" aria-modal="true" aria-label="이미지 미리보기">
   <img id="imgPreview" alt="명함/이미지 미리보기">
+  <button type="button" class="modal-x-btn" id="closeImgModal" aria-label="닫기" title="닫기">×</button>
 </div>
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
 <script>
-/* [2026.12.28.1] 이미지 미리보기 배경 클릭 닫힘 — pointerdown·mousedown·click 이 모두 배경 자체일 때만 닫는다 */
+/* [2026.12.28.3] 이미지 미리보기는 배경 클릭 · Esc 로 닫지 않는다 — 우측 상단 × 버튼으로만 닫힘 */
 (function () {
   var el = document.getElementById("imgModal");
-  if (!el) return;
-  var downOnBackdrop = false;
-  el.addEventListener("pointerdown", function (e) { downOnBackdrop = (e.target === el); }, true);
-  el.addEventListener("mousedown", function (e) { downOnBackdrop = (e.target === el); }, true);
-  el.addEventListener("click", function (e) {
-    if (e.target !== el || !downOnBackdrop) return;
-    downOnBackdrop = false;
-    el.classList.remove("open");
-  });
+  var btn = document.getElementById("closeImgModal");
+  if (btn) btn.addEventListener("click", function () { el && el.classList.remove("open"); });
 })();
 </script>
 <script>
@@ -296,19 +295,16 @@ function _bibiDialog(opts) {
     }
     function onKey(ev) {
       if (!ev) return;
-      if (ev.key === "Escape") {
-        if (ev.preventDefault) ev.preventDefault();
-        close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
-      } else if (ev.key === "Enter" && kind === "prompt") {
+      /* [2026.12.28.3] Esc 로는 닫지 않는다 — 버튼(확인/취소)으로만 닫힘. prompt 입력의 Enter 만 허용 */
+      if (ev.key === "Enter" && kind === "prompt") {
         if (ev.preventDefault) ev.preventDefault();
         close(iEl.value);
       }
     }
     bg._bibiKey = onKey;
     try { document.addEventListener("keydown", onKey); } catch (e) {}
-    bg.onclick = function (ev) {
-      if (ev && ev.target === bg) close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
-    };
+    /* [2026.12.28.3] 배경 클릭으로는 닫지 않는다 */
+    bg.onclick = null;
     okBtn.onclick = function () { close(kind === "alert" ? true : (kind === "prompt" ? iEl.value : true)); };
     cancelBtn.onclick = function () { close(kind === "prompt" ? null : false); };
     try {

@@ -398,19 +398,16 @@ function _bibiDialog(opts) {
     }
     function onKey(ev) {
       if (!ev) return;
-      if (ev.key === "Escape") {
-        if (ev.preventDefault) ev.preventDefault();
-        close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
-      } else if (ev.key === "Enter" && kind === "prompt") {
+      /* [2026.12.28.3] Esc 로는 닫지 않는다 — 버튼(확인/취소)으로만 닫힘. prompt 입력의 Enter 만 허용 */
+      if (ev.key === "Enter" && kind === "prompt") {
         if (ev.preventDefault) ev.preventDefault();
         close(iEl.value);
       }
     }
     bg._bibiKey = onKey;
     try { document.addEventListener("keydown", onKey); } catch (e) {}
-    bg.onclick = function (ev) {
-      if (ev && ev.target === bg) close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
-    };
+    /* [2026.12.28.3] 배경 클릭으로는 닫지 않는다 */
+    bg.onclick = null;
     okBtn.onclick = function () { close(kind === "alert" ? true : (kind === "prompt" ? iEl.value : true)); };
     cancelBtn.onclick = function () { close(kind === "prompt" ? null : false); };
     try {
@@ -599,8 +596,8 @@ function fitAllMarkers(list) {
     return;
   }
   if (pts.length === 1) {
+    if (typeof STATE.map.setLevel === "function") STATE.map.setLevel(1, { animate: false });
     STATE.map.setCenter(new kakao.maps.LatLng(pts[0].lat, pts[0].lng));
-    STATE.map.setLevel(1);
     return;
   }
   const bounds = new kakao.maps.LatLngBounds();
@@ -682,8 +679,10 @@ async function focusListing(id) {
   const it = STATE.listings.find(x => x.id === id);
   if (it && it.lat != null && it.lng != null && STATE.map && window.kakao) {
     const pos = new kakao.maps.LatLng(it.lat, it.lng);
+    /* [2026.12.28.3] setBounds로 축소한 상태에서 setCenter → setLevel 순서면 카카오맵 줌 앵커가 엇나가 위치가 튄다.
+       레벨을 먼저(애니메이션 없이) 맞춘 뒤 중심을 옮긴다. */
+    if (typeof STATE.map.setLevel === "function") STATE.map.setLevel(1, { animate: false });
     STATE.map.setCenter(pos);
-    STATE.map.setLevel(1);
     showMarkerInfo(it, pos);
     const topBibi = document.getElementById("btnBibiLinkTop");
     if (topBibi && it.address) topBibi.href = bibiUrl(it.address, it.lat, it.lng);
@@ -899,8 +898,8 @@ async function searchMapAddress(q) {
     updateExtMapLinks(d.address, d.lat, d.lng, d.pnu);
     if (STATE.map && window.kakao) {
       const pos = new kakao.maps.LatLng(d.lat, d.lng);
+      if (typeof STATE.map.setLevel === "function") STATE.map.setLevel(1, { animate: false });
       STATE.map.setCenter(pos);
-      STATE.map.setLevel(1);
       clearSearchPolygons();
       const polys = Array.isArray(d.polygons) ? d.polygons : [];
       polys.forEach(rings => {
@@ -2884,6 +2883,22 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.28.3", date: "2026-12-28", title: "13건 수정 + 공통 모달 CSS 분리 — 추정가 500m 원·매물 선택 위치 튐·PC 팝업 폭 복원·설정 창 고정 높이·배경/Esc 닫힘 금지·통일 × 버튼·따라하기 6개 창·유형 안내 3가지·유형 미확인 숨김·토지 4단 아코디언·추정가 카드 깔끔화", items: [
+    "추정가 탭 지도에 비교사례 반경 500m 점선 원 표시 — 다른 탭으로 이동하면 바로 사라집니다",
+    "매물관리 ‘전체’를 본 뒤 매물을 누를 때 지도 위치가 튀던 버그 수정 — 지도 확대 수준(레벨 1)을 먼저 맞춘 뒤 중심을 옮기도록 순서를 바꿨습니다(focusListing · 모바일 지도 탭 복귀)",
+    "PC 팝업 기본 폭 복원 + 마우스로 96vw까지 늘리기 — 설정·매물 등록·광고문구 680px, 삭제 확인 340px, 계약 해지 400px, 법정서식·사업성 780px, 리포트 980px, 추정가·유형 안내 480px 등 원래 폭으로 돌아왔습니다. 설정 창은 탭(사무소 정보·내 계정·업데이트 이력)을 바꿔도 높이가 그대로이고 안쪽 내용만 스크롤됩니다",
+    "공통 모달 CSS(common_modal.css) 분리 — 매물분석·매물관리·관리자 모두 공통 로드. 모달 기본 틀·고정 헤더/푸터·스크롤·PC 크기조절을 한 곳에서 관리합니다",
+    "모든 팝업(매물분석·매물관리·관리자·리포트·보관함·세금·사업성·설정·매물 등록·법정서식·광고문구·우편번호·로드뷰·비교사례 지도·날짜 선택 등)은 바깥(배경) 클릭과 Esc 키로 닫히지 않습니다 — 헤더 × / 닫기 / 취소 버튼으로만 닫힙니다",
+    "모든 팝업 우측 상단 닫기 버튼을 같은 디자인의 × 버튼(.modal-x-btn · aria-label=닫기)으로 통일 — 작은 폰(360~390px)에서도 36px 정사각 터치 영역으로 누르기 쉽습니다",
+    "‘▶ 따라하기’ 버그 수정: 설정 창에서 누르면 설정 단계 뒤에 매물 등록 따라하기가 이어 붙던 문제 → 이제 그 팝업 안의 입력 단계만 독립 실행하고 끝납니다. 설정(사무소 정보 탭 자동 이동 → 검색 → 선택 → 저장), 매물 등록, 확인·설명서·거래계약서, 분석 리포트, 세금 계산, 사업성 분석 6개 창 모두 실제 입력칸으로 스크롤·포커스 이동하며 다음 단계로 자동 진행합니다. 분석 리포트 창에 ▶ 따라하기 버튼 새로 추가",
+    "‘!’ 부동산 유형 안내 팝업 개편 — 전체 유형 목록과 ‘전체 유형 판별 기준 보기’를 빼고 ① 현재 판정한 유형 ② 이 필지 판정 이유(건축물대장 주용도·층별 용도와 면적 비율·지목·대지면적) ③ 이 필지 자료 근거(실거래·주변 유사거래·추정가·매물 출처와 건수)만 보여 줍니다",
+    "유형 미확인(및 기타 비거래 시설) 필지에서는 추정가·유사거래·매물·사업성 분석·적정 시세 자동 분석을 숨기고 안내 한 줄만 표시합니다 — 토지·건물(건축물대장)·이 필지 직접 실거래는 그대로 보여 줍니다",
+    "건폐율·용적률 건축물대장 미기재 문구를 ‘건축물대장 미기재’로 간결하게 정리했습니다",
+    "토지 탭을 4단 아코디언으로 개편(제목 클릭으로 펼치기/접기): ① 토지대장 정보 ② 공시지가 추이 ③ 토지이용계획(용도지역·지구·구역·건폐율/용적률·신축 가능 규모·행위제한 안내) ④ 토지 등기부 정보(공통 RegistryUI) — 어려운 법령·개발 용어 문구를 쉬운 말로 정리했습니다",
+    "대표 거래·매물가를 토지 탭에서 추정가 탭(주변 비교사례 바로 위)으로 이동 — 상가·건물이 섞인 매매가가 땅값으로 오해되지 않게 했습니다",
+    "추정가 탭 메인 카드 초깔끔화 — 범위(하한~상한)·계산 방식(적산법 등)·긴 ⚠ 경고 배지/박스·토지/건물 분리 추정을 메인에서 빼고 산정 기준(!) 팝업 안으로 옮겼습니다. 메인 순서는 단일 추정가 숫자 + ! → 대표 거래·매물가 → 주변 비교사례입니다",
+    "매물 등록 ‘조회’ 버튼을 누를 때 제목·특징·비공개 메모 자동 초안과 유형 추정이 건너뛰어지던 버그 수정(클릭 이벤트가 인자로 넘어가던 문제) — 따라하기대로 조회 → 가격 → 저장까지 한 번에 완료됩니다"
+  ] },
   { ver: "2026.12.28.2", date: "2026-12-28", title: "부동산 유형(prop_kind) 판별 전수 점검·수정 + 추정가 정확도 개선 — 층별 면적 과반 세분·‘동N가’ 지번/PNU·특수 지목 보류·경고 배지·노후 감가·최근 거래 가중", items: [
     "부동산 유형 판별 전수 점검: ① 층별 주용도를 중복 제거 목록이 아닌 실제 층 면적 가중 과반(50% 초과)으로 판정 — 업무시설·공동주택 건물이 오피스텔/연립·다세대로 제대로 세분(역삼동 719-24, 동교동 159-6, 봉산동 50, 둔산동 1405, 치평동 1238-1, 부전동 394-34)",
     "② 기타용도 문자열에 ‘오피스텔’이 섞여 있으면 무조건 오피스텔로 덮어쓰던 것 수정 — 층별 아파트 과반(중동 1199-4)은 아파트 유지, 건물명이 오피스텔인 혼합 건물(성수동1가 13-163)만 오피스텔",
@@ -3265,8 +3280,9 @@ function switchSettingsTab(tab) {
   if (safe === "updates") renderUpdateHistory();
   const footEl = document.getElementById("settingsModalFoot");
   if (footEl) footEl.style.display = safe === "basic" ? "flex" : "none";
-  const card = document.querySelector("#settingsModal .modal");
-  if (card) card.classList.toggle("upd-fixed", safe === "updates");
+  /* [2026.12.28.3] 설정 창은 탭을 바꿔도 고정 높이를 유지하고 내부 .modal-body 만 스크롤한다(예전 upd-fixed 자동 높이 제거) */
+  const sbody = document.querySelector("#settingsModal .modal-body");
+  if (sbody) sbody.scrollTop = 0;
 }
 function renderAccountTab() {
   const u = STATE.user || {};
@@ -3463,7 +3479,8 @@ document.getElementById("btnAdd").addEventListener("click", () => openAddModal("
 
 document.getElementById("btnSave").addEventListener("click", saveListing);
 document.getElementById("btnDelete").addEventListener("click", deleteListing);
-document.getElementById("btnGeocode").addEventListener("click", geocodeFormAddress);
+/* [2026.12.28.3] 클릭 이벤트 객체가 preserveExisting 인자로 넘어가 제목·특징·비공개 메모 자동 초안과 유형 추정이 건너뛰어지던 버그 수정 */
+document.getElementById("btnGeocode").addEventListener("click", () => geocodeFormAddress());
 document.getElementById("btnSettings").addEventListener("click", openSettingsModal);
 document.getElementById("btnSaveSettings").addEventListener("click", saveSettings);
 document.getElementById("mapAddrForm").addEventListener("submit", e => {
@@ -4905,7 +4922,7 @@ function renderLegalDatePopup() {
       pop.style.position = "fixed"; pop.style.left = `${left}px`; pop.style.top = `${top}px`;
     } catch (e) {}
   }
-  bg.addEventListener("click", ev => { if (ev.target === bg) closeLegalDatePopup(); });
+  /* [2026.12.28.3] 배경 클릭으로는 닫지 않는다 — 날짜 팝업의 `닫기` 버튼으로만 닫힘 */
   pop.querySelectorAll("[data-ldate-nav]").forEach(btn => btn.addEventListener("click", () => {
     const n = btn.dataset.ldateNav;
     if (n === "py") st.y -= 1; else if (n === "ny") st.y += 1;
@@ -4918,8 +4935,9 @@ function renderLegalDatePopup() {
   pop.querySelectorAll("[data-ldate-close]").forEach(btn => btn.addEventListener("click", closeLegalDatePopup));
 }
 document.addEventListener("keydown", e => {
+  /* [2026.12.28.3] Esc 로는 날짜 팝업도 닫지 않는다 — `닫기` 버튼으로만 닫힘 */
   if (e.key === "Escape" && document.getElementById("legalDatePopBg")) {
-    e.preventDefault(); e.stopImmediatePropagation(); closeLegalDatePopup();
+    e.preventDefault(); e.stopImmediatePropagation();
   }
 }, true);
 /* 기존 함수명 호환 — 주소 검색은 카카오 우편번호 모달을 연다. */
@@ -5432,25 +5450,14 @@ document.querySelectorAll("#statusChips .chip").forEach(b => {
 });
 document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => requestCloseModal(b.dataset.close)));
 
-/* [2026.12.27.1] formModal · legalModal · settingsModal 은 배경(오버레이) 클릭으로 닫지 않는다 — 닫기(×) 버튼을 눌렀을 때만 닫힘 (ESC 는 유지) */
-
-/* ESC: 로드뷰 창이 열려 있으면 창만 닫고(로드뷰 모드 유지), 열린 모달이 있으면 가장 위 모달을 닫는다(미저장 변경 시 확인). */
+/* [2026.12.28.3] 모든 모달은 배경 클릭·Esc 로 절대 닫히지 않는다 — 헤더 × / 닫기 / 취소 버튼으로만 닫힘.
+   Esc 는 열린 모달이 있으면 아무것도 닫지 않고, 로드뷰 모드만 해제한다. */
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   const dlg = document.getElementById("bibiDialogBg");
   if (dlg && dlg.classList.contains("open")) return;
-  const rv = document.getElementById("roadviewModal");
-  if (rv && rv.classList.contains("open")) { e.preventDefault(); closeModal("roadviewModal"); return; }
-  const openIds = ["postcodeModal", "deleteConfirmModal", "cancelContractModal", "adModal", "reportModal", "legalModal", "formModal", "settingsModal"];
-  for (let i = 0; i < openIds.length; i++) {
-    const m = document.getElementById(openIds[i]);
-    if (m && m.classList.contains("open")) {
-      e.preventDefault();
-      if (DIRTY_GUARD_MODALS[openIds[i]]) requestCloseModal(openIds[i]);
-      else closeModal(openIds[i]);
-      return;
-    }
-  }
+  const anyOpen = document.querySelector(".modal-bg.open, .modal-bg.show, .modal-backdrop.open, .modal-backdrop.show");
+  if (anyOpen) { e.preventDefault(); return; }
   if (STATE._roadviewOn) { e.preventDefault(); toggleManagerRoadview(false); }
 });
 
@@ -5583,8 +5590,9 @@ document.querySelectorAll("[data-mtab-btn]").forEach(b => {
         if (STATE.activeId) {
           const it = STATE.listings.find(x => x.id === STATE.activeId);
           if (it && it.lat != null && it.lng != null) {
+            /* [2026.12.28.3] 레벨을 먼저 맞추고 중심을 옮긴다(순서가 바뀌면 위치가 튄다) */
+            if (typeof STATE.map.setLevel === "function") STATE.map.setLevel(1, { animate: false });
             STATE.map.setCenter(new kakao.maps.LatLng(it.lat, it.lng));
-            STATE.map.setLevel(1);
             STATE._pendingFitOnShow = false;
             return;
           }

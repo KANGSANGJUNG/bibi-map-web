@@ -1262,20 +1262,10 @@ function closeVaultModal() {
   if (el) el.classList.remove("open");
 }
 
-/* [2026.12.28.1] 배경 클릭 닫힘 가드 — 크기조절 모서리를 잡고 모달 바깥에서 mouseup 해도
-   click 이 배경으로 떨어져 창이 닫히지 않도록, pointerdown·mousedown·click 의 target 이 모두
-   배경 요소 자체였을 때만 닫는다. */
+/* [2026.12.28.3] 배경 클릭 닫힘 제거 — 리포트·보관함 팝업은 바깥을 누르거나 Esc 를 눌러도 닫히지 않는다.
+   반드시 우측 상단 × 버튼(.modal-x-btn)으로만 닫힌다. (기존 bindBackdropGuard 는 호환용 무동작으로 남겨 둠) */
 function bindBackdropGuard(el, onClose) {
-  if (!el) return;
-  var downOnBackdrop = false;
-  el.addEventListener("pointerdown", function (e) { downOnBackdrop = (e.target === el); }, true);
-  el.addEventListener("mousedown", function (e) { downOnBackdrop = (e.target === el); }, true);
-  el.addEventListener("click", function (e) {
-    if (e.target !== el) { return; }
-    if (!downOnBackdrop) { return; }
-    downOnBackdrop = false;
-    onClose();
-  });
+  return;
 }
 
 function ensureDom() {
@@ -1286,11 +1276,12 @@ function ensureDom() {
       '  <div class="modal report-modal rep-modal" id="reportModalCard">' +
       '    <div class="modal-head">' +
       '      <h3 id="reportModalTitle">📊 PPT형 PDF 분석 리포트</h3>' +
-      '      <div style="display:flex;gap:6px;align-items:center;">' +
+      '      <div class="modal-head-actions">' +
+      '        <button type="button" class="btn btn-sm tour-btn" id="btnTourReport" data-tour="report" title="분석 리포트 창 사용법을 단계별로 따라 해 보세요">▶ 따라하기</button>' +
       '        <button type="button" class="btn btn-sm" id="btnReportMax">⤢ 최대화</button>' +
-      '        <button type="button" class="btn btn-sm" id="btnReportClose" data-close="reportModal">닫기</button>' +
-      "      </div>" +
-      "    </div>" +
+      '        <button type="button" class="modal-x-btn" id="btnReportClose" data-close="reportModal" aria-label="닫기" title="닫기">×</button>' +
+      '      </div>' +
+      '    </div>' +
       '    <div class="modal-body" id="reportBody"></div>' +
       '    <div class="modal-foot no-print">' +
       '      <span class="field-hint" id="reportHint" style="margin:0;margin-right:auto;"></span>' +
@@ -1326,8 +1317,8 @@ function ensureDom() {
       '  <div class="modal rep-modal report-vault-modal" id="reportVaultCard">' +
       '    <div class="modal-head">' +
       "      <h3>📁 리포트 보관함</h3>" +
-      '      <div style="display:flex;gap:6px;align-items:center;">' +
-      '        <button type="button" class="btn btn-sm" id="btnVaultClose">닫기</button>' +
+      '      <div class="modal-head-actions">' +
+      '        <button type="button" class="modal-x-btn" id="btnVaultClose" aria-label="닫기" title="닫기">×</button>' +
       "      </div>" +
       "    </div>" +
       '    <div class="modal-body" id="reportVaultBody"></div>' +
@@ -1358,8 +1349,7 @@ function bindEvents() {
   if (storeBtn) storeBtn.addEventListener("click", function () { storeTempReport(); });
   var vClose = document.getElementById("btnVaultClose");
   if (vClose) vClose.addEventListener("click", closeVaultModal);
-  bindBackdropGuard(document.getElementById("reportModal"), closeReportModal);
-  bindBackdropGuard(document.getElementById("reportVaultModal"), closeVaultModal);
+  /* [2026.12.28.3] 배경 클릭 닫힘 없음 — × 버튼으로만 닫힘 */
 }
 
 function configure(host) {

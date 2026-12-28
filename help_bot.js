@@ -8,7 +8,7 @@
   "use strict";
   if (global.HelpBot) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.2";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.3";
 
   var CATS = [
     { key: "valuation", label: "추정가" },
@@ -990,7 +990,7 @@
   "use strict";
   if (global.BibiTour) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.2";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.3";
   var DONE_KEY = { map: "bibi_tour_done_map_v1", manager: "bibi_tour_done_manager_v1" };
   var RESUME_KEY = "bibi_tour_resume_manager_v1";
 
@@ -1124,7 +1124,10 @@
   }
 
   /* ── 단계 정의 — 실제 동작을 하면 done() 이 true 가 되어 자동으로 다음 단계 ── */
-  function settingsSteps() {
+  /* [2026.12.28.3] 설정 창 따라하기 — 공통 핵심 단계(사무소 검색 → 선택 → 저장)만.
+     · 헤더 ▶ 따라하기(설정)는 이 단계만 실행하고 저장 후 깔끔하게 종료한다(set-close·매물 등록 이어붙이기 금지!)
+     · 맨 처음 방문한 메인 따라하기(managerSteps)만 맨 끝에 설정 창 닫기(set-close)를 붙인다 */
+  function settingsCoreSteps() {
     return [
       {
         id: "set-search", sel: "#sOfficeQuery", title: "중개사무소 검색",
@@ -1165,13 +1168,18 @@
           if (S.flags.settingsSaved && S.flags.settingsSavedAt >= S.stepEnteredAt) return true;
           return clickedIn("#btnSaveSettings") && (now() - S.lastClickAt) > 300;
         }
-      },
-      {
-        id: "set-close", sel: '[data-close="settingsModal"]', title: "설정 창 닫기",
-        text: "✕를 눌러 설정 창을 닫아요.",
-        done: function () { return !modalOpen("settingsModal") && (now() - S.stepEnteredAt) > 150; }
       }
     ];
+  }
+
+  function settingsSteps() {
+    return settingsCoreSteps().concat([
+      {
+        id: "set-close", sel: '[data-close="settingsModal"]', title: "설정 창 닫기",
+        text: "×를 눌러 설정 창을 닫아요.",
+        done: function () { return !modalOpen("settingsModal") && (now() - S.stepEnteredAt) > 150; }
+      }
+    ]);
   }
 
   function addSteps() {
@@ -1325,9 +1333,17 @@
     try { var o = modalDoneAll(); o[k] = "1"; lsSet(MODAL_DONE_KEY, JSON.stringify(o)); } catch (e) {}
   }
   function legalActiveTab() {
+    /* [2026.12.28.3] 법정서식 창은 탭 목록(#legalTabs)이 숨겨져 있고 active 클래스도 실제 탭과 무관하므로,
+       창 제목·배지 문구로 거래계약서(contract) / 확인·설명서(disc) 를 먼저 구분한다 */
     try {
+      var lt = String((byId("legalTitle") || {}).textContent || "");
+      var bdg = String((byId("legalTypeBadge") || {}).textContent || "");
+      if (/거래계약서/.test(lt + " " + bdg)) return "contract";
+      if ((byId("legalFormBody") || {}).querySelector && byId("legalFormBody").querySelector('[data-lk="special_terms"]')) return "contract";
+      if (/확인·설명서|확인설명서|별지/.test(lt + " " + bdg)) return "disc";
       var b = document.querySelector("#legalTabs [data-ltab].active");
-      return b ? String(b.getAttribute("data-ltab") || "") : "";
+      if (b) return String(b.getAttribute("data-ltab") || "");
+      return "disc";
     } catch (e) { return ""; }
   }
   function detectModalTour() {
@@ -1343,10 +1359,48 @@
       return null;
     }
     if (modalOpen("formModal")) return "form";
+    if (modalOpen("reportModal")) return "report";
+    if (modalOpen("settingsModal")) return "settings";
     return null;
   }
 
   function modalTourSteps(key) {
+    if (key === "settings") {
+      /* [2026.12.28.3] 설정 모달 전용 따라하기 — 사무소 정보 탭에서 검색 → 선택 → 저장만 하고 종료 */
+      return settingsCoreSteps();
+    }
+    if (key === "report") {
+      /* [2026.12.28.3] 분석 리포트 모달 전용 따라하기 — 대상 선택 → 내용 입력 → 미리보기 */
+      return [
+        {
+          id: "rep-target", sel: '.rep-target-btn[data-rep-target="seller"]', selLabel: "[data-rep-target]",
+          title: "리포트 대상 선택",
+          text: "누구에게 보여 줄 리포트인지 골라 보세요. 예를 들어 매도자를 눌러 봐요.",
+          done: function () { return clickedIn("[data-rep-target]") && (now() - S.lastClickAt) > 200; }
+        },
+        {
+          id: "rep-input", sel: "#reportBody [data-rep-input]", selLabel: "#reportBody [data-rep-input]",
+          title: "리포트에 넣을 내용 입력",
+          text: "희망 매도가 같은 칸을 채워 보세요. 비워 둔 항목은 ‘확인 필요’로 표시돼요.",
+          onEnter: function () { var e = el("#reportBody [data-rep-input]"); S.flags.repInputStart = e ? String(e.value || "") : ""; },
+          done: function () {
+            var e = el("#reportBody [data-rep-input]");
+            if (!e) return false;
+            var v = String(e.value || "").trim();
+            return v.length > 0 && v !== (S.flags.repInputStart || "");
+          }
+        },
+        {
+          id: "rep-build", sel: "#btnReportBuild", title: "미리보기 · PPT 리포트 만들기",
+          text: "PPT 슬라이드(16:9)로 리포트 미리보기를 만들어요.",
+          done: function () {
+            if (clickedIn("#btnReportBuild") && (now() - S.lastClickAt) > 200) return true;
+            var sl = byId("repSlides");
+            return !!(sl && String(sl.innerHTML || "").trim().length > 50);
+          }
+        }
+      ];
+    }
     if (key === "form") {
       return [
         {
@@ -1420,10 +1474,6 @@
             var e = el('#taxModalBody [data-tax-field="saleInput"]');
             return !!(e && String(e.value || "").trim() && String(e.value || "") !== (S.flags.saleInputStart || ""));
           }
-        },
-        {
-          id: "tax-close", sel: "#closeModal", title: "닫기", text: "다 봤으면 ✕로 닫아요.",
-          done: function () { return !modalOpen("infoModal"); }
         }
       ];
     }
@@ -1443,10 +1493,6 @@
           id: "feas-rate", sel: ".fl-rate-row", title: "금리 적용",
           text: "마음에 드는 상품을 누르면 금리가 자동으로 적용돼요.",
           done: function () { return clickedIn(".fl-rate-row") || clickedIn("[data-feasrate-apply]"); }
-        },
-        {
-          id: "feas-close", sel: "#closeModal", title: "닫기", text: "확인했으면 ✕로 닫아요.",
-          done: function () { return !modalOpen("infoModal"); }
         }
       ];
     }
@@ -1991,6 +2037,8 @@
     if (S.active) return false;
     var items = modalTourSteps(key);
     if (!items.length) return false;
+    /* [2026.12.28.3] 설정 모달 따라하기는 항상 `사무소 정보` 탭에서 시작 */
+    if (key === "settings") { try { if (typeof global.switchSettingsTab === "function") global.switchSettingsTab("basic"); } catch (eTab) {} }
     ensureDom(); bind(); ensureResizeObserver();
     clearForceParam();
     S.active = true;
@@ -2017,6 +2065,8 @@
     if (S.active) return;
     var key = detectModalTour();
     if (!key || modalDoneHas(key)) return;
+    /* [2026.12.28.3] 설정·분석 리포트 따라하기는 헤더의 ▶ 따라하기 버튼으로만 시작한다(모달을 열었다는 이유로 자동 시작하지 않음) */
+    if (key === "settings" || key === "report") return;
     if (helpPanelOpen()) return;
     var pg = detectPage();
     /* 첫 방문 메인 투어가 아직 안 끝났으면 메인 투어를 먼저 하도록 양보 */
@@ -2077,10 +2127,17 @@
       var kind = String(b.getAttribute("data-tour") || "");
       if (!kind) return;
       if (S.active) { try { finish(false); } catch (err0) {} }
-      if (kind === "settings") { start({ auto: false, page: "manager" }); return; }
+      if (kind === "settings") {
+        /* [2026.12.28.3] 설정 창 ▶ 따라하기 — 설정 창 안의 입력 단계만 독립 실행(set-close·매물 등록 이어붙이기 금지).
+           다른 탭에 있었으면 사무소 정보 탭으로 자동 이동한다. */
+        try { if (typeof global.switchSettingsTab === "function") global.switchSettingsTab("basic"); } catch (err1) {}
+        try { var o0 = modalDoneAll(); if (o0[kind]) { delete o0[kind]; lsSet(MODAL_DONE_KEY, JSON.stringify(o0)); } } catch (err2) {}
+        startModalTour("settings");
+        return;
+      }
       if (kind === "legal") {
-        var act = document.querySelector("#legalTabs [data-ltab].active");
-        kind = (act && act.getAttribute("data-ltab") === "contract") ? "contract" : "disc";
+        /* [2026.12.28.3] 숨겨진 탭 목록의 active 클래스는 실제 서식과 무관 — 창 제목·배지로 확인·설명서(disc)·거래계약서(contract) 구분 */
+        kind = (legalActiveTab() === "contract") ? "contract" : "disc";
       }
       try {
         var o = modalDoneAll(); if (o[kind]) { delete o[kind]; lsSet(MODAL_DONE_KEY, JSON.stringify(o)); }

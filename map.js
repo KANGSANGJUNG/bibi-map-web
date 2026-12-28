@@ -2027,6 +2027,8 @@ function renderValuationHero(p) {
     </table>
     ${missTxt ? `<div class="vi-note" id="pyeongMissingNote" style="margin-top:4px;color:var(--amber-ink);">표본 없음: ${escapeHtml(missTxt)}</div>` : ""}
     <div class="vi-note" style="margin-top:4px;">※ 기간 = 해당 평형 실거래 전체 기간 · 표본 = 비교사례(추정가에 반영된 최근 거래) 건수</div>` : "";
+  // [2026.12.28.3] 메인 추정가 카드 초깔끔화 — 단일 추정가 숫자 + ! 버튼만.
+  //   범위(신뢰구간) · 계산 방식(적산법 등) · 경고 배지/사유 · 토지/건물 분리 추정은 모두 `산정 기준`(!) 팝업 안에서 상세히 보여 준다.
   return `
     <div class="val-hero">
       <div class="val-hero-top">
@@ -2035,18 +2037,72 @@ function renderValuationHero(p) {
           <button type="button" id="btnValInfoModal" aria-label="추정가 산정 기준 보기" style="width:22px;height:22px;border-radius:999px;border:0;background:transparent;color:var(--accent);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;opacity:.92;transition:transform .12s,opacity .12s;" onmouseover="this.style.transform='scale(1.12)';this.style.opacity='1';" onmouseout="this.style.transform='';this.style.opacity='.92';">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12.5"/><circle cx="12" cy="16" r="0.8" fill="currentColor" stroke="none"/></svg>
           </button>
-          <span class="val-badge" style="margin-left:2px;">${escapeHtml(use.isPyeong ? (curLabel || "평형 선택") : (v.ok ? (v.badge || "추정가") : (use.badge || "참고")))}</span>
         </span>
       </div>
       ${pyeongHtml}
       <div class="val-hero-main">
         <span class="val-hero-amount">약 ${escapeHtml(fmtEokShort(use.est_total))}</span>
-        <span class="val-hero-range">범위 ${escapeHtml(fmtEokShort(use.est_low))} ~ ${escapeHtml(fmtEokShort(use.est_high))}</span>
       </div>
       <div class="val-hero-sub">${escapeHtml(areaTxt)}${isUnitHouse ? ` <span class="val-basis-area">(${escapeHtml(basisAreaTxt)} · 1세대 기준)</span>` : ""}</div>
-      ${renderValuationWarnings(p)}
-      ${renderValuationSplit(use)}
     </div>`;
+}
+
+/* [2026.12.28.3] 이 필지 대표 거래·매물가 — 토지 탭에서 추정가 탭(주변 비교사례 바로 위)으로 이동.
+   상가·건물 포함 전체 매매가라 토지 탭(순수 땅값)에 두면 오해를 살 수 있어 옮겼다. */
+function repPriceCardHtml(p) {
+  if (!p) return "";
+  const pk = String(p.propKind || "");
+  const isUnitHouse = ["아파트", "연립·다세대", "오피스텔"].indexOf(pk) >= 0;
+  const label = isUnitHouse ? `대표 거래·매물가 <small>${escapeHtml(pk)} · 전용면적 기준</small>` : "대표 거래·매물가";
+  return `<div class="info-card rep-price-card" id="repPriceCard" style="padding:10px 12px;">
+    <div class="kv-label">${label}</div>
+    <div class="kv-val" style="color:var(--accent);font-size:15px;">${escapeHtml(p.priceText || "-")}</div>
+  </div>`;
+}
+
+/* [2026.12.28.3] 유형 미확인(또는 기타 비거래 시설) 판별 — 자동 분석(추정가·유사거래·매물·사업성·적정 시세)을 숨긴다.
+   정적 필지가 아직 조회되지 않았거나 불러오는 중일 때는 유형을 숨기지 않는다. */
+function isUnknownKindParcel(p) {
+  if (!p) return false;
+  const pk = String(p.propKind || "");
+  if (pk === "기타") return true;
+  if (pk) return false;
+  return !!(p.tradesMeta || p.valuation || String(p.id || "").indexOf("custom_") === 0);
+}
+function kindUnknownNoticeHtml(p) {
+  const pk = String((p && p.propKind) || "");
+  const msg = pk === "기타"
+    ? "기타 시설(학교 등)은 거래·추정가 자동 분석 대상이 아닙니다."
+    : "부동산 유형을 확인할 수 없어 추정가·유사거래·매물·사업성 자동 분석을 표시하지 않습니다.";
+  return `<div class="info-card kind-unknown-note" id="kindUnknownNotice" style="padding:14px 14px;text-align:center;color:var(--ink-muted);font-size:12.5px;font-weight:700;line-height:1.6;word-break:keep-all;">${escapeHtml(msg)}</div>`;
+}
+
+/* [2026.12.28.3] 토지 탭 4단 아코디언 열림/닫힘 상태 — 필지별로 기억 */
+function landAccState(p) {
+  const key = (p && (p.pnu || p.jibun)) || "";
+  if (!appState.landAcc || appState.landAcc.key !== key) {
+    appState.landAcc = { key: key, open: { ledger: true, jiga: true, plan: true, reg: true } };
+  }
+  return appState.landAcc;
+}
+function bindLandAccEvents(p) {
+  const acc = landAccState(p);
+  document.querySelectorAll("#sidebarBody details.land-acc").forEach(d => {
+    d.addEventListener("toggle", () => {
+      const k = d.dataset.lacc;
+      if (k) acc.open[k] = !!d.open;
+    });
+  });
+  const actBtn = document.getElementById("landOpenActTab");
+  if (actBtn) actBtn.addEventListener("click", () => {
+    const tb = document.querySelector('.d-tab[data-dtab="act"]');
+    if (tb) tb.click();
+  });
+  const bldBtn = document.getElementById("landOpenBldTab");
+  if (bldBtn) bldBtn.addEventListener("click", () => {
+    const tb = document.querySelector('.d-tab[data-dtab="building"]');
+    if (tb) tb.click();
+  });
 }
 
 /* 추정가 산정 기준 팝업 — 카드형 섹션(산식 · 토지 추정 · 건물 추정 · 기준 출처 · 별도 항목), 평↔㎡ 설정에 맞춰 실시간 변환 */
@@ -2199,9 +2255,11 @@ function valInfoHtml(p, useObj, valObj) {
     `);
   }
 
-  // [2026.12.28.2] 신뢰도 경고 카드 — 추정가 카드 배지와 같은 내용을 산정 기준 팝업에서도 자세히 보여 준다
+  // [2026.12.28.2] 신뢰도 경고 카드 — [2026.12.28.3] 메인 카드에서 옮겨 온 경고 배지·사유·범위(신뢰구간)·계산 방식을 팝업 안에서 자세히 보여 준다
   const warnList = (Array.isArray(vv.warnings) && vv.warnings.length) ? vv.warnings : ((Array.isArray(useObj.warnings)) ? useObj.warnings : []);
-  const warnCard = warnList.length ? card("⚠ 추정가 신뢰도 · 주의", warnList.map(w => row(escapeHtml(w.label || "주의"), escapeHtml(w.text || ""))).join("")) : "";
+  const warnCard = warnList.length ? card("⚠ 추정가 신뢰도 · 주의",
+    `<div class="val-warns" style="margin:0 0 6px;">${warnList.map(w => `<span class="val-warn-badge${w.code === "unit_trade" ? " info" : ""}">⚠ ${escapeHtml(w.label || "")}</span>`).join("")}</div>` +
+    warnList.map(w => row(escapeHtml(w.label || "주의"), escapeHtml(w.text || ""))).join("")) : "";
   // [2026.12.26.6] 맨 밑 중복 비교사례 리스트 삭제 — `표본 N건` 요약(기준 출처 카드의 비교 대상)만 유지
   return top + warnCard + calcCard + landCard + bldCard + guideCard + card("📚 기준 출처", srcRows) + card("📌 별도 항목", extraHtml);
 }
@@ -2390,6 +2448,16 @@ function parcelApprovalYear(p) {
 }
 function feasibilityExclusion(p) {
   if (!p) return null;
+  /* [2026.12.28.3] 유형 미확인(기타 비거래 시설)은 사업성 분석을 제공하지 않는다 */
+  if (isUnknownKindParcel(p)) {
+    const pk = String(p.propKind || "");
+    return {
+      kind: "unknown_kind",
+      text: pk === "기타"
+        ? "기타 시설(학교 등)은 사업성 분석 대상이 아닙니다."
+        : "부동산 유형을 확인할 수 없어 사업성 분석을 표시하지 않습니다."
+    };
+  }
   /* [2026.12.27.11] 지목 '도로' 필지는 건축이 불가능해 사업성 분석에서 제외 */
   const jk = String(p.jimok || "").trim();
   if (jk === "도로" || jk === "도" || jk.indexOf("도로") === 0) {
@@ -2484,32 +2552,95 @@ function renderParcelKindRow(p) {
   if (btn) btn.addEventListener("click", () => openPropKindHelpModal(p));
 }
 
+/* [2026.12.28.3] `!` 부동산 유형 안내 팝업 개편 — 전체 유형 목록·`전체 유형 판별 기준 보기` 없이 딱 3가지:
+     ① 현재 판정한 유형 ② 이 필지 판정 이유(주용도·층별 면적 비율·지목 등 실제 수치) ③ 이 필지 자료 근거(실거래·추정가·매물 출처·건수) */
 function propKindGuideHtml(p) {
   const pk = String((p && p.propKind) || "");
   const sh = (typeof shopHouseInfo === "function") ? shopHouseInfo(p) : null;
   const curLabel = propKindLabel(pk);
   const basis = String((p && (p.propKindBasis || (p.tradesMeta && p.tradesMeta.basis))) || "");
-  const rows = PROP_KIND_GUIDE.map(g => {
-    const on = (g.key === pk) || (g.key === "상가주택" && !!sh);
-    return `<div class="pkind-item${on ? " on" : ""}" data-pkind="${escapeHtml(g.key || "unknown")}">
-      <div class="pkind-item-head"><span class="pkind-item-icon" aria-hidden="true">${g.icon}</span><span class="pkind-item-name">${escapeHtml(g.label)}</span>${on ? `<span class="pkind-cur-tag">현재 필지</span>` : ""}</div>
-      <div class="pkind-item-desc"><b>판별</b> ${escapeHtml(g.detect)}</div>
-      <div class="pkind-item-desc"><b>자료</b> ${escapeHtml(g.data)}</div>
+  const rrow = (k, v) => `<div class="pkind-reason"><div class="pkind-reason-k">${k}</div><div class="pkind-reason-v">${v}</div></div>`;
+  const card = (title, body) => `<div class="vi-card"><div class="vi-card-head">${title}</div><div class="vi-card-body">${body}</div></div>`;
+
+  /* ① 현재 판정한 유형 */
+  const curCard = `<div class="pkind-pop-current">
+      <span class="pkind-pop-cur-lbl">① 현재 판정한 유형</span>
+      <b class="pkind-pop-cur-val">${escapeHtml(curLabel)}</b>${sh ? `<span class="pkind-cur-tag">🏪 상가주택</span>` : ""}
+      ${!pk ? `<div class="pkind-pop-basis">판별 자료가 부족해 유형을 단정하지 않았습니다 — 건축물대장 주용도·지목을 확인해 주세요.</div>` : ""}
     </div>`;
-  }).join("");
-  return `
-    <div class="pkind-pop-current">
-      <span class="pkind-pop-cur-lbl">현재 조회 중인 필지의 부동산 유형</span>
-      <b class="pkind-pop-cur-val">${escapeHtml(curLabel)}</b>${sh ? `<span class="pkind-cur-tag">상가주택</span>` : ""}
-      ${basis ? `<div class="pkind-pop-basis">판별 근거: ${escapeHtml(basis)}</div>` : (!pk ? `<div class="pkind-pop-basis">판별 근거가 부족해 유형을 단정하지 않았습니다 — 건축물대장 주용도·지목을 확인해 주세요.</div>` : "")}
-    </div>
-    ${rows}
-    <div class="pkind-pop-foot">부동산 유형은 건축물대장 주용도와 토지이음 지목을 바탕으로 앱이 자동 판별합니다. 같은 필지라도 건축물대장이 바뀌면 유형이 달라질 수 있습니다.</div>`;
+
+  /* ② 이 필지 판정 이유 — 이 필지의 실제 자료 수치만 */
+  const reasonRows = [];
+  if (basis) reasonRows.push(rrow("판별 기준", escapeHtml(basis)));
+  const bUse = String(p.bldgUse || "").trim();
+  if (bUse && !/없음|미등록|^-$/.test(bUse)) reasonRows.push(rrow("건축물대장 주용도", escapeHtml(bUse)));
+  const frows = Array.isArray(p.floorRows) ? p.floorRows : (Array.isArray(p.floors) ? p.floors : []);
+  if (frows.length) {
+    const byUse = {};
+    let tot = 0;
+    frows.forEach(r => {
+      const a = Number(r.area) || 0;
+      const u = String(r.mainPurps || r.etcPurps || r.use || "기타").trim() || "기타";
+      if (a > 0) { byUse[u] = (byUse[u] || 0) + a; tot += a; }
+    });
+    let topTxt = "";
+    if (tot > 0) {
+      const tk = Object.keys(byUse).sort((a, b) => byUse[b] - byUse[a])[0];
+      topTxt = ` · 최다 ${escapeHtml(tk)} ${(byUse[tk] / tot * 100).toFixed(0)}%`;
+    }
+    const flist = frows.slice(0, 8).map(r => {
+      const nm = String(r.flrNoNm || (r.flrNo ? r.flrNo + "층" : "") || "").trim();
+      const use = String(r.mainPurps || r.etcPurps || r.use || "").trim();
+      const a = Number(r.area) || 0;
+      return `${nm}${use ? " " + use : ""}${a > 0 ? ` ${a.toLocaleString(undefined, { maximumFractionDigits: 2 })}㎡` : ""}`.trim();
+    }).filter(Boolean);
+    reasonRows.push(rrow("층별 용도 · 면적", `${frows.length}개 층${topTxt}${flist.length ? `<br><span class="vi-note">${escapeHtml(flist.join(" / "))}</span>` : ""}`));
+  }
+  if (p.jimok) reasonRows.push(rrow("지목", escapeHtml(String(p.jimok))));
+  if (Number(p.landSqm) > 0) reasonRows.push(rrow("대지면적", escapeHtml(fmtArea(p.landSqm))));
+  if (sh) reasonRows.push(rrow("상가주택 구성", `상가 ${escapeHtml(fmtArea(sh.commercial_area_m2))} · 주택 ${escapeHtml(fmtArea(sh.residential_area_m2))}`));
+  if (!reasonRows.length) reasonRows.push(rrow("판정 이유", "건축물대장 주용도·지목 자료가 부족해 유형을 단정하지 않았습니다."));
+
+  /* ③ 이 필지 자료 근거 — 실거래·추정가·매물의 실제 출처와 건수 */
+  const srcRows = [];
+  const tm = p.tradesMeta || {};
+  const exactN = Array.isArray(p.exactTradeItems) ? p.exactTradeItems.length : 0;
+  const simN = Array.isArray(p.similarItems) ? p.similarItems.length : 0;
+  const listN = Array.isArray(p.listingItems) ? p.listingItems.length : 0;
+  if (tm.source || tm.period_text || exactN || simN) {
+    const bits = [];
+    if (tm.source) bits.push(escapeHtml(tm.source));
+    if (tm.period_text) bits.push(escapeHtml(tm.period_text));
+    bits.push(`이 필지 실거래 ${exactN}건`);
+    if (simN) bits.push(`주변 유사거래 ${simN}건${p.similarMeta && p.similarMeta.radius_m ? ` (반경 ${p.similarMeta.radius_m}m)` : ""}`);
+    srcRows.push(rrow("실거래", bits.join(" · ")));
+  }
+  const v = p.valuation || null;
+  if (v) {
+    if (v.ok) {
+      const cc = Number(v.comp_count || 0);
+      srcRows.push(rrow("추정가", `${escapeHtml(v.badge || "추정가 산정")}${cc ? ` · 비교사례 ${cc}건` : ""}${v.comp_radius_m ? ` (반경 ${v.comp_radius_m}m)` : ""}`));
+    } else {
+      srcRows.push(rrow("추정가", `산정 보류${v.reason ? ` — ${escapeHtml(v.reason)}` : ""}`));
+    }
+  }
+  const lm = p.listingMeta || null;
+  if (lm && lm.available) {
+    srcRows.push(rrow("매물", `${escapeHtml(lm.label || "매물")}${lm.total ? ` · 총 ${lm.total}건 중 ${listN}건` : (listN ? ` · ${listN}건` : "")}${lm.source ? ` · ${escapeHtml(lm.source)}` : ""}`));
+  } else if (listN) {
+    srcRows.push(rrow("매물", `${listN}건`));
+  } else {
+    srcRows.push(rrow("매물", "공개 매물 연동 없음 (네이버 부동산·콘마켓 확인)"));
+  }
+  if (!srcRows.length) srcRows.push(rrow("자료", "공개 자료 없음"));
+
+  return curCard +
+    card("② 이 필지 판정 이유", reasonRows.join("")) +
+    card("③ 이 필지 자료 근거", srcRows.join(""));
 }
 
 function openPropKindHelpModal(p) {
   openModal("부동산 유형 안내", propKindGuideHtml(p));
-  appState.modalEscClose = true;
 }
 
 function renderSidebar() {
@@ -2543,6 +2674,11 @@ function renderSidebar() {
   if (body && body.classList && body.classList.toggle) body.classList.toggle("deals-mode", (isDealsTab || isSimilarTab) && hasAptSwitch);
   const heroHtml = renderValuationHero(p);
   if (appState.dtab === "valuation") {
+    if (isUnknownKindParcel(p)) {
+      /* [2026.12.28.3] 유형 미확인(기타 비거래 시설) — 추정가·비교사례 자동 분석 대신 안내 한 줄 */
+      body.innerHTML = kindUnknownNoticeHtml(p);
+      if (typeof clearKakaoSimilarPins === "function") clearKakaoSimilarPins();
+    } else {
     const v = p.valuation || null;
     const use = activeValuation(p);
     const sp = (use && use.split && use.split.ok) ? use.split : null;
@@ -2589,11 +2725,11 @@ function renderSidebar() {
           </div>
         </div>`;
     }).join("");
-    body.innerHTML = heroHtml + `
+    body.innerHTML = heroHtml + repPriceCardHtml(p) + `
       ${comps.length ? `
       <details class="info-card" id="compListDetails" style="padding:10px 12px;">
         <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;font-weight:800;font-size:13px;">
-          <span>비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건</span></span>
+          <span>주변 비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">${comps.length}건</span></span>
           <span style="font-size:11px;color:var(--accent);font-weight:700;">펼쳐보기 ▾</span>
         </summary>
         <div style="display:flex;justify-content:flex-end;margin:8px 0 6px;">
@@ -2675,41 +2811,67 @@ function renderSidebar() {
     if (typeof renderKakaoSimilarPins === "function") {
       renderKakaoSimilarPins(p, compPinItems);
     }
+    }
   } else if (appState.dtab === "land") {
+    /* [2026.12.28.3] 토지 탭 4단 아코디언 개편 — ① 토지대장 정보 ② 공시지가 추이 ③ 토지이용계획 ④ 토지 등기부 정보
+       · 제목을 누르면 펼치기/접기(상태는 필지별로 기억)
+       · `대표 거래·매물가`는 상가·건물 포함 매매가라 추정가 탭(주변 비교사례 바로 위)으로 이동하고 토지 탭에서는 뺄다 */
     const isUnitHouseLand = ["아파트", "연립·다세대", "오피스텔"].indexOf(p.propKind || "") >= 0;
     const jigaTotalWon = (Number(p.officialWon) > 0 && Number(p.landSqm) > 0) ? Number(p.officialWon) * Number(p.landSqm) : 0;
     const jigaTotalTxt = jigaTotalWon > 0 ? fmtWonBig(jigaTotalWon) : "-";
+    const acc = landAccState(p);
+    const accOpen = k => (acc.open[k] !== false ? " open" : "");
+    const landPlanData = (p.pnu && LAND_PLAN.cache[p.pnu]) ? LAND_PLAN.cache[p.pnu] : null;
+    const regAccHtml = isBuildingOnlyRegistry(p)
+      ? `<div class="lp-note">${escapeHtml(p.propKind || "")}은(는) 건물 탭에서 등기부 정보를 확인할 수 있습니다. <button type="button" class="ord-link ext-link-btn" id="landOpenBldTab" style="min-height:28px;padding:0 9px;">건물 탭으로 →</button></div>`
+      : registryQuickBarHtml(p);
     body.innerHTML = `
-      <div class="info-card">
-        <h3>거래 · 공시가격</h3>
-        <div class="kv-grid">
-          <div><div class="kv-label">${isUnitHouseLand ? `최근 실거래가 <small>${escapeHtml(p.propKind || "")} · 전용면적 기준</small>` : "대표 거래·매물가"}</div><div class="kv-val" style="color:var(--accent);">${escapeHtml(p.priceText)}</div></div>
-          <div><div class="kv-label">개별공시지가 ${p.officialYm ? `(${escapeHtml(p.officialYm)})` : ""}</div><div class="kv-val">${fmtOfficial(p.officialPrice, p.officialWon)}</div></div>
-          <div><div class="kv-label">공시지가 기준 총액 <small>대지면적 × 개별공시지가</small></div><div class="kv-val">${escapeHtml(jigaTotalTxt)}</div></div>
+      <details class="info-card land-acc" data-lacc="ledger" id="landAccLedger"${accOpen("ledger")}>
+        <summary class="land-acc-head"><span>토지대장 정보</span><span class="land-acc-caret" aria-hidden="true">▾</span></summary>
+        <div class="land-acc-body">
+          <div class="kv-grid">
+            <div><div class="kv-label">지목</div><div class="kv-val">${escapeHtml(String(p.jimok || "-"))}</div></div>
+            <div><div class="kv-label">대지면적</div><div class="kv-val">${p.landSqm > 0 ? `대지 ${fmtArea(p.landSqm)}` : "-"}</div></div>
+            <div><div class="kv-label">접도 조건</div><div class="kv-val">${escapeHtml(String(p.roadCond || "-"))}</div></div>
+            <div><div class="kv-label">용도지역</div><div class="kv-val">${escapeHtml(String(p.zone || "-"))}</div></div>
+          </div>
+          ${renderLandOwnershipCard(p)}
         </div>
-        ${isUnitHouseLand ? `<div class="lp-note" style="margin-top:6px;">※ ${escapeHtml(p.propKind || "")}은(는) 집합건물이라 추정가는 전용면적 실거래 기준으로 계산합니다. 위 공시지가·공시지가 기준 총액은 대지 전체의 참고치이며 매매가 추정에 쓰지 않습니다.</div>` : ""}
-      </div>
-      <div class="info-card">
-        <div class="jiga-chart-head">
-          <h3>개별공시지가 추이</h3>
-          ${(p.trend && p.trend.length) ? `<div class="jiga-chart-readout"><span class="jcr-year" id="jigaReadoutYear">${escapeHtml((p.trendLabels && p.trendLabels.length === p.trend.length ? p.trendLabels[p.trend.length - 1] : "2026"))}년</span><span class="jcr-val" id="jigaReadoutVal">${escapeHtml(fmtJigaTick(p.trend[p.trend.length - 1]))}</span></div>` : ""}
+      </details>
+      <details class="info-card land-acc" data-lacc="jiga" id="landAccJiga"${accOpen("jiga")}>
+        <summary class="land-acc-head"><span>공시지가 추이</span><span class="land-acc-caret" aria-hidden="true">▾</span></summary>
+        <div class="land-acc-body">
+          <div class="kv-grid">
+            <div><div class="kv-label">개별공시지가${p.officialYm ? ` (${escapeHtml(p.officialYm)})` : ""}</div><div class="kv-val">${fmtOfficial(p.officialPrice, p.officialWon)}</div></div>
+            <div><div class="kv-label">공시지가 기준 땅값 <small>대지면적 × ㎡당 공시지가</small></div><div class="kv-val">${escapeHtml(jigaTotalTxt)}</div></div>
+          </div>
+          ${isUnitHouseLand ? `<div class="lp-note" style="margin-top:6px;">※ ${escapeHtml(p.propKind || "")}은(는) 전용면적 실거래로 매매가를 추정합니다. 위 금액은 대지 전체 땅값 참고치입니다.</div>` : ""}
+          <div class="jiga-chart-head">
+            <h3>연도별 공시지가</h3>
+            ${(p.trend && p.trend.length) ? `<div class="jiga-chart-readout"><span class="jcr-year" id="jigaReadoutYear">${escapeHtml((p.trendLabels && p.trendLabels.length === p.trend.length ? p.trendLabels[p.trend.length - 1] : "2026"))}년</span><span class="jcr-val" id="jigaReadoutVal">${escapeHtml(fmtJigaTick(p.trend[p.trend.length - 1]))}</span></div>` : ""}
+          </div>
+          ${renderChart(p.trend, p.eumUrl, p.trendLabels)}
         </div>
-        ${renderChart(p.trend, p.eumUrl, p.trendLabels)}
-      </div>
-      <div class="info-card">
-        <h3>토지 정보 · 이용계획</h3>
-        <div class="kv-grid">
-          <div><div class="kv-label">대지면적</div><div class="kv-val">${p.landSqm > 0 ? `대지 ${fmtArea(p.landSqm)}` : "-"}</div></div>
-          <div><div class="kv-label">지목</div><div class="kv-val">${p.jimok}</div></div>
-          <div><div class="kv-label">용도지역</div><div class="kv-val">${p.zone}</div></div>
-          <div><div class="kv-label">접도 조건</div><div class="kv-val">${p.roadCond}</div></div>
+      </details>
+      <details class="info-card land-acc" data-lacc="plan" id="landAccPlan"${accOpen("plan")}>
+        <summary class="land-acc-head"><span>토지이용계획</span><span class="land-acc-caret" aria-hidden="true">▾</span></summary>
+        <div class="land-acc-body">
+          ${renderLandPlanSection(p)}
+          ${landPlanData ? renderBuildFeasibilityHtml(p, landPlanData) : ""}
+          <div class="land-acc-act">
+            <span class="lp-note" style="margin:0;">행위제한(건축 가능 시설)은 행위제한 탭에서 자세히 확인할 수 있습니다.</span>
+            <button type="button" class="ord-link ext-link-btn" id="landOpenActTab" style="min-height:30px;">행위제한 보기 →</button>
+          </div>
         </div>
-        ${renderRoadOwnershipNote(p)}
-      </div>
-      ${renderLandOwnershipCard(p)}
-      ${renderLandPlanSection(p)}
-      ${isBuildingOnlyRegistry(p) ? "" : registryQuickBarHtml(p)}
+      </details>
+      <details class="info-card land-acc" data-lacc="reg" id="landAccReg"${accOpen("reg")}>
+        <summary class="land-acc-head"><span>토지 등기부 정보</span><span class="land-acc-caret" aria-hidden="true">▾</span></summary>
+        <div class="land-acc-body">
+          ${regAccHtml}
+        </div>
+      </details>
     `;
+    bindLandAccEvents(p);
     bindLandPlanEvents();
     bindJigaChartEvents();
     bindMapRegistryUI(p);
@@ -2785,7 +2947,7 @@ function renderSidebar() {
       ${renderBuildingHistoryCard(p)}
       ${floorCard}
       ${showRentCross ? renderAptRentCrossHtml(p) : ""}
-      ${(!isCoHouse && p.propKind !== "토지" && p.floorRent && !isVacantLandParcel(p)) ? `
+      ${(!isCoHouse && p.propKind !== "토지" && !isUnknownKindParcel(p) && p.floorRent && !isVacantLandParcel(p)) ? `
       <div class="info-card" id="floorRentCard">
         <h3>층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span></h3>
         ${renderFloorRentHtml(p)}
@@ -2935,6 +3097,14 @@ function renderSidebar() {
     const nearbyItems = p.nearbyItems || [];
     const listingItems = p.listingItems || [];
     const isTrade = appState.dtab !== "listings";
+    /* [2026.12.28.3] 유형 미확인(기타 비거래 시설) — 매물 자동 분석 숨김, 실거래는 이 필지 직접 거래가 있을 때만 유지 */
+    if (isUnknownKindParcel(p) && (!isTrade || !(p.exactTradeItems || []).length)) {
+      body.innerHTML = kindUnknownNoticeHtml(p);
+      if (typeof clearKakaoSimilarPins === "function") clearKakaoSimilarPins();
+      if (typeof clearKakaoDealPins === "function") clearKakaoDealPins();
+      if (typeof syncKakaoRadiusCircle === "function") syncKakaoRadiusCircle(0, p);
+      return;
+    }
     // [2026.12.27.8] 실거래(단지 내 상가)·매물 탭 지도 번호 핀 상태
     let dealPinMode = "";
     let dealPinItems = [];
@@ -3165,6 +3335,11 @@ function renderSidebar() {
   } else if (appState.dtab === "act") {
     renderActTab(body, p);
   } else {
+    if (isUnknownKindParcel(p)) {
+      /* [2026.12.28.3] 유형 미확인(기타 비거래 시설) — 유사거래 자동 분석 대신 안내 한 줄 */
+      body.innerHTML = kindUnknownNoticeHtml(p);
+      if (typeof clearKakaoSimilarPins === "function") clearKakaoSimilarPins();
+    } else {
     const propKind = p.propKind || "";
     const kindLabel = propKindLabel(propKind);
     const aptCom = p.aptCommercial || null;
@@ -3380,6 +3555,7 @@ function renderSidebar() {
       renderKakaoSimilarPins(p, shown);
     }
     }
+    }
   }
   if (appState.dtab !== "similar" && appState.dtab !== "valuation" && typeof clearKakaoSimilarPins === "function") {
     clearKakaoSimilarPins();
@@ -3470,8 +3646,8 @@ function renderLedgerCompare(p, lim) {
   const bcrTxt = (f.bcr && f.bcr !== "-") ? f.bcr : "";
   const farTxt = (f.far && f.far !== "-") ? f.far : "";
   if (!bcrTxt && !farTxt) {
-    const why = (p.hasLedger === false) ? "건축물대장 미조회(건축물대장 없음)" : "건축물대장 미기재(0으로 조회)";
-    return `<div class="lp-note" style="margin-top:6px;"><strong style="color:var(--ink);">건축물대장 실제</strong> 건폐율·용적률 ${why} — 상한과 비교할 실제 수치가 없습니다.</div>`;
+    /* [2026.12.28.3] 장항한 미기재 문구 → `건축물대장 미기재`로 간략화 */
+    return `<div class="lp-note" style="margin-top:6px;"><strong style="color:var(--ink);">건축물대장 실제</strong> 건폐율·용적률 — 건축물대장 미기재</div>`;
   }
   const pctOf = (txt, cap) => {
     const v = parseFloat(String(txt).replace(/[^\d.]/g, ""));
@@ -3629,25 +3805,25 @@ function renderLandPlanCards(p, d) {
 
   const marksHtml = `
     <div class="info-card" id="landMarksCard">
-      <h3>토지이용계획 · 지역·지구등 <span style="font-weight:700;color:var(--accent);">${useOn.length + otherLaws.length + ezItems.length}건</span></h3>
-      <div class="lp-sub-title" style="margin-top:2px;">「국토의 계획 및 이용에 관한 법률」에 따른 지역·지구등 <span class="lp-src">${useOn.length}건</span></div>
+      <h3>지역 · 지구 · 구역 <span style="font-weight:700;color:var(--accent);">${useOn.length + otherLaws.length + ezItems.length}건</span></h3>
+      <div class="lp-sub-title" style="margin-top:2px;">국토계획법상 지역·지구 등 <span class="lp-src">${useOn.length}건</span></div>
       <div class="lp-badges">${useOn.length ? useOn.map(lpMarkBadge).join("") : `<span class="lp-note" style="margin-top:0;">표시된 항목 없음</span>`}</div>
-      <div class="lp-sub-title">다른 법령 등에 따른 지역·지구등 <span class="lp-src">${otherLaws.length}건</span></div>
+      <div class="lp-sub-title">다른 법령의 지역·지구 등 <span class="lp-src">${otherLaws.length}건</span></div>
       <div class="lp-badges">${otherLaws.length ? otherLaws.map(lpMarkBadge).join("") : `<span class="lp-note" style="margin-top:0;">지정된 지역·지구 없음</span>`}</div>
-      <div class="lp-sub-title">「토지이용규제 기본법 시행령」 제9조제4항 각 호 사항 <span class="lp-src">${ezItems.length}건</span></div>
+      <div class="lp-sub-title">토지이용 규제 사항 <span class="lp-src">${ezItems.length}건</span></div>
       <div class="lp-badges">${ezItems.length ? ezItems.map(lpMarkBadge).join("") : `<span class="lp-note" style="margin-top:0;">해당 사항 없음</span>`}</div>
     </div>`;
 
   return `
     <div class="info-card" id="landLimitCard">
-      <h3>토지이용계획 상세 · 건폐율·용적률 <span style="font-weight:700;color:var(--accent);">법제처 연동</span></h3>
+      <h3>용도지역 · 건폐율 · 용적률</h3>
       <div class="lp-note" style="margin-top:0;">용도지역: <strong style="color:var(--ink);">${escapeHtml(lim.zone || d.zone || p.zone || "확인 안 됨")}</strong></div>
       ${limitInner}
     </div>
     ${marksHtml}
     <div class="lp-foot">
       <button type="button" class="ord-link ext-link-btn" data-ext-url="${escapeHtml(d.eum_url || p.eumUrl || "https://www.eum.go.kr/web/ar/lu/luLandDet.jsp")}" data-ext-label="토지이음 토지이용계획 원문">토지이음 토지이용계획 원문 ↗</button>
-      <div class="lp-note">※ 토지이음·지자체 공부는 법적 효력이 없는 참고 자료입니다. 토지이용계획확인서 발급(정부24) 또는 해당 구청 건축과·도시계획과에서 최종 확인하세요. 자료원: 토지이음(eum.go.kr) · 법제처 OPEN LAW MCP(law.go.kr)</div>
+      <div class="lp-note">※ 참고 자료입니다. 최종 내용은 토지이용계획확인서(정부24) 또는 관할 구청에서 확인하세요. 출처: 토지이음 · 법제처</div>
     </div>`;
 }
 
@@ -3667,18 +3843,17 @@ function renderLandOwnershipCard(p) {
   const roadTxt = (ro && ro.text) ? `<div class="lp-owner-road">${escapeHtml(ro.text)}</div>` : "";
   const footNote = `<div class="lp-note">※ 참고용이며 실제 소유권은 등기부로 확인하세요.</div>`;
   if (!o || !o.available) {
+    /* [2026.12.28.3] 서버·API 용어를 빼고 쉬운 안내만 남겼다 */
     const reasonMap = {
-      no_key: "서버에 브이월드 인증키(VWORLD_API_KEY)가 없어 토지소유정보를 조회하지 못했습니다.",
-      timeout: "브이월드 토지소유정보 응답이 늦어 시간 초과되었습니다.",
-      empty: "이 필지의 토지소유정보가 브이월드에 등록되어 있지 않습니다.",
-      no_pnu: "필지번호(PNU)를 확인하지 못해 토지소유정보를 조회하지 못했습니다.",
+      no_key: "지금은 토지소유정보를 불러올 수 없습니다.",
+      timeout: "응답이 늦어 토지소유정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      empty: "이 필지의 토지소유정보가 등록되어 있지 않습니다.",
+      no_pnu: "필지번호를 확인하지 못해 토지소유정보를 불러오지 못했습니다.",
     };
     const reason = (o && o.reason) || "";
-    const msg = reasonMap[reason] || ((o && o.reason && String(o.reason).indexOf("http_") === 0 || String(reason).indexOf("api_") === 0)
-      ? "브이월드 토지소유정보를 불러오지 못했습니다. 잠시 후 ↻ 새로고침으로 다시 시도해 보세요."
-      : (reason ? "토지소유정보를 불러오지 못했습니다." : "토지소유정보가 없습니다."));
+    const msg = reasonMap[reason] || "토지소유정보를 불러오지 못했습니다.";
     return `<div class="info-card" id="landOwnCard">
-      <h3>토지소유정보 <small>국토교통부 토지소유정보</small></h3>
+      <h3>소유 정보</h3>
       <div class="lp-owner-empty">${escapeHtml(msg)}</div>
       ${roadTxt}
       ${footNote}
@@ -3694,7 +3869,7 @@ function renderLandOwnershipCard(p) {
   const resdnc = o["거주지구분"] || "-";
   const etc = [o["대장구분"], o["지목"]].filter(Boolean).join(" · ");
   return `<div class="info-card" id="landOwnCard">
-    <h3>토지소유정보 <small>국토교통부 · 브이월드</small></h3>
+    <h3>소유 정보</h3>
     <div class="kv-grid">
       <div><div class="kv-label">소유구분</div><div class="kv-val">${escapeHtml(ownerKind)} <span class="owner-badge ${cls}">${badge}</span></div></div>
       <div><div class="kv-label">소유권 변동일자</div><div class="kv-val">${escapeHtml(chgDate)}</div></div>
@@ -6264,19 +6439,16 @@ function _bibiDialog(opts) {
     }
     function onKey(ev) {
       if (!ev) return;
-      if (ev.key === "Escape") {
-        if (ev.preventDefault) ev.preventDefault();
-        close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
-      } else if (ev.key === "Enter" && kind === "prompt") {
+      /* [2026.12.28.3] Esc 로는 닫지 않는다 — 버튼(확인/취소)으로만 닫힘. prompt 입력의 Enter 만 허용 */
+      if (ev.key === "Enter" && kind === "prompt") {
         if (ev.preventDefault) ev.preventDefault();
         close(iEl.value);
       }
     }
     bg._bibiKey = onKey;
     try { document.addEventListener("keydown", onKey); } catch (e) {}
-    bg.onclick = function (ev) {
-      if (ev && ev.target === bg) close(kind === "alert" ? undefined : (kind === "prompt" ? null : false));
-    };
+    /* [2026.12.28.3] 배경 클릭으로는 닫지 않는다 */
+    bg.onclick = null;
     okBtn.onclick = function () { close(kind === "alert" ? true : (kind === "prompt" ? iEl.value : true)); };
     cancelBtn.onclick = function () { close(kind === "prompt" ? null : false); };
     try {
@@ -7090,26 +7262,8 @@ function openTaxCalcModal(p) {
 
 document.getElementById("closeModal").addEventListener("click", closeInfoModal);
 
-/* [2026.12.28.1] 배경 클릭 닫힘 가드 — 모달 모서리를 드래그해 바깥에서 mouseup 해도 닫히지 않는다.
-   pointerdown·mousedown·click 의 target 이 모두 배경 자체였을 때만 닫는다. */
-function bindBackdropCloseGuard(el, onClose) {
-  if (!el) return;
-  let downOnBackdrop = false;
-  el.addEventListener("pointerdown", (e) => { downOnBackdrop = (e.target === el); }, true);
-  el.addEventListener("mousedown", (e) => { downOnBackdrop = (e.target === el); }, true);
-  el.addEventListener("click", (e) => {
-    if (e.target !== el) return;
-    if (!downOnBackdrop) return;
-    downOnBackdrop = false;
-    onClose();
-  });
-}
-
-bindBackdropCloseGuard(document.getElementById("infoModal"), () => {
-  /* [2026.12.27.14] 사업성 분석 창은 배경 클릭으로 닫히지 않는다 — 닫기(✕) 버튼으로만 닫힘 */
-  if (appState.modalCloseLock) return;
-  closeInfoModal();
-});
+/* [2026.12.28.3] 모든 모달은 배경(바깥) 클릭과 Esc 로 절대 닫히지 않는다 — 헤더 `×` / 닫기 / 취소 버튼으로만 닫힘.
+   (예전에는 바깥을 누르거나 Esc를 누르면 닫히는 모달이 있었다. 닫기 버튼만 허용하도록 일괄 통일) */
 
 /* ── 사직동 내장 타일 지도 뷰어 (외부망·백엔드 없이 동작) ─────────── */
 const MAP_TILES = {
@@ -8394,6 +8548,19 @@ function desiredRadiusMeters(p) {
   const aptCom = p.aptCommercial || null;
   const showAptSwitch = !!(pk === "아파트" && aptCom && aptCom.available);
   const dtab = appState.dtab;
+  /* [2026.12.28.3] 추정가 탭 — 비교사례를 고르는 반경(500m)을 지도에 점선 원으로 표시.
+     comp_radius_m === 500 또는 반경 500m 비교사례이면 500m. 다른 탭으로 이동하면 즉시 제거(0). */
+  if (dtab === "valuation") {
+    if (isUnknownKindParcel(p)) return 0;
+    const use = (typeof activeValuation === "function") ? activeValuation(p) : null;
+    if (!use) return 0;
+    const vv = p.valuation || {};
+    const rm = Number(use.comp_radius_m || vv.comp_radius_m || 0);
+    if (rm === 500) return 500;
+    const hasComps = (Array.isArray(use.comps) ? use.comps.length : 0) > 0;
+    if (!rm && hasComps) return 500;
+    return 0;
+  }
   if (dtab === "listings") {
     if (showAptSwitch && appState.dealAptView === "shop") return 0; // 단지 내 상가 매물(반경 300m)
     const lm = p.listingMeta || null;
@@ -9420,7 +9587,8 @@ let _compMapDownOnBackdrop = false;
   cm.addEventListener("mousedown", e => { _compMapDownOnBackdrop = (e.target === cm); }, true);
 })();
 document.getElementById("compMapModal").addEventListener("click", e => {
-  if (e.target === e.currentTarget) { if (_compMapDownOnBackdrop) closeCompMapModal(); _compMapDownOnBackdrop = false; return; }
+  /* [2026.12.28.3] 배경 클릭으로는 닫지 않는다 — 우측 상단 × 버튼으로만 닫힘 */
+  if (e.target === e.currentTarget) { _compMapDownOnBackdrop = false; return; }
   const hit = e.target && e.target.closest ? e.target.closest("[data-comp-idx]") : null;
   if (hit) {
     const ci = Number(hit.dataset.compIdx);
@@ -9429,22 +9597,14 @@ document.getElementById("compMapModal").addEventListener("click", e => {
   }
 });
 
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && compMap.open) closeCompMapModal();
-});
-
-/* ESC: 로드뷰 창이 열려 있으면 창만 닫고(로드뷰 모드 유지), 창이 없을 때 로드뷰 모드를 해제한다. */
+/* [2026.12.28.3] Esc 로는 어떤 모달도 닫히지 않는다 — 로드뷰 모드만 해제 */
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   const dlg = document.getElementById("bibiDialogBg");
   if (dlg && dlg.classList.contains("open")) return;
   const infoModal = document.getElementById("infoModal");
-  if (infoModal && infoModal.classList.contains("open")) {
-    /* [2026.12.27.14] 사업성 분석 창은 Esc 로 닫히지 않는다 — 닫기(✕) 버튼으로만 닫힘 */
-    if (appState.modalCloseLock) return;
-    if (appState.roadviewModalOpen || appState.modalEscClose) { e.preventDefault(); closeInfoModal(); }
-    return;
-  }
+  if (infoModal && infoModal.classList.contains("open")) { e.preventDefault(); return; }
+  if (compMap.open) { e.preventDefault(); return; }
   if (kakaoState.roadviewOn) { e.preventDefault(); toggleKakaoRoadview(false); }
 });
 

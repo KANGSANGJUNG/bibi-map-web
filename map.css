@@ -2395,19 +2395,7 @@ html[data-view-mode="pc"] .modal-card,
   .map-attrib { background: rgba(15, 23, 42, 0.75); color: #CBD5E1; }
 }
 
-/* Modal */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.55);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 14px;
-  z-index: 60;
-}
-
-.modal-backdrop.open { display: flex; }
+/* [2026.12.28.3] Modal 오버레이·카드 기본 틀은 common_modal.css 로 이동 */
 
 .map-ext-bar {
   display: flex;
@@ -2621,18 +2609,7 @@ html[data-view-mode="pc"] .modal-card,
   text-decoration: none;
 }
 
-.modal-card {
-  width: 100%;
-  max-width: 480px;
-  max-height: 84vh;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  background: var(--surface);
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  padding: 18px;
-  box-shadow: var(--shadow);
-}
+/* [2026.12.28.3] .modal-card 기본 틀(480px·고정 헤더/스크롤 본문)은 common_modal.css 로 이동 */
 
 /* 노후 건물 주의 배지 · 유사거래 거래유형 배지 */
 .val-old-badge {
@@ -2818,8 +2795,9 @@ html[data-view-mode="pc"] .modal-card,
 .modal-card.rv-modal.rv-max { position: fixed !important; inset: 10px !important; margin: 0 !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; transform: none !important; }
 /* [2026.12.27.3] 사업성 분석 창 크기 조절 + 최대화/복원 — 로드뷰·법정서식 창과 같은 패턴 */
 /* [2026.12.27.14] 사업성 분석 창 기본 너비 확대(560px → 780px) — 닫기(✕)·최대화·크기조절 유지 */
-.modal-card.feas-modal { width: min(780px, 96vw); max-width: 96vw; height: 82vh; min-width: min(320px, 92vw); min-height: 300px; max-height: 92vh; resize: both; overflow: auto; }
-.modal-card.feas-modal.feas-max { position: fixed !important; inset: 10px !important; margin: 0 !important; width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; transform: none !important; resize: none; overflow: auto; }
+/* [2026.12.28.3] 사업성·세금 창도 헤더 고정·본문(#modalContent)만 스크롤(overflow:hidden) */
+.modal-card.feas-modal { width: min(780px, 96vw); max-width: 96vw; height: 82vh; min-width: min(320px, 92vw); min-height: 300px; max-height: 92vh; resize: both; overflow: hidden; }
+.modal-card.feas-modal.feas-max { position: fixed !important; inset: 10px !important; margin: 0 !important; width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; transform: none !important; resize: none; overflow: hidden; }
 .map-pin-label { display: none; }
 .map-pin:hover .map-pin-label { display: block; }
 .kakao-active-pin .kap-label { display: none; }
@@ -3088,3 +3066,31 @@ html[data-view-mode="pc"] .modal-card,
 .temp-report-banner span { font-weight: 900; text-decoration: underline; text-underline-offset: 2px; }
 .temp-report-banner .temp-report-sub { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--muted, #93a1b5); text-decoration: none; }
 .temp-report-banner.applied { border-style: solid; border-color: #10b981; background: rgba(16, 185, 129, .14); color: #34d399; cursor: default; }
+
+/* ── [2026.12.28.3] ‘!’ 부동산 유형 안내 팝업 — 이 필지 판정 이유·자료 근거 행 ── */
+.pkind-reason { padding: 6px 0; border-bottom: 1px dashed var(--border); }
+.pkind-reason:last-child { border-bottom: 0; }
+.pkind-reason-k { font-size: 11px; font-weight: 700; color: var(--ink-muted); margin-bottom: 2px; }
+.pkind-reason-v { font-size: 12px; font-weight: 700; color: var(--ink); line-height: 1.55; word-break: keep-all; }
+
+/* ── [2026.12.28.3] 토지 탭 4단 아코디언 (토지대장 정보 · 공시지가 추이 · 토지이용계획 · 토지 등기부 정보) ── */
+details.land-acc { padding: 0; }
+details.land-acc > summary.land-acc-head {
+  list-style: none;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 12px; min-height: 44px;
+  font-size: 13px; font-weight: 800; color: var(--heading, var(--ink));
+  border-radius: 12px;
+  -webkit-tap-highlight-color: transparent;
+}
+details.land-acc > summary.land-acc-head::-webkit-details-marker { display: none; }
+details.land-acc > summary.land-acc-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+details.land-acc > summary.land-acc-head .land-acc-caret { font-size: 11px; color: var(--ink-muted); transition: transform .15s; flex-shrink: 0; }
+details.land-acc[open] > summary.land-acc-head .land-acc-caret { transform: rotate(180deg); }
+details.land-acc > .land-acc-body { padding: 0 12px 12px; }
+details.land-acc > summary.land-acc-head + .land-acc-body { border-top: 1px dashed var(--border); padding-top: 10px; }
+details.land-acc .info-card { background: transparent; border: 0; padding: 0; margin: 0 0 8px; border-radius: 0; }
+details.land-acc .land-acc-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+details.land-acc .land-acc-act .lp-note { flex: 1 1 160px; }
+details.land-acc .jiga-chart-head { margin-bottom: 4px; }

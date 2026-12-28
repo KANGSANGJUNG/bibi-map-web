@@ -153,9 +153,9 @@
   .rep-cols { grid-template-columns: 1fr; }
 }
 
-/* [2026.12.28.1] 모든 팝업 모달 마우스 크기조절(PC 화면) — 리포트/보관함 외 공통 모달은 각 페이지 CSS에서 */
+/* [2026.12.28.3] PC 팝업 크기조절·기본 폭은 common_modal.css 로 통합.
+   예전 `.modal-bg .modal { max-width:96vw }` 가 manager.css 의 기본 폭(680·340·400 등)을 전부 덮어쓰던 회귀를 고쳤다.
+   여기에는 공통 모달이 아닌 도움말 패널(hb-panel) 크기조절만 남긴다. */
 @media (min-width: 861px) {
-  .modal-bg .modal { resize: both; min-width: 320px; min-height: 220px; max-width: 96vw; max-height: 94vh; }
-  .modal-backdrop .modal-card { resize: both; min-width: 320px; min-height: 200px; max-width: 96vw; max-height: 94vh; }
   .hb-panel { resize: both; min-width: 300px; min-height: 320px; max-width: calc(100vw - 24px); }
 }

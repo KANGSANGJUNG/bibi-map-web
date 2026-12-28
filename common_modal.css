@@ -1,0 +1,147 @@
+/* ══════════════════════════════════════════════════════════════════════
+ * [2026.12.28.3] common_modal.css — 비비맵 공통 모달 기본 틀
+ *   · 매물분석(index.html) · 매물관리(manager.html) · 관리자(admin.html) 공통 로드
+ *   · 모달 기본 틀 · 고정 헤더/푸터·본문만 스크롤 · 우측 상단 통일 × 닫기 버튼(.modal-x-btn)
+ *   · PC(>=861px) 마우스 크기조절(resize: both) — 기본 폭은 그대로 두고 96vw까지 늘릴 수 있다
+ *   · 배경 클릭 / Esc 로는 어떤 팝업도 닫히지 않는다(각 페이지 JS 에서도 막는다)
+ * ══════════════════════════════════════════════════════════════════════ */
+
+/* ── 오버레이 (매물관리 .modal-bg / 매물분석 .modal-backdrop 공통) ── */
+.modal-bg,
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  z-index: 60;
+}
+.modal-bg.open,
+.modal-backdrop.open { display: flex; }
+
+/* ── 모달 기본 틀 (매물관리 .modal / 매물분석 .modal-card) ── */
+.modal-bg .modal,
+.modal-backdrop .modal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--panel, var(--surface, #ffffff));
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow, 0 24px 60px rgba(0, 0, 0, .45));
+  overflow: hidden;
+  max-width: 96vw;
+}
+/* 기본 폭은 예전 값 그대로 — PC 에서 마우스로 모서리를 끌어 96vw 까지 늘릴 수 있다 */
+.modal-bg .modal { width: 680px; max-height: 92vh; }
+.modal-backdrop .modal-card { width: 480px; max-height: 84vh; }
+.modal-bg .modal.modal-w-sm { width: 340px; }   /* 삭제 확인 */
+.modal-bg .modal.modal-w-md { width: 400px; }   /* 계약 해지 */
+.modal-bg .modal.postcode-modal { width: 560px; max-height: calc(100vh - 24px); }
+
+/* ── 고정 헤더 (끌어서 이동 가능) ── */
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  min-width: 0;
+  cursor: grab;
+  user-select: none;
+  touch-action: pinch-zoom;
+}
+.modal-head:active { cursor: grabbing; }
+.modal-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--heading, var(--ink));
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.modal-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+/* ── 고정 푸터 · 본문만 스크롤 ── */
+.modal-tabs { flex-shrink: 0; }
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 16px 18px;
+}
+.modal-foot {
+  flex-shrink: 0;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── 우측 상단 통일 × 닫기 버튼 ──
+   · 모든 팝업이 같은 디자인(.modal-x-btn · aria-label="닫기")
+   · 작은 폰(360~390px)에서도 누르기 쉽게 36px 정사각 터치 영역 · 줄바꿈/찌그러짐 방지 */
+.modal-x-btn {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-muted, var(--muted, #64748b));
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transition: background .15s, color .15s, border-color .15s, transform .08s;
+}
+.modal-x-btn:hover { background: var(--card-hover, var(--surface-alt)); color: var(--ink); }
+.modal-x-btn:active { transform: scale(.96); }
+.modal-x-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── PC(>=861px) 모든 팝업 마우스 크기조절 — 기본 폭 유지, 최대 96vw 까지 확장 ── */
+@media (min-width: 861px) {
+  .modal-bg .modal,
+  .modal-backdrop .modal-card {
+    resize: both;
+    min-width: 320px;
+    min-height: 220px;
+    max-width: 96vw;
+    max-height: 94vh;
+  }
+  .modal-backdrop .modal-card { min-height: 200px; }
+}
+
+/* ── 설정 창 — 탭(사무소 정보 · 내 계정 · 업데이트 이력) 전환에도 고정 높이, 내부만 스크롤 ── */
+.modal-bg .modal.settings-modal { height: min(84vh, 720px); max-height: 94vh; }
+.modal-bg .modal.settings-modal .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }

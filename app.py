@@ -1862,6 +1862,14 @@ def manager_css():
     return resp
 
 
+# ── [2026.12.28.3] 공통 모달 CSS (매물분석 · 매물관리 · 관리자 공통) ─────────────────────────
+@app.get("/common_modal.css")
+def common_modal_css():
+    resp = make_response(send_from_directory(BASE_DIR, "common_modal.css", mimetype="text/css"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 # ── [2026.12.27.5] 2단계 소스 정리: 인라인 <script> → 외부 JS(map.js · manager.js) ──────
 @app.get("/map.js")
 def map_js():
@@ -8743,6 +8751,13 @@ def _feasibility_exclusion(prop_kind, building, land=None):
         return {"kind": "road", "jimok": jimok, "text": "도로 필지는 건축이 불가능해 사업성 분석 대상에서 제외됩니다."}
     if (prop_kind or "") == "아파트":
         return {"kind": "apartment", "text": "대규모 아파트 단지는 개별 신축 사업성 분석 대상이 아닙니다."}
+    # [2026.12.28.3] 유형 미확인·기타 비거래 시설(학교 등)은 사업성 분석을 제공하지 않는다
+    if (prop_kind or "") in ("", "기타"):
+        return {
+            "kind": "unknown_kind",
+            "text": ("기타 시설(학교 등)은 사업성 분석 대상이 아닙니다." if prop_kind == "기타"
+                     else "부동산 유형을 확인할 수 없어 사업성 분석을 표시하지 않습니다."),
+        }
     b = building or {}
     apr = re.sub(r"\D", "", str(b.get("use_apr_day") or ""))
     try:

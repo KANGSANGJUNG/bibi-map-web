@@ -183,56 +183,8 @@
     border-bottom: 2px solid transparent; cursor: pointer;
   }
   .mobile-tabs button.active { color: var(--accent-text); border-bottom-color: var(--accent-text); }
-  .modal-bg {
-    position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 100;
-    display: none; align-items: center; justify-content: center; padding: 14px;
-  }
-  .modal-bg.open { display: flex; }
-  .modal {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
-    width: 100%; max-width: 680px; max-height: 92vh; display: flex; flex-direction: column;
-    box-shadow: var(--shadow); overflow: hidden;
-  }
-  .modal-head {
-    padding: 13px 18px; border-bottom: 1px solid var(--border);
-    display: flex; align-items: center; justify-content: space-between;
-    cursor: grab; user-select: none; touch-action: pinch-zoom; flex-shrink: 0;
-  }
-  .modal-head:active { cursor: grabbing; }
-  .modal-head h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--heading); }
-  .brand { color: var(--heading); }
-  .card-title { color: var(--heading); }
-  .auth-title { color: var(--heading); }
-  .form-section-title, .sec-heading { color: var(--heading) !important; }
-  .modal-tabs {
-    display: flex; gap: 20px; align-items: center;
-    padding: 0 18px; margin: 0;
-    background: transparent; border-bottom: 1px solid var(--border);
-    flex-shrink: 0;
-  }
-  .modal-tab {
-    flex: 0 0 auto; padding: 11px 2px 10px;
-    border: 0; border-bottom: 2px solid transparent; border-radius: 0;
-    background: transparent; color: var(--muted);
-    font-size: 13.5px; font-weight: 700; cursor: pointer;
-    text-align: center; white-space: nowrap; margin-bottom: -1px;
-    transition: color .15s, border-color .15s;
-  }
-  .modal-tab:hover { color: var(--ink); }
-  .modal-tab.active {
-    background: transparent; color: var(--accent-text);
-    border-bottom-color: var(--accent-text);
-    font-weight: 800;
-    box-shadow: none;
-  }
-  .modal-x-btn {
-    width: 30px; height: 30px; border-radius: 8px;
-    border: 1px solid var(--border); background: transparent;
-    color: var(--muted); font-size: 19px; line-height: 1;
-    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-    transition: background .15s, color .15s;
-  }
-  .modal-x-btn:hover { background: var(--card-hover); color: var(--ink); }
+  /* [2026.12.28.3] 모달 기본 틀·헤더/본문/푸터·× 버튼은 common_modal.css 로 이동. 매물관리 오버레이는 예전처럼 진하게·위에 표시 */
+  .modal-bg { z-index: 100; background: rgba(0,0,0,.62); }
   .prov-badge { display:inline-flex; align-items:center; gap:7px; }
   .prov-ico {
     width:22px; height:22px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center;
@@ -244,11 +196,7 @@
   .acct-v { font-size: 13px; color: var(--ink); font-weight: 800; word-break: break-all; }
   .legal-tabs { display: flex; gap: 2px; flex-wrap: nowrap; align-items: flex-end; overflow-x: auto; scrollbar-width: none; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
   .legal-tabs::-webkit-scrollbar { display: none; }
-  .modal-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
-  .modal-foot {
-    padding: 12px 18px; border-top: 1px solid var(--border);
-    display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
-  }
+  /* [2026.12.28.3] .modal-body · .modal-foot 기본 규칙도 common_modal.css 로 이동 */
   .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .field { display: flex; flex-direction: column; gap: 4px; }
   .field.full { grid-column: 1 / -1; }
@@ -498,10 +446,8 @@
   .upd-lines li::marker { color: var(--accent-text); font-weight: 800; }
   /* 업데이트 이력 — 내용 높이에 맞춘 창 + 최신 20개 스크롤 + 이전 버전 전용 박스 안에서만 스크롤 + 한 번에 한 버전만 열림 */
   /* [2026.12.27.9] PC에서 처음 열었을 때 '이전 이력 더 보기' 버튼이 목록 바로 아래에 붙고 밑에 빈 여백이 남지 않도록 고정 height 86vh → max-height 86vh(내용 맞춤) + 이전 버전 박스 flex-grow 제거 */
-  .modal.upd-fixed { height: auto; max-height: 86vh; }
-  .modal.upd-fixed .modal-body { overflow: hidden; min-height: 0; display: flex; flex-direction: column; padding-bottom: 12px; }
-  .modal.upd-fixed #sTabUpdates { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-  .modal.upd-fixed #updateHistoryBox { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  /* [2026.12.28.3] 설정 창은 탭과 무관하게 고정 높이(common_modal.css .settings-modal) — upd-fixed 자동 높이 규칙 제거 */
+  .modal.settings-modal #sTabUpdates { min-height: 0; }
   .upd-item.latest { flex: 0 0 auto; }
   .upd-lines.latest-scroll { max-height: 26vh; overflow-y: auto; padding-right: 6px; }
   .upd-prev-box { flex: 0 1 auto; min-height: 0; max-height: 44vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 4px 0 0; margin-top: 0; border-top: 1px dashed var(--border); }
@@ -742,7 +688,7 @@
   .ldate-day.sel { background:var(--accent); color:#fff; box-shadow:0 3px 8px rgba(37,99,235,.35); }
   .ldate-foot { display:flex; justify-content:space-between; gap:8px; margin-top:10px; }
   .ldate-foot .btn { flex:1; justify-content:center; padding:7px 10px; }
-  .postcode-modal { width:min(560px,100%); max-height:calc(100vh - 24px); }
+  /* [2026.12.28.3] .modal.postcode-modal 기본 폭 560px 은 common_modal.css 에서 */
   .postcode-modal .modal-body { padding:0; min-height:430px; overflow:auto; background:var(--bg); }
   #postcodeEmbed { width:100%; min-height:430px; }
   @media (max-width: 900px) {
