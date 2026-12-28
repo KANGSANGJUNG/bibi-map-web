@@ -376,7 +376,7 @@
   /* ── 드롭다운 UI ───────────────────────────────────────────── */
   var CSS = [
     ".bibi-lang{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;line-height:1}",
-    ".bibi-lang-btn{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 9px;border:1px solid var(--border,#334155);border-radius:999px;background:var(--surface-alt,var(--card,#172033));color:var(--ink,#f8fafc);font:700 11.5px/1 -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Pretendard','Malgun Gothic',sans-serif;cursor:pointer;white-space:nowrap;flex:0 0 auto;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s}",
+    ".bibi-lang-btn{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 9px;border:1px solid var(--border,#334155);border-radius:999px;background:var(--surface-alt,var(--card,#172033));color:var(--ink,#f8fafc);font:700 11.5px/1 'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;cursor:pointer;white-space:nowrap;flex:0 0 auto;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s}",
     ".bibi-lang-btn:hover{border-color:var(--accent,#2563eb)}",
     ".bibi-lang-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:12px;line-height:0;flex:0 0 auto}",
     ".bibi-lang-flag{display:inline-flex;align-items:center;justify-content:center;width:18px;height:12px;line-height:0;flex:0 0 auto}",
@@ -385,7 +385,7 @@
     ".bibi-lang-caret{font-size:9px;opacity:.75;margin-left:-1px}",
     ".bibi-lang-menu{position:absolute;top:calc(100% + 6px);right:0;min-width:172px;background:var(--panel,#111827);border:1px solid var(--border,#334155);border-radius:10px;padding:4px;box-shadow:0 12px 30px rgba(0,0,0,.35);z-index:4000;display:flex;flex-direction:column;gap:2px}",
     ".bibi-lang-menu[hidden]{display:none}",
-    ".bibi-lang-opt{display:flex;align-items:center;gap:8px;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:var(--ink,#f8fafc);font:600 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Pretendard','Malgun Gothic',sans-serif;cursor:pointer;text-align:left;white-space:nowrap;width:100%}",
+    ".bibi-lang-opt{display:flex;align-items:center;gap:8px;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:var(--ink,#f8fafc);font:600 12.5px/1.2 'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;cursor:pointer;text-align:left;white-space:nowrap;width:100%}",
     ".bibi-lang-opt:hover{background:var(--card-hover,#223047)}",
     ".bibi-lang-opt[aria-selected='true']{color:var(--accent-text,#60a5fa);font-weight:800}",
     ".bibi-lang-check{display:inline-block;width:12px;text-align:center;opacity:0;flex:0 0 auto}",

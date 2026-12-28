@@ -20,7 +20,7 @@
   --amber: #D97706;
   --border: #E2E8F0;
   --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
-  --font-sans: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -2235,7 +2235,7 @@ html[data-view-mode="pc"] .modal-card,
   border: 1px solid rgba(148, 163, 184, 0.55);
   background: rgba(255, 255, 255, 0.88);
   color: #1f2937;
-  font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-size: 10px;
   font-weight: 700;
   line-height: 1.3;
@@ -3107,4 +3107,110 @@ details.land-acc .jiga-chart-head { margin-bottom: 4px; }
 @media (prefers-reduced-motion: reduce) {
   .tab-load-spinner { animation-duration: 2s; }
   .tab-skel-line { animation: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+ * [2026.12.28.5] 행위제한 검색창·필터 고정 + 검색 중 스크롤 튐 방지 + 지우기 버튼
+ * ══════════════════════════════════════════════════════════════════════ */
+#actList { overflow-anchor: none; }
+.act-search-card { padding: 0 !important; }
+.act-search-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+}
+.act-search-wrap { padding-right: 6px; }
+.act-search-wrap input { flex: 1 1 auto; min-width: 0; }
+.act-search-clear {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  margin-left: 4px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+.act-search-clear:hover { color: var(--ink); background: var(--surface-alt); }
+.act-search-card #actList { padding: 0 12px 10px; }
+@media (max-width: 899px) {
+  /* 폰(<900px)에서는 상단 툴바가 sticky 라서 그 바로 아래에 고정한다 */
+  .act-search-sticky { top: var(--tb-sticky-h, 0px); z-index: 24; }
+}
+@media (min-width: 900px) {
+  /* 데스크톱: .sidebar-body 상단 패딩(14px)은 스크롤 컨테이너 내용 영역 안이라 top:0 으로 두면
+     위로 스크롤한 목록이 검색창 위 14px 틈으로 비친다 → 패딩 높이만큼 올려 고정해 틈 없이 덮는다 */
+  .act-search-sticky { top: -14px; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+ * [2026.12.28.5] 대장 요약본 모달 (토지대장·건축물대장 참고용 · A4 인쇄/PDF)
+ * ══════════════════════════════════════════════════════════════════════ */
+.modal-backdrop .modal-card.ledger-modal-card { width: 640px; max-height: 88vh; }
+#ledgerModal .modal-body { font-size: 12.5px; line-height: 1.55; }
+.ledger-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.ledger-btn { white-space: normal; word-break: keep-all; line-height: 1.25; }
+.ledger-no-building { font-size: 11.5px; font-weight: 700; color: var(--ink-muted); line-height: 1.45; word-break: keep-all; }
+.ledger-sheet {
+  background: #fff;
+  color: #111827;
+  border-radius: 10px;
+  padding: 14px 16px 12px;
+  font-family: var(--font-sans);
+}
+.ledger-sheet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-bottom: 2px solid #1e3a5f; padding-bottom: 8px; margin-bottom: 8px; }
+.ledger-sheet-head h2 { margin: 0; font-size: 18px; font-weight: 900; letter-spacing: -0.02em; color: #0f172a; }
+.ledger-sheet-sub { font-size: 11.5px; font-weight: 700; color: #475569; }
+.ledger-disclaimer {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border: 1.5px solid #b45309;
+  border-radius: 8px;
+  background: #fff7ed;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  word-break: keep-all;
+}
+.ledger-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 8px; }
+.ledger-tbl th, .ledger-tbl td { border: 1px solid #cbd5e1; padding: 5px 8px; vertical-align: top; text-align: left; word-break: break-word; font-size: 12px; line-height: 1.5; }
+.ledger-tbl th { width: 32%; background: #f1f5f9; color: #334155; font-weight: 800; }
+.ledger-tbl td { color: #111827; font-weight: 600; }
+.ledger-floors-tbl th { width: auto; }
+.ledger-floors-tbl th.num, .ledger-floors-tbl td.num { text-align: right; white-space: nowrap; }
+.ledger-sec-title { margin: 12px 0 4px; font-size: 13px; font-weight: 900; color: #1e3a5f; padding-bottom: 3px; border-bottom: 1.5px solid #1e3a5f; }
+.ledger-sub-inline { color: #475569; font-weight: 600; }
+.ledger-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; letter-spacing: 0.01em; }
+.ledger-note { margin-top: 8px; font-size: 10.5px; color: #64748b; line-height: 1.5; word-break: keep-all; }
+.ledger-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #64748b; }
+
+/* 인쇄(→ PDF로 저장): 대장 요약본만 A4 세로로 깔끔하게 — 앱 UI·모달 헤더/푸터·버튼은 숨김 */
+@media print {
+  @page { size: A4 portrait; margin: 12mm 11mm; }
+  html.ledger-print-mode, html.ledger-print-mode body { height: auto !important; overflow: visible !important; background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  html.ledger-print-mode body > *:not(#ledgerModal) { display: none !important; }
+  html.ledger-print-mode #ledgerModal { display: block !important; position: static !important; inset: auto !important; padding: 0 !important; background: #fff !important; z-index: auto !important; }
+  html.ledger-print-mode #ledgerModal .modal-card { display: block !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; min-width: 0 !important; min-height: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: #fff !important; overflow: visible !important; resize: none !important; transform: none !important; }
+  html.ledger-print-mode #ledgerModal .modal-head,
+  html.ledger-print-mode #ledgerModal .modal-foot,
+  html.ledger-print-mode #ledgerModal .no-print { display: none !important; }
+  html.ledger-print-mode #ledgerModal .modal-body { display: block !important; overflow: visible !important; padding: 0 !important; max-height: none !important; }
+  html.ledger-print-mode #ledgerModal .ledger-sheet { background: #fff !important; color: #000 !important; padding: 0 !important; border-radius: 0 !important; }
+  html.ledger-print-mode #ledgerModal .ledger-tbl tr { break-inside: avoid; page-break-inside: avoid; }
+  html.ledger-print-mode #ledgerModal .ledger-foot { break-inside: avoid; page-break-inside: avoid; }
+  html.ledger-print-mode #ledgerModal .ledger-tbl th,
+  html.ledger-print-mode #ledgerModal .ledger-disclaimer { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

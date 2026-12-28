@@ -8,7 +8,7 @@
   "use strict";
   if (global.HelpBot) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.4";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.5";
 
   var CATS = [
     { key: "valuation", label: "추정가" },
@@ -990,7 +990,7 @@
   "use strict";
   if (global.BibiTour) return;
 
-  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.4";
+  var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.5";
   var DONE_KEY = { map: "bibi_tour_done_map_v1", manager: "bibi_tour_done_manager_v1" };
   var RESUME_KEY = "bibi_tour_resume_manager_v1";
 

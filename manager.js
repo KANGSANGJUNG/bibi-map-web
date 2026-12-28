@@ -709,7 +709,7 @@ function showMarkerInfo(it, pos) {
   if (STATE.infoWindow) STATE.infoWindow.close();
   const wrap = document.createElement("div");
   wrap.innerHTML = `
-    <div style="padding:10px 12px;min-width:220px;color:#0f172a;font-family:-apple-system,sans-serif;background:#fff;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.26);border:1px solid #cbd5e1;">
+    <div style="padding:10px 12px;min-width:220px;color:#0f172a;font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:#fff;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.26);border:1px solid #cbd5e1;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:2px;">
         <div style="font-size:11px;font-weight:800;color:${STATUS_COLORS[it.status] || "#2563eb"};">${esc(it.status)} · ${esc(it.prop_type)}</div>
         <button type="button" data-close-ov="1" class="parcel-ov-close" aria-label="닫기">×</button>
@@ -856,7 +856,7 @@ function buildParcelPopupHtml(qp) {
       </div>`
     : `<div style="font-size:11px;color:#64748b;margin:4px 0 7px;">아직 등록되지 않은 필지예요.</div>`;
   return `
-    <div style="padding:10px 12px;min-width:215px;color:#0f172a;font-family:-apple-system,sans-serif;background:#fff;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.26);border:1px solid #cbd5e1;">
+    <div style="padding:10px 12px;min-width:215px;color:#0f172a;font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:#fff;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.26);border:1px solid #cbd5e1;">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:2px;">
         <div style="font-size:12.5px;font-weight:800;line-height:1.3;">${esc(qp.address || "선택 필지")}</div>
         <button type="button" data-close-ov="1" class="parcel-ov-close" aria-label="닫기">×</button>
@@ -2883,6 +2883,17 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.28.5", date: "2026-12-28", title: "대장 요약본(토지대장·건축물대장 A4/PDF) + 정부24·세움터 바로 열기 · Pretendard 웹폰트 실연동 · 토지이용계획의 사업성 블록 제거 · 행위제한 검색 스크롤 튐 수정", items: [
+    "토지 탭 ‘토지대장 정보’ 아코디언에 [📄 토지대장 요약본] + [정부24 바로 열기(주소 복사)] 버튼 추가 — 소재지(지번·도로명)·고유번호(PNU)·지목·면적(㎡·평)·용도지역·지구·구역·개별공시지가(최근 연도·변동 추이)·토지소유정보(소유구분·공유인수·소유권 변동일자·원인·거주지구분)를 실데이터로 채운 참고용 A4 요약본을 모달로 보여 주고 [🖨️ 인쇄 / PDF 저장]으로 A4 세로 출력합니다",
+    "건물 탭 ‘건축물 대장 요약’ 카드에 [📄 건축물대장 요약본] + [세움터 바로 열기(주소 복사)] 버튼 추가 — 소재지·건물명·주용도·구조·대지면적·건축면적·연면적(㎡·평)·건폐율·용적률(미기재 시 ‘건축물대장 미기재’)·규모(지상/지하 층수)·세대·가구수·주차대수·사용승인일과 층별 현황 표를 보여 줍니다. 건축물대장이 없는 순수 토지 필지는 요약본 버튼 대신 안내만 표시합니다",
+    "요약본 상단·하단에 ‘참고용 요약본 · 법적 효력 없음 (공적 발급은 정부24·세움터 이용)’ 면책 문구를 눈에 띄게 표시하고, 공통 모달 규칙(배경 클릭·Esc 닫힘 금지, 통일 × 버튼, PC 크기조절)을 따릅니다",
+    "[정부24 바로 열기]/[세움터 바로 열기]를 누르면 필지 지번 주소를 클립보드에 자동 복사(HTTPS clipboard API + 구형 폴백)하고 ‘주소가 복사됐어요. 열린 창에 붙여넣으세요!’ 안내 토스트를 띄운 뒤 정부24 토지(임야)대장 발급 페이지(https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=13100000026)·세움터 건축물대장 발급 페이지(https://www.eais.go.kr/moct/bci/aaa02/BCIAAA02L01)를 새 탭으로 엽니다",
+    "지연 로딩 .19 연동 — 요약본을 열 때 아직 안 불러온 토지·건물 탭 데이터를 ensureParcelTabsLoaded로, 토지 탭은 토지이용계획(ensureLandPlan)까지 자동으로 먼저 불러와 빈 값 없이 채웁니다",
+    "Pretendard 웹폰트 실연동 — Pretendard Variable 동적 서브셋 CDN(cdn.jsdelivr.net · v1.3.9)을 index.html·manager.html·admin.html에 preconnect + stylesheet로 불러오고, map.css·manager.css·help_bot.css·admin.html·i18n.js의 font-family 맨 앞에 'Pretendard Variable', Pretendard를 배치했습니다(고정폭 monospace는 유지)",
+    "토지 탭 ‘토지이용계획’ 아코디언에 잘못 들어가 있던 신축 가능 규모·예상 건축비(사업성 분석) 블록을 제거 — 용도지역·건폐율·용적률·토지이용 규제와 [행위제한 보기 →] 버튼만 깔끔하게 남겼습니다(사업성 분석 팝업에서는 그대로 표시)",
+    "행위제한 탭 시설명 검색 스크롤 튐 수정 — 검색창·필터 영역을 상단 고정(position: sticky)하고 #actList에 overflow-anchor: none과 검색 중 최소 높이를 유지해 글자를 입력·삭제할 때 스크롤이 출렁이지 않습니다. 입력값이 있을 때만 우측 지우기 × 버튼을 보여 주고, 쉼표·공백 다중 검색(예: 학원, 교습소)을 지원합니다",
+    "자산 버전을 2026.12.28.5로 일괄 갱신했습니다"
+  ] },
   { ver: "2026.12.28.4", date: "2026-12-28", title: "탭별 지연 로딩 + 필지별 메모리 캐시 — 추정가 탭 먼저 빠르게 열고 토지·건물·실거래·유사거래·매물·행위제한은 탭을 누를 때 조회", items: [
     "매물분석(/map) 첫 조회를 경량 모드(lazy=1)로 바꿔 추정가 탭에 꼭 필요한 자료(좌표·필지 경계·주소·PNU·부동산 유형·공시지가 1줄·실거래/유사거래 비교사례·추정가·대표 거래·매물가)만 먼저 가져옵니다",
     "토지 탭 상세(토지소유정보·토지이용계획 조례·행위제한)·건물 탭 상세(건축 이력·층별 입점 업체·전유부 호실·상가 적정 시세)·매물 탭(직방 매물)·유사거래 탭(공동주택 전·월세 보강)은 그 탭을 처음 열 때 전용 API(/api/parcel_tab)로 그 탭 데이터만 지연 조회합니다",

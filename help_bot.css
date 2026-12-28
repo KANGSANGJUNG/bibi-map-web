@@ -320,7 +320,7 @@ html[data-theme="dark"] .hb-tour-btn:hover { background: #FCD34D; border-color: 
   --bt-scrim: rgba(8, 15, 28, .64);
   --bt-btn-ink: #ffffff;
   position: fixed; inset: 0; z-index: 1800; pointer-events: none;
-  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
 .bt-root[hidden] { display: none; }
 .bt-root.bt-live { pointer-events: none; }

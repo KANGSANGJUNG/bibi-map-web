@@ -43,7 +43,7 @@
   input:focus::placeholder, textarea:focus::placeholder { color: transparent !important; }
   html, body {
     margin: 0; padding: 0; height: 100%;
-    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+    font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
     background: var(--bg); color: var(--ink);
   }
   .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
@@ -726,7 +726,7 @@
   }
   /* 법정서식 A4 문서 미리보기 / 인쇄 전용 스타일 */
   .lform {
-    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    font-family: 'Pretendard Variable', Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
     color: #111; background: #fff; font-size: 10.5px; line-height: 1.4;
   }
   .lform-tag { font-size: 9px; color: #334155; margin-bottom: 3px; }
