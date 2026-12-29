@@ -2116,6 +2116,8 @@
         var on = card.classList.toggle("deck-max");
         mx.textContent = on ? "⤡ 원래 크기" : "⤢ 최대화";
         if (S.viewer && typeof S.viewer.resize === "function") { try { S.viewer.resize(); } catch (e) {} }
+        /* [2026.12.30.3] 38번 — 모달 최대화/복원 시 미리보기 폭 맞춤·로드뷰 relayout 다시 계산 */
+        try { scheduleDeckPreviewFit(80); } catch (eF) {}
       };
     }
     try { if (typeof global.syncInfoTourBtn === "function") global.syncInfoTourBtn(null); } catch (e) {}
@@ -2143,6 +2145,7 @@
     S.vault = { items: [], loading: false, err: "", onlyPnu: false, loaded: false };
     S.actError = "";
     destroyViewer();
+    try { teardownDeckPreview(); } catch (eTd0) {}
     /* 레지스트리 요약 */
     S.regSummary = null; S.regOwners = [];
     try { var rv = (typeof H.getRegistry === "function" ? H.getRegistry(p) : null); S.regSummary = rv ? (rv.summary || rv) : null; } catch (e) {}
@@ -2202,6 +2205,7 @@
   function onModalClose() {
     S.open = false;
     try { closeDeckFullscreen(); } catch (e) {}
+    try { teardownDeckPreview(); } catch (eTd) {}
     destroyFloorViewer();
     destroyViewer();
     deckPrintCleanup();
@@ -3405,6 +3409,8 @@
     /* [2026.12.29.11] 미수신 필수값 보충 중이면 창 안에 가벼운 안내 한 줄 */
     if (S._dataLoading) inner = '<div class="deck-data-loading" id="deckDataNotice" role="status" aria-live="polite" style="font-size:12px;font-weight:700;color:var(--ink-muted);margin:0 0 8px;padding:6px 10px;border-radius:8px;background:var(--surface-alt,#f1f5f9);">⏳ 데이터 불러오는 중…</div>' + inner;
     root.className = "deck-root";
+    /* [2026.12.30.3] 38번 — 리포트 DOM 을 바꿀 때(다시 그리기·단계 이동) 기존 로드뷰 인스턴스·감시·타이머 정리 */
+    if (S.step === 3 || S._prevStep === 3) { try { teardownDeckPreview(); } catch (eTd) {} }
     root.innerHTML = '<div class="deck-scroll" id="deckScroll">' + inner + '</div><div class="deck-bar no-print" id="deckBar">' + renderBarHtml() + '</div>';
     /* 후처리 — 1단계 보관함, 3D 뷰어, 3단계 미리보기 */
     if (S.step === 1 && S.tab === "vault") {
@@ -3423,6 +3429,11 @@
       else scr.scrollTop = prevScroll;
     }
     S._prevStep = S.step;
+    /* [2026.12.30.3] 38번 — 3단계 미리보기: 폰 폭 맞춤(scale) 계산 + 로드뷰 위젯 마운트 */
+    if (S.step === 3 && S.preview && S.preview.ready) {
+      try { observeDeckPreviewWidth(); } catch (eOb) {}
+      try { scheduleDeckPreviewFit(); } catch (eSc) {}
+    }
   }
 
   /* ── 1단계·공통 클릭/입력 위임 ── */
@@ -3839,7 +3850,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2026.12.30.2";
+      s.src = "/vendor/three.min.js?v=2026.12.30.3";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
@@ -6379,16 +6390,32 @@
   function introPageDef(D, opts) {
     opts = opts || {};
     var mapImg = opts.mapImage || null;
-    var rvImg = opts.roadviewImage || null;
     var addr = esc(D.address || "");
     var mapHtml = mapImg
       ? '<div class="deck-b-img deck-intro-img" data-intro-map="img"><img src="' + mapImg + '" alt="위치 지도"><div class="cap">위치 지도 · ' + addr + ' 주변</div></div>'
       : '<div class="deck-intro-ph" data-intro-map="placeholder"><div class="ph-ico">🗺️</div><div class="ph-t">위치 지도</div><div class="ph-s">' + addr + '<br>지도 이미지를 불러오지 못했습니다.</div></div>';
-    var rvHtml = rvImg
-      ? '<div class="deck-b-img deck-intro-img" data-intro-roadview="img"><img src="' + rvImg + '" alt="물건 외부 사진(로드뷰)"><div class="cap">물건 외부 사진 · 카카오 로드뷰</div></div>'
-      : '<div class="deck-intro-ph" data-intro-roadview="placeholder"><div class="ph-ico">📷</div><div class="ph-t">현장 로드뷰 미제공 필지</div><div class="ph-s">' + addr + ' 주변 도로 로드뷰가 없거나 캡처할 수 없습니다.</div></div>';
+    /* [2026.12.30.3] 38번 — 로드뷰는 캔버스 캡처(CORS 차단) 대신 카카오 로드뷰 위젯을 슬라이드에 직접 마운트한다.
+       좌표가 있으면 위젯 슬롯(로딩 → 성공 또는 '미제공 필지' 폴백)을 넣고, 좌표가 없을 때만 처음부터 폴백을 보여 준다. */
+    var rvPhInner = '<div class="ph-ico">📷</div><div class="ph-t">현장 로드뷰 미제공 필지</div><div class="ph-s">' + addr + ' 주변 도로에 로드뷰가 없습니다.</div>';
+    var rvSlot;
+    if (deckLatLng()) {
+      rvSlot = '<div class="deck-rv-slot" data-intro-roadview="slot" data-rv-state="loading">' +
+        '<div class="deck-b-img deck-intro-img deck-intro-rv" data-intro-roadview="widget">' +
+          '<div class="deck-rv-stage" data-deck-rv-stage="1">' +
+            '<div class="deck-rv-widget" data-deck-roadview-widget="1"></div>' +
+            '<div class="deck-rv-state" data-deck-rv-msg="1">🛣️ 현장 로드뷰를 불러오는 중…</div>' +
+          '</div>' +
+          '<div class="cap">물건 외부 사진 · 카카오 로드뷰</div>' +
+        '</div>' +
+        '<div class="deck-intro-ph" data-intro-roadview="placeholder" hidden>' + rvPhInner + '</div>' +
+      '</div>';
+    } else {
+      rvSlot = '<div class="deck-rv-slot" data-intro-roadview="slot" data-rv-state="none">' +
+        '<div class="deck-intro-ph" data-intro-roadview="placeholder"><div class="ph-ico">📷</div><div class="ph-t">현장 로드뷰 미제공 필지</div><div class="ph-s">' + addr + ' 좌표가 없어 로드뷰를 표시할 수 없습니다.</div></div>' +
+      '</div>';
+    }
     var blocks = [];
-    blocks.push(blkHtml('<div class="deck-intro-grid" data-deck-intro="1">' + mapHtml + rvHtml + '</div>'));
+    blocks.push(blkHtml('<div class="deck-intro-grid" data-deck-intro="1">' + mapHtml + rvSlot + '</div>'));
     var bits = [];
     if (D.propKind) bits.push("유형 " + esc(D.propKind) + " (" + (feasibilityTypeOf(D) === "A" ? "A 토지" : "B 통건물") + ")");
     if (D.landAreaM2 > 0) bits.push("대지 " + comma(D.landAreaM2) + "㎡(" + D.landAreaPyeong + "평)");
@@ -6764,53 +6791,210 @@
       });
     }).catch(function () { return null; });
   }
-  /* 카카오 로드뷰를 화면 밖 컨테이너에 띄워 캔버스를 캡처(data URL). 불가·로드뷰 없음 → null(플레이스홀더 폴백) */
-  function captureRoadviewDataUrl() {
-    return new Promise(function (resolve) {
-      var ll = deckLatLng();
-      var done = false, box = null;
-      var finish = function (val) {
-        if (done) return; done = true;
-        try { if (box && box.parentNode) box.parentNode.removeChild(box); } catch (e) {}
-        resolve(val || null);
-      };
-      if (!ll) { finish(null); return; }
+  /* ── [2026.12.30.3] 38번 — 카카오 로드뷰 위젯을 '01 물건 소개' 슬라이드에 직접 마운트 ──
+     이전 캔버스 캡처(canvas.toDataURL)는 외부 타일 CORS(SecurityError)로 항상 null 이 되어 '현장 로드뷰 미제공 필지'로 떨어졌다.
+     이제 카카오 약관대로 캡처·저장 없이 위젯(new kakao.maps.Roadview)만 표시한다. */
+  var RV_RADII = [150, 300, 600, 1000];
+  function deckRoadviewSlot() {
+    try { return document.querySelector("#deckSlides [data-intro-roadview=\"slot\"]"); } catch (e) { return null; }
+  }
+  function destroyDeckRoadview() {
+    var rv = S._rv;
+    S._rv = null;
+    if (!rv) return;
+    rv.dead = true;
+    try { if (rv.timer) clearTimeout(rv.timer); } catch (e) {}
+    try { if (rv.retry) clearTimeout(rv.retry); } catch (e) {}
+    try { if (rv.ro) rv.ro.disconnect(); } catch (e) {}
+    try { if (rv.widget) rv.widget.innerHTML = ""; } catch (e) {}
+  }
+  function deckRvSetState(slot, state, msg) {
+    if (!slot) return;
+    try { slot.dataset.rvState = state; } catch (e) {}
+    var card = slot.querySelector("[data-intro-roadview=\"widget\"]");
+    var ph = slot.querySelector("[data-intro-roadview=\"placeholder\"]");
+    var msgEl = slot.querySelector("[data-deck-rv-msg=\"1\"]");
+    if (state === "ok") {
+      if (card) card.hidden = false;
+      if (ph) ph.hidden = true;
+      if (msgEl) msgEl.hidden = true;
+    } else if (state === "none") {
+      if (card) card.hidden = true;
+      if (ph) ph.hidden = false;
+      if (msgEl) msgEl.hidden = true;
+    } else {
+      if (card) card.hidden = false;
+      if (ph) ph.hidden = true;
+      if (msgEl) { msgEl.hidden = false; if (msg) msgEl.textContent = msg; }
+    }
+  }
+  function mountDeckRoadview() {
+    if (!S.open || S.step !== 3 || !S.preview || !S.preview.ready) return;
+    var slot = deckRoadviewSlot();
+    if (!slot) return;
+    var widgetEl = slot.querySelector("[data-deck-roadview-widget=\"1\"]");
+    if (!widgetEl) return;
+    if (S._rv && S._rv.widget === widgetEl && !S._rv.dead) {
+      try { if (S._rv.instance && typeof S._rv.instance.relayout === "function") S._rv.instance.relayout(); } catch (e0) {}
+      return;
+    }
+    destroyDeckRoadview();
+    var ll = deckLatLng();
+    if (!ll) { deckRvSetState(slot, "none"); return; }
+    var rvKey = ll.lat + "," + ll.lng;
+    /* 같은 슬롯에서 이미 '없음/오류'로 끝난 좌표는 다시 탐색하지 않는다(재렌더가 아니면 슬롯 자체가 새로 생김) */
+    if (slot.dataset.rvDone === rvKey) return;
+    var markDone = function () { try { slot.dataset.rvDone = rvKey; } catch (eMd) {} };
+    if (!(global.kakao && global.kakao.maps && typeof global.kakao.maps.Roadview === "function" && typeof global.kakao.maps.RoadviewClient === "function")) {
+      markDone();
+      deckRvSetState(slot, "error", "카카오 로드뷰를 불러오지 못했어요. 지도를 불러온 뒤 다시 열어 주세요.");
+      return;
+    }
+    var rv = { dead: false, widget: widgetEl, instance: null, timer: null, retry: null, ro: null, panoId: null, radius: null };
+    S._rv = rv;
+    deckRvSetState(slot, "loading", "🛣️ 현장 로드뷰를 불러오는 중…");
+    var pos, client;
+    try {
+      pos = new kakao.maps.LatLng(ll.lat, ll.lng);
+      client = new kakao.maps.RoadviewClient();
+    } catch (e1) { markDone(); deckRvSetState(slot, "error", "카카오 로드뷰를 불러오지 못했어요."); return; }
+    var alive = function () {
+      return !rv.dead && S._rv === rv && S.open && S.step === 3 && document.body.contains(widgetEl);
+    };
+    var finishErr = function () {
+      if (!alive()) return;
+      if (slot.dataset.rvState !== "loading") return;
+      deckRvSetState(slot, "error", "로드뷰를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.");
+      markDone();
+      destroyDeckRoadview();
+    };
+    rv.timer = setTimeout(function () { finishErr(); }, 9000);
+    var showPano = function (panoId, radius) {
+      try { clearTimeout(rv.timer); } catch (e) {}
+      if (!alive()) return;
+      var inst;
       try {
-        if (!(global.kakao && kakao.maps && typeof kakao.maps.Roadview === "function" && typeof kakao.maps.RoadviewClient === "function")) { finish(null); return; }
-        box = document.createElement("div");
-        box.style.cssText = "position:fixed;left:-10000px;top:0;width:640px;height:400px;overflow:hidden;pointer-events:none;";
-        document.body.appendChild(box);
-        var pos = new kakao.maps.LatLng(ll.lat, ll.lng);
-        var client = new kakao.maps.RoadviewClient();
-        var rv = new kakao.maps.Roadview(box);
-        var grab = function () {
-          try {
-            var canvases = box.querySelectorAll("canvas");
-            for (var ci = 0; ci < canvases.length; ci++) {
-              var cv = canvases[ci];
-              if (cv && cv.width > 0 && cv.height > 0) {
-                try {
-                  var u = cv.toDataURL("image/jpeg", 0.82);
-                  if (u && u.length > 2000) { finish(u); return true; }
-                } catch (eSec) {}
-              }
-            }
-          } catch (e) {}
-          return false;
-        };
-        client.getNearestPanoId(pos, 150, function (panoId) {
-          if (!panoId) { finish(null); return; }
-          try { rv.setPanoId(panoId, pos); } catch (e) { finish(null); return; }
-          var tries = 0;
-          var iv = setInterval(function () {
-            tries += 1;
-            if (grab()) { clearInterval(iv); return; }
-            if (tries >= 9) { clearInterval(iv); finish(null); }
-          }, 260);
+        inst = new kakao.maps.Roadview(widgetEl);
+        rv.instance = inst;
+        rv.panoId = panoId; rv.radius = radius;
+        try {
+          if (global.kakao.maps.event && typeof kakao.maps.event.addListener === "function") {
+            kakao.maps.event.addListener(inst, "init", function () { try { if (typeof inst.relayout === "function") inst.relayout(); } catch (eA) {} });
+            kakao.maps.event.addListener(inst, "panoid_changed", function () { try { if (typeof inst.relayout === "function") inst.relayout(); } catch (eB) {} });
+          }
+        } catch (eEv) {}
+        inst.setPanoId(panoId, pos);
+      } catch (e3) { markDone(); deckRvSetState(slot, "error", "로드뷰를 표시하지 못했어요."); destroyDeckRoadview(); return; }
+      deckRvSetState(slot, "ok");
+      /* 슬라이드 transform: scale() 안에서도 캔버스가 컨테이너 크기에 맞도록 relayout 보정 + 크기 변화 감시 */
+      try {
+        var relayout = function () { try { if (rv.instance && typeof rv.instance.relayout === "function") rv.instance.relayout(); } catch (e) {} };
+        if (global.ResizeObserver) {
+          rv.ro = new ResizeObserver(function () { if (rv.retry) clearTimeout(rv.retry); rv.retry = setTimeout(relayout, 80); });
+          rv.ro.observe(widgetEl);
+        }
+        rv.retry = setTimeout(relayout, 120);
+      } catch (e4) {}
+    };
+    var tryRadius = function (idx) {
+      if (!alive()) return;
+      if (idx >= RV_RADII.length) {
+        try { clearTimeout(rv.timer); } catch (e) {}
+        if (alive()) { deckRvSetState(slot, "none"); markDone(); destroyDeckRoadview(); }
+        return;
+      }
+      var called = false;
+      var guard = setTimeout(function () { if (called) return; called = true; finishErr(); }, 5000);
+      try {
+        client.getNearestPanoId(pos, RV_RADII[idx], function (panoId) {
+          if (called) return; called = true;
+          try { clearTimeout(guard); } catch (e) {}
+          if (!alive()) return;
+          if (panoId) { showPano(panoId, RV_RADII[idx]); return; }
+          tryRadius(idx + 1);
         });
-        setTimeout(function () { finish(null); }, 3400);
-      } catch (e) { finish(null); }
-    });
+      } catch (e2) { try { clearTimeout(guard); } catch (e3) {} finishErr(); }
+    };
+    tryRadius(0);
+  }
+  /* ── [2026.12.30.3] 38번 — 리포트 미리보기(화면 전용) 폰 폭 자동 맞춤 ──
+     슬라이드는 A4 가로 1122×794px 고정. 화면 미리보기에서만 컨테이너 폭에 맞춰 transform: scale() 로 줄이고,
+     래퍼 폭·음수 margin-bottom 으로 가로 스크롤 0 · 세로 간격 정상. 인쇄(@media print)는 CSS !important 로 원본 A4 유지. */
+  var DECK_SLIDE_W = 1122, DECK_SLIDE_H = 794, DECK_SCALE_GAP = 14;
+  function fitDeckSlides() {
+    if (!S.open || S.step !== 3 || !S.preview || !S.preview.ready) return;
+    var scroll = document.getElementById("deckSlidesScroll");
+    var wrap = document.getElementById("deckSlides");
+    if (!scroll || !wrap) return;
+    var cs = null;
+    try { cs = global.getComputedStyle(scroll); } catch (e) {}
+    var padL = cs ? (parseFloat(cs.paddingLeft) || 0) : 0;
+    var padR = cs ? (parseFloat(cs.paddingRight) || 0) : 0;
+    var avail = scroll.clientWidth - padL - padR;
+    if (!(avail > 0)) return;
+    S._fitW = scroll.clientWidth;
+    var scale = (avail >= DECK_SLIDE_W) ? 1 : (Math.floor((avail / DECK_SLIDE_W) * 10000) / 10000);
+    if (!(scale > 0)) scale = 1;
+    if (scale > 1) scale = 1;
+    var slides = wrap.querySelectorAll(".deck-slide");
+    try { wrap.style.setProperty("--deck-scale", String(scale)); } catch (e1) {}
+    if (scale < 1) {
+      wrap.style.width = Math.max(1, Math.floor(DECK_SLIDE_W * scale)) + "px";
+      wrap.style.minWidth = "0";
+      wrap.style.alignItems = "flex-start";
+      wrap.style.gap = DECK_SCALE_GAP + "px";
+    } else {
+      wrap.style.width = "";
+      wrap.style.minWidth = "";
+      wrap.style.alignItems = "";
+      wrap.style.gap = "";
+    }
+    var mb = (scale < 1) ? ((DECK_SLIDE_H * (scale - 1)).toFixed(2) + "px") : "0px";
+    for (var i = 0; i < slides.length; i++) {
+      var sl = slides[i];
+      sl.style.transformOrigin = "top left";
+      sl.style.transform = "scale(" + scale + ")";
+      sl.style.marginBottom = mb;
+    }
+    S._fit = { scale: scale, avail: avail };
+  }
+  function scheduleDeckPreviewFit(delay) {
+    if (!S.open || S.step !== 3) return;
+    try { if (S._fitRaf && global.cancelAnimationFrame) global.cancelAnimationFrame(S._fitRaf); } catch (e) {}
+    try { if (S._fitTimer) clearTimeout(S._fitTimer); } catch (e) {}
+    S._fitRaf = 0;
+    var run = function () {
+      S._fitRaf = 0;
+      try { fitDeckSlides(); } catch (e1) {}
+      try { mountDeckRoadview(); } catch (e2) {}
+    };
+    try {
+      if (global.requestAnimationFrame) S._fitRaf = global.requestAnimationFrame(run);
+      else run();
+    } catch (e3) { run(); }
+    S._fitTimer = setTimeout(run, (delay == null ? 140 : delay));
+  }
+  function observeDeckPreviewWidth() {
+    try {
+      var sc = document.getElementById("deckSlidesScroll");
+      if (S._previewRO) { try { S._previewRO.disconnect(); } catch (e0) {} S._previewRO = null; }
+      if (sc && global.ResizeObserver) {
+        S._previewRO = new ResizeObserver(function () {
+          try {
+            var sc2 = document.getElementById("deckSlidesScroll");
+            if (sc2 && sc2.clientWidth !== S._fitW) scheduleDeckPreviewFit(0);
+          } catch (e1) {}
+        });
+        S._previewRO.observe(sc);
+      }
+    } catch (e) {}
+  }
+  function teardownDeckPreview() {
+    destroyDeckRoadview();
+    try { if (S._previewRO) { S._previewRO.disconnect(); S._previewRO = null; } } catch (e) {}
+    try { if (S._fitRaf && global.cancelAnimationFrame) global.cancelAnimationFrame(S._fitRaf); } catch (e) {}
+    try { if (S._fitTimer) clearTimeout(S._fitTimer); } catch (e) {}
+    S._fitRaf = 0; S._fitTimer = 0; S._fitW = 0; S._fit = null;
   }
   /* 3D 뷰어(현재 S.purpose) 캡처 — 데이터·엔진 준비를 잠깐 기다린 뒤 캡처. 로드뷰·지도와 병행한다 */
   function captureCurrent3D() {
@@ -6862,9 +7046,10 @@
     if (!S.D || !(S.purposes || []).length) return;
     var list = S.purposes.slice();
     var activePurpose = (list.indexOf(S.purpose) >= 0) ? S.purpose : list[0];
-    var mediaP = Promise.all([fetchStaticMapDataUrl(), captureRoadviewDataUrl()]).then(function (a) {
-      return { mapImage: a[0] || null, roadviewImage: a[1] || null };
-    }).catch(function () { return { mapImage: null, roadviewImage: null }; });
+    /* [2026.12.30.3] 38번 — 로드뷰는 캡처하지 않고 슬라이드 렌더 뒤 위젯을 직접 마운트한다(정적 지도만 data URL) */
+    var mediaP = fetchStaticMapDataUrl().then(function (u) {
+      return { mapImage: u || null };
+    }).catch(function () { return { mapImage: null }; });
     var capsP = (function () {
       var acc = {};
       var chain = Promise.resolve(acc);
@@ -6890,7 +7075,7 @@
       render(true);
       try {
         var out = buildDeckSlides(activePurpose, S.inputs[activePurpose] || {}, {
-          purposes: list, caps: caps, mapImage: media.mapImage, roadviewImage: media.roadviewImage,
+          purposes: list, caps: caps, mapImage: media.mapImage,
           activePurpose: activePurpose, askMan: (S.askMan > 0 ? S.askMan : 0),
         });
         S.preview.busy = false; S.preview.ready = true; S.preview.slidesHtml = out.html; S.preview.pages = out.pages;
@@ -6958,6 +7143,13 @@
   /* ── 초기화 ── */
   function init() {
     ensureGlobalBindings();
+    /* [2026.12.30.3] 38번 — 창 리사이즈·기기 회전 시 미리보기 폭 맞춤 재계산 */
+    try {
+      if (global.addEventListener) {
+        global.addEventListener("resize", function () { try { scheduleDeckPreviewFit(0); } catch (e) {} });
+        global.addEventListener("orientationchange", function () { try { setTimeout(function () { scheduleDeckPreviewFit(0); }, 120); } catch (e) {} });
+      }
+    } catch (e) {}
   }
   /* [2026.12.29.5] 10번 — 폰 뒤로가기(popstate)로 전체 보기만 닫히고 분석 모달은 유지.
      common_modal.js 는 DOMContentLoaded 때 popstate 리스너를 등록하므로,
