@@ -462,6 +462,9 @@ function applyTradeData(p, data) {
   if (data.feasibility_excluded !== undefined) p.feasibilityExcluded = data.feasibility_excluded || null;
   if (data.floor_rent !== undefined) p.floorRent = data.floor_rent;
   if (data.valuation) p.valuation = data.valuation;
+  /* [2026.12.29.8] 외부 실거래 타임아웃으로 비교사례 일부가 빠진 부분 응답 — 추정가 보류 카드 · SWR 미저장 */
+  p.partialBlocked = !!data.partial_blocked;
+  p.partialSources = Array.isArray(data.partial_sources) ? data.partial_sources.slice() : [];
   if (data.rent_market !== undefined) p.rentMarket = data.rent_market;
   if (data.building_history !== undefined) p.buildingHistory = data.building_history;
   const exact = (data.exact_trades || []).map(parseTradeItem);
@@ -2031,6 +2034,18 @@ function valuationTrustBadgeHtml(p) {
 
 function renderValuationHero(p) {
   const v = p.valuation;
+  /* [2026.12.29.8] 필수 실거래 비교사례가 지연으로 빠진 경우 — 불완전한 추정가 숫자 대신 보류 안내 + 다시 조회 */
+  if (p && p.partialBlocked) {
+    return `
+      <div class="val-hero val-hero-partial" id="valPartialBlocked">
+        <div class="val-hero-top"><span class="val-hero-title">추정가 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">(참고용)</span></span><span class="val-badge muted" id="valPartialBadge">산정 보류</span></div>
+        <div class="val-hero-sub val-partial-msg" id="valPartialMsg" style="line-height:1.6;word-break:keep-all;">실거래 비교사례 일부가 지연되어 추정가를 보류했어요. [다시 조회]를 눌러 주세요.</div>
+        <div class="val-partial-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <button type="button" class="btn btn-primary" id="btnValPartialRetry" style="flex:0 0 auto;padding:7px 16px;min-height:34px;font-size:12.5px;font-weight:800;cursor:pointer;">다시 조회</button>
+          <span class="vi-note" style="font-size:11px;color:var(--ink-muted);">실거래 응답이 늦어 일부 자료가 빠져 계산하지 않았습니다</span>
+        </div>
+      </div>`;
+  }
   if (!v) {
     return `
       <div class="val-hero">
@@ -3274,7 +3289,7 @@ function renderSidebar() {
   }
   const heroHtml = renderValuationHero(p);
   if (appState.dtab === "valuation") {
-    if (isUnknownKindParcel(p)) {
+    if (isUnknownKindParcel(p) && !p.partialBlocked) {
       /* [2026.12.28.3] 유형 미확인(기타 비거래 시설) — 추정가·비교사례 자동 분석 대신 안내 한 줄 */
       body.innerHTML = kindUnknownNoticeHtml(p);
       if (typeof clearKakaoSimilarPins === "function") clearKakaoSimilarPins();
@@ -3343,6 +3358,16 @@ function renderSidebar() {
         ${compRowsHtml}
       </details>` : ""}
     `;
+    /* [2026.12.29.8] 추정가 보류 카드의 '다시 조회' 버튼 → 같은 주소를 refresh=1 로 강제 재조회 */
+    const partialRetryBtn = document.getElementById("btnValPartialRetry");
+    if (partialRetryBtn) {
+      partialRetryBtn.addEventListener("click", (ev) => {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        const qq = String((p && (p._lookupQ || p.jibun)) || "").trim() || ((document.getElementById("searchInput") || {}).value || "").trim();
+        if (!qq) return;
+        runAddressLookup(qq, false, null, true);
+      });
+    }
     /* [2026.12.28.7] 최근 실거래 카드(·실거래 탭 보기 버튼) 클릭 → 실거래 탭으로 즉시 이동 */
     const repCardEl = document.getElementById("repPriceCard");
     if (repCardEl) {
@@ -6648,7 +6673,12 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
     }
     lookupSettled = true;
     if (data && data.ok && data.place) {
-      _lastLookedUpKey = qKey;
+      /* [2026.12.29.8] partial_blocked(추정가 보류) 응답은 같은 지번 재조회가 막히지 않도록 키를 비운다 — 상단 조회 버튼으로 바로 다시 조회 */
+      if (data.partial_blocked) {
+        _lastLookedUpKey = "";
+      } else {
+        _lastLookedUpKey = qKey;
+      }
       appState.lastLookup = { key: qKey, q: q, data: data };
       if (showCandidates && data.places && data.places.length >= 2) {
         showSearchDropdown(

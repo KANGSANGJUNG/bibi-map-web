@@ -3114,6 +3114,12 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.29.8", date: "2026-12-29", title: ".31 — 엑셀·CSV 매물 불러오기 주소→좌표 병렬 자동 변환·진행률 + 추정가 보류(외부 실거래 타임아웃) 안전장치", items: [
+    "📥 엑셀·CSV 불러오기에서 lat/lng 가 없는 행의 주소를 병렬로 좌표 변환해 지도 핀을 자동으로 채웁니다 — 같은 주소는 1회만 조회(6개 동시 · 건당 3.5초 상한), 좌표를 못 찾아도 매물은 저장하고 '좌표 미확인' 주소를 안내하며, 덮어쓰기 시 좌표 없던 매물을 새 좌표로 갱신합니다",
+    "대량 불러오기는 10건씩 청크로 저장하며 진행률 바와 '좌표 변환 및 저장 중… (20 / 50건 · 좌표 성공 19건)' · 저장 완료/좌표 변환 성공/좌표 미확인/건너뜀 건수를 실시간으로 표시하고, 저장 뒤 지도 핀을 전체 보기로 다시 맞춥니다",
+    "외부 실거래 호출 대기 상한을 2.0초 → 3.5초로 늘리고, 타임아웃으로 비교사례 일부가 빠진 경우 불완전한 추정가를 표시하거나 SWR 캐시에 저장하지 않습니다 — 추정가 탭에 '실거래 비교사례 일부가 지연되어 추정가를 보류했어요. [다시 조회]를 눌러 주세요.' 안내와 다시 조회 버튼을 보여 주며, 같은 지번도 상단 조회 버튼으로 바로 다시 조회할 수 있습니다",
+    "자산 버전을 2026.12.29.8로 일괄 갱신했습니다"
+  ] },
   { ver: "2026.12.29.7", date: "2026-12-29", title: ".30 — 리모델링 · 용도변경 3D 수직증축 뷰어(전/후) + 법적 증축 한도(주택법 시행령 제13조·건축법) + 분석 · 리포트 전수 점검 수정", items: [
     "‘리모델링 · 용도변경’ 2단계에도 ‘철거 · 신축’과 같은 3D 매스 뷰어·⤢ 전체 보기·층별 정보 표·3D 층별 컷어웨이 평면도를 넣었습니다 — 기존 층은 회색, 수직증축 층은 앰버 반투명으로 강조하고 [리모델링 전]·[리모델링 후] 버튼으로 바로 비교합니다",
     "수직증축 층수(0 ~ 법적 상한) 입력칸을 추가했습니다 — 공동주택(아파트·연립·다세대)은 「주택법 시행령」 제13조 제1항(시행 2026. 11. 24., 대통령령 제36860호)에 따라 기존 14층 이하 2개층·15층 이상 3개층까지이고 신축 당시 구조도 보유 체크(제2항)가 필요하며, 상가·단독·다가구·오피스텔 등 일반건물은 「건축법」상 잔여 건폐율·용적률·높이·정북 일조권 사선제한(건축법 시행령 제86조 제1항) 한도 안에서 자동 산출합니다. 상한을 넘겨 입력하면 법적 상한으로 되돌리고, 층수를 바꾸면 3D 매스·층별 표·수리비/증축비·임대수익·예상 가치가 즉시 다시 계산됩니다",
@@ -6613,6 +6619,8 @@ function maybeOpenAddFromQuery() {
  *   파일 선택/드래그 → 서버 파싱(/api/listings/import_parse) → 헤더 자동 매핑(드롭다운 수정·localStorage 기억)
  *   → 미리보기 표(처음 10건 + 총 건수 + 주소 누락 경고) → 중복 옵션(건너뛰기·덮어쓰기·그대로 추가)
  *   → 일괄 저장(/api/listings/bulk_import 최대 500건)
+ *   [2026.12.29.8] 10건씩 청크로 나눠 저장하며 진행률 바 + 실시간 건수 표시,
+ *   서버가 주소→좌표(lat/lng)를 병렬 변환한 결과(성공/미확인)를 요약에 보여 주고 저장 뒤 지도 핀을 다시 맞춘다.
  * ══════════════════════════════════════════════════════════════════════ */
 (function initListingImport() {
   var MAP_KEY = "bibi_import_mapping_v1";
@@ -6640,7 +6648,7 @@ function maybeOpenAddFromQuery() {
     { key: "features", label: "특징/광고문구", aliases: ["특징/광고문구", "특징", "광고문구", "홍보문구", "설명", "특이사항", "메모"] },
     { key: "private_memo", label: "비공개메모", aliases: ["비공개메모", "비공개", "내부메모", "비밀메모"] }
   ];
-  var ST = { file: null, format: "", headers: [], rows: [], total: 0, mapping: [], busy: false, result: null, error: "" };
+  var ST = { file: null, format: "", headers: [], rows: [], total: 0, mapping: [], busy: false, result: null, error: "", progress: null };
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -6881,8 +6889,48 @@ function maybeOpenAddFromQuery() {
     var st = importStats();
     return `<button type="button" class="btn" id="impAgainBtn">다른 파일</button><button type="button" class="btn" id="impCloseBtn">닫기</button><button type="button" class="btn btn-primary" id="impRunBtn"${ST.busy ? " disabled" : ""}>📥 ${st.valid}건 불러오기</button>`;
   }
+  var CHUNK_SIZE = 10;
+  function newProgress(total) {
+    return { total: Number(total) || 0, done: 0, imported: 0, updated: 0, skipped: 0, failed: 0, geocoded: 0, geocodeFailed: 0 };
+  }
+  function progressText(p) {
+    return `좌표 변환 및 저장 중… (${p.done} / ${p.total}건 · 좌표 성공 ${p.geocoded}건)`;
+  }
+  function progressStatsText(p) {
+    return `저장 완료 ${p.done} · 좌표 변환 성공 ${p.geocoded} · 좌표 미확인 ${p.geocodeFailed} · 건너뜀 ${p.skipped}`;
+  }
+  function progressPct(p) {
+    return p.total ? Math.min(100, Math.round((p.done / p.total) * 100)) : 0;
+  }
+  function progressHtml() {
+    var p = ST.progress || newProgress(0);
+    var pct = progressPct(p);
+    return `<div class="imp-progress" id="impProgress">
+        <div class="imp-prog-head"><span class="tab-load-spinner"></span><b id="impProgText">${esc(progressText(p))}</b><span class="imp-prog-pct" id="impProgPct">${pct}%</span></div>
+        <div class="imp-prog-bar" id="impProgBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="imp-prog-fill" id="impProgFill" style="width:${pct}%"></div></div>
+        <div class="imp-prog-stats" id="impProgStats">${esc(progressStatsText(p))}</div>
+      </div>`;
+  }
+  function updateImportProgressUi() {
+    var p = ST.progress;
+    if (!p) return;
+    var pct = progressPct(p);
+    var t = document.getElementById("impProgText"); if (t) t.textContent = progressText(p);
+    var pc = document.getElementById("impProgPct"); if (pc) pc.textContent = pct + "%";
+    var bar = document.getElementById("impProgBar"); if (bar) bar.setAttribute("aria-valuenow", String(pct));
+    var fill = document.getElementById("impProgFill"); if (fill) fill.style.width = pct + "%";
+    var st = document.getElementById("impProgStats"); if (st) st.textContent = progressStatsText(p);
+    var run = document.getElementById("impRunBtn"); if (run) run.textContent = `⏳ ${p.done} / ${p.total}건 처리 중…`;
+    var runGone = document.getElementById("impRunBtn");
+    return runGone;
+  }
+
   function resultHtml() {
     var r = ST.result || {};
+    var geoOk = Number(r.geocoded) || 0;
+    var geoFail = Number(r.geocode_failed) || 0;
+    var geoSkip = Number(r.geocode_skipped) || 0;
+    var failAddrs = Array.isArray(r.geocode_failed_addresses) ? r.geocode_failed_addresses : [];
     return `<div class="imp-result" id="impResult">
         <div class="imp-res-ico">✅</div>
         <div class="imp-res-title">매물 불러오기가 끝났어요</div>
@@ -6892,6 +6940,12 @@ function maybeOpenAddFromQuery() {
           <div><span>중복 건너뜀</span><b id="impResSkipped">${Number(r.skipped) || 0}건</b></div>
           <div><span>실패</span><b id="impResFailed">${Number(r.failed) || 0}건</b></div>
         </div>
+        <div class="imp-res-grid imp-res-coords">
+          <div><span>좌표 변환 성공</span><b id="impResGeocoded">${geoOk}건</b></div>
+          <div><span>좌표 미확인</span><b id="impResGeocodeFailed">${geoFail}건</b></div>
+          <div><span>좌표 이미 있음</span><b id="impResGeocodeSkipped">${geoSkip}건</b></div>
+        </div>
+        ${geoFail > 0 ? `<div class="imp-warn imp-unconfirmed" id="impUnconfirmed">⚠ 좌표를 찾지 못한 주소 ${geoFail}건 — 주소를 보완해 덮어쓰기로 다시 불러오면 지도 핀이 표시됩니다${failAddrs.length ? `<div class="imp-unconf-list">${failAddrs.slice(0, 10).map(esc).join(" · ")}${failAddrs.length > 10 ? ` 외 ${failAddrs.length - 10}곳` : ""}</div>` : ""}</div>` : ""}
         ${(r.errors && r.errors.length) ? `<div class="imp-warn">${r.errors.slice(0, 5).map(e => `행 ${e.row}: ${esc(e.error)}`).join("<br>")}</div>` : ""}
         <div class="imp-res-total">전체 ${Number(r.total) || 0}건 · 중복 옵션: ${r.mode === "overwrite" ? "덮어쓰기" : (r.mode === "append" ? "그대로 추가" : "중복 건너뛰기")}</div>
       </div>`;
@@ -6901,12 +6955,14 @@ function maybeOpenAddFromQuery() {
     var body = document.getElementById("importModalBody");
     var foot = document.getElementById("importModalFoot");
     if (!body || !foot) return;
-    if (ST.result) {
+    if (ST.busy && ST.progress) {
+      body.innerHTML = progressHtml();
+    } else if (ST.result) {
       body.innerHTML = resultHtml();
     } else if (!ST.headers.length) {
       body.innerHTML = fileInputHtml();
     } else {
-      body.innerHTML = `<div class="imp-filebar"><b>📄 ${esc(ST.file ? ST.file.name : "")}</b><span>${esc(String(ST.format).toUpperCase())} · ${ST.total}건</span><button type="button" class="ord-link" id="impAgainBtnTop">다른 파일 선택</button></div>` + mappingHtml();
+      body.innerHTML = `<div class="imp-filebar"><b>📄 ${esc(ST.file ? ST.file.name : "")}</b><span>${esc(String(ST.format).toUpperCase())} · ${ST.total}건</span><button type="button" class="ord-link" id="impAgainBtnTop">다른 파일 선택</button></div>${ST.error ? `<div class="imp-err">${esc(ST.error)}</div>` : ""}` + mappingHtml();
     }
     foot.innerHTML = footHtml();
     bindImportModalEvents();
@@ -6939,7 +6995,7 @@ function maybeOpenAddFromQuery() {
         renderImportModal();
       });
     });
-    ["impAgainBtn", "impAgainBtnTop"].forEach(id => { var b = document.getElementById(id); if (b) b.addEventListener("click", () => { ST = { file: null, format: "", headers: [], rows: [], total: 0, mapping: [], busy: false, result: null, error: "" }; renderImportModal(); }); });
+    ["impAgainBtn", "impAgainBtnTop"].forEach(id => { var b = document.getElementById(id); if (b) b.addEventListener("click", () => { ST = { file: null, format: "", headers: [], rows: [], total: 0, mapping: [], busy: false, result: null, error: "", progress: null }; renderImportModal(); }); });
     ["impCloseBtn", "impDoneBtn"].forEach(id => { var b = document.getElementById(id); if (b) b.addEventListener("click", () => closeImportModal()); });
     var run = document.getElementById("impRunBtn");
     if (run) run.addEventListener("click", runBulkImport);
@@ -6983,32 +7039,67 @@ function maybeOpenAddFromQuery() {
     if (items.length > MAX_ROWS) items = items.slice(0, MAX_ROWS);
     var modeEl = document.querySelector('#importModalBody input[name="impDupMode"]:checked');
     var mode = modeEl ? modeEl.value : "skip";
+    /* [2026.12.29.8] 10건씩 청크로 저장 — 청크마다 서버가 주소→좌표 병렬 변환 후 결과를 돌려주고 진행률을 갱신한다.
+       기존 단일 호출(/api/listings/bulk_import 전체 items)과 같은 API·응답이라 호환성 유지. */
+    var agg = {
+      ok: true, imported: 0, updated: 0, skipped: 0, failed: 0,
+      geocoded: 0, geocode_failed: 0, geocode_skipped: 0, geocode_lookups: 0,
+      total: items.length, mode: mode, errors: [], geocode_failed_addresses: []
+    };
+    var p = newProgress(items.length);
     ST.busy = true;
-    var run = document.getElementById("impRunBtn");
-    if (run) { run.disabled = true; run.textContent = "⏳ 저장 중…"; }
-    var r = null;
-    try {
-      r = await fetch("api/listings/bulk_import", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: items, duplicate_mode: mode }),
-      }).then(x => x.json());
-    } catch (e) { r = { ok: false, error: "저장 중 네트워크 오류" }; }
+    ST.error = "";
+    ST.progress = p;
+    ST.result = null;
+    renderImportModal();
+    var aborted = null;
+    for (var start = 0; start < items.length; start += CHUNK_SIZE) {
+      var chunk = items.slice(start, start + CHUNK_SIZE);
+      var r = null;
+      try {
+        r = await fetch("api/listings/bulk_import", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: chunk, duplicate_mode: mode }),
+        }).then(x => x.json());
+      } catch (e) { r = { ok: false, error: "저장 중 네트워크 오류" }; }
+      if (!r || !r.ok) { aborted = (r && r.error) || "불러오기 실패"; break; }
+      agg.imported += Number(r.imported) || 0;
+      agg.updated += Number(r.updated) || 0;
+      agg.skipped += Number(r.skipped) || 0;
+      agg.failed += Number(r.failed) || 0;
+      agg.geocoded += Number(r.geocoded) || 0;
+      agg.geocode_failed += Number(r.geocode_failed) || 0;
+      agg.geocode_skipped += Number(r.geocode_skipped) || 0;
+      agg.geocode_lookups += Number(r.geocode_lookups) || 0;
+      (r.errors || []).forEach(e => { if (agg.errors.length < 20) agg.errors.push({ row: (Number(e.row) || 0) + start, error: e.error }); });
+      (r.geocode_failed_addresses || []).forEach(a => { if (agg.geocode_failed_addresses.indexOf(a) < 0 && agg.geocode_failed_addresses.length < 20) agg.geocode_failed_addresses.push(a); });
+      p.done = Math.min(items.length, start + chunk.length);
+      p.imported = agg.imported; p.updated = agg.updated; p.skipped = agg.skipped; p.failed = agg.failed;
+      p.geocoded = agg.geocoded; p.geocodeFailed = agg.geocode_failed;
+      updateImportProgressUi();
+      /* 다음 청크 전에 한 프레임 양보 — 진행률 텍스트·바가 화면에 바로 갱신되도록 */
+      await new Promise(res => setTimeout(res, 0));
+    }
     ST.busy = false;
-    if (!r || !r.ok) {
-      showImportToast((r && r.error) || "불러오기 실패");
-      ST.error = (r && r.error) || "불러오기 실패";
+    ST.progress = null;
+    if (aborted) {
+      ST.error = aborted;
+      showImportToast(aborted);
       renderImportModal();
+      try { await loadData(); } catch (e) {}
       return;
     }
-    ST.result = r;
+    ST.result = agg;
     renderImportModal();
     try { await loadData(); } catch (e) {}
-    var msg = `매물 불러오기 완료 — 새로 ${r.imported}건 · 덮어쓰기 ${r.updated}건 · 건너뜀 ${r.skipped}건 · 실패 ${r.failed}건`;
+    /* [2026.12.29.8] 방금 좌표가 채워진 매물 핀이 지도에 바로 보이도록 전체 보기로 다시 맞춘다(숨김 탭이면 탭을 열 때 적용) */
+    try { if (agg.geocoded > 0 || agg.imported > 0 || agg.updated > 0) fitAllMarkers(filteredListings()); } catch (e) {}
+    var msg = `매물 불러오기 완료 — 새로 ${agg.imported}건 · 덮어쓰기 ${agg.updated}건 · 건너뜀 ${agg.skipped}건 · 실패 ${agg.failed}건 · 좌표 성공 ${agg.geocoded}건`;
     showImportToast(msg);
   }
 
   function openImportModal() {
-    ST = { file: null, format: "", headers: [], rows: [], total: 0, mapping: [], busy: false, result: null, error: "" };
+    ST = { file: null, format: "", headers: [], rows: [], total: 0, mapping: [], busy: false, result: null, error: "", progress: null };
     var el = document.getElementById("importModal");
     if (el) el.classList.add("open");
     renderImportModal();
@@ -7028,7 +7119,7 @@ function maybeOpenAddFromQuery() {
     autoMapHeaders: autoMapHeaders, buildImportItem: buildImportItem,
     impMoneyMan: impMoneyMan, impArea: impArea, impDate: impDate,
     impPropType: impPropType, impDealType: impDealType,
-    FIELDS: FIELDS, state: function () { return ST; }
+    FIELDS: FIELDS, state: function () { return ST; }, CHUNK_SIZE: CHUNK_SIZE
   };
 })();
 

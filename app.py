@@ -13,7 +13,8 @@ import tempfile
 import threading
 import time
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor
+import concurrent.futures
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import requests
 from flask import Flask, Response, jsonify, make_response, redirect, request, send_from_directory, stream_with_context
 from PIL import Image, ImageDraw
@@ -1982,8 +1983,8 @@ def locale_file(name):
     return resp
 
 
-# [2026.12.29.7] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.7 와 일치)
-APP_VERSION = "2026.12.29.7"
+# [2026.12.29.8] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.8 와 일치)
+APP_VERSION = "2026.12.29.8"
 
 
 @app.get("/healthz")
@@ -2467,6 +2468,10 @@ def parcel_trades():
         cm_rows=aug.get("cm_rows"), target_pnu=pnu, floors=fl, shop_house=shop_house,
         val_excluded_cancelled=aug.get("ft_cancelled_count") or 0,
     )
+    _partial_blocked = bool(aug.get("live_partial"))
+    _partial_sources = list(aug.get("live_partial_sources") or [])
+    if _partial_blocked:
+        valuation = _partial_blocked_valuation(_partial_sources)
     if lat is not None and lng is not None:
         if prop_kind in ("아파트", "") and danji_items is None:
             danji_items = _zigbang_on_danjis(lat, lng)
@@ -2504,6 +2509,8 @@ def parcel_trades():
         floor_rent=floor_rent,
         rent_market=rent_market,
         building=building,
+        partial_blocked=bool(_partial_blocked),
+        partial_sources=_partial_sources,
     )
 
 
@@ -3934,19 +3941,29 @@ def _parallel_submit(pool, futs, key, fn, *a, **k):
 
 
 def _parallel_result(futs, key, default=None, timeout=30.0):
-    """제출한 future 결과를 기다린다. future 가 없으면 default. 예외·타임아웃도 default 로 안전하게 넘긴다."""
+    """제출한 future 결과를 기다린다. future 가 없으면 default. 예외·타임아웃도 default 로 안전하게 넘긴다.
+    [2026.12.29.8] 타임아웃으로 결과를 못 받으면 futs['_live_partial']=True · futs['_live_partial_sources'] 에 key 를 남긴다."""
     f = (futs or {}).get(key)
     if f is None:
         return default
     try:
         v = f.result(timeout=timeout)
+    except FuturesTimeoutError:
+        try:
+            futs["_live_partial"] = True
+            futs.setdefault("_live_partial_sources", []).append(key)
+        except Exception:
+            pass
+        return default
     except Exception:
         return default
     return default if v is None else v
 
 
-# [2026.12.29.6] 외부 호출 1곳이 전체를 5~10초 붙잡지 않도록 결과 대기 상한(초)
-LIVE_CALL_TIMEOUT_SEC = float(os.environ.get("LIVE_CALL_TIMEOUT_SEC") or 2.0)
+# [2026.12.29.6 / 2026.12.29.8] 외부 호출 1곳이 전체를 5~10초 붙잡지 않도록 결과 대기 상한(초)
+#   2026.12.29.8 — 2.0 → 3.5초 완화(잠깐 2초를 넘겨 소스가 빠진 채 추정가 배수가 달라지던 문제) +
+#   타임아웃으로 소스가 빠지면 _live_partial 로 표시해 불완전 추정가를 보여 주거나 SWR 캐시에 저장하지 않는다.
+LIVE_CALL_TIMEOUT_SEC = float(os.environ.get("LIVE_CALL_TIMEOUT_SEC") or 3.5)
 
 
 def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind="", danji_items=None, building=None, floors=None, include_rent_similar=True):
@@ -4237,6 +4254,10 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         if "ft_nearby" in futs:
             try:
                 ft_similar = futs["ft_nearby"].result(timeout=_live_rem()) or []
+            except FuturesTimeoutError:
+                futs["_live_partial"] = True
+                futs.setdefault("_live_partial_sources", []).append("ft_nearby")
+                ft_similar = []
             except Exception:
                 ft_similar = []
         else:
@@ -4419,6 +4440,9 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if exact and not note_parts:
         note_parts.append("실시간 공개 자료 기준 · 조회 시점에 따라 달라질 수 있음")
 
+    # [2026.12.29.8] 타임아웃으로 일부 외부 실거래 소스가 빠진 '부분 응답'
+    _live_partial = bool(futs.get("_live_partial"))
+    _live_partial_sources = list(futs.get("_live_partial_sources") or [])
     new_meta = dict(meta)
     new_meta.pop("excluded_cancelled", None)  # [2026.12.29.5] 전체 DB 474건 같은 통계는 페이지에 내리지 않는다
     new_meta.update({
@@ -4436,6 +4460,8 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "prev_building_count": prev_building_n,
         "fetched": time.strftime("%Y-%m-%d"),
         "fetched_at": time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() + 9 * 3600)),
+        "partial": _live_partial,
+        "partial_sources": _live_partial_sources,
     })
 
     # 유사거래 출처 (실제로 화면에 실린 항목 기준으로 정직하게)
@@ -4467,6 +4493,8 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "ft_cancelled_count": len(ft_cancel),
         "ft_cancelled": ft_cancel,
         "live_timing": dict(futs.get("__timing__") or {}),
+        "live_partial": _live_partial,
+        "live_partial_sources": _live_partial_sources,
     }
 
 
@@ -9842,8 +9870,35 @@ def _swr_get(q, lazy):
     return None
 
 
+PARTIAL_BLOCKED_MSG = "실거래 비교사례 일부가 지연되어 추정가를 보류했어요. [다시 조회]를 눌러 주세요."
+
+
+def _partial_blocked_valuation(sources=None):
+    """[2026.12.29.8] 외부 실거래 타임아웃으로 비교사례가 빠진 경우 — 불완전한 추정가 숫자를 내리지 않는다.
+    프론트(map.js)는 partial_blocked 를 받으면 추정가 대신 '보류 + 다시 조회' 안내 카드를 보여 준다."""
+    src = [str(x) for x in (sources or []) if str(x)]
+    return {
+        "ok": False,
+        "partial_blocked": True,
+        "partial_sources": src,
+        "reason": PARTIAL_BLOCKED_MSG,
+        "badge": "산정 보류",
+        "warnings": [],
+        "est_total": 0,
+    }
+
+
 def _swr_put(q, lazy, payload, ctx=None):
     if not isinstance(payload, dict) or not payload.get("ok"):
+        return
+    # [2026.12.29.8] 외부 실거래 호출이 타임아웃으로 빠진 불완전 응답은 12시간 신선 캐시에 저장하지 않는다
+    #   — 잠깐 느렸다는 이유로 빠진 소스의 추정가·배수가 캐시에 눌러앉지 않도록 (다시 조회하면 정상 응답을 캐시)
+    if payload.get("partial_blocked") or payload.get("live_partial"):
+        try:
+            app.logger.info("[lookup_swr] partial 응답 캐시 skip q=%s lazy=%s sources=%s",
+                            q, lazy, json.dumps(payload.get("partial_sources") or [], ensure_ascii=False))
+        except Exception:
+            pass
         return
     key = _swr_key(q, lazy)
     now = time.time()
@@ -10292,6 +10347,11 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
         val_excluded_cancelled=aug.get("ft_cancelled_count") or 0,
     )
+    # [2026.12.29.8] 타임아웃으로 필수 비교사례가 빠진 부분 응답이면 추정가를 정상 표시하지 않는다(보류 카드 · SWR 미저장)
+    _partial_blocked = bool(aug.get("live_partial"))
+    _partial_sources = list(aug.get("live_partial_sources") or [])
+    if _partial_blocked:
+        valuation = _partial_blocked_valuation(_partial_sources)
     rent_market = None
     if not lazy:
         rent_market = compute_rent_market(
@@ -10346,6 +10406,8 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "feasibility_excluded": feasibility_excluded,
         "has_public_api_key": True,
         "polygons": polygons,
+        "partial_blocked": bool(_partial_blocked),
+        "partial_sources": _partial_sources,
     }
     if lazy:
         # [2026.12.28.4] 경량 응답 — 클라이언트는 pending_tabs 의 탭이 열릴 때 /api/parcel_tab 으로 지연 로드한다.
@@ -10359,6 +10421,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
             "valuation": valuation, "aug": aug, "danji_items": danji_items,
             "building_source": building_source, "building_source_note": building_source_note,
             "store_data": store_data, "lat": found.get("lat"), "lng": found.get("lng"),
+            "partial_blocked": bool(_partial_blocked), "partial_sources": _partial_sources,
         })
     payload["_timing"] = {
         "step4_sec": round(time.time() - t0, 1),
@@ -13079,10 +13142,163 @@ def _bulk_listing_payload(it, uid, now):
     }
 
 
+# ── [2026.12.29.8] 엑셀·CSV 일괄 가져오기 — 주소 → 좌표(lat/lng) 병렬 자동 변환 ─────────────
+#   · 기존 공용 헬퍼 `_maps_geocode_kr`(maps CLI → Kakao Local → VWorld)를 그대로 재사용하고,
+#     지번만 있는 '사직동 98-8' 같은 주소는 내장 지번좌표(`_sajik_static_candidate`)로 보완한다.
+#   · 같은 주소가 여러 건이면 1회만 조회(요청 내 중복 제거 + 최근 성공 결과 TTL 캐시).
+#   · ThreadPoolExecutor(max_workers=6)로 병렬 변환, 건당 3.5초 · 요청 전체 25초 상한.
+#     변환에 실패해도 매물 저장은 계속하고 좌표만 비워 둔 채 geocode_failed 로 보고한다.
+IMPORT_GEOCODE_WORKERS = 6
+IMPORT_GEOCODE_TIMEOUT_SEC = 3.5
+IMPORT_GEOCODE_OVERALL_TIMEOUT = 25.0
+IMPORT_GEOCODE_CACHE_TTL_SEC = 6 * 3600
+IMPORT_GEOCODE_CACHE_MAX = 2000
+_IMPORT_GEOCODE_CACHE = {}
+_IMPORT_GEOCODE_CACHE_LOCK = threading.Lock()
+_IMPORT_GEOCODE_EXECUTOR = None
+_IMPORT_GEOCODE_EXECUTOR_LOCK = threading.Lock()
+
+
+def _import_addr_key(addr):
+    return re.sub(r"\s+", " ", str(addr or "").strip())
+
+
+def _import_geocode_cache_clear():
+    with _IMPORT_GEOCODE_CACHE_LOCK:
+        _IMPORT_GEOCODE_CACHE.clear()
+
+
+def _import_geocode_cache_get(key):
+    with _IMPORT_GEOCODE_CACHE_LOCK:
+        ent = _IMPORT_GEOCODE_CACHE.get(key)
+        if not ent:
+            return None
+        ts, val = ent
+        if (time.time() - ts) > IMPORT_GEOCODE_CACHE_TTL_SEC:
+            _IMPORT_GEOCODE_CACHE.pop(key, None)
+            return None
+        return dict(val)
+
+
+def _import_geocode_cache_put(key, val):
+    with _IMPORT_GEOCODE_CACHE_LOCK:
+        if len(_IMPORT_GEOCODE_CACHE) >= IMPORT_GEOCODE_CACHE_MAX:
+            for old in list(_IMPORT_GEOCODE_CACHE.keys())[: IMPORT_GEOCODE_CACHE_MAX // 2]:
+                _IMPORT_GEOCODE_CACHE.pop(old, None)
+        _IMPORT_GEOCODE_CACHE[key] = (time.time(), dict(val))
+
+
+def _import_geocode_one(address):
+    """주소 1건 → {'address','lat','lng','source'} 또는 None. 실패는 캐시하지 않는다."""
+    q = _import_addr_key(address)
+    if not q:
+        return None
+    hit = _import_geocode_cache_get(q)
+    if hit:
+        return hit
+    g = None
+    try:
+        g = _maps_geocode_kr(q)
+    except Exception:
+        g = None
+    if not g or g.get("lat") is None or g.get("lng") is None:
+        try:
+            sc = _sajik_static_candidate(q)
+        except Exception:
+            sc = None
+        if sc and sc.get("lat") is not None and sc.get("lng") is not None:
+            g = {"address": sc.get("address") or q, "lat": sc.get("lat"), "lng": sc.get("lng"), "source": sc.get("source") or ""}
+    if not g or g.get("lat") is None or g.get("lng") is None:
+        return None
+    try:
+        out = {
+            "address": str(g.get("address") or q).strip()[:200],
+            "lat": round(float(g["lat"]), 6),
+            "lng": round(float(g["lng"]), 6),
+            "source": str(g.get("source") or "")[:40],
+        }
+    except Exception:
+        return None
+    _import_geocode_cache_put(q, out)
+    return out
+
+
+def _import_geocode_executor():
+    global _IMPORT_GEOCODE_EXECUTOR
+    with _IMPORT_GEOCODE_EXECUTOR_LOCK:
+        if _IMPORT_GEOCODE_EXECUTOR is None:
+            try:
+                _IMPORT_GEOCODE_EXECUTOR = ThreadPoolExecutor(max_workers=IMPORT_GEOCODE_WORKERS, thread_name_prefix="import-geo")
+            except Exception:
+                _IMPORT_GEOCODE_EXECUTOR = None
+        return _IMPORT_GEOCODE_EXECUTOR
+
+
+def _import_geocode_many(addresses, max_workers=None, per_timeout=None, overall_timeout=None):
+    """고유 주소 목록을 병렬 변환 → {정규화 주소: 결과 dict | None}.
+    건당 per_timeout 초, 요청 전체 overall_timeout 초를 넘기면 실패(None)로 본다."""
+    max_workers = max_workers or IMPORT_GEOCODE_WORKERS
+    per_timeout = per_timeout or IMPORT_GEOCODE_TIMEOUT_SEC
+    overall_timeout = overall_timeout or IMPORT_GEOCODE_OVERALL_TIMEOUT
+    out = {}
+    keys = []
+    seen = set()
+    for a in addresses or []:
+        k = _import_addr_key(a)
+        if not k or k in seen:
+            continue
+        seen.add(k)
+        keys.append(k)
+    if not keys:
+        return out
+    todo = []
+    for k in keys:
+        hit = _import_geocode_cache_get(k)
+        if hit:
+            out[k] = hit
+        else:
+            todo.append(k)
+    if todo:
+        deadline = time.monotonic() + overall_timeout
+        ex = _import_geocode_executor()
+        if ex is None:
+            for k in todo:
+                out.setdefault(k, None)
+        else:
+            for i in range(0, len(todo), max_workers):
+                if time.monotonic() >= deadline:
+                    for k in todo[i:]:
+                        out.setdefault(k, None)
+                    break
+                wave = todo[i:i + max_workers]
+                futs = {ex.submit(_import_geocode_one, k): k for k in wave}
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    for f, k in futs.items():
+                        f.cancel()
+                        out[k] = None
+                    continue
+                done, pending = concurrent.futures.wait(futs.keys(), timeout=min(per_timeout, remaining))
+                for f in done:
+                    try:
+                        out[futs[f]] = f.result(timeout=0)
+                    except Exception:
+                        out[futs[f]] = None
+                for f in pending:
+                    f.cancel()
+                    out[futs[f]] = None
+    for k in keys:
+        out.setdefault(k, None)
+    return out
+
+
 @app.post("/api/listings/bulk_import")
 def listings_bulk_import():
-    """[2026.12.29.6] 엑셀·CSV 미리보기 결과를 한 번에 저장(최대 500건).
-    duplicate_mode: skip(기본) | overwrite | append — 주소+거래유형+층/호실 기준, 본인(소유자) 계정 매물만 대상."""
+    """[2026.12.29.6 / 2026.12.29.8] 엑셀·CSV 미리보기 결과를 한 번에 저장(최대 500건).
+    duplicate_mode: skip(기본) | overwrite | append — 주소+거래유형+층/호실 기준, 본인(소유자) 계정 매물만 대상.
+    [2026.12.29.8] lat/lng 가 비어 있는 행은 address 를 병렬 지오코딩해 좌표를 채운다(동일 주소 1회 조회 · 실패해도 저장).
+    응답 추가: geocoded(좌표를 새로 채운 저장 건) · geocode_failed(좌표 없이 저장된 건) · geocode_failed_addresses ·
+              geocode_skipped(파일에 좌표가 이미 있던 건) · geocode_lookups(조회한 고유 주소 수)."""
     conn = _get_listings_db()
     try:
         u, err = _require_active_user(conn)
@@ -13115,53 +13331,161 @@ def listings_bulk_import():
             by_key.setdefault(_keyof(e), e)
         imported = updated = skipped = failed = 0
         errors = []
+        geocoded = geocode_failed = geocode_skipped = 0
+        geocode_failed_addrs = []
+
+        # 1단계 — 행 검증·중복 판정과 '좌표가 빈 저장 대상 행'의 주소 수집 (저장 전에 지오코딩을 병렬로 끝낸다)
+        plan = []
+        need_addrs = []
         for idx, it in enumerate(items):
             try:
                 if not isinstance(it, dict):
                     raise ValueError("행 형식 오류")
                 payload = _bulk_listing_payload(it, u["id"], now)
-                ex = by_key.get(_keyof(payload))
+                key = _keyof(payload)
+                ex = by_key.get(key)
+                action = "insert"
                 if ex is not None:
                     if mode == "skip":
                         skipped += 1
-                        continue
-                    if mode == "overwrite":
-                        patch = {k: v for k, v in payload.items() if k not in ("owner_user_id", "created_at")}
-                        patch["updated_at"] = now
-                        if supabase_store.is_enabled():
-                            supabase_store.update_listing(int(ex["id"]), patch)
-                        else:
-                            cols = [k for k in patch.keys() if k != "id"]
-                            conn.execute(
-                                f"UPDATE listings SET {','.join(c + '=?' for c in cols)} WHERE id = ? AND owner_user_id = ?",
-                                tuple(patch[c] for c in cols) + (int(ex["id"]), u["id"]),
-                            )
-                            conn.commit()
-                        updated += 1
-                        continue
-                payload["created_at"] = now
-                payload["updated_at"] = now
-                if supabase_store.is_enabled():
-                    created = supabase_store.create_listing(payload)
-                    if created and created.get("id"):
-                        by_key[_keyof(payload)] = created
-                else:
-                    cols = list(payload.keys())
-                    cur = conn.execute(
-                        f"INSERT INTO listings ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})",
-                        tuple(payload[c] for c in cols),
-                    )
-                    conn.commit()
-                    new_id = cur.lastrowid
-                    by_key[_keyof(payload)] = {"id": new_id, "address": payload["address"], "deal_type": payload["deal_type"], "floor": payload["floor"]}
-                imported += 1
+                        action = "skip"
+                    elif mode == "overwrite":
+                        action = "update"
+                plan.append({"row": idx + 1, "payload": payload, "key": key, "ex": ex, "action": action})
+                # 같은 요청 안의 뒤 행도 앞 행이 만든 중복을 보도록 by_key 를 시뮬레이션한다
+                if action == "insert":
+                    by_key[key] = {"id": None, "address": payload["address"], "deal_type": payload["deal_type"], "floor": payload["floor"]}
+                elif action == "update":
+                    by_key[key] = dict(payload, id=(ex or {}).get("id"))
+                if action != "skip" and (payload.get("lat") is None or payload.get("lng") is None):
+                    ak = _import_addr_key(payload.get("address"))
+                    if ak:
+                        need_addrs.append(ak)
             except Exception as e:  # noqa: BLE001
                 failed += 1
                 if len(errors) < 20:
                     errors.append({"row": idx + 1, "error": str(e)[:120]})
-        return jsonify(ok=True, imported=imported, updated=updated, skipped=skipped, failed=failed, total=len(items), mode=mode, errors=errors)
+
+        # 2단계 — 고유 주소만 병렬 변환 (같은 주소가 여러 건이면 1회 조회)
+        unique_addrs = []
+        seen_addrs = set()
+        for a in need_addrs:
+            if a not in seen_addrs:
+                seen_addrs.add(a)
+                unique_addrs.append(a)
+        geo_map = _import_geocode_many(unique_addrs) if unique_addrs else {}
+
+        # 3단계 — 좌표 반영 후 저장 (지오코딩 실패는 좌표만 비우고 저장은 계속)
+        for pl in plan:
+            if pl["action"] == "skip":
+                continue
+            payload = pl["payload"]
+            try:
+                lat_missing = payload.get("lat") is None or payload.get("lng") is None
+                filled = False
+                if lat_missing:
+                    ak = _import_addr_key(payload.get("address"))
+                    g = geo_map.get(ak) if ak else None
+                    if g:
+                        glat, glng = _clean_coord(g.get("lat")), _clean_coord(g.get("lng"))
+                        if glat is not None and glng is not None:
+                            payload["lat"], payload["lng"] = glat, glng
+                            filled = True
+                            gaddr = str(g.get("address") or "").strip()
+                            if not payload.get("road_address") and gaddr and _import_addr_key(gaddr) != ak:
+                                payload["road_address"] = gaddr[:200]
+                broke = False
+                if payload.get("lat") is None or payload.get("lng") is None:
+                    # 덮어쓰기인데 기존 매물에 좌표가 있으면 기존 좌표를 유지한다(빈 값으로 덮지 않음)
+                    ex = pl.get("ex") or {}
+                    ex_lat, ex_lng = (_clean_coord(ex.get("lat")), _clean_coord(ex.get("lng"))) if isinstance(ex, dict) else (None, None)
+                    if pl["action"] == "update" and ex_lat is not None and ex_lng is not None:
+                        payload["lat"], payload["lng"] = ex_lat, ex_lng
+                    else:
+                        broke = True
+                if pl["action"] == "update":
+                    patch = {k: v for k, v in payload.items() if k not in ("owner_user_id", "created_at")}
+                    patch["updated_at"] = now
+                    if supabase_store.is_enabled():
+                        supabase_store.update_listing(int(pl["ex"]["id"]), patch)
+                    else:
+                        cols = [k for k in patch.keys() if k != "id"]
+                        conn.execute(
+                            f"UPDATE listings SET {','.join(c + '=?' for c in cols)} WHERE id = ? AND owner_user_id = ?",
+                            tuple(patch[c] for c in cols) + (int(pl["ex"]["id"]), u["id"]),
+                        )
+                        conn.commit()
+                    updated += 1
+                else:
+                    payload["created_at"] = now
+                    payload["updated_at"] = now
+                    if supabase_store.is_enabled():
+                        supabase_store.create_listing(payload)
+                    else:
+                        cols = list(payload.keys())
+                        conn.execute(
+                            f"INSERT INTO listings ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})",
+                            tuple(payload[c] for c in cols),
+                        )
+                        conn.commit()
+                    imported += 1
+                if broke:
+                    geocode_failed += 1
+                    a = str(payload.get("address") or "").strip()
+                    if a and a not in geocode_failed_addrs and len(geocode_failed_addrs) < 20:
+                        geocode_failed_addrs.append(a)
+                elif filled:
+                    geocoded += 1
+                elif not lat_missing:
+                    geocode_skipped += 1
+            except Exception as e:  # noqa: BLE001
+                failed += 1
+                if len(errors) < 20:
+                    errors.append({"row": pl["row"], "error": str(e)[:120]})
+        return jsonify(
+            ok=True, imported=imported, updated=updated, skipped=skipped, failed=failed,
+            total=len(items), mode=mode, errors=errors,
+            geocoded=geocoded, geocode_failed=geocode_failed,
+            geocode_failed_addresses=geocode_failed_addrs,
+            geocode_skipped=geocode_skipped, geocode_lookups=len(unique_addrs),
+        )
     finally:
         _close_db(conn)
+
+
+@app.post("/api/listings/geocode_batch")
+def listings_geocode_batch():
+    """[2026.12.29.8] 주소 목록 → 좌표 일괄 변환(경량 · 저장 없음 · 로그인 필수).
+    body: {"addresses": ["부산 동래구 사직동 98-8", ...]} (최대 200개)
+    → {"ok": true, "results": {주소: {address, lat, lng, source} | null}, "geocoded": n, "failed": n, "unique": n}"""
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+    finally:
+        _close_db(conn)
+    b = request.get_json(silent=True) or {}
+    addrs = b.get("addresses") if isinstance(b.get("addresses"), list) else []
+    addrs = [str(a or "").strip() for a in addrs if str(a or "").strip()][:200]
+    if not addrs:
+        return jsonify(ok=False, error="변환할 주소가 없습니다."), 400
+    uniq = []
+    seen = set()
+    for a in addrs:
+        k = _import_addr_key(a)
+        if k and k not in seen:
+            seen.add(k)
+            uniq.append(k)
+    geo = _import_geocode_many(uniq)
+    results = {}
+    for a in addrs:
+        k = _import_addr_key(a)
+        if not k or k in results:
+            continue
+        results[k] = geo.get(k)
+    geocoded = sum(1 for k in uniq if geo.get(k))
+    return jsonify(ok=True, results=results, geocoded=geocoded, failed=len(uniq) - geocoded, unique=len(uniq))
 
 
 @app.post("/api/manager/listings/<int:lid>/photos")

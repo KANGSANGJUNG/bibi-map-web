@@ -864,9 +864,21 @@ html[data-theme="light"] .imp-ok-note { color: #047857; }
 .imp-res-grid span { font-size: 11px; color: var(--muted); font-weight: 700; }
 .imp-res-grid b { font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .imp-res-total { font-size: 11.5px; color: var(--muted); }
+/* [2026.12.29.8] 엑셀·CSV 불러오기 — 진행률 바 · 좌표 변환 요약 */
+.imp-progress { display: flex; flex-direction: column; gap: 10px; padding: 18px 4px 8px; }
+.imp-prog-head { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); }
+.imp-prog-head b { flex: 1; min-width: 0; font-weight: 800; word-break: keep-all; }
+.imp-prog-pct { font-size: 12px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.imp-prog-bar { height: 10px; border-radius: 999px; background: var(--card-hover); border: 1px solid var(--border); overflow: hidden; }
+.imp-prog-fill { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #2563eb, #38bdf8); transition: width .25s ease; }
+.imp-prog-stats { font-size: 11.5px; font-weight: 700; color: var(--muted); word-break: keep-all; }
+.imp-res-coords { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.imp-unconfirmed { text-align: left; width: 100%; max-width: 560px; margin-bottom: 0; word-break: keep-all; }
+.imp-unconf-list { margin-top: 4px; font-weight: 600; line-height: 1.5; }
 .btn-import-listings { white-space: nowrap; }
 @media (max-width: 640px) {
   .imp-map-grid { grid-template-columns: 1fr; }
   .imp-res-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .imp-res-grid.imp-res-coords { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .imp-map-sel { max-width: 50%; min-width: 100px; }
 }
