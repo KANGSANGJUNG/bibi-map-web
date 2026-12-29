@@ -213,6 +213,55 @@ def _ocr_rows_from_result(boxes, txts):
     return out
 
 
+def _ocr_footer_line(page, engine, np):
+    """[2026.12.29.6] 등기사항증명서 페이지 하단 '열람일시 : YYYY년MM월DD일 HH시MM분SS초' 전용 보조 OCR.
+
+    본문 OCR(150dpi)은 하단의 작은 축약 글꼴 줄을 숫자로 잘못 읽는 경우가 많다(예: "2026년08월05일 16시50분20초" →
+    "009[9 90809702 ["). 하단 영역만 200dpi 로 다시 렌더해 2배 확대한 뒤 OCR 하면 이 줄을 정확히 읽는다.
+    하단의 열람일시·발급일시 안내 줄(개인정보 없음)만 대상으로 하고, 날짜·일시가 들어 있는 줄만 반환한다."""
+    try:
+        import fitz
+        rect = page.rect
+        # 줄 높이 축이 아주 좁다(세로 ±1~2pt 만 달라도 인식률이 크게 떨어짐) → 하단 열람일시 줄 주변을 여러 높이로 시도한다
+        cands = [
+            (0.905, 0.938, 0.51), (0.907, 0.936, 0.45), (0.903, 0.940, 0.52),
+            (0.900, 0.945, 0.55), (0.909, 0.938, 0.44), (0.902, 0.941, 0.50),
+        ]
+        best = ""
+        for (y0f, y1f, x1f) in cands:
+            try:
+                clip = fitz.Rect(0, rect.height * y0f, rect.width * x1f, rect.height * y1f)
+                pix = page.get_pixmap(dpi=200, clip=clip, alpha=False)
+                arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+                bgr = np.repeat(arr[:, :, :1], 3, axis=2).copy() if pix.n == 1 else arr[:, :, :3][:, :, ::-1].copy()
+                try:
+                    import cv2
+                    up = cv2.resize(bgr, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+                except Exception:
+                    up = np.repeat(np.repeat(bgr, 2, axis=0), 2, axis=1)
+                res = engine(up)
+                _boxes, txts, _rt = _ocr_unpack_result(res)
+                out = []
+                for t in txts:
+                    s2 = re.sub(r"\s+", " ", str(t or "")).strip()
+                    if not s2:
+                        continue
+                    if re.search(r"(?:열|일|발)\s*(?:람|림|란|남)\s*(?:일|잎)?\s*시|일\s*[시사]|발급", s2) or re.search(r"(?:19|20)\d{2}\s*년", s2):
+                        out.append(s2)
+                joined = " ".join(out)[:200]
+                if joined and (_reg_dates(joined) or re.search(r"열\s*람|발\s*급", joined)):
+                    # 날짜+시각까지 읽힌 결과를 우선 채택
+                    if _reg_dates(joined) and ("시" in joined or "분" in joined or ":" in joined or " " in (_reg_dates(joined)[0][1])):
+                        return joined
+                    if not best:
+                        best = joined
+            except Exception:
+                continue
+        return best
+    except Exception:
+        return ""
+
+
 def _ocr_clean_text(text):
     t = (text or "").replace("\r", "\n")
     # 표 머리글자가 두 줄로 갈라진 경우 합치기: "[갑\n구 1 (소유권에 관한 사항)" → "[갑구 1 ..."
@@ -418,6 +467,14 @@ def _pdf_ocr_text(raw: bytes, diag=None, progress_cb=None):
                         rows = _ocr_rows_from_result(boxes, txts)
                         info["rows"] = len(rows)
                         parts.append("\n".join(rows))
+                    # [2026.12.29.6] 하단 열람일시 줄 보조 OCR — 본문 OCR이 축약 글꼴을 잘못 읽어도 시각을 확보한다
+                    try:
+                        foot = _ocr_footer_line(page, engine, np)
+                        if foot:
+                            info["footer_ocr"] = 1
+                            parts.append(foot)
+                    except Exception:
+                        pass
                     info["rss_mb"] = _ocr_rss_mb()
                     info["peak_rss_mb"] = _ocr_peak_rss_mb()
             except Exception as e:
@@ -730,15 +787,25 @@ def _reg_dates(text):
 
 
 def _reg_split_sections(text):
+    """[2026.12.29.6] 갑구·을구 구분 탐지 — OCR 오타(올구·을ㄱ·각구·릉1 구1 등)와 줄 길이 차이를 허용한다.
+    제목이 깨졌어도 보조 문구('소유권에 관한 사항'·'소유권 이외의 권리에 관한 사항')로 구분을 찾는다."""
     lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in (text or "").replace("\r", "\n").split("\n")]
     idx = {}
     for i, ln in enumerate(lines):
-        if not ln or len(ln) > 45:
+        if not ln or len(ln) > 90:
             continue
         compact = re.sub(r"\s+", "", ln)
-        if "gap" not in idx and "갑구" in compact and ("소유권" in compact or compact.strip("【】[]()").startswith("갑구")):
+        core = compact.strip("【】[]()（）")
+        is_gap_title = (("갑구" in compact) or core.startswith("갑구") or re.match(r"^\W*[갑각압]\s*[구ㄱ1]", compact) is not None)
+        if "gap" not in idx and is_gap_title and (
+            "소유권" in compact or "소유권에관한사항" in compact or core.startswith(("갑구", "갑")) or len(core) <= 8
+        ):
             idx["gap"] = i
-        if "eul" not in idx and "을구" in compact and ("소유권" in compact or "권리" in compact or compact.strip("【】[]()").startswith("을구")):
+        is_eul_title = (("을구" in compact) or core.startswith("을구") or re.match(r"^\W*[을올울릉옳]\s*[구ㄱ1]", compact) is not None)
+        if "eul" not in idx and (
+            (is_eul_title and ("소유권" in compact or "권리" in compact or core.startswith(("을구", "을")) or len(core) <= 8))
+            or "소유권이외의권리" in compact or "소유권외의권리" in compact or "권리에관한사항" in compact
+        ):
             idx["eul"] = i
     out = {"gap": "", "eul": "", "all": "\n".join(lines), "found": False}
     if not idx:
@@ -972,12 +1039,24 @@ def _reg_collect_other_rights(entries):
 
 
 def _reg_viewed_at(t):
-    for m in re.finditer(r"(?:열람|발급)\s*일시", t):
-        seg = t[m.start(): m.start() + 140]
+    """[2026.12.29.6] 열람일시·발급일시 — 라벨 OCR 오타(열림·일람·열 람·열람 일 시)와 줄바꿈·공백 차이를 허용하고,
+    라벨을 못 찾으면 문서 하단의 '…일 HH시 MM분' 꼴 날짜(열람일시 줄)를 마지막 폴백으로 쓴다."""
+    s = str(t or "")
+    if not s.strip():
+        return ""
+    label_re = re.compile(r"(?:열|일|얼|열)\s*(?:람|림|란|남|라)\s*.{0,6}?(?:일|잎|일\s*자)\s*[:：]?\s*[시사]?")
+    for m in label_re.finditer(s):
+        seg = s[m.start(): m.start() + 120]
         ds = _reg_dates(seg)
         if ds:
             return ds[0][1]
-    for m in re.finditer(r"열람\s*(?:일|일자)\s*[:：]?\s*([^\n]{6,30})", t):
+    # 라벨이 깨졌어도 '2026년08월05일 16시50분'처럼 시각(時·分)이 붙은 날짜가 하단에 있으면 열람일시로 본다
+    timed = [(pos, iso) for pos, iso in _reg_dates(s) if re.search(r"""[:\s]\d{1,2}[시:]""", s[pos: pos + 30]) or " " in iso]
+    if timed:
+        tail = [iso for pos, iso in timed if pos >= max(0, len(s) - 400)]
+        if tail:
+            return tail[-1]
+    for m in re.finditer(r"(?:열람|열림|일람)\s*(?:일|일자)\s*[:：]?\s*([^\n]{6,40})", s):
         ds = _reg_dates(m.group(1))
         if ds:
             return ds[0][1]
@@ -1155,8 +1234,19 @@ def _registry_job_public(job):
     return out
 
 
+def _registry_slot_of(summary):
+    """[2026.12.29.6] 등기부 요약의 property_kind 로 저장 칸(land|building)을 정한다.
+    토지 등기부(건물 없음)만 land, 건물·집합건물·확인 불가는 building."""
+    k = str((summary or {}).get("property_kind") or "")
+    if "토지" in k and "건물" not in k:
+        return "land"
+    return "building"
+
+
 def _registry_analyze_and_store(lid, raw, filename, progress_cb=None, conn=None):
-    """등기부 PDF 텍스트/OCR 추출 → 파싱 → 원본 저장 → 매물 extra_json 갱신. 기존 동기 POST 응답 본문을 반환."""
+    """등기부 PDF 텍스트/OCR 추출 → 파싱 → 원본 저장 → 매물 extra_json 갱신. 기존 동기 POST 응답 본문을 반환.
+    [2026.12.29.6] 토지·건물 2슬롯 저장: extra_json.registry_slots = {land, building} 에 각각 보관하고
+    최신 요약은 종전 호환을 위해 extra_json.registry 에도 둔다. 같은 칸을 다시 올리면 그 칸만 교체한다."""
     own = conn is None
     if conn is None:
         conn = _app()._get_listings_db()
@@ -1166,6 +1256,11 @@ def _registry_analyze_and_store(lid, raw, filename, progress_cb=None, conn=None)
             raise RuntimeError("매물을 찾을 수 없습니다.")
         ex = _registry_ex_from_row(old)
         prev = ex.get("registry") if isinstance(ex.get("registry"), dict) else {}
+        slots_prev = ex.get("registry_slots") if isinstance(ex.get("registry_slots"), dict) else {}
+        slots_prev = {k: v for k, v in slots_prev.items() if k in ("land", "building") and isinstance(v, dict)}
+        if not slots_prev and isinstance(prev, dict) and prev:
+            slots_prev[_registry_slot_of(prev)] = prev
+        old_files = {s.get("file_path") for s in slots_prev.values() if isinstance(s, dict) and s.get("file_path")}
         text, extract_mode = _pdf_extract_text_auto(raw, progress_cb=progress_cb)
         parsed = parse_registry_text(text) if text and len(text.strip()) >= 20 else None
         warnings = list(parsed.get("warnings") or []) if parsed else []
@@ -1200,22 +1295,33 @@ def _registry_analyze_and_store(lid, raw, filename, progress_cb=None, conn=None)
                 summary["file_url"] = up.get("url") or ""
                 summary["file_path"] = up.get("path") or ""
                 stored_new = True
-                if prev.get("file_path") and prev.get("file_path") != summary["file_path"]:
-                    supabase_store.delete_listing_registry(prev.get("file_path"))
             except Exception as e:
                 warnings.append(f"원본 PDF 저장소 업로드 실패(요약은 저장됨): {str(e)[:120]}")
         else:
             warnings.append("로컬 저장 모드에서는 원본 PDF 보관을 지원하지 않아 요약만 저장했습니다.")
         summary["warnings"] = warnings
+        slot = _registry_slot_of(summary)
+        slots_new = dict(slots_prev)
+        slots_new[slot] = summary
+        if supabase_store.is_enabled():
+            # 교체된 칸의 예전 원본만 삭제(다른 칸이 아직 쓰는 원본은 보존)
+            keep_files = {s.get("file_path") for s in slots_new.values() if isinstance(s, dict) and s.get("file_path")}
+            for pth in (old_files - keep_files):
+                try:
+                    supabase_store.delete_listing_registry(pth)
+                except Exception:
+                    pass
+        ex["registry_slots"] = {k: v for k, v in slots_new.items() if isinstance(v, dict)}
         ex["registry"] = summary
+        ex["registry_slot"] = slot
         ex_str = json.dumps(ex, ensure_ascii=False)
         if supabase_store.is_enabled():
             updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _app()._now_iso()})
-            return {"ok": True, "registry": summary, "stored_new": stored_new, "listing": updated}
+            return {"ok": True, "registry": summary, "slot": slot, "registry_slots": ex["registry_slots"], "stored_new": stored_new, "listing": updated}
         conn.execute("UPDATE listings SET extra_json=?, updated_at=? WHERE id=?", (ex_str, _app()._now_iso(), lid))
         conn.commit()
         row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
-        return {"ok": True, "registry": summary, "stored_new": stored_new, "listing": _app()._row_to_listing(row)}
+        return {"ok": True, "registry": summary, "slot": slot, "registry_slots": ex["registry_slots"], "stored_new": stored_new, "listing": _app()._row_to_listing(row)}
     finally:
         if own:
             _app()._close_db(conn)

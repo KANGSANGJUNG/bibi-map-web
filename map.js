@@ -3041,7 +3041,9 @@ function loadParcelTab(p, tab, opts) {
   p._tabToken[tab] = seq;
   p._tabLoading[tab] = true;
   p._tabError[tab] = "";
+  /* [2026.12.29.6] p._forceRefresh 는 1회성 — 이 탭 요청에만 forced 로 쓰고 즉시 해제한다 */
   const forced = !!(opts && opts.refresh) || !!p._forceRefresh;
+  if (p._forceRefresh && !(opts && opts.refresh)) p._forceRefresh = false;
   const myPnu = p.pnu || "";
   const qs = new URLSearchParams();
   qs.set("tab", tab);
@@ -3183,6 +3185,37 @@ function ensureParcelTabsLoaded(p, tabs) {
     return Promise.all(only.map(t => loadParcelTab(p, t, {}).catch(() => null)));
   }
   return Promise.all(want.map(t => loadParcelTab(p, t, {}).catch(() => null)));
+}
+
+/* [2026.12.29.6] 추정가 첫 표시 직후(≈150ms) 나머지 탭을 조용히 백그라운드 선로딩 —
+   사용자가 탭을 누를 때 "불러오는 중…" 대기 0초. 화면은 건드리지 않고 캐시만 채운다. */
+let _lazyPrefetchTimer = 0;
+function scheduleLazyPrefetch(p, delayMs) {
+  if (!p || !p.lazyMode) return;
+  try { clearTimeout(_lazyPrefetchTimer); } catch (e) {}
+  const token = (p.pnu || p.jibun || "") + "|" + (p._lookupKey || "");
+  _lazyPrefetchTimer = setTimeout(() => {
+    try {
+      if (activeParcel() !== p) return;
+      if (((p.pnu || p.jibun || "") + "|" + (p._lookupKey || "")) !== token) return;
+      prefetchParcelTabs(p);
+    } catch (e) {}
+  }, delayMs == null ? 150 : delayMs);
+}
+function prefetchParcelTabs(p) {
+  if (!p || !p.lazyMode) return Promise.resolve();
+  if (p._prefetchStarted) return p._prefetchProm || Promise.resolve();
+  p._prefetchStarted = true;
+  const pending = Array.isArray(p.tabPending) ? p.tabPending.slice() : [];
+  const tabs = pending.filter(t => ["land", "building", "deals", "similar", "listings"].indexOf(t) >= 0);
+  const jobs = tabs.map(t => loadParcelTab(p, t, { prefetch: true }).catch(() => null));
+  const pnu = String(p.pnu || "").trim();
+  if (pnu) {
+    try { const r = ensureLandAct(pnu, p); if (r && typeof r.catch === "function") jobs.push(r.catch(() => null)); } catch (e) {}
+    try { const r = ensureLandPlan(pnu, p); if (r && typeof r.then === "function") jobs.push(r.catch(() => null)); } catch (e) {}
+  }
+  p._prefetchProm = Promise.all(jobs);
+  return p._prefetchProm;
 }
 
 function clearParcelTabCaches(pnu, q) {
@@ -4201,8 +4234,11 @@ function ensureLandPlan(pnu, p) {
   if (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))) {
     params.set("lat", String(p.lat)); params.set("lng", String(p.lng));
   }
-  /* [2026.12.28.4] ↻ 새로고침 후 첫 로드면 서버 캐시도 우회(refresh=1) */
-  if (p && p._forceRefresh) params.set("refresh", "1");
+  /* [2026.12.28.4 / 2026.12.29.6] ↻ 새로고침 후 첫 로드면 서버 캐시도 우회(refresh=1) —
+     p._forceRefresh 는 1회성이라 이 요청에만 쓰고 즉시 해제한다(탭 클릭마다 refresh=1 로 서버 캐시를 깨던 버그 수정) */
+  const forcePlan = !!(p && p._forceRefresh);
+  if (forcePlan) p._forceRefresh = false;
+  if (forcePlan) params.set("refresh", "1");
   /* [2026.12.28.5] 대장 요약본이 토지이용계획(지역·지구등)을 기다릴 수 있게 Promise 반환 */
   const prom = fetch(`api/land_plan_detail?${params.toString()}`)
     .then(r => r.json())
@@ -5716,7 +5752,9 @@ function ensureLandAct(pnu, p) {
   LAND_ACT.loading[pnu] = true;
   LAND_ACT.error[pnu] = null;
   /* [2026.12.28.4] 행위제한도 탭별 지연 API(/api/parcel_tab?tab=act)로 통일한다 */
+  /* [2026.12.29.6] 1회성 — 이 요청에만 forced 를 쓰고 즉시 해제 */
   const force = !!(p && p._forceRefresh);
+  if (force) p._forceRefresh = false;
   fetch(`api/parcel_tab?tab=act&pnu=${encodeURIComponent(pnu)}${force ? "&refresh=1" : ""}`)
     .then(r => r.json())
     .then(data => {
@@ -6735,7 +6773,11 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       appState.customParcel = custom;
       appState.selectedId = custom.id;
       clearKakaoTempPin();
+      /* [2026.12.29.6] 새로고침 1회 완료 시 즉시 해제(렌더 전에 해제 — 첫 renderSidebar 탭 로드가 refresh=1 을 다시 쓰지 않게)
+         + 추정가 첫 표시 뒤 나머지 탭 백그라운드 선로딩 */
+      custom._forceRefresh = false;
       renderAll();
+      scheduleLazyPrefetch(custom);
       LookupProgress.finish(loadToken, true, `${custom.jibun || q} 정보를 반영했어요`);
       notifyLookupDone(true, custom.jibun || "", q);
     } else {
@@ -7521,7 +7563,8 @@ function renderFeasLoanSectionHtml(p, fp, feasTab) {
   feasLoanApplyRateDefaults(st);
   const rates = FeasLoans.rates;
   const reg = (typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
-  const regSum = (reg && reg.summary) || null;
+  /* [2026.12.29.6] 토지·건물 2슬롯이면 합산 요약(을구 근저당권 모두 포함)으로 참고 표시 */
+  const regSum = (typeof mapRegistryMergedSummary === "function") ? mapRegistryMergedSummary(p) : ((reg && reg.summary) || null);
   const mortgages = (regSum && Array.isArray(regSum.mortgages)) ? regSum.mortgages.filter(m => m && !m.cancelled) : [];
   const maxClaim = regSum ? Number(regSum.max_claim_total || 0) : 0;
   const f2 = v => (v === null || v === undefined) ? "-" : Number(v).toFixed(2);
@@ -8057,35 +8100,145 @@ async function openIrosWithAddress(addr) {
   }
 }
 
-/* ── [2026.12.26.6] 매물분석(/map) 등기부 PDF 즉시 분석 ────────────────────────────
+/* ── [2026.12.26.6 / 2026.12.29.6] 매물분석(/map) 등기부 PDF 즉시 분석 ────────────────────────────
    · 서버 비동기 OCR 분석 후 즉시 폐기 (DB·Storage 영구 저장 0바이트)
-   · 결과는 브라우저 탭 안(sessionStorage)에만 지번별로 임시 기억 → 다른 지번 봤다 돌아와도 유지
-   · 현재 창을 닫거나 로그아웃하면 사라진다 */
+   · [2026.12.29.6] 결과는 브라우저 localStorage 에 지번(pnu·jibun)별로 토지/건물 2슬롯(land·building)으로
+     임시 저장한다 → 같은 브라우저의 /map ↔ /manager 탭(매물분석·매물관리·세금·리포트)이 즉시 공유.
+     서버 미저장 원칙 유지. 로그아웃하면 bibi_map_registry_* 전체 삭제. 구 단일 포맷 하위 호환 읽기. */
 const MAP_REGISTRY_KEY_PREFIX = "bibi_map_registry_v1:";
+const MAP_REGISTRY_GLOBAL_PREFIX = "bibi_map_registry_";
 function mapRegistryKeyOf(p) {
   const k = (p && (p.pnu || p.jibun)) || "";
   return MAP_REGISTRY_KEY_PREFIX + String(k).trim();
 }
-function loadMapRegistry(p) {
+/* 등기부 property_kind 로 저장 칸을 정한다 — 토지 등기부만 land, 건물·집합건물은 building */
+function mapRegistrySlotFor(reg) {
+  const k = String((reg && reg.property_kind) || "");
+  if (k.indexOf("토지") >= 0 && k.indexOf("건물") < 0) return "land";
+  return "building";
+}
+/* [2026.12.29.6] 같은 브라우저의 /manager(매물관리)는 매물의 지번 주소·PNU 로 찾는다 —
+   PNU 키 외에 지번("사직동 98-8")·주소("부산광역시 동래구 사직동 98-8") 키에도 함께 저장·조회해 공유를 보장한다 */
+function mapRegistryAltKeys(p) {
+  const out = [];
+  const add = v => { const s = String(v || "").trim(); if (s) { const k = MAP_REGISTRY_KEY_PREFIX + s; if (out.indexOf(k) < 0) out.push(k); } };
+  add(p && (p.jibun || p.addr));
+  add(p && (p.address || p.road || p.roadAddress));
+  return out;
+}
+function mapRegistryAllKeys(p) {
+  const keys = [mapRegistryKeyOf(p)];
+  mapRegistryAltKeys(p).forEach(k => { if (keys.indexOf(k) < 0) keys.push(k); });
+  return keys;
+}
+function _mapRegistryParseRaw(raw) {
+  if (!raw) return null;
+  const o = JSON.parse(raw);
+  if (o && (o.land || o.building)) return { land: o.land || null, building: o.building || null };
+  /* 구 단일 포맷({ts, summary}) 하위 호환 — property_kind 로 슬롯 추정 */
+  if (o && o.summary && typeof o.summary === "object") {
+    const s = o.summary;
+    return mapRegistrySlotFor(s) === "land" ? { land: s, building: null } : { land: null, building: s };
+  }
+  return null;
+}
+function loadMapRegistrySlots(p) {
   try {
-    const raw = sessionStorage.getItem(mapRegistryKeyOf(p));
-    if (!raw) return null;
-    const o = JSON.parse(raw);
-    return (o && o.summary) ? o : null;
-  } catch (e) { return null; }
+    const keys = mapRegistryAllKeys(p);
+    for (let i = 0; i < keys.length; i++) {
+      const sl = _mapRegistryParseRaw(localStorage.getItem(keys[i]));
+      if (sl && (sl.land || sl.building)) return sl;
+    }
+    return { land: null, building: null };
+  } catch (e) { return { land: null, building: null }; }
+}
+function saveMapRegistrySlot(p, slot, summary) {
+  const slots = loadMapRegistrySlots(p);
+  if (slot !== "land" && slot !== "building") slot = mapRegistrySlotFor(summary);
+  /* [2026.12.29.6] 집합건물(아파트·연립·다세대)은 building 슬롯 단일 처리 */
+  if (isBuildingOnlyRegistry(p)) slot = "building";
+  slots[slot] = summary || null;
+  const last = slots.building || slots.land || null;
+  try {
+    const payload = JSON.stringify({ ts: Date.now(), land: slots.land, building: slots.building, summary: last });
+    mapRegistryAllKeys(p).forEach(k => { try { localStorage.setItem(k, payload); } catch (e) {} });
+  } catch (e) {}
+  return slot;
+}
+function loadMapRegistry(p) {
+  const slots = loadMapRegistrySlots(p);
+  const last = slots.building || slots.land || null;
+  if (!last) return null;
+  let ts = Date.now();
+  try { const o = JSON.parse(localStorage.getItem(mapRegistryKeyOf(p)) || "{}"); if (o && o.ts) ts = o.ts; } catch (e) {}
+  return { ts, land: slots.land, building: slots.building, summary: last, slots };
 }
 function saveMapRegistry(p, summary) {
-  try { sessionStorage.setItem(mapRegistryKeyOf(p), JSON.stringify({ ts: Date.now(), summary: summary || {} })); } catch (e) {}
+  return saveMapRegistrySlot(p, null, summary);
 }
 function clearMapRegistryStorage() {
+  /* [2026.12.29.6] 로그아웃 시 bibi_map_registry_* 전체 삭제. 예전 sessionStorage 잔존분도 함께 정리 */
   try {
     const dels = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf(MAP_REGISTRY_GLOBAL_PREFIX) === 0) dels.push(k);
+    }
+    dels.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+  try {
+    const sd = [];
     for (let i = 0; i < sessionStorage.length; i++) {
       const k = sessionStorage.key(i);
-      if (k && k.indexOf(MAP_REGISTRY_KEY_PREFIX) === 0) dels.push(k);
+      if (k && k.indexOf(MAP_REGISTRY_GLOBAL_PREFIX) === 0) sd.push(k);
     }
-    dels.forEach(k => sessionStorage.removeItem(k));
+    sd.forEach(k => sessionStorage.removeItem(k));
   } catch (e) {}
+}
+/* [2026.12.29.6] 토지·건물 2슬롯을 하나의 요약으로 합쳐 리포트·사업성 분석 등 기존 단일 요약 소비처에 넘긴다 */
+function mergeMapRegistrySlots(slots) {
+  const s = slots || {};
+  const land = s.land, bld = s.building;
+  if (!land && !bld) return null;
+  if (!land) return bld;
+  if (!bld) return land;
+  const out = Object.assign({}, bld);
+  out.owners = (bld.owners && bld.owners.length) ? bld.owners : (land.owners || []);
+  out.owner = (bld.owner && bld.owner.name) ? bld.owner : (land.owner || {});
+  out.cautions = [].concat(bld.cautions || [], land.cautions || []);
+  out.mortgages = [].concat(bld.mortgages || [], land.mortgages || []);
+  out.other_rights = [].concat(bld.other_rights || [], land.other_rights || []);
+  out.max_claim_total = (Number(bld.max_claim_total) || 0) + (Number(land.max_claim_total) || 0);
+  out.warnings = [].concat(bld.warnings || [], land.warnings || []);
+  out.property_kind = "건물·토지";
+  out.parsed = !!(bld.parsed || land.parsed);
+  out.viewed_at = bld.viewed_at || land.viewed_at || "";
+  out.slots = slots;
+  return out;
+}
+function mapRegistryMergedSummary(p) {
+  return mergeMapRegistrySlots(loadMapRegistrySlots(p));
+}
+/* 등기부 주소와 현재 필지 지번 비교용 — '동|번지(-부번)' 키. 다르면 다른 지번 등기부로 차단 */
+function regJibunKeyOf(s) {
+  const t = String(s || "").replace(/\s+/g, "");
+  const re = /([가-힣]{1,5}(?:동|리|가))[^0-9]{0,3}(산)?(\d+)(?:-(\d+))?/g;
+  let m, last = null;
+  while ((m = re.exec(t))) last = m;
+  if (!last) return "";
+  const bun = String(Number(last[3]));
+  const ji = last[4] ? Number(last[4]) : 0;
+  return last[1] + "|" + (last[2] ? "산" : "") + bun + (ji ? "-" + String(ji) : "");
+}
+function mapRegistryJibunMismatch(p, reg) {
+  const regAddr = String((reg && reg.address) || "").trim();
+  const cur = String((p && p.jibun) || "").trim();
+  if (!regAddr || !cur) return "";
+  const ka = regJibunKeyOf(regAddr), kb = regJibunKeyOf(cur);
+  if (ka && kb && ka !== kb) {
+    return `현재 필지(${cur})와 다른 주소의 등기부(${regAddr})예요. 해당 필지를 조회한 뒤 올려 주세요.`;
+  }
+  return "";
 }
 function fmtRegWon(v) {
   const n = Number(v || 0);
@@ -8094,15 +8247,13 @@ function fmtRegWon(v) {
   if (n >= 10000) return `${Math.round(n / 10000).toLocaleString()}만원`;
   return `${n.toLocaleString()}원`;
 }
-const MAP_REG_STORAGE_NOTE = "임시 · 서버 저장 안 함 — 이 창을 닫거나 로그아웃하면 사라집니다.";
+const MAP_REG_STORAGE_NOTE = "임시 저장 · 서버 미저장 — 이 브라우저(매물분석·매물관리·세금·리포트 공유)에만 저장하고 로그아웃하면 지워집니다.";
 function mapRegistryRegOpts() {
   return { storageNote: MAP_REG_STORAGE_NOTE };
 }
 function mapRegistryResultHtml(p) {
-  const saved = loadMapRegistry(p);
-  const reg = saved ? (saved.summary || {}) : null;
   if (typeof RegistryUI === "undefined") return "";
-  return reg ? RegistryUI.resultHtml(reg, mapRegistryRegOpts()) : RegistryUI.emptyHtml();
+  return RegistryUI.slotsHtml(loadMapRegistrySlots(p), mapRegistryRegOpts());
 }
 /* [2026.12.27.1] 공동주택(아파트·연립·다세대)은 대지권이 등기 대상이라 등기부등본 박스를 건물 탭에만 보여 준다 */
 function isBuildingOnlyRegistry(p) {
@@ -8116,10 +8267,10 @@ function registryQuickBarHtml(p, prefix, opts) {
   return `<div class="regui-host" data-regui-host="${escapeHtml(prefix)}">` +
     RegistryUI.boxHtml(prefix, {
       label: opts.label || "📄 등기부등본",
-      sub: opts.sub || "인터넷등기소 열람 · PDF 즉시 분석",
+      sub: opts.sub || "인터넷등기소 열람 · PDF 즉시 분석 · 토지·건물 최대 2개 · 서버 미저장",
       uploadLabel: opts.uploadLabel || "등기부 PDF 분석",
       openLabel: "등기부 열람 ↗",
-      dropText: opts.dropText || "등기부 PDF를 여기로 끌어다 놓아도 돼요 (10MB 이하 · 분석 후 즉시 폐기)",
+      dropText: opts.dropText || "등기부 PDF(토지·건물)를 여기로 끌어다 놓아도 돼요 — 한 번에 최대 2개 · 10MB 이하 · 자동 분석",
       resultHtml: mapRegistryResultHtml(p)
     }) + `</div>`;
 }
@@ -8130,70 +8281,143 @@ function mapRegistrySetHint(prefix, txt, color, html) {
 }
 function mapRegistryRenderResult(p) {
   if (typeof RegistryUI === "undefined") return;
-  const saved = loadMapRegistry(p);
-  const reg = saved ? (saved.summary || {}) : null;
-  const html = reg ? RegistryUI.resultHtml(reg, mapRegistryRegOpts()) : RegistryUI.emptyHtml();
+  const html = RegistryUI.slotsHtml(loadMapRegistrySlots(p), mapRegistryRegOpts());
   ["mapRegResult", "taxRegResult", "feasRegResult"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.innerHTML = html;
   });
 }
-/* 등기부 갑구(소유자·지분·원인·접수일·거래가액) → 세금 계산 소유자표 자동 입력 */
+/* [2026.12.29.6] 등기부 갑구(소유자·지분·원인·접수일·거래가액) → 세금 계산 소유자표 자동 입력.
+   토지·건물 2슬롯이 모두 있고 취득일·취득가액이 다르면 각 행에 asset=land|building 태그를 붙여 분리 계산한다. */
 function taxApplyRegistryOwners(p) {
-  const saved = loadMapRegistry(p);
-  const regOwners = TaxCalc.ownersFromRegistry(saved && saved.summary);
-  if (regOwners && regOwners.length) taxState.owners = regOwners;
+  const slots = loadMapRegistrySlots(p);
+  const bOwners = TaxCalc.ownersFromRegistry(slots.building);
+  const lOwners = TaxCalc.ownersFromRegistry(slots.land);
+  if (!bOwners.length && !lOwners.length) return;
+  const sigOf = arr => arr.map(o => [o.name || "", o.share || "", o.acquireDate || "", TaxCalc.parseWon(o.acquisitionCost || "")].join("|")).join(";");
+  if (bOwners.length && lOwners.length) {
+    if (sigOf(bOwners) === sigOf(lOwners)) {
+      taxState.owners = bOwners.map(o => Object.assign({ asset: "" }, o));
+      taxState.regSplit = false;
+      taxState.regSame = true;
+    } else {
+      taxState.owners = bOwners.map(o => Object.assign({ asset: "building" }, o))
+        .concat(lOwners.map(o => Object.assign({ asset: "land" }, o)));
+      taxState.regSplit = true;
+      taxState.regSame = false;
+    }
+  } else {
+    const arr = bOwners.length ? bOwners : lOwners;
+    taxState.owners = arr.map(o => Object.assign({ asset: "" }, o));
+    taxState.regSplit = false;
+    taxState.regSame = false;
+  }
+}
+function mapRegistrySyncPanels(p, hint, hintColor) {
+  const taxOpen = !!document.getElementById("taxModalBody");
+  if (taxOpen) {
+    taxApplyRegistryOwners(p);
+    renderTaxModal(p);
+    if (typeof RegistryUI !== "undefined" && hint) RegistryUI.setHint("taxReg", hint, hintColor);
+  }
+  if (window.DeckUI && window.DeckUI.isOpen && window.DeckUI.isOpen()) {
+    try { window.DeckUI.refreshData(); } catch (e) {}
+  } else {
+    const feasOpen = !!document.getElementById("feasLoanSection") && !!document.getElementById("feasLoanSection").children.length;
+    if (feasOpen) {
+      openLegacyFeasibilityModal(p);
+      if (typeof RegistryUI !== "undefined" && hint) RegistryUI.setHint("feasReg", hint, hintColor);
+    }
+  }
 }
 function mapRegistryAfterAnalyzed(p, reg, prefix) {
   saveMapRegistry(p, reg);
-  const okHint = (reg && reg.parsed) ? "✅ 등기부 분석 완료 — 이 창에만 임시로 기억했어요(서버 미저장)." : (((reg && reg.warnings && reg.warnings[0]) || "등기부 PDF를 분석했어요."));
+  const okHint = (reg && reg.parsed) ? "✅ 등기부 분석 완료 — 이 브라우저(매물분석·매물관리·세금·리포트 공유)에 임시 저장했어요 · 서버 미저장" : (((reg && reg.warnings && reg.warnings[0]) || "등기부 PDF를 분석했어요."));
   const hintColor = (reg && reg.parsed) ? "var(--green-ink, #059669)" : "var(--amber-ink)";
   if (typeof RegistryUI !== "undefined") {
     RegistryUI.setResult(prefix || "mapReg", reg, mapRegistryRegOpts());
     RegistryUI.setHint(prefix || "mapReg", okHint, hintColor);
   }
   mapRegistryRenderResult(p);
-  const taxOpen = !!document.getElementById("taxModalBody");
-  const feasOpen = !!document.getElementById("feasLoanSection") && !!document.getElementById("feasLoanSection").children.length;
-  if (taxOpen) {
-    taxApplyRegistryOwners(p);
-    renderTaxModal(p);
-    if (typeof RegistryUI !== "undefined") RegistryUI.setHint("taxReg", okHint, hintColor);
-  }
-  if (window.DeckUI && window.DeckUI.isOpen && window.DeckUI.isOpen()) {
-    try { window.DeckUI.refreshData(); } catch (e) {}
-  } else if (feasOpen) {
-    openLegacyFeasibilityModal(p);
-    if (typeof RegistryUI !== "undefined") RegistryUI.setHint("feasReg", okHint, hintColor);
-  }
+  mapRegistrySyncPanels(p, okHint, hintColor);
   showBibiToast((reg && reg.parsed) ? "등기부 PDF를 분석했어요! (서버 저장 안 함)" : (((reg && reg.warnings && reg.warnings[0]) || "분석 완료")));
 }
-async function mapRegistryAnalyzeFile(p, f, prefix) {
+/* [2026.12.29.6] 등기부 PDF 여러 개(최대 2개) → 순서대로 자동 분석(1/2 → 2/2), 토지/건물 슬롯에 각각 저장.
+   · 같은 종류를 다시 올리면 그 칸만 최신 파일로 교체 + 토스트 안내
+   · 다른 지번 등기부는 확인 창 없이 즉시 차단(문구 표시)하고 결과 폐기, 기존 슬롯 유지 */
+async function mapRegistryAnalyzeFiles(p, files, prefix) {
   prefix = prefix || "mapReg";
-  if (!f) return;
   if (typeof RegistryUI === "undefined") return;
-  if (!/\.pdf$/i.test(f.name || "") && f.type !== "application/pdf") {
-    RegistryUI.setHint(prefix, "PDF 파일만 분석할 수 있어요. 인터넷등기소에서 받은 등기부등본 PDF를 올려 주세요.", "var(--red)");
-    return;
-  }
-  if (f.size > 10 * 1024 * 1024) { RegistryUI.setHint(prefix, "등기부 PDF는 10MB 이하만 올릴 수 있어요.", "var(--red)"); return; }
-  RegistryUI.setHint(prefix, "⏳ 등기부 분석 준비 중…", "var(--accent)");
-  const out = await RegistryUI.upload(f, {
+  const arr = (Array.isArray(files) ? files : [files]).filter(Boolean);
+  if (!arr.length) return;
+  const host = document.getElementById(prefix + "Host");
+  if (host && host.__regBusy) return;
+  if (host) host.__regBusy = true;
+  let lastReg = null, okCount = 0, replacedLane = "";
+  const notices = [];
+  await RegistryUI.analyzeQueue(arr, {
     prefix,
-    uploadUrl: "api/registry-pdf/analyze",
-    statusUrl: jobId => `api/registry-pdf/status/${jobId}`,
-  });
-  if (!out || !out.ok) {
-    const em = (out && out.error) || "등기부 분석 실패";
-    if (out && out.authRequired) {
-      RegistryUI.setHint(prefix, "", "var(--amber-ink)", `🔒 ${escapeHtml(em)} — <a href="manager" style="color:var(--accent);font-weight:800;text-decoration:underline;">매물관리 로그인 →</a>`);
-    } else {
-      RegistryUI.setHint(prefix, "❌ " + em, "var(--red)");
-      showBibiToast(em);
+    analyzeOne: async (f, idx, total) => {
+      if (!/\.pdf$/i.test(f.name || "") && f.type !== "application/pdf") {
+        RegistryUI.setHint(prefix, "PDF 파일만 분석할 수 있어요. 인터넷등기소에서 받은 등기부등본 PDF를 올려 주세요.", "var(--red)");
+        showBibiToast("PDF 파일만 분석할 수 있어요.");
+        return { ok: false };
+      }
+      if (f.size > 10 * 1024 * 1024) { RegistryUI.setHint(prefix, "등기부 PDF는 10MB 이하만 올릴 수 있어요.", "var(--red)"); return { ok: false }; }
+      const ql = total > 1 ? `${idx + 1}/${total}` : "";
+      const out = await RegistryUI.upload(f, {
+        prefix, queueLabel: ql,
+        uploadUrl: "api/registry-pdf/analyze",
+        statusUrl: jobId => `api/registry-pdf/status/${jobId}`,
+      });
+      if (!out || !out.ok) {
+        const em = (out && out.error) || "등기부 분석 실패";
+        if (out && out.authRequired) {
+          RegistryUI.setHint(prefix, "", "var(--amber-ink)", `🔒 ${escapeHtml(em)} — <a href="manager" style="color:var(--accent);font-weight:800;text-decoration:underline;">매물관리 로그인 →</a>`);
+        } else {
+          RegistryUI.setHint(prefix, "❌ " + em, "var(--red)");
+          showBibiToast(em);
+        }
+        return { ok: false, error: em };
+      }
+      const reg = out.registry || {};
+      const mismatch = mapRegistryJibunMismatch(p, reg);
+      if (mismatch) {
+        /* 다른 지번 등기부 — 즉시 차단(결과 폐기, 기존 슬롯 유지) */
+        RegistryUI.setHint(prefix, "🚫 " + mismatch, "var(--red)");
+        showBibiToast(mismatch);
+        return { ok: false, blocked: true, error: mismatch };
+      }
+      const slot = (isBuildingOnlyRegistry(p)) ? "building" : mapRegistrySlotFor(reg);
+      const prevHad = !!loadMapRegistrySlots(p)[slot];
+      saveMapRegistrySlot(p, slot, reg);
+      const lane = slot === "land" ? "토지" : "건물";
+      if (prevHad) { replacedLane = lane; notices.push(`기존 ${lane} 등기부 칸을 최신 파일로 교체했어요.`); }
+      lastReg = reg; okCount++;
+      return { ok: true, registry: reg, slot };
     }
-    return;
+  });
+  if (host) host.__regBusy = false;
+  if (typeof RegistryUI !== "undefined") { RegistryUI.setBusy(prefix, false); RegistryUI.setProgress(prefix, null); }
+  mapRegistryRenderResult(p);
+  if (lastReg) {
+    const lane = (isBuildingOnlyRegistry(p) || mapRegistrySlotFor(lastReg) === "building") ? "건물" : "토지";
+    const okHint = lastReg.parsed
+      ? `✅ ${lane} 등기부 분석 완료 — 이 브라우저(매물분석·매물관리·세금·리포트 공유)에 임시 저장했어요 · 서버 미저장`
+      : ((lastReg.warnings && lastReg.warnings[0]) || "등기부 PDF를 분석했어요.");
+    const hintColor = lastReg.parsed ? "var(--green-ink, #059669)" : "var(--amber-ink)";
+    RegistryUI.setHint(prefix, okHint, hintColor);
+    mapRegistrySyncPanels(p, okHint, hintColor);
+    const slotsNow = loadMapRegistrySlots(p);
+    const bothTxt = (slotsNow.land && slotsNow.building) ? " 토지·건물 2칸 모두 저장됐어요." : "";
+    const baseMsg = okCount > 1 ? `등기부 ${okCount}건을 분석해 토지·건물 칸에 저장했어요! (서버 저장 안 함)` : `${lane} 등기부 PDF를 분석했어요! (서버 저장 안 함)`;
+    const toastMsg = (notices.length ? notices.join(" ") + " " : "") + baseMsg + bothTxt;
+    showBibiToast(toastMsg);
   }
-  mapRegistryAfterAnalyzed(p, out.registry || {}, prefix);
+}
+/* 기존 단일 파일 호출 호환 */
+async function mapRegistryAnalyzeFile(p, f, prefix) {
+  return mapRegistryAnalyzeFiles(p, [f], prefix || "mapReg");
 }
 function bindMapRegistryUI(p, prefix) {
   prefix = prefix || "mapReg";
@@ -8202,7 +8426,9 @@ function bindMapRegistryUI(p, prefix) {
   if (!host) return;
   RegistryUI.bind(host, {
     prefix,
-    onFile: f => mapRegistryAnalyzeFile(p, f, prefix),
+    onFiles: fs => mapRegistryAnalyzeFiles(p, fs, prefix),
+    onFile: f => mapRegistryAnalyzeFiles(p, [f], prefix),
+    onNotice: msg => { showBibiToast(msg); },
     onOpen: () => openIrosWithAddress(p && (p.jibun || p.road) || ""),
   });
 }
@@ -8375,6 +8601,8 @@ const TaxCalc = (() => {
     const owners = normalizeShares(inp.owners || []);
     const totalSale = Math.max(0, Math.round(Number(inp.salePrice) || 0));
     const isHouse = !!inp.isHouse;
+    /* [2026.12.29.6] 토지분·건물분 분리 계산 시 기본공제(250만)는 한 번만 적용한다 */
+    const basicCap = (inp.basicDeduction != null) ? Math.max(0, Number(inp.basicDeduction) || 0) : BASIC_DEDUCTION;
     const rows = [];
     let allocated = 0;
     owners.forEach((o, i) => {
@@ -8390,7 +8618,7 @@ const TaxCalc = (() => {
       const ratePct = hasDate ? ltcgRate(years) : 0;
       const ltcg = gain > 0 ? Math.floor(gain * ratePct / 100) : 0;
       const income = gain - ltcg;
-      const basic = Math.min(BASIC_DEDUCTION, Math.max(0, income));
+      const basic = Math.min(basicCap, Math.max(0, income));
       const taxable = Math.max(0, income - basic);
       let shortTermRate = 0;
       if (hasDate && years < 1) shortTermRate = isHouse ? 70 : 50;
@@ -8420,6 +8648,52 @@ const TaxCalc = (() => {
       afterTax: totalSale - totals.totalTax, landPct: landPct, bldPct: bldPct,
       landSale: landPct > 0 ? Math.round(totalSale * Math.min(100, landPct) / 100) : 0,
       bldSale: bldPct > 0 ? Math.round(totalSale * Math.min(100, bldPct) / 100) : 0,
+    };
+  }
+
+  /* [2026.12.29.6] 토지·건물 2슬롯 양도세 — 슬롯별 취득일·취득가액·보유기간(장특공)·세율로 각각 계산한 뒤 합산.
+     기본공제(250만원)는 전체에서 한 번만 적용한다. */
+  function computeTransferSplit(input) {
+    const inp = input || {};
+    const saleDate = inp.saleDate || todayIso();
+    const isHouse = !!inp.isHouse;
+    const totalSale = Math.max(0, Math.round(Number(inp.salePrice) || 0));
+    const parts = Array.isArray(inp.parts) ? inp.parts.filter(p => p && Array.isArray(p.owners) && p.owners.length) : [];
+    if (parts.length < 2) return computeTransfer(input);
+    let pctSum = parts.reduce((s, p) => s + Math.max(0, Number(p.pct) || 0), 0);
+    if (!(pctSum > 0)) { parts.forEach(p => { p.pct = 100 / parts.length; }); pctSum = 100; }
+    const rows = [];
+    const totals = { sale: 0, cost: 0, expense: 0, gain: 0, ltcg: 0, income: 0, basic: 0, taxable: 0, tax: 0, localTax: 0, totalTax: 0 };
+    const partSummary = [];
+    let allocated = 0;
+    parts.forEach((pt, pi) => {
+      const pct = Math.max(0, Number(pt.pct) || 0) / pctSum * 100;
+      const partSale = (pi === parts.length - 1) ? Math.max(0, totalSale - allocated) : Math.round(totalSale * pct / 100);
+      allocated += partSale;
+      const res = computeTransfer({
+        salePrice: partSale, saleDate: saleDate, isHouse: isHouse,
+        owners: pt.owners.map(o => Object.assign({}, o, { share: "100%" })),
+        basicDeduction: pi === 0 ? BASIC_DEDUCTION : 0,
+      });
+      res.rows.forEach(r => {
+        r.asset = pt.key || "";
+        r.assetLabel = pt.label || (pt.key === "land" ? "토지" : "건물");
+        rows.push(r);
+      });
+      Object.keys(totals).forEach(k => { totals[k] += Number(res.totals[k]) || 0; });
+      partSummary.push({
+        key: pt.key || "", label: pt.label || (pt.key === "land" ? "토지" : "건물"), pct: pct, sale: partSale,
+        totalTax: res.totals.totalTax, tax: res.totals.tax, localTax: res.totals.localTax,
+        cost: res.totals.cost, ltcg: res.totals.ltcg, gain: res.totals.gain,
+      });
+    });
+    const landPart = partSummary.find(x => x.key === "land");
+    const bldPart = partSummary.find(x => x.key === "building");
+    return {
+      salePrice: totalSale, saleDate: saleDate, isHouse: isHouse, rows: rows, totals: totals,
+      afterTax: totalSale - totals.totalTax, split: true, parts: partSummary,
+      landPct: landPart ? landPart.pct : 0, bldPct: bldPart ? bldPart.pct : 0,
+      landSale: landPart ? landPart.sale : 0, bldSale: bldPart ? bldPart.sale : 0,
     };
   }
 
@@ -8485,7 +8759,7 @@ const TaxCalc = (() => {
 
   return {
     todayIso, parseWon, fmtWon, parseShare, normalizeShares, parseDate, monthsBetween, yearsBetween,
-    ltcgRate, bracketOf, incomeTax, computeTransfer, isHouseKind, computeAcquisition, ownersFromRegistry,
+    ltcgRate, bracketOf, incomeTax, computeTransfer, computeTransferSplit, isHouseKind, computeAcquisition, ownersFromRegistry,
     BASIC_DEDUCTION, BRACKETS,
   };
 })();
@@ -8495,6 +8769,8 @@ const taxState = {
   key: "", tab: "transfer", propKind: "", jimok: "",
   saleInput: "", saleDate: "", landPct: "", bldPct: "", owners: [],
   acqInput: "", acqKind: "", acqCount: "1", acqAdjusted: false, acqOver85: false,
+  /* [2026.12.29.6] 토지·건물 등기부 2슬롯: regSplit=분리 계산, regSame=취득일·가액 같아 일괄 1건 */
+  regSplit: false, regSame: false,
 };
 
 function taxKindOptions(sel) {
@@ -8522,11 +8798,13 @@ function initTaxState(p) {
   if (lp > 0) { taxState.landPct = String(Number(lp.toFixed(1))); taxState.bldPct = String(Number((bp || (100 - lp)).toFixed(1))); }
   else if (taxState.propKind === "토지") { taxState.landPct = "100"; taxState.bldPct = "0"; }
   else { taxState.landPct = ""; taxState.bldPct = ""; }
-  const reg = (typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
-  const regOwners = TaxCalc.ownersFromRegistry(reg && reg.summary);
-  taxState.owners = regOwners.length
-    ? regOwners
-    : [{ name: "", share: "100%", cause: "", acquireDate: "", acquisitionCost: "", expense: "" }];
+  const _slots0 = (typeof loadMapRegistrySlots === "function") ? loadMapRegistrySlots(p) : { land: null, building: null };
+  const _hasReg = !!(_slots0.land || _slots0.building);
+  taxState.regSplit = false;
+  taxState.regSame = false;
+  taxState.owners = _hasReg ? [] : [{ name: "", share: "100%", cause: "", acquireDate: "", acquisitionCost: "", expense: "" }];
+  if (_hasReg && typeof taxApplyRegistryOwners === "function") taxApplyRegistryOwners(p);
+  if (!(taxState.owners || []).length) taxState.owners = [{ name: "", share: "100%", cause: "", acquireDate: "", acquisitionCost: "", expense: "" }];
   taxState.acqInput = taxSaleDefault(p);
   taxState.acqKind = taxState.propKind || "상업·업무";
   taxState.acqCount = "1";
@@ -8536,9 +8814,14 @@ function initTaxState(p) {
 
 function taxTransferFormHtml(p) {
   const reg = (typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
+  const assetBadge = (o) => {
+    if (!o || !o.asset) return "";
+    const lbl = o.asset === "land" ? "토지" : "건물";
+    return `<span class="tax-asset-badge" style="display:inline-block;margin-right:4px;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:800;border:1px solid var(--border,#cbd5e1);color:var(--ink-muted,#64748b);vertical-align:middle;">${lbl}</span>`;
+  };
   const rows = (taxState.owners || []).map((o, i) => `
     <tr>
-      <td><input type="text" data-owner-idx="${i}" data-owner-field="name" value="${escapeHtml(o.name || "")}" placeholder="성명"></td>
+      <td>${assetBadge(o)}<input type="text" data-owner-idx="${i}" data-owner-field="name" value="${escapeHtml(o.name || "")}" placeholder="성명"></td>
       <td><input type="text" data-owner-idx="${i}" data-owner-field="share" value="${escapeHtml(o.share || "")}" placeholder="1/4"></td>
       <td><select data-owner-idx="${i}" data-owner-field="cause">${taxCauseOptions(o.cause)}</select></td>
       <td><input type="date" data-owner-idx="${i}" data-owner-field="acquireDate" value="${escapeHtml(String(o.acquireDate || "").slice(0, 10))}" autocomplete="off"></td>
@@ -8546,9 +8829,16 @@ function taxTransferFormHtml(p) {
       <td><input type="text" data-owner-idx="${i}" data-owner-field="expense" value="${escapeHtml(o.expense || "")}" placeholder="0원"></td>
       <td><button type="button" class="tax-row-del" data-owner-del="${i}" aria-label="소유자 삭제" title="소유자 삭제">✕</button></td>
     </tr>`).join("");
-  const regNote = reg
-    ? `<div class="tax-reg-note">📄 등기부 갑구 OCR 자동 반영 — 소유자 ${(taxState.owners || []).length}명의 지분·등기원인·등기접수일·거래가액을 채웠습니다. (수정 가능)</div>`
-    : `<div class="tax-reg-note">📄 위 <b>등기부 PDF</b>를 올리거나 건물·토지 탭에서 분석하면 갑구 소유자·지분·등기원인·등기접수일·거래가액이 여기에 자동으로 채워집니다. 지금은 직접 입력하세요.</div>`;
+  let regNote;
+  if (reg && taxState.regSplit) {
+    regNote = `<div class="tax-reg-note" id="taxRegNote">📄 등기부 2슬롯(토지·건물) — 취득일·취득가액이 달라 <b>토지분·건물분을 나눠 계산</b>합니다. 입력값은 수정할 수 있어요.</div>`;
+  } else if (reg && taxState.regSame) {
+    regNote = `<div class="tax-reg-note" id="taxRegNote">📄 등기부 2슬롯(토지·건물) — 취득일·거래가액이 같아 <b>일괄 1건</b>으로 계산했습니다. (수정 가능)</div>`;
+  } else if (reg) {
+    regNote = `<div class="tax-reg-note" id="taxRegNote">📄 등기부 갑구 OCR 자동 반영 — 소유자 ${(taxState.owners || []).length}명의 지분·등기원인·등기접수일·거래가액을 채웠습니다. (수정 가능)</div>`;
+  } else {
+    regNote = `<div class="tax-reg-note" id="taxRegNote">📄 위 <b>등기부 PDF</b>를 올리거나 건물·토지 탭에서 분석하면 갑구 소유자·지분·등기원인·등기접수일·거래가액이 여기에 자동으로 채워집니다. 지금은 직접 입력하세요.</div>`;
+  }
   return `
     <div class="tax-field-grid">
       <label class="tax-field"><span>양도가액 <small>기본값: 현재 추정가</small></span>
@@ -8618,18 +8908,35 @@ function taxUpdateResults() {
 }
 
 function taxTransferResultHtmlSafe() {
-  const owners = (taxState.owners || []).map(o => ({
+  const ownersInput = (taxState.owners || []).map(o => ({
     name: o.name || "", share: o.share, cause: o.cause, acquireDate: o.acquireDate,
     acquisitionCost: TaxCalc.parseWon(o.acquisitionCost), expense: TaxCalc.parseWon(o.expense),
+    asset: o.asset || "",
   }));
-  const res = TaxCalc.computeTransfer({
-    salePrice: TaxCalc.parseWon(taxState.saleInput), saleDate: taxState.saleDate,
-    landPct: taxState.landPct, bldPct: taxState.bldPct, owners: owners,
-    isHouse: ["아파트", "연립·다세대", "단독주택"].indexOf(taxState.propKind) >= 0,
-  });
+  const bOwners = ownersInput.filter(o => o.asset === "building");
+  const lOwners = ownersInput.filter(o => o.asset === "land");
+  const useSplit = !!(taxState.regSplit && bOwners.length && lOwners.length);
+  const isHouseKind0 = ["아파트", "연립·다세대", "단독주택"].indexOf(taxState.propKind) >= 0;
+  let res;
+  if (useSplit) {
+    res = TaxCalc.computeTransferSplit({
+      salePrice: TaxCalc.parseWon(taxState.saleInput), saleDate: taxState.saleDate,
+      isHouse: isHouseKind0,
+      parts: [
+        { key: "building", label: "건물", pct: Number(taxState.bldPct) || 0, owners: bOwners },
+        { key: "land", label: "토지", pct: Number(taxState.landPct) || 0, owners: lOwners },
+      ],
+    });
+  } else {
+    res = TaxCalc.computeTransfer({
+      salePrice: TaxCalc.parseWon(taxState.saleInput), saleDate: taxState.saleDate,
+      landPct: taxState.landPct, bldPct: taxState.bldPct, owners: ownersInput,
+      isHouse: isHouseKind0,
+    });
+  }
   const multi = res.rows.length > 1;
   const cell = v => `<td class="num">${escapeHtml(TaxCalc.fmtWon(v))}</td>`;
-  const head = res.rows.map((r, i) => `<th>${escapeHtml(r.name || `소유자 ${i + 1}`)}<br><small>지분 ${escapeHtml(r.sharePct.toFixed(2).replace(/\.?0+$/, ""))}%</small></th>`).join("");
+  const head = res.rows.map((r, i) => `<th>${escapeHtml(r.name || `소유자 ${i + 1}`)}${r.assetLabel ? `<br><small>${escapeHtml(r.assetLabel)}분</small>` : ""}<br><small>지분 ${escapeHtml(r.sharePct.toFixed(2).replace(/\.?0+$/, ""))}%</small></th>`).join("");
   const row = (label, cellFn, cls) => {
     const tds = res.rows.map(r => cellFn(r)).join("");
     let totalCell = "";
@@ -8667,13 +8974,19 @@ function taxTransferResultHtmlSafe() {
     return "";
   }).filter(Boolean).join("");
   const ratioLine = (res.landPct > 0 || res.bldPct > 0)
-    ? `<div class="tax-ratio-line">토지·건물 안분 — 토지 ${escapeHtml(String(res.landPct))}% ${escapeHtml(TaxCalc.fmtWon(res.landSale))} · 건물 ${escapeHtml(String(res.bldPct))}% ${escapeHtml(TaxCalc.fmtWon(res.bldSale))}</div>`
+    ? `<div class="tax-ratio-line">토지·건물 안분 — 토지 ${escapeHtml(String(Number(res.landPct).toFixed(1).replace(/\.?0+$/, "")))}% ${escapeHtml(TaxCalc.fmtWon(res.landSale))} · 건물 ${escapeHtml(String(Number(res.bldPct).toFixed(1).replace(/\.?0+$/, "")))}% ${escapeHtml(TaxCalc.fmtWon(res.bldSale))}</div>`
     : "";
+  /* [2026.12.29.6] 토지·건물 2슬롯 분리 계산 — 각 부분의 합계와 「소득세법」 제100조 제2항 참고 안내 1줄 */
+  const splitLine = res.split
+    ? `<div class="tax-ratio-line" id="taxSplitLine">${res.parts.map(pt => `${escapeHtml(pt.label)}분 ${escapeHtml(String(Number(pt.pct).toFixed(1).replace(/\.?0+$/, "")))}% (양도 ${escapeHtml(TaxCalc.fmtWon(pt.sale))}) — 총 납부예상세액 <b>${escapeHtml(TaxCalc.fmtWon(pt.totalTax))}</b>`).join(" · ")} · 합계 <b>${escapeHtml(TaxCalc.fmtWon(res.totals.totalTax))}</b></div>` +
+      `<div class="tax-reg-note" id="taxSplitNote">※ 「소득세법」 제100조 제2항 — 토지와 건물의 양도차익은 각각의 취득가액·기준시가 비율로 안분해 계산합니다. 위 금액은 토지분·건물분을 각자의 보유기간(장기보유특별공제·세율)과 취득가액으로 나눠 계산해 합산한 참고용 금액이에요.</div>`
+    : (taxState.regSame ? `<div class="tax-reg-note" id="taxSameNote">※ 토지·건물 등기부의 취득일·거래가액이 같아 일괄 1건으로 계산했어요.</div>` : "");
   if (!(res.salePrice > 0)) {
     return `<div class="tax-empty">양도가액을 입력하면 산출표가 표시됩니다. (예: 26억)</div>`;
   }
   return `
     ${ratioLine}
+    ${splitLine}
     ${badges}
     <div class="tax-table-scroll">
       <table class="tax-table${multi ? " tax-multi" : ""}" id="taxTransferTable">
@@ -8773,7 +9086,7 @@ function renderTaxModal(parcel) {
       <button type="button" role="tab" aria-selected="${tab === "acq"}" class="ul-tab${tab === "acq" ? " active" : ""}" data-taxtab="acq">취득세</button>
     </div>
     <div class="tax-disclaimer">※ 참고용 추정치 · 최종 세무사 확인 필요 — 실제 세액은 개별 사정(감면·중과·비사업용 토지 등)에 따라 달라집니다.</div>
-    ${registryQuickBarHtml(p, "taxReg", { label: "📄 등기부등본", sub: "갑구(소유자·지분·원인·접수일·거래가액) 자동 입력 · 서버 미저장" })}
+    ${registryQuickBarHtml(p, "taxReg", { label: "📄 등기부등본", sub: "갑구(소유자·지분·원인·접수일·거래가액) 자동 입력 · 토지·건물 최대 2개 · 서버 미저장" })}
     ${tab === "transfer" ? taxTransferFormHtml(p) : taxAcqFormHtml(p)}
   </div>`;
   openModal(title, html);
@@ -11614,11 +11927,11 @@ function openMapReportModal() {
   if (window.DeckUI && typeof window.DeckUI.open === "function") { try { return window.DeckUI.open(p); } catch (e) {} }
   if (!window.ReportUI) { showBibiToast("리포트 모듈을 불러오지 못했어요. 새로고침 후 다시 시도해 주세요."); return; }
   ensureMapOfficeSettings();
-  const sv = (typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
+  const sv = (typeof mapRegistryMergedSummary === "function") ? mapRegistryMergedSummary(p) : null;
   window.ReportUI.open({
     listing: mapParcelToListing(p),
     pnu: mapReportPnu(),
-    reg: sv ? (sv.summary || null) : null,
+    reg: sv || null,
   });
 }
 function mapAddListingFromCurrent() {
@@ -11641,8 +11954,8 @@ function mapAddListingFromCurrent() {
     getPnuOf: () => mapReportPnu(),
     getRegistry: (it) => {
       const p = (it && it._parcel) || activeParcel();
-      const sv = (p && typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
-      return sv ? (sv.summary || null) : null;
+      /* [2026.12.29.6] 토지·건물 2슬롯을 합산 요약으로 리포트에 넘긴다 */
+      return (p && typeof mapRegistryMergedSummary === "function") ? mapRegistryMergedSummary(p) : null;
     },
     registryUploadOpts: () => ({
       uploadUrl: "api/registry-pdf/analyze",
@@ -11714,8 +12027,7 @@ function mapAddListingFromCurrent() {
     },
     getRegistry: (p) => {
       const pp = (p && p._parcel) || p || activeParcel();
-      const sv = (pp && typeof loadMapRegistry === "function") ? loadMapRegistry(pp) : null;
-      return sv ? (sv.summary || null) : null;
+      return (pp && typeof mapRegistryMergedSummary === "function") ? mapRegistryMergedSummary(pp) : null;
     },
     ensureMortgageRates: () => { try { ensureFeasMortgageRates(); } catch (e) {} },
     /* [2026.12.29.5] 은행별 금리 선택기 재사용 — 금감원 주담대 금리 목록을 DeckUI 에도 전달 */
@@ -11791,3 +12103,22 @@ function mapAddListingFromCurrent() {
   window.addEventListener("resize", sync);
   window.addEventListener("load", sync);
 })();
+
+/* [2026.12.29.6] 성능 검증용 공개 훅 */
+window.__bibiPerf = {
+  prefetchParcelTabs: prefetchParcelTabs,
+  scheduleLazyPrefetch: scheduleLazyPrefetch,
+  loadParcelTab: loadParcelTab,
+  ensureLandPlan: ensureLandPlan,
+  ensureLandAct: ensureLandAct,
+  loadMapRegistrySlots: loadMapRegistrySlots,
+  mapRegistrySlotFor: mapRegistrySlotFor,
+  regJibunKeyOf: regJibunKeyOf,
+  mapRegistryJibunMismatch: mapRegistryJibunMismatch,
+  mergeMapRegistrySlots: mergeMapRegistrySlots,
+  clearMapRegistryStorage: clearMapRegistryStorage,
+  computeTransferSplit: TaxCalc.computeTransferSplit,
+  computeTransfer: TaxCalc.computeTransfer,
+  taxState: taxState,
+  taxApplyRegistryOwners: taxApplyRegistryOwners,
+};

@@ -3,8 +3,10 @@
  *   · 매물분석 4곳(토지 탭 · 건물 탭 · 세금 계산 팝업 · 사업성 분석 팝업)과
  *     매물관리 매물 상세 화면이 모두 이 모듈 하나로 같은 UI를 그린다.
  *       업로드 버튼 · 드래그 앤 드롭 · 진행률 바 · 요약 칩 · 갑구/을구 표시
+ *   · [2026.12.29.6] 다중 파일(최대 2개) 선택·드래그 앤 드롭 + 순서대로 자동 분석(1/2 → 2/2),
+ *     토지·건물 2슬롯 표시(slotsHtml), analyzeQueue 공통 헬퍼 추가.
  *   · 저장 방식은 호출한 화면이 정한다.
- *       - 매물분석: sessionStorage 임시 보관(서버 저장 없음)
+ *       - 매물분석: 브라우저 localStorage 임시 보관(서버 저장 없음 · /map ↔ /manager 공유)
  *       - 매물관리: Supabase 서버 저장(확인·설명서에 반영 / 삭제 버튼은 opts.actionsHtml 로 붙인다)
  *   · 아이디 규칙: 모든 요소 id는 prefix 로 시작한다(예: mapReg → mapRegPdfInput).
  */
@@ -119,6 +121,36 @@
     return '<div class="regui-card"><div class="regui-empty">올려 둔 등기부등본이 없습니다. 인터넷등기소에서 받은 PDF를 올리면 소유자·근저당·주의 권리를 자동으로 정리해 드려요.</div></div>';
   }
 
+  /* [2026.12.29.6] 토지·건물 2슬롯 표시 — { land: summary|null, building: summary|null } */
+  function slotCardHtml(key, reg, opts) {
+    var label = key === "land" ? "🌳 토지 등기부" : "🏢 건물 등기부";
+    var kind = (reg && reg.property_kind) ? String(reg.property_kind) : "";
+    return '<div class="regui-slot" data-regslot="' + esc(key) + '">' +
+      '<div class="regui-slot-head"><span class="regui-slot-name">' + label + "</span>" +
+      (kind ? '<span class="regui-slot-kind">' + esc(kind) + "</span>" : "") + "</div>" +
+      resultHtml(reg, opts || {}) + "</div>";
+  }
+
+  /* slots: { land, building } · opts: { storageNote, fileUrlFor(key), fileNameFor(key), actionsHtml, slotOpts } */
+  function slotsHtml(slots, opts) {
+    opts = opts || {};
+    var s = slots || {};
+    var out = "";
+    ["building", "land"].forEach(function (key) {
+      var reg = s[key];
+      if (!reg || typeof reg !== "object") return;
+      var o = {};
+      if (opts.storageNote) o.storageNote = opts.storageNote;
+      if (opts.slotOpts && opts.slotOpts[key]) o = Object.assign(o, opts.slotOpts[key]);
+      if (typeof opts.fileUrlFor === "function") o.fileUrl = opts.fileUrlFor(key) || "";
+      if (typeof opts.fileNameFor === "function") o.fileName = opts.fileNameFor(key) || "";
+      out += slotCardHtml(key, reg, o);
+    });
+    if (!out) out = emptyHtml();
+    if (opts.actionsHtml) out += '<div class="regui-actions">' + opts.actionsHtml + "</div>";
+    return out;
+  }
+
   /* 공통 박스 — 헤더(라벨 + 업로드/열람 버튼) + 드롭존 + 진행률 바 + 힌트 + 결과 */
   function boxHtml(prefix, opts) {
     opts = opts || {};
@@ -127,14 +159,14 @@
     var sub = opts.sub || "인터넷등기소 열람 · PDF 즉시 분석";
     var uploadLabel = opts.uploadLabel || "등기부 PDF 분석";
     var openLabel = opts.openLabel || "등기부 열람 ↗";
-    var dropText = opts.dropText || "등기부 PDF를 여기로 끌어다 놓아도 돼요 (10MB 이하 · 분석 후 즉시 폐기)";
+    var dropText = opts.dropText || "등기부 PDF를 여기로 끌어다 놓아도 돼요 (한 번에 최대 2개 · 10MB 이하 · 분석 후 즉시 폐기)";
     var result = opts.resultHtml != null ? opts.resultHtml : emptyHtml();
     return '<div class="regui-box" id="' + esc(p) + 'Host" data-regui-prefix="' + esc(p) + '">' +
       '<div class="regui-head">' +
         '<span class="regui-label">' + esc(label) + " <small>" + esc(sub) + "</small></span>" +
         '<span class="regui-head-btns">' +
           '<label class="regui-btn" id="' + esc(p) + 'UploadLabel" style="cursor:pointer;margin:0;">' + esc(uploadLabel) +
-            '<input type="file" id="' + esc(p) + 'PdfInput" accept="application/pdf,.pdf" style="display:none;"></label>' +
+            '<input type="file" id="' + esc(p) + 'PdfInput" accept="application/pdf,.pdf" multiple style="display:none;"></label>' +
           (opts.hideOpen ? "" : '<button type="button" class="regui-btn" id="' + esc(p) + 'OpenBtn">' + esc(openLabel) + "</button>") +
         "</span>" +
       "</div>" +
@@ -193,6 +225,43 @@
     } catch (e) { return false; }
   }
 
+  /* [2026.12.29.6] 고른 파일 정리 — PDF만, 최대 2개. 3개 이상이면 알림 후 앞의 2개만 분석한다 */
+  function pickFiles(files, opts) {
+    var all = Array.prototype.slice.call(files || []);
+    var arr = all.filter(function (x) { return x && (/pdf/i.test(x.type || "") || /\.pdf$/i.test(x.name || "")); });
+    if (!arr.length) arr = all.slice(0, 1);
+    if (arr.length > 2) {
+      var msg = "등기부 PDF는 한 번에 최대 2개까지 올릴 수 있어요. 앞의 2개만 분석합니다(나머지는 다시 선택해 주세요).";
+      if (opts && typeof opts.onNotice === "function") { try { opts.onNotice(msg); } catch (e) {} }
+      else if (opts && opts.prefix) setHint(opts.prefix, msg, "var(--amber-ink, #b45309)");
+      arr = arr.slice(0, 2);
+    }
+    return arr;
+  }
+
+  /* [2026.12.29.6] 여러 파일을 순서대로 자동 분석(1개 → 그냥 분석, 2개 → 1/2 → 2/2).
+     opts.analyzeOne(file, idx, total) → Promise<result> */
+  function analyzeQueue(files, opts) {
+    opts = opts || {};
+    var arr = Array.prototype.slice.call(files || []);
+    var n = arr.length;
+    var out = [];
+    var i = 0;
+    function step() {
+      if (i >= n) return Promise.resolve(out);
+      var idx = i++;
+      if (opts.prefix) {
+        var t = (n > 1) ? ("⏳ " + (idx + 1) + "/" + n + " 분석 중…") : "⏳ 등기부 분석 준비 중…";
+        setHint(opts.prefix, t, "var(--accent, #2563eb)");
+      }
+      return Promise.resolve()
+        .then(function () { return opts.analyzeOne(arr[idx], idx, n); })
+        .catch(function (e) { return { ok: false, error: String((e && e.message) || e) }; })
+        .then(function (r) { out.push(r); return step(); });
+    }
+    return step();
+  }
+
   function bind(host, opts) {
     opts = opts || {};
     var prefix = opts.prefix || (host && host.getAttribute && host.getAttribute("data-regui-prefix")) || "";
@@ -201,9 +270,11 @@
     if (input && !input.__reguiBound) {
       input.__reguiBound = true;
       input.addEventListener("change", function () {
-        var f = (input.files || [])[0];
+        var files = pickFiles(input.files, opts);
         input.value = "";
-        if (f && typeof opts.onFile === "function") opts.onFile(f);
+        if (!files.length) return;
+        if (typeof opts.onFiles === "function") opts.onFiles(files);
+        else if (typeof opts.onFile === "function") opts.onFile(files[0]);
       });
     }
     var openBtn = byId(prefix + "OpenBtn");
@@ -221,9 +292,10 @@
       zone.addEventListener("drop", function (ev) {
         if (!hasFiles(ev)) return;
         ev.preventDefault(); depth = 0; zone.classList.remove("drop-hot");
-        var files = Array.prototype.slice.call((ev.dataTransfer && ev.dataTransfer.files) || []);
-        var f = files.filter(function (x) { return /pdf/i.test(x.type || "") || /\.pdf$/i.test(x.name || ""); })[0] || files[0];
-        if (f && typeof opts.onFile === "function") opts.onFile(f);
+        var files = pickFiles((ev.dataTransfer && ev.dataTransfer.files) || [], opts);
+        if (!files.length) return;
+        if (typeof opts.onFiles === "function") opts.onFiles(files);
+        else if (typeof opts.onFile === "function") opts.onFile(files[0]);
       });
     }
   }
@@ -247,7 +319,9 @@
         });
       };
       var fail = function (msg, extra) { resolve(Object.assign({ ok: false, error: msg }, extra || {})); };
-      if (prefix) { setBusy(prefix, true); setHint(prefix, "⏳ 등기부 분석 준비 중…", "var(--accent, #2563eb)"); setProgress(prefix, "indet", "등기부 분석 준비 중"); }
+      /* [2026.12.29.6] 여러 파일 순서대로 분석할 때 "1/2" 같은 진행 순번을 힌트 앞에 붙인다 */
+      var ql = opts.queueLabel ? (opts.queueLabel + " ") : "";
+      if (prefix) { setBusy(prefix, true); setHint(prefix, "⏳ " + ql + "등기부 분석 준비 중…", "var(--accent, #2563eb)"); setProgress(prefix, "indet", (ql + "등기부 분석 준비 중").trim()); }
       post(opts.uploadUrl).then(function (res) {
         var r = res.json || {};
         if (res.status === 401 || res.status === 403) {
@@ -262,11 +336,11 @@
           var done = Number(st.done_pages || 0), total = Number(st.total_pages || 0);
           if (prefix) {
             if (total > 0) {
-              setHint(prefix, "⏳ 등기부 분석 중… (" + done + "/" + total + "쪽)", "var(--accent, #2563eb)");
-              setProgress(prefix, Math.round(Math.max(6, done * 100 / total)), "등기부 분석 중 " + done + "/" + total + "쪽");
+              setHint(prefix, "⏳ " + ql + "등기부 분석 중… (" + done + "/" + total + "쪽)", "var(--accent, #2563eb)");
+              setProgress(prefix, Math.round(Math.max(6, done * 100 / total)), (ql + "등기부 분석 중 " + done + "/" + total + "쪽").trim());
             } else {
-              setHint(prefix, "⏳ 등기부 분석 중…", "var(--accent, #2563eb)");
-              setProgress(prefix, "indet", "등기부 분석 중");
+              setHint(prefix, "⏳ " + ql + "등기부 분석 중…", "var(--accent, #2563eb)");
+              setProgress(prefix, "indet", (ql + "등기부 분석 중").trim());
             }
           }
         };
@@ -297,7 +371,8 @@
   global.RegistryUI = {
     esc: esc, won: won, normalize: normalize,
     chipsHtml: chipsHtml, resultHtml: resultHtml, emptyHtml: emptyHtml, boxHtml: boxHtml,
+    slotsHtml: slotsHtml, slotCardHtml: slotCardHtml,
     setHint: setHint, setResult: setResult, setProgress: setProgress, setBusy: setBusy,
-    bind: bind, upload: upload
+    bind: bind, upload: upload, pickFiles: pickFiles, analyzeQueue: analyzeQueue
   };
 })(window);

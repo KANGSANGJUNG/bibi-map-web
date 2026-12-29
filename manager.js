@@ -1494,6 +1494,112 @@ function buildRegistryLegalFields(reg) {
   return outFields;
 }
 
+/* ── [2026.12.29.6] 매물관리 상세 — 등기부 토지·건물 2슬롯(서버 registry_slots + 브라우저 localStorage 공유) ── */
+function mgrRegSlotOf(reg) {
+  const k = String((reg && reg.property_kind) || "");
+  return (k.indexOf("토지") >= 0 && k.indexOf("건물") < 0) ? "land" : "building";
+}
+function mgrLocalRegKeyForPnu(pnu) { return "bibi_map_registry_v1:" + String(pnu || "").trim(); }
+function mgrLocalRegKeysOf(it) {
+  const ex = parseExtra(it || {});
+  const pnu = String(ex.pnu || (it && it.pnu) || "").trim();
+  const jb = String((it && it.address) || "").trim();
+  const keys = [];
+  if (pnu) keys.push(mgrLocalRegKeyForPnu(pnu));
+  if (jb) keys.push(mgrLocalRegKeyForPnu(jb));
+  return keys;
+}
+function _mgrParseSlotObj(raw) {
+  try {
+    const o = JSON.parse(raw || "null");
+    if (!o) return null;
+    if (o.land || o.building) return { land: o.land || null, building: o.building || null };
+    if (o.summary && typeof o.summary === "object") {
+      const s = o.summary;
+      return mgrRegSlotOf(s) === "land" ? { land: s, building: null } : { land: null, building: s };
+    }
+  } catch (e) {}
+  return null;
+}
+function mgrLocalRegistrySlots(it) {
+  const out = { land: null, building: null };
+  try {
+    mgrLocalRegKeysOf(it).forEach(k => {
+      const sl = _mgrParseSlotObj(localStorage.getItem(k));
+      if (!sl) return;
+      if (!out.land && sl.land) out.land = sl.land;
+      if (!out.building && sl.building) out.building = sl.building;
+    });
+  } catch (e) {}
+  return out;
+}
+function mgrServerRegistrySlots(ex) {
+  const s = ex && ex.registry_slots && typeof ex.registry_slots === "object" ? ex.registry_slots : null;
+  if (s && (s.land || s.building)) return { land: s.land || null, building: s.building || null };
+  const r = ex && ex.registry && typeof ex.registry === "object" ? ex.registry : null;
+  if (!r) return { land: null, building: null };
+  return mgrRegSlotOf(r) === "land" ? { land: r, building: null } : { land: null, building: r };
+}
+function mergeRegistrySlotsMgr(slots) {
+  const s = slots || {};
+  const land = s.land, bld = s.building;
+  if (!land && !bld) return null;
+  if (!land) return bld;
+  if (!bld) return land;
+  const out = Object.assign({}, bld);
+  out.owners = (bld.owners && bld.owners.length) ? bld.owners : (land.owners || []);
+  out.owner = (bld.owner && bld.owner.name) ? bld.owner : (land.owner || {});
+  out.cautions = [].concat(bld.cautions || [], land.cautions || []);
+  out.mortgages = [].concat(bld.mortgages || [], land.mortgages || []);
+  out.other_rights = [].concat(bld.other_rights || [], land.other_rights || []);
+  out.max_claim_total = (Number(bld.max_claim_total) || 0) + (Number(land.max_claim_total) || 0);
+  out.warnings = [].concat(bld.warnings || [], land.warnings || []);
+  out.property_kind = "건물·토지";
+  out.parsed = !!(bld.parsed || land.parsed);
+  out.viewed_at = bld.viewed_at || land.viewed_at || "";
+  return out;
+}
+function mgrMergedRegistry(it, ex) {
+  const srv = mgrServerRegistrySlots(ex || parseExtra(it || {}));
+  const loc = mgrLocalRegistrySlots(it);
+  const slots = { land: srv.land || loc.land || null, building: srv.building || loc.building || null };
+  if (!slots.land && !slots.building) return null;
+  if (!slots.land || !slots.building) return slots.land || slots.building;
+  return mergeRegistrySlotsMgr(slots);
+}
+function mgrMirrorRegistrySlot(it, reg) {
+  if (!reg || typeof reg !== "object") return;
+  const slot = mgrRegSlotOf(reg);
+  try {
+    mgrLocalRegKeysOf(it).forEach(key => {
+      try {
+        const cur = JSON.parse(localStorage.getItem(key) || "null") || {};
+        const slots = { land: cur.land || null, building: cur.building || null };
+        if (!slots.land && !slots.building && cur.summary && typeof cur.summary === "object") {
+          const s = cur.summary;
+          if (mgrRegSlotOf(s) === "land") slots.land = s; else slots.building = s;
+        }
+        slots[slot] = reg;
+        localStorage.setItem(key, JSON.stringify({ ts: Date.now(), land: slots.land, building: slots.building, summary: slots.building || slots.land }));
+      } catch (e) {}
+    });
+  } catch (e) {}
+}
+function mgrClearLocalRegistry(it) {
+  try { mgrLocalRegKeysOf(it).forEach(k => { try { localStorage.removeItem(k); } catch (e) {} }); } catch (e) {}
+}
+function clearMapRegistryLocalStorageMgr() {
+  /* [2026.12.29.6] 로그아웃 시 bibi_map_registry_* 전체 삭제 */
+  try {
+    const dels = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf("bibi_map_registry_") === 0) dels.push(k);
+    }
+    dels.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+}
+
 function renderRegistrySection(it, locked) {
   const sec = document.getElementById("listingRegistrySection");
   const host = document.getElementById("mgrRegHost");
@@ -1501,29 +1607,44 @@ function renderRegistrySection(it, locked) {
   if (!it || !it.id) { sec.style.display = "none"; host.innerHTML = ""; return; }
   sec.style.display = "block";
   const ex = parseExtra(it);
-  const reg = ex.registry && typeof ex.registry === "object" ? ex.registry : null;
-  const actionsHtml = (reg && !locked) ? `
+  const srvSlots = mgrServerRegistrySlots(ex);
+  const locSlots = mgrLocalRegistrySlots(it);
+  const slots = { land: srvSlots.land || locSlots.land || null, building: srvSlots.building || locSlots.building || null };
+  const hasAny = !!(slots.land || slots.building);
+  const hasServer = !!(srvSlots.land || srvSlots.building);
+  const actionsHtml = (hasAny && !locked) ? `
       <button type="button" class="btn btn-sm btn-primary" id="btnRegistryApplyLegal">📄 확인·설명서에 반영</button>
-      <button type="button" class="btn btn-sm btn-ico" id="btnRegistryDelete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>등기부 삭제</button>` : "";
-  const resultHtml = reg
-    ? RegistryUI.resultHtml(reg, {
-        storageNote: "서버 저장됨 (Supabase) · 매물을 다시 열어도 유지",
-        fileUrl: reg.file_url || "", fileName: reg.file_name || "",
-        actionsHtml,
-      })
+      ${hasServer ? `<button type="button" class="btn btn-sm btn-ico" id="btnRegistryDelete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>등기부 삭제</button>` : ""}` : "";
+  const SVR_NOTE = "서버 저장됨 (Supabase) · 매물을 다시 열어도 유지";
+  const LOC_NOTE = "이 브라우저 임시 저장 · 서버 미저장 (매물분석에서 올린 등기부 공유)";
+  const slotOpts = {};
+  ["land", "building"].forEach(k => {
+    if (!slots[k]) return;
+    const isSrv = !!(srvSlots[k] && (!locSlots[k] || srvSlots[k] === locSlots[k]));
+    const o = { storageNote: isSrv ? SVR_NOTE : LOC_NOTE };
+    if (isSrv) {
+      o.fileUrl = (srvSlots[k] && srvSlots[k].file_url) || "";
+      o.fileName = (srvSlots[k] && srvSlots[k].file_name) || "";
+    }
+    slotOpts[k] = o;
+  });
+  const resultHtml = hasAny
+    ? RegistryUI.slotsHtml(slots, { slotOpts, actionsHtml })
     : `<div class="regui-card"><div class="regui-empty">올려 둔 등기부등본이 없습니다. 인터넷등기소에서 받은 PDF를 올리면 소유자·근저당·주의 권리를 자동으로 정리해 드려요.</div></div>`;
   host.innerHTML = RegistryUI.boxHtml("mgrReg", {
     label: "📄 등기부등본",
-    sub: "인터넷등기소 열람 · PDF 자동 분석 · 서버 저장(Supabase)",
-    uploadLabel: reg ? "다른 등기부 PDF 올리기" : "등기부 PDF 올리기",
+    sub: "인터넷등기소 열람 · PDF 자동 분석 · 토지·건물 최대 2개 · 서버 저장(Supabase)",
+    uploadLabel: hasAny ? "다른 등기부 PDF 올리기" : "등기부 PDF 올리기",
     openLabel: "등기부 열람 ↗",
-    dropText: locked ? "계약진행·거래완료 매물은 등기부를 바꿀 수 없어요." : "등기부 PDF를 여기로 끌어다 놓아도 돼요 (10MB 이하 · 올리면 자동 분석)",
+    dropText: locked ? "계약진행·거래완료 매물은 등기부를 바꿀 수 없어요." : "등기부 PDF(토지·건물)를 여기로 끌어다 놓아도 돼요 — 한 번에 최대 2개 · 10MB 이하 · 올리면 순서대로 자동 분석",
     resultHtml,
   });
   const boxEl = host.querySelector(".regui-box");
   RegistryUI.bind(boxEl, {
     prefix: "mgrReg",
-    onFile: f => uploadRegistryPdfFile(f),
+    onFiles: fs => uploadRegistryPdfFiles(fs, it),
+    onFile: f => uploadRegistryPdfFiles([f], it),
+    onNotice: msg => toast(msg),
     onOpen: () => openIrosFromManager(it.address || ""),
   });
   if (locked) RegistryUI.setBusy("mgrReg", true);
@@ -1534,6 +1655,7 @@ function renderRegistrySection(it, locked) {
     if (!(await bibiConfirm("이 매물의 등기부등본 분석·원본 PDF를 삭제할까요?", { title: "등기부등본 삭제", danger: true, okText: "삭제" }))) return;
     const r = await fetch(`api/manager/listings/${it.id}/registry-pdf`, { method: "DELETE" }).then(x => x.json()).catch(() => ({ ok: false }));
     if (!r.ok) { toast(r.error || "삭제 실패"); return; }
+    mgrClearLocalRegistry(it);
     await loadData();
     const refreshed = STATE.listings.find(x => x.id === it.id);
     if (refreshed) renderRegistrySection(refreshed, isLegalLocked(refreshed));
@@ -1544,7 +1666,7 @@ function renderRegistrySection(it, locked) {
 async function applyRegistryToLegal(it) {
   if (!it || !it.id) return;
   const ex = parseExtra(it);
-  const reg = ex.registry || null;
+  const reg = mgrMergedRegistry(it, ex);
   if (!reg) { toast("먼저 등기부 PDF를 올려 주세요."); return; }
   const fields = buildRegistryLegalFields(reg);
   if (!ex.legal || typeof ex.legal !== "object") ex.legal = {};
@@ -1565,31 +1687,49 @@ async function applyRegistryToLegal(it) {
   toast("확인·설명서 권리관계에 반영했어요! 📄 서식을 열어 확인해 보세요.");
 }
 
-async function uploadRegistryPdfFile(f) {
+/* [2026.12.29.6] 등기부 PDF 여러 개(최대 2개) → 순서대로 서버 업로드·분석(1/2 → 2/2). 서버가 토지/건물 슬롯에 저장 */
+async function uploadRegistryPdfFiles(files, itArg) {
   const lid = Number(document.getElementById("fId").value || 0);
-  if (!f) return;
+  const arr = (Array.isArray(files) ? files : [files]).filter(Boolean);
+  if (!arr.length) return;
   if (!Number.isFinite(lid) || lid <= 0) { toast("매물을 먼저 저장한 뒤 등기부 PDF를 올려 주세요."); return; }
   if (typeof RegistryUI === "undefined") return;
-  const out = await RegistryUI.upload(f, {
+  const results = await RegistryUI.analyzeQueue(arr, {
     prefix: "mgrReg",
-    uploadUrl: `api/manager/listings/${lid}/registry-pdf?async=1`,
-    statusUrl: jobId => `api/manager/listings/${lid}/registry-pdf/status/${jobId}`,
+    analyzeOne: async (f, idx, total) => {
+      const ql = total > 1 ? `${idx + 1}/${total}` : "";
+      const out = await RegistryUI.upload(f, {
+        prefix: "mgrReg", queueLabel: ql,
+        uploadUrl: `api/manager/listings/${lid}/registry-pdf?async=1`,
+        statusUrl: jobId => `api/manager/listings/${lid}/registry-pdf/status/${jobId}`,
+      });
+      if (!out || !out.ok) {
+        const em = (out && out.error) || "등기부 업로드 실패";
+        RegistryUI.setHint("mgrReg", "❌ " + em, "#dc2626");
+        toast(em);
+        return { ok: false, error: em };
+      }
+      return { ok: true, registry: out.registry || {}, slot: out.slot || "" };
+    }
   });
-  if (!out || !out.ok) {
-    const em = (out && out.error) || "등기부 업로드 실패";
-    RegistryUI.setHint("mgrReg", "❌ " + em, "#dc2626");
-    toast(em);
-    return;
-  }
+  RegistryUI.setBusy("mgrReg", false);
+  RegistryUI.setProgress("mgrReg", null);
+  const oks = results.filter(r => r && r.ok);
   await loadData();
-  const it = STATE.listings.find(x => x.id === lid);
+  const it = STATE.listings.find(x => x.id === lid) || itArg || null;
+  /* 이 브라우저의 매물분석(/map) 탭과 즉시 공유되도록 localStorage 슬롯에도 반영 */
+  if (it) oks.forEach(r => mgrMirrorRegistrySlot(it, r.registry));
   if (it) renderRegistrySection(it, isLegalLocked(it));
-  const reg = out.registry || {};
+  if (!oks.length) return;
+  const lastReg = oks[oks.length - 1].registry || {};
+  const slotLbl = (oks.length === 2) ? "토지·건물 2칸" : ((oks[oks.length - 1].slot === "land") ? "토지" : "건물");
   RegistryUI.setHint("mgrReg",
-    reg.parsed ? "✅ 등기부 분석 완료 — 서버(Supabase)에 저장했어요." : ((reg.warnings && reg.warnings[0]) || "등기부 PDF를 저장했어요."),
-    reg.parsed ? "var(--green, #10b981)" : "var(--amber, #f59e0b)");
-  toast(reg.parsed ? "등기부등본을 분석했어요!" : ((reg.warnings && reg.warnings[0]) || "등기부 PDF를 저장했어요."));
+    lastReg.parsed ? `✅ 등기부 분석 완료 — ${slotLbl} 서버(Supabase)에 저장했어요.` : ((lastReg.warnings && lastReg.warnings[0]) || "등기부 PDF를 저장했어요."),
+    lastReg.parsed ? "var(--green, #10b981)" : "var(--amber, #f59e0b)");
+  toast(oks.length > 1 ? "등기부 2건을 분석해 토지·건물 칸에 저장했어요!" : (lastReg.parsed ? "등기부등본을 분석했어요!" : ((lastReg.warnings && lastReg.warnings[0]) || "등기부 PDF를 저장했어요.")));
 }
+/* 기존 단일 호출 호환 */
+async function uploadRegistryPdfFile(f) { return uploadRegistryPdfFiles([f]); }
 
 /* placeholder 포커스 즉시 100% 숨김 (input·textarea 공통) — blur 시 복원, i18n 번역과도 충돌 없음 */
 (function initMgrPlaceholderHide() {
@@ -1812,6 +1952,7 @@ async function logoutUser() {
     m.style.display = "";
   });
   try { sessionStorage.removeItem("bibi_settings_autoshown_v1"); } catch (e) {}
+  try { clearMapRegistryLocalStorageMgr(); } catch (e) {}
   try { if (typeof _authBC !== "undefined" && _authBC) _authBC.postMessage({ type: "logout" }); } catch (e) {}
   await fetch("api/auth/logout", { method: "POST" });
   STATE.user = null;
@@ -2973,6 +3114,17 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.29.6", date: "2026-12-29", title: ".29 — 엑셀·CSV 매물 불러오기 · 설정 탭 전환 즉시 반영 · 등기부 토지·건물 2슬롯(localStorage 공유·다중 업로드) · 을구/열람일시 OCR · 조회 속도(SWR·선로딩) · 나대지 창업 제외·층별 표 역순/전체 보기·아코디언", items: [
+    "매물관리 상단에 📥 엑셀·CSV 불러오기 버튼을 추가했습니다 — .csv(UTF-8/UTF-8-BOM/EUC-KR 자동 감지)·.xlsx를 드래그하거나 고르면 헤더를 자동으로 맞추고, 헷갈리는 열은 드롭다운으로 고쳐 저장합니다. 처음 10건 미리보기·주소 누락 경고·중복 처리(건너뛰기/덮어쓰기/그대로 추가) 후 최대 500건을 한 번에 저장합니다",
+    "관리자 설정을 바꾸고 이미 열려 있던 매물분석·매물관리 탭으로 돌아오면 F5 없이 바로 반영됩니다 — 공통 설정 동기화(BibiConfig, 2초 디바운스)가 탭 활성화·포커스 시 /api/config를 다시 읽고, 따라하기 버튼 보임/숨김과 진행 중인 투어를 즉시 갱신합니다",
+    "매물분석 등기부등본이 토지·건물 2칸으로 저장됩니다 — 토지 등기부를 올린 뒤 건물 등기부를 올려도 서로 덮어쓰지 않고, 브라우저 localStorage에 저장해 같은 브라우저의 매물분석·매물관리·세금·리포트가 즉시 공유합니다(서버 미저장, 로그아웃 시 삭제). 한 번에 2개까지 드래그/선택해 순서대로 자동 분석(1/2 → 2/2)하고, 다른 지번 등기부는 즉시 차단합니다",
+    "매물관리 매물 상세도 등기부 토지·건물 2슬롯(서버 registry_slots)과 다중 파일 자동 분석을 지원하고, 매물분석에서 올려 둔 등기부를 이 브라우저 공유 저장소에서 함께 보여 줍니다",
+    "양도소득세 계산이 토지·건물 등기부 2슬롯을 함께 보여 주고, 취득일·거래가액이 다르면 토지분·건물분을 각자의 보유기간(장기보유특별공제·세율)·취득가액으로 나눠 합산 계산합니다(「소득세법」 제100조 제2항 참고 안내 포함). 같으면 일괄 1건으로 계산합니다",
+    "등기부 OCR이 을구 머리글자(올구·을ㄱ·각구 등 오타와 ‘소유권 이외의 권리에 관한 사항’ 보조 문구)을 찾아내고, 하단의 열람일시(발급일시) 줄을 별도로 다시 읽어 시각까지 추출합니다",
+    "조회 속도를 개선했습니다 — 한 번 조회한 필지는 SWR 캐시(기본 12시간 신선·7일까지 즉시 반환 + 백그라운드 갱신)로 0.1~0.3초에 열리고, 추정가가 먼저 뜬 뒤 150ms 뒤 나머지 탭을 조용히 미리 불러와 탭 전환 대기가 없습니다. 새로고침 뒤 매 탭마다 서버 캐시를 다시 깨던 버그를 고쳤고, 느린 외부 API는 2초 상한을 둡니다",
+    "나대지(토지) 목적에서 ‘상가 창업·입점’을 없앴고, 층별 정보 표는 최상층 → 1층 순서(맨 아래 합계)로 바꿨으며, 합계 행을 누르면 전체 건물 보기(상단 3D 매스 전체 복원 + 하단 전체 층 3D 입체)로 돌아갑니다. 분석 화면 각 구분 영역 제목을 누르면 접기/펼치기(아코디언)됩니다",
+    "자산 버전을 2026.12.29.6으로 일괄 갱신했습니다"
+  ] },
   { ver: "2026.12.29.5", date: "2026-12-29", title: ".28 — 층별 정보·3D 컷어웨이 평면도·전체 보기 + 대상자별 토지가 제외·대출/금리 패널·주차 가능 방식 제한·상가주택 층별 용도·건축 가능 대안·핵심 요약형 PPT 리포트", items: [
     "추정가 산정 기준 창의 공시지가 변동 단위를 현재 평↔㎡ 설정에 맞췄습니다(평 모드에서 원/㎡로 나오던 문제). 나대지·순수 토지의 건물 탭에서는 등기부등본 표를 숨기고 토지 탭 안내와 ‘토지 탭으로 →’ 버튼을 보여 줍니다",
     "해제(취소) 거래 제외 건수에서 전체 DB 통계(474건) 노출을 없애고, 이 필지 추정가 비교사례 후보 중 실제로 해제·취소로 빠진 건수만 0건 초과일 때 표시합니다. 이상치 제외에는 배수 이상·특수/소액 건수를 1줄로 함께 보여 줍니다",
@@ -4405,7 +4557,7 @@ function legalAcquisitionTaxInfo(it) {
   return { text: text };
 }
 function legalPrivateRentalInfo(it, ex) {
-  const reg = (ex && ex.registry) || null;
+  const reg = mgrMergedRegistry(it, ex) || null;
   const pr = reg && reg.private_rental ? reg.private_rental : null;
   if (pr && pr.detected) return { value: "등록 — 민간임대주택(갑구 부기등기)", detail: "등기부 갑구 부기등기에서 민간임대주택·임대사업자 기재 확인" };
   if (pr && pr.matches && pr.matches.length) return { value: "확인 필요", detail: "민간임대 기재가 말소 표시됨 — 등기부 원본 대조 필요" };
@@ -6255,7 +6407,7 @@ function openReportModal(id) {
     window.ReportUI.open({
       listing: it,
       pnu: ex.pnu || it.pnu || "",
-      reg: (ex.registry && typeof ex.registry === "object") ? ex.registry : null,
+      reg: mgrMergedRegistry(it, ex) || null,
     });
   }
 }
@@ -6417,7 +6569,7 @@ function maybeOpenAddFromQuery() {
     },
     getRegistry: it => {
       const ex = parseExtra(it || {});
-      return (ex.registry && typeof ex.registry === "object") ? ex.registry : null;
+      return mgrMergedRegistry(it, ex) || null;
     },
     registryUploadOpts: it => {
       const lid = it && it.id;
@@ -6429,7 +6581,14 @@ function maybeOpenAddFromQuery() {
     afterRegistryUpload: async (it) => {
       await loadData();
       const fresh = STATE.listings.find(x => Number(x.id) === Number(it && it.id));
-      if (fresh) { it.extra_json = fresh.extra_json; it.updated_at = fresh.updated_at; }
+      if (fresh) {
+        it.extra_json = fresh.extra_json; it.updated_at = fresh.updated_at;
+        /* [2026.12.29.6] 서버에 저장된 슬롯을 이 브라우저의 /map 공유 저장소에도 반영 */
+        try {
+          const sl = mgrServerRegistrySlots(parseExtra(fresh));
+          ["land", "building"].forEach(k => { if (sl[k]) mgrMirrorRegistrySlot(fresh, sl[k]); });
+        } catch (e) {}
+      }
     },
     openRegistry: (it, addr) => openIrosFromManager(addr || (it && it.address) || ""),
     openAddListing: opts => {
@@ -6440,6 +6599,430 @@ function maybeOpenAddFromQuery() {
       }
     },
   });
+})();
+
+/* ══════════════════════════════════════════════════════════════════════
+ * [2026.12.29.6] 📥 엑셀·CSV 매물 일괄 불러오기
+ *   파일 선택/드래그 → 서버 파싱(/api/listings/import_parse) → 헤더 자동 매핑(드롭다운 수정·localStorage 기억)
+ *   → 미리보기 표(처음 10건 + 총 건수 + 주소 누락 경고) → 중복 옵션(건너뛰기·덮어쓰기·그대로 추가)
+ *   → 일괄 저장(/api/listings/bulk_import 최대 500건)
+ * ══════════════════════════════════════════════════════════════════════ */
+(function initListingImport() {
+  var MAP_KEY = "bibi_import_mapping_v1";
+  var MAX_ROWS = 500;
+  var FIELDS = [
+    { key: "address", label: "소재지 (필수)", aliases: ["주소", "소재지", "지번", "도로명주소", "매물주소", "주소지", "소재지지번", "소재지도로명"] },
+    { key: "prop_type", label: "물건종류", aliases: ["물건종류", "물건", "유형", "매물유형", "부동산유형", "종류"] },
+    { key: "title", label: "매물제목", aliases: ["매물제목", "제목", "매물명", "매물이름"] },
+    { key: "deal_type", label: "거래유형", aliases: ["거래유형", "거래종류", "거래구분", "거래"] },
+    { key: "status", label: "상태", aliases: ["상태", "진행상태", "매물상태"] },
+    { key: "floor", label: "해당층/호실", aliases: ["해당층/호실", "층/호실", "층호실", "호실", "해당층", "층"] },
+    { key: "total_floor", label: "총층수", aliases: ["총층수", "총층", "전체층"] },
+    { key: "area_land_sqm", label: "대지면적(㎡)", aliases: ["대지면적", "대지면적(㎡)", "대지"] },
+    { key: "area_supply_sqm", label: "공급/연면적(㎡)", aliases: ["공급/연면적", "공급면적", "연면적", "공급면적(㎡)", "연면적(㎡)"] },
+    { key: "area_exclusive_sqm", label: "전용면적(㎡)", aliases: ["전용면적", "전용면적(㎡)", "전용"] },
+    { key: "price_man", label: "매매가/보증금(만원)", aliases: ["매매가/보증금", "매매가", "보증금", "가격", "매매가격", "매매가(만원)", "보증금(만원)", "시세"] },
+    { key: "rent_man", label: "월세(만원)", aliases: ["월세", "월세(만원)", "차임", "월차임"] },
+    { key: "mgmt_fee_man", label: "관리비(만원)", aliases: ["관리비", "관리비(만원)", "월관리비"] },
+    { key: "approval_date", label: "사용승인일", aliases: ["사용승인일", "준공일", "승인일", "사용승인"] },
+    { key: "move_in", label: "입주가능일", aliases: ["입주가능일", "입주가능", "입주일", "인도일", "입주"] },
+    { key: "violation", label: "위반여부", aliases: ["위반여부", "위반건축물", "위반"] },
+    { key: "parking", label: "주차", aliases: ["주차", "주차대수", "주차여부"] },
+    { key: "direction", label: "방향", aliases: ["방향", "향"] },
+    { key: "rooms", label: "방/욕실", aliases: ["방/욕실", "방/욕실수", "방욕실", "방수", "방", "욕실"] },
+    { key: "features", label: "특징/광고문구", aliases: ["특징/광고문구", "특징", "광고문구", "홍보문구", "설명", "특이사항", "메모"] },
+    { key: "private_memo", label: "비공개메모", aliases: ["비공개메모", "비공개", "내부메모", "비밀메모"] }
+  ];
+  var ST = { file: null, format: "", headers: [], rows: [], total: 0, mapping: [], busy: false, result: null, error: "" };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  }
+  function norm(s) {
+    return String(s == null ? "" : s).toLowerCase().replace(/[\s_\-()\[\]/·.,:%㎡]/g, "");
+  }
+  function loadSavedMap() {
+    try { var o = JSON.parse(localStorage.getItem(MAP_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (e) { return {}; }
+  }
+  function saveMappingToStorage() {
+    try {
+      var m = loadSavedMap();
+      ST.headers.forEach((h, i) => { if (ST.mapping[i]) m[String(h)] = ST.mapping[i]; });
+      localStorage.setItem(MAP_KEY, JSON.stringify(m));
+    } catch (e) {}
+  }
+  /* 헤더 자동 매핑 — 저장된 매핑 우선, 아니면 유사 키워드 점수 매칭. 같은 필드는 한 번만 */
+  function autoMapHeaders(headers) {
+    var saved = loadSavedMap();
+    var validKeys = {}; FIELDS.forEach(f => { validKeys[f.key] = 1; });
+    var mapping = headers.map(() => "");
+    var usedField = {}, usedHeader = {};
+    headers.forEach((h, i) => {
+      var s = saved[String(h)];
+      if (s && validKeys[s] && !usedField[s]) { mapping[i] = s; usedField[s] = 1; usedHeader[i] = 1; }
+    });
+    var cands = [];
+    headers.forEach((h, i) => {
+      if (usedHeader[i]) return;
+      var nh = norm(h);
+      if (!nh) return;
+      FIELDS.forEach(f => {
+        f.aliases.forEach(a => {
+          var na = norm(a);
+          if (!na) return;
+          var sc = 0;
+          if (nh === na) sc = 1000 + na.length * 3;
+          else if (nh.indexOf(na) >= 0) sc = 500 + na.length * 3;
+          else if (na.indexOf(nh) >= 0) sc = 200 + nh.length * 3;
+          if (sc > 0) cands.push({ h: i, f: f.key, sc: sc });
+        });
+      });
+    });
+    cands.sort((a, b) => b.sc - a.sc || a.h - b.h);
+    cands.forEach(c => {
+      if (usedHeader[c.h] || usedField[c.f]) return;
+      mapping[c.h] = c.f; usedHeader[c.h] = 1; usedField[c.f] = 1;
+    });
+    return mapping;
+  }
+  /* 금액 → 만원. 숫자·"180,000"·"18억"·"26억 5,000만원"·"1,800,000,000원" 지원 */
+  function impMoneyMan(v) {
+    if (v == null) return 0;
+    var raw = String(v).trim();
+    if (!raw) return 0;
+    var s = raw.replace(/,/g, "").replace(/\s+/g, "");
+    if (/^-?[\d.]+$/.test(s)) return Math.round(Number(s));
+    var isWon = /원$/.test(s);
+    s = s.replace(/원$/, "");
+    var total = 0, used = false, hadUnit = false, m;
+    var re = /([\d.]+)(억|천만|백만|만|천)?/g;
+    while ((m = re.exec(s))) {
+      var n = Number(m[1]); if (!isFinite(n)) continue;
+      var u = m[2] || "";
+      if (u === "억") total += n * 10000;
+      else if (u === "천만") total += n * 1000;
+      else if (u === "백만") total += n * 100;
+      else if (u === "만") total += n;
+      else if (u === "천") total += n * 0.1;
+      else total += n;
+      if (u) hadUnit = true;
+      used = true;
+    }
+    if (!used) return 0;
+    /* [2026.12.29.6] 원 단위로만 적힌 금액("185,000,000원")만 만원으로 환산 — "5,000만원"처럼 단위가 이미 만원이면 그대로 둔다 */
+    if (isWon && !hadUnit) total = total / 10000;
+    return Math.round(total);
+  }
+  /* 면적 → ㎡. "84.5"·"84.5㎡"·"25평" 지원 */
+  function impArea(v) {
+    if (v == null) return 0;
+    var s = String(v).trim().replace(/,/g, "");
+    if (!s) return 0;
+    var isPy = /평/.test(s);
+    var n = parseFloat(s.replace(/[^\d.\-]/g, ""));
+    if (!isFinite(n) || n <= 0) return 0;
+    return Math.round((isPy ? n * 3.3058 : n) * 100) / 100;
+  }
+  /* 날짜 → YYYY-MM-DD. "2023-03-15"·"20230315"·"2023.3.15"·"2023년 3월 15일"·엑셀 일렬번호(20000~60000) */
+  function impDate(v) {
+    if (v == null) return "";
+    var s = String(v).trim();
+    if (!s) return "";
+    if (/^\d+(\.\d+)?$/.test(s)) {
+      var f = Number(s);
+      if (f >= 20000 && f <= 60000) {
+        var d = new Date(Date.UTC(1899, 11, 30) + Math.round(f) * 86400000);
+        if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+      }
+      if (/^\d{8}$/.test(s)) return s.slice(0, 4) + "-" + s.slice(4, 6) + "-" + s.slice(6, 8);
+      return s;
+    }
+    var m = s.match(/(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
+    if (m) return m[1] + "-" + String(m[2]).padStart(2, "0") + "-" + String(m[3]).padStart(2, "0");
+    return s;
+  }
+  function impPropType(v) {
+    var s = String(v == null ? "" : v).trim();
+    if (!s) return "상가";
+    if (/아파트/.test(s)) return "아파트";
+    if (/오피스텔/.test(s)) return "오피스텔";
+    if (/연립|다세대/.test(s)) return "연립/다세대";
+    if (/단독|다가구/.test(s)) return "단독/다가구";
+    if (/공장|창고/.test(s)) return "공장/창고";
+    if (/토지|대지|나대지|임야/.test(s) && !/상가|근린|상업/.test(s)) return "토지";
+    if (/상가|근린|상업|업무|점포|숍/.test(s)) return "상가";
+    return ["상가", "아파트", "토지", "단독/다가구", "연립/다세대", "오피스텔", "공장/창고"].indexOf(s) >= 0 ? s : "상가";
+  }
+  function impDealType(v) {
+    var s = String(v == null ? "" : v).trim();
+    if (/단기/.test(s)) return "단기임대";
+    if (/월세|반전세/.test(s)) return "월세";
+    if (/전세/.test(s)) return "전세";
+    if (/매매/.test(s)) return "매매";
+    return "매매";
+  }
+  function impStatus(v) {
+    var s = String(v == null ? "" : v).trim();
+    return ["접수", "광고중", "가계약", "계약진행", "거래완료", "보류"].indexOf(s) >= 0 ? s : "접수";
+  }
+  function impViolation(v) {
+    var s = String(v == null ? "" : v).trim();
+    if (/미등기/.test(s)) return "미등기건물";
+    if (/위반/.test(s)) return "위반건축물";
+    return "적법";
+  }
+  function mappedObject(row) {
+    var o = {};
+    ST.mapping.forEach((key, i) => { if (key) o[key] = row[i] == null ? "" : String(row[i]).trim(); });
+    return o;
+  }
+  function buildImportItem(row) {
+    var o = mappedObject(row);
+    var addr = String(o.address || "").trim();
+    if (!addr) return null;
+    var extra = { move_in: String(o.move_in || "").trim(), violation: impViolation(o.violation), imported: true };
+    return {
+      address: addr,
+      title: String(o.title || "").trim() || addr,
+      prop_type: impPropType(o.prop_type),
+      deal_type: impDealType(o.deal_type),
+      status: impStatus(o.status),
+      floor: String(o.floor || "").trim(),
+      total_floor: String(o.total_floor || "").trim(),
+      area_land_sqm: impArea(o.area_land_sqm),
+      area_supply_sqm: impArea(o.area_supply_sqm),
+      area_exclusive_sqm: impArea(o.area_exclusive_sqm),
+      price_man: impMoneyMan(o.price_man),
+      rent_man: impMoneyMan(o.rent_man),
+      mgmt_fee_man: impMoneyMan(o.mgmt_fee_man),
+      approval_date: impDate(o.approval_date),
+      move_in: String(o.move_in || "").trim(),
+      violation: extra.violation,
+      parking: String(o.parking || "").trim(),
+      direction: String(o.direction || "").trim(),
+      rooms: String(o.rooms || "").trim(),
+      features: String(o.features || "").trim(),
+      private_memo: String(o.private_memo || "").trim(),
+      extra_json: extra,
+    };
+  }
+  function importStats() {
+    var valid = 0, missingAddr = 0;
+    ST.rows.forEach(r => { var o = mappedObject(r); if (String(o.address || "").trim()) valid++; else missingAddr++; });
+    return { valid: valid, missingAddr: missingAddr, mappedCols: ST.mapping.filter(Boolean).length };
+  }
+
+  function fileInputHtml() {
+    return `<div class="imp-drop" id="impDropZone">
+        <div class="imp-drop-ico">📥</div>
+        <div class="imp-drop-title">엑셀(.xlsx) 또는 CSV 파일을 여기로 끌어다 놓거나 아래 버튼으로 선택하세요</div>
+        <div class="imp-drop-sub">CSV는 UTF-8 · UTF-8-BOM · EUC-KR/CP949 자동 감지 · 최대 ${MAX_ROWS}건 · 어느 부동산 프로그램의 양식이든 헤더를 자동으로 맞춥니다</div>
+        <label class="btn btn-primary" id="impFilePickLabel" style="cursor:pointer;margin-top:8px;">📂 파일 선택<input type="file" id="impFileInput" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;"></label>
+        <div class="imp-err" id="impErr">${esc(ST.error || "")}</div>
+      </div>`;
+  }
+
+  function previewRowsHtml() {
+    var keys = FIELDS.filter(f => ST.mapping.indexOf(f.key) >= 0).map(f => f.key);
+    var out = [];
+    var n = 0;
+    for (var i = 0; i < ST.rows.length && n < 10; i++) {
+      var it = buildImportItem(ST.rows[i]);
+      if (!it) continue;
+      out.push("<tr>" + keys.map(k => {
+        var v = it[k];
+        if (k === "price_man" || k === "rent_man" || k === "mgmt_fee_man") v = v ? Number(v).toLocaleString() : "";
+        return `<td>${esc(String(v == null ? "" : v).slice(0, 40))}</td>`;
+      }).join("") + "</tr>");
+      n++;
+    }
+    if (!out.length) out.push(`<tr><td colspan="${keys.length || 1}" class="imp-empty">미리보기할 행이 없습니다(주소 값 확인).</td></tr>`);
+    return out;
+  }
+
+  function mappingHtml() {
+    var st = importStats();
+    var opts = (sel) => `<option value="">— 매핑 안 함 —</option>` + FIELDS.map(f => `<option value="${f.key}"${f.key === sel ? " selected" : ""}>${esc(f.label)}</option>`).join("");
+    var rows = ST.headers.map((h, i) => {
+      var sample = (ST.rows[0] && ST.rows[0][i] != null) ? String(ST.rows[0][i]) : "";
+      return `<div class="imp-map-row"><div class="imp-map-head" title="${esc(h)}"><b>${esc(h || `(열 ${i + 1})`)}</b><span>${esc(sample.slice(0, 24))}${sample.length > 24 ? "…" : ""}</span></div><select class="imp-map-sel" data-import-col="${i}" aria-label="${esc(h)} 열 매핑">${opts(ST.mapping[i] || "")}</select></div>`;
+    }).join("");
+    return `<div class="imp-sec">
+        <div class="imp-sec-head"><b>① 헤더 매핑</b><span>자동으로 맞춘 열을 확인하고, 다른 열만 드롭다운으로 고치세요(기억됩니다). · ${st.mappedCols}개 열 매핑 · 총 <b>${ST.total}건</b></span></div>
+        <div class="imp-map-grid" id="impMapGrid">${rows}</div>
+      </div>
+      <div class="imp-sec">
+        <div class="imp-sec-head"><b>② 미리보기</b><span>처음 ${Math.min(10, ST.rows.length)}건 / 전체 ${ST.total}건</span></div>
+        ${st.missingAddr > 0 ? `<div class="imp-warn" id="impMissingWarn">⚠ 필수값(주소) 누락 ${st.missingAddr}건 — 해당 행은 불러오지 않습니다.</div>` : `<div class="imp-ok-note" id="impMissingWarn">✓ 필수값(주소) 누락 0건</div>`}
+        <div class="imp-preview-wrap"><table class="imp-preview" id="impPreviewTable"><thead><tr>${FIELDS.filter(f => ST.mapping.indexOf(f.key) >= 0).map(f => `<th>${esc(f.label)}</th>`).join("")}</tr></thead><tbody>${previewRowsHtml().join("")}</tbody></table></div>
+      </div>
+      <div class="imp-sec">
+        <div class="imp-sec-head"><b>③ 중복 처리</b><span>기준: 주소 + 거래유형 + 층/호실</span></div>
+        <div class="imp-dup-row" id="impDupRow">
+          <label><input type="radio" name="impDupMode" value="skip" checked> 중복 건너뛰기 <small>(기본)</small></label>
+          <label><input type="radio" name="impDupMode" value="overwrite"> 덮어쓰기 <small>(기존 매물 갱신)</small></label>
+          <label><input type="radio" name="impDupMode" value="append"> 그대로 추가 <small>(중복도 새 매물로)</small></label>
+        </div>
+      </div>`;
+  }
+
+  function footHtml() {
+    if (ST.result) {
+      return `<button type="button" class="btn" id="impAgainBtn">다른 파일 불러오기</button><button type="button" class="btn btn-primary" id="impDoneBtn">확인</button>`;
+    }
+    if (!ST.headers.length) return `<button type="button" class="btn" id="impCloseBtn">닫기</button>`;
+    var st = importStats();
+    return `<button type="button" class="btn" id="impAgainBtn">다른 파일</button><button type="button" class="btn" id="impCloseBtn">닫기</button><button type="button" class="btn btn-primary" id="impRunBtn"${ST.busy ? " disabled" : ""}>📥 ${st.valid}건 불러오기</button>`;
+  }
+  function resultHtml() {
+    var r = ST.result || {};
+    return `<div class="imp-result" id="impResult">
+        <div class="imp-res-ico">✅</div>
+        <div class="imp-res-title">매물 불러오기가 끝났어요</div>
+        <div class="imp-res-grid">
+          <div><span>새로 등록</span><b id="impResImported">${Number(r.imported) || 0}건</b></div>
+          <div><span>덮어쓰기</span><b id="impResUpdated">${Number(r.updated) || 0}건</b></div>
+          <div><span>중복 건너뜀</span><b id="impResSkipped">${Number(r.skipped) || 0}건</b></div>
+          <div><span>실패</span><b id="impResFailed">${Number(r.failed) || 0}건</b></div>
+        </div>
+        ${(r.errors && r.errors.length) ? `<div class="imp-warn">${r.errors.slice(0, 5).map(e => `행 ${e.row}: ${esc(e.error)}`).join("<br>")}</div>` : ""}
+        <div class="imp-res-total">전체 ${Number(r.total) || 0}건 · 중복 옵션: ${r.mode === "overwrite" ? "덮어쓰기" : (r.mode === "append" ? "그대로 추가" : "중복 건너뛰기")}</div>
+      </div>`;
+  }
+
+  function renderImportModal() {
+    var body = document.getElementById("importModalBody");
+    var foot = document.getElementById("importModalFoot");
+    if (!body || !foot) return;
+    if (ST.result) {
+      body.innerHTML = resultHtml();
+    } else if (!ST.headers.length) {
+      body.innerHTML = fileInputHtml();
+    } else {
+      body.innerHTML = `<div class="imp-filebar"><b>📄 ${esc(ST.file ? ST.file.name : "")}</b><span>${esc(String(ST.format).toUpperCase())} · ${ST.total}건</span><button type="button" class="ord-link" id="impAgainBtnTop">다른 파일 선택</button></div>` + mappingHtml();
+    }
+    foot.innerHTML = footHtml();
+    bindImportModalEvents();
+  }
+
+  function bindImportModalEvents() {
+    var inp = document.getElementById("impFileInput");
+    if (inp) inp.addEventListener("change", () => { var f = (inp.files || [])[0]; inp.value = ""; if (f) handleImportFile(f); });
+    var dz = document.getElementById("impDropZone");
+    if (dz) {
+      ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("drop-hot"); }));
+      dz.addEventListener("dragleave", () => dz.classList.remove("drop-hot"));
+      dz.addEventListener("drop", e => {
+        e.preventDefault(); dz.classList.remove("drop-hot");
+        var files = (e.dataTransfer && e.dataTransfer.files) || [];
+        var f = files[0];
+        if (f) handleImportFile(f);
+      });
+    }
+    document.querySelectorAll("#importModalBody [data-import-col]").forEach(sel => {
+      sel.addEventListener("change", () => {
+        var i = Number(sel.dataset.importCol);
+        var v = sel.value || "";
+        if (v) {
+          /* 같은 필드를 다른 열이 이미 쓰면 그 열은 매핑 해제 */
+          ST.mapping.forEach((k, j) => { if (j !== i && k === v) ST.mapping[j] = ""; });
+        }
+        ST.mapping[i] = v;
+        saveMappingToStorage();
+        renderImportModal();
+      });
+    });
+    ["impAgainBtn", "impAgainBtnTop"].forEach(id => { var b = document.getElementById(id); if (b) b.addEventListener("click", () => { ST = { file: null, format: "", headers: [], rows: [], total: 0, mapping: [], busy: false, result: null, error: "" }; renderImportModal(); }); });
+    ["impCloseBtn", "impDoneBtn"].forEach(id => { var b = document.getElementById(id); if (b) b.addEventListener("click", () => closeImportModal()); });
+    var run = document.getElementById("impRunBtn");
+    if (run) run.addEventListener("click", runBulkImport);
+  }
+
+  function showImportToast(msg) { try { if (typeof toast === "function") toast(msg); } catch (e) {} }
+
+  async function handleImportFile(f) {
+    var low = String(f.name || "").toLowerCase();
+    if (!/\.(csv|xlsx|tsv|txt)$/.test(low)) { ST.error = "CSV(.csv) 또는 엑셀(.xlsx) 파일만 올릴 수 있어요."; renderImportModal(); return; }
+    ST.error = "";
+    var body = document.getElementById("importModalBody");
+    if (body) body.innerHTML = `<div class="imp-loading"><span class="tab-load-spinner"></span> ⏳ ${esc(f.name)} 파일을 읽는 중…</div>`;
+    var fd = new FormData();
+    fd.append("file", f);
+    var r = null;
+    try {
+      r = await fetch("api/listings/import_parse", { method: "POST", body: fd }).then(x => x.json());
+    } catch (e) { r = { ok: false, error: "파일을 읽지 못했어요(네트워크 오류)." }; }
+    if (!r || !r.ok) {
+      ST.error = (r && r.error) || "파일을 읽지 못했어요.";
+      ST.headers = []; ST.rows = [];
+      renderImportModal();
+      return;
+    }
+    ST.file = f; ST.format = r.format || ""; ST.headers = r.headers || []; ST.rows = r.rows || []; ST.total = Number(r.total) || ST.rows.length;
+    if (ST.total > MAX_ROWS) {
+      ST.rows = ST.rows.slice(0, MAX_ROWS);
+      showImportToast(`최대 ${MAX_ROWS}건까지 불러올 수 있어 앞의 ${MAX_ROWS}건만 표시합니다(전체 ${ST.total}건).`);
+    }
+    ST.mapping = autoMapHeaders(ST.headers);
+    ST.result = null;
+    renderImportModal();
+  }
+
+  async function runBulkImport() {
+    if (ST.busy) return;
+    var items = [];
+    ST.rows.forEach(r => { var it = buildImportItem(r); if (it) items.push(it); });
+    if (!items.length) { showImportToast("불러올 수 있는 행이 없어요(주소 값을 확인해 주세요)."); return; }
+    if (items.length > MAX_ROWS) items = items.slice(0, MAX_ROWS);
+    var modeEl = document.querySelector('#importModalBody input[name="impDupMode"]:checked');
+    var mode = modeEl ? modeEl.value : "skip";
+    ST.busy = true;
+    var run = document.getElementById("impRunBtn");
+    if (run) { run.disabled = true; run.textContent = "⏳ 저장 중…"; }
+    var r = null;
+    try {
+      r = await fetch("api/listings/bulk_import", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: items, duplicate_mode: mode }),
+      }).then(x => x.json());
+    } catch (e) { r = { ok: false, error: "저장 중 네트워크 오류" }; }
+    ST.busy = false;
+    if (!r || !r.ok) {
+      showImportToast((r && r.error) || "불러오기 실패");
+      ST.error = (r && r.error) || "불러오기 실패";
+      renderImportModal();
+      return;
+    }
+    ST.result = r;
+    renderImportModal();
+    try { await loadData(); } catch (e) {}
+    var msg = `매물 불러오기 완료 — 새로 ${r.imported}건 · 덮어쓰기 ${r.updated}건 · 건너뜀 ${r.skipped}건 · 실패 ${r.failed}건`;
+    showImportToast(msg);
+  }
+
+  function openImportModal() {
+    ST = { file: null, format: "", headers: [], rows: [], total: 0, mapping: [], busy: false, result: null, error: "" };
+    var el = document.getElementById("importModal");
+    if (el) el.classList.add("open");
+    renderImportModal();
+  }
+  function closeImportModal() {
+    var el = document.getElementById("importModal");
+    if (el) el.classList.remove("open");
+  }
+
+  var btn = document.getElementById("btnImportListings");
+  if (btn) btn.addEventListener("click", openImportModal);
+  var cls = document.getElementById("btnImportClose");
+  if (cls) cls.addEventListener("click", closeImportModal);
+  /* 테스트·재사용을 위한 공개 훅 */
+  window.BibiImport = {
+    open: openImportModal, close: closeImportModal,
+    autoMapHeaders: autoMapHeaders, buildImportItem: buildImportItem,
+    impMoneyMan: impMoneyMan, impArea: impArea, impDate: impDate,
+    impPropType: impPropType, impDealType: impDealType,
+    FIELDS: FIELDS, state: function () { return ST; }
+  };
 })();
 
 checkAuthAndLoad();

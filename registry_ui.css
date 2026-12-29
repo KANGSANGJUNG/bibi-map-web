@@ -79,6 +79,13 @@ html[data-theme="light"] .regui-chip.ok { color: #047857; }
 .regui-empty { font-size: 11.5px; color: var(--ru-muted); word-break: keep-all; }
 .regui-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 4px; }
 .regui-actions .btn { min-height: 30px; font-size: 11.5px; padding: 0 10px; }
+/* [2026.12.29.6] 토지·건물 2슬롯 카드 */
+.regui-slot { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--ru-border); border-radius: 10px; background: var(--ru-alt); }
+.regui-slot-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.regui-slot-name { font-size: 11.5px; font-weight: 800; color: var(--ru-ink); }
+.regui-slot-kind { font-size: 10px; font-weight: 700; color: var(--ru-muted); border: 1px solid var(--ru-border); border-radius: 999px; padding: 0 6px; }
+.regui-slot .regui-card { background: var(--ru-surface); border-radius: 8px; padding: 6px 8px; }
+.regui-slot .regui-storage { margin-top: 2px; }
 @media (max-width: 480px) {
   .regui-grid { grid-template-columns: 1fr; }
 }

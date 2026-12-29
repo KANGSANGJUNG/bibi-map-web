@@ -551,3 +551,29 @@ html.deck-fs-active, html.deck-fs-active body { overflow: hidden !important; }
 .deck-b-img.sm { height: 238px; }
 .deck-b-table.compact { font-size: 9.5px; }
 .deck-b-table.compact th, .deck-b-table.compact td { padding: 4px 5px; }
+
+/* ══ [2026.12.29.6] 8번 — 2단계 구분 섹션 아코디언(제목 클릭 접기/펼치기) ══ */
+.deck-acc-head { display:flex; align-items:center; gap:6px; width:100%; background:none; border:0; padding:0; margin:0 0 7px; text-align:left; cursor:pointer; font:inherit; color:inherit; }
+.deck-acc-head:hover .deck-acc-title { color: var(--accent, #2563eb); }
+.deck-acc-title { flex: 1; min-width: 0; display:flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:12.5px; font-weight:900; color: var(--ink, #0f172a); }
+.deck-acc-title small { font-size:10.5px; font-weight:600; color: var(--ink-muted, #64748b); }
+.deck-acc-sum { flex: 0 1 auto; max-width: 46%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px; font-weight:700; color: var(--ink-muted, #64748b); }
+.deck-acc-arrow { flex: 0 0 auto; font-size: 12px; color: var(--ink-muted, #64748b); }
+.deck-acc-collapsed > .deck-acc-body { display: none !important; }
+.deck-3d-head .deck-acc-head-3d { flex: 1; min-width: 0; width: auto; margin: 0; padding: 0; }
+.deck-3d-head .deck-acc-head-3d .deck-acc-title { font-size: 12px; }
+.deck-acc-head:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; border-radius: 6px; }
+html[data-theme="dark"] .deck-acc-title { color: #f8fafc; }
+html[data-theme="dark"] .deck-acc-sum, html[data-theme="dark"] .deck-acc-arrow { color: #cbd5e1; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .deck-acc-title { color: #f8fafc; }
+  :root:not([data-theme="light"]) .deck-acc-sum, :root:not([data-theme="light"]) .deck-acc-arrow { color: #cbd5e1; }
+}
+/* ══ [2026.12.29.6] 7번 — 층별 정보 표 합계 행 클릭(전체 건물 보기) ══ */
+.deck-floor-table tr.total { cursor: pointer; }
+.deck-floor-table tr.total:hover td { background: rgba(37, 99, 235, .08); }
+.deck-floor-table tr.total.all-on td { background: rgba(37, 99, 235, .12); }
+.deck-floor-table tr.total .deck-floor-all-badge { display:inline-block; margin-left:4px; padding:0 5px; border-radius:999px; font-size:8.5px; font-weight:800; border:1px solid var(--border, #cbd5e1); color: var(--ink-muted, #64748b); vertical-align: middle; white-space: nowrap; }
+.deck-floor-table tr.total.all-on .deck-floor-all-badge { background:#2563eb; border-color:#2563eb; color:#fff; }
+html[data-theme="dark"] .deck-floor-table tr.total .deck-floor-all-badge { border-color: rgba(148,163,184,.45); color:#cbd5e1; }
+html[data-theme="dark"] .deck-floor-table tr.total.all-on .deck-floor-all-badge { background:#3b82f6; border-color:#3b82f6; color:#fff; }

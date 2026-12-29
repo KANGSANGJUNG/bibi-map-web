@@ -1946,6 +1946,14 @@ def vendor_file(filename):
     return resp
 
 
+# ── [2026.12.29.6] 전역 런타임 설정(/api/config) 동기화 공통 헬퍼(매물분석 · 매물관리 · 관리자 공용) ──
+@app.get("/bibi_config.js")
+def bibi_config_js():
+    resp = make_response(send_from_directory(BASE_DIR, "bibi_config.js", mimetype="application/javascript"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 # ── [2026.12.27.12] 비비맵 무료 도움말 챗봇(매물분석 · 매물관리 공용) ──────────────────────────
 @app.get("/help_bot.js")
 def help_bot_js():
@@ -3900,14 +3908,24 @@ class _DoneFuture:
 
 def _parallel_submit(pool, futs, key, fn, *a, **k):
     """[2026.12.28.7] 서로 독립적인 외부 호출을 스레드 풀에 백그라운드로 제출한다.
-    풀을 만들지 못한 경우에는 즉시 실행한 결과를 같은(result) 인터페이스로 보관해 흐름을 그대로 유지한다."""
+    풀을 만들지 못한 경우에는 즉시 실행한 결과를 같은(result) 인터페이스로 보관해 흐름을 그대로 유지한다.
+    [2026.12.29.6] 호출별 소요 ms 를 futs['__timing__'][key] 에 기록해 병목을 식별한다."""
+    timing = futs.setdefault("__timing__", {})
+
+    def _timed_run():
+        t0 = time.time()
+        try:
+            return fn(*a, **k)
+        finally:
+            timing[key] = int(round((time.time() - t0) * 1000))
+
     if pool is not None:
         try:
-            futs[key] = pool.submit(fn, *a, **k)
+            futs[key] = pool.submit(_timed_run)
             return futs[key]
         except Exception:
             pass
-    futs[key] = _DoneFuture(fn, a, k)
+    futs[key] = _DoneFuture(_timed_run)
     return futs[key]
 
 
@@ -3921,6 +3939,10 @@ def _parallel_result(futs, key, default=None, timeout=30.0):
     except Exception:
         return default
     return default if v is None else v
+
+
+# [2026.12.29.6] 외부 호출 1곳이 전체를 5~10초 붙잡지 않도록 결과 대기 상한(초)
+LIVE_CALL_TIMEOUT_SEC = float(os.environ.get("LIVE_CALL_TIMEOUT_SEC") or 2.0)
 
 
 def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind="", danji_items=None, building=None, floors=None, include_rent_similar=True):
@@ -3953,6 +3975,11 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         pool = ThreadPoolExecutor(max_workers=6)
     except Exception:
         pool = None
+    # [2026.12.29.6] 병렬 대기의 전체 상한 — 첫 대기부터 누적 시간이 아니라 시작 시점 기준 2.0초로 제한
+    _live_deadline = time.time() + LIVE_CALL_TIMEOUT_SEC
+
+    def _live_rem():
+        return max(0.05, _live_deadline - time.time())
     fintate_kinds = ("상업·업무", "토지", "단독주택", "공장·창고", "연립·다세대", "오피스텔")
     pnu_ok = isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()
 
@@ -3969,7 +3996,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if pnu_ok and prop_kind in fintate_kinds:
         _parallel_submit(pool, futs, "fintate_trades", _fintate_parcel_trades, pnu)
     if "danji_id" in futs:
-        danji_id = _parallel_result(futs, "danji_id", None)
+        danji_id = _parallel_result(futs, "danji_id", None, timeout=_live_rem())
     if danji_id:
         _parallel_submit(pool, futs, "danji_detail", zigbang_danji_detail_cached, danji_id)
         if prop_kind in ("", "아파트"):
@@ -4008,11 +4035,11 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
 
     # 1-계속) 단지 상세·실거래(매매·전월세) 결과 수집 — 단지 조회로 유형이 아파트로 바뀐 경우 포함
     if danji_id:
-        danji = _parallel_result(futs, "danji_detail", None)
+        danji = _parallel_result(futs, "danji_detail", None, timeout=_live_rem())
         live_meta["danji_id"] = danji_id
         live_meta["danji_name"] = (danji or {}).get("name") or ""
     if danji_id and prop_kind == "아파트":
-        rts = _parallel_result(futs, "zb_sales", []) or []
+        rts = _parallel_result(futs, "zb_sales", [], timeout=_live_rem()) or []
         live_exact = [
             _zb_trade_item(rt, danji or {})
             for rt in rts
@@ -4020,7 +4047,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         ]
         # [2026.12.26.6] 직방 전세·월세 실거래(dealType=rent) — 실거래/매물 탭 전체·매매·전세·월세 필터용
         try:
-            rts_rent = _parallel_result(futs, "zb_rent", []) or []
+            rts_rent = _parallel_result(futs, "zb_rent", [], timeout=_live_rem()) or []
             live_rent_exact = [
                 _zb_trade_item(rt, danji or {})
                 for rt in rts_rent
@@ -4036,7 +4063,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if pnu_ok and prop_kind in fintate_kinds:
         if "fintate_trades" not in futs:
             _parallel_submit(pool, futs, "fintate_trades", _fintate_parcel_trades, pnu)
-        fintate_rows = _parallel_result(futs, "fintate_trades", []) or []
+        fintate_rows = _parallel_result(futs, "fintate_trades", [], timeout=_live_rem()) or []
         f_jibun = _jibun_from_pnu(pnu)
         f_all = []
         for row in fintate_rows:
@@ -4077,7 +4104,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
             try:
                 if "fintate_trades" not in futs:
                     _parallel_submit(pool, futs, "fintate_trades", _fintate_parcel_trades, pnu)
-                rows_apt = fintate_rows if fintate_rows is not None else (_parallel_result(futs, "fintate_trades", []) or [])
+                rows_apt = fintate_rows if fintate_rows is not None else (_parallel_result(futs, "fintate_trades", [], timeout=_live_rem()) or [])
                 fj = _jibun_from_pnu(pnu)
                 for row in rows_apt:
                     item = _fintate_trade_item(row, umd, fj)
@@ -4088,7 +4115,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         if danji_id:
             try:
                 if "zb_full" in futs:
-                    zb = _parallel_result(futs, "zb_full", {}) or {}
+                    zb = _parallel_result(futs, "zb_full", {}, timeout=_live_rem()) or {}
                 else:
                     zb = zigbang_rt_prices_full(danji_id, "sales", 100) or {}
                 if zb.get("areaInfos"):
@@ -4110,7 +4137,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     ):
         icon = CM_ICON_BY_KIND.get(prop_kind, "all")
         if "cm_similar" in futs:
-            rows = _parallel_result(futs, "cm_similar", []) or []
+            rows = _parallel_result(futs, "cm_similar", [], timeout=_live_rem()) or []
         else:
             rows = _cm_fetch_similar(pnu, lat, lng, icon, 500, 50)
 
@@ -4205,7 +4232,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     ):
         if "ft_nearby" in futs:
             try:
-                ft_similar = futs["ft_nearby"].result(timeout=3.0) or []
+                ft_similar = futs["ft_nearby"].result(timeout=_live_rem()) or []
             except Exception:
                 ft_similar = []
         else:
@@ -4435,6 +4462,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "similar_flags": {"apt_live": bool(apt_live), "base_sim": bool(base_sim)},
         "ft_cancelled_count": len(ft_cancel),
         "ft_cancelled": ft_cancel,
+        "live_timing": dict(futs.get("__timing__") or {}),
     }
 
 
@@ -9752,6 +9780,160 @@ def _arg_truthy(v):
     return str(v or "").strip().lower() in ("1", "true", "yes", "on")
 
 
+# ── [2026.12.29.6] 조회 SWR(Stale-While-Revalidate) 캐시 — 메모리 + SQLite(디스크) ──────────
+#   · 필지(주소 q + lazy 모드) 단위로 완성 payload 와 lazy 컨텍스트 스냅샷을 보관한다.
+#   · 신선(fresh, 기본 12시간) 이면 외부 호출 0으로 즉시 반환(0.1~0.3초)
+#   · 오래된(stale, 기본 7일 이내) 캐시는 즉시 반환 + 백그라운드 스레드로 조용히 갱신
+#   · refresh=1 요청은 캐시를 무시하고 동기 강제 갱신 후 캐시를 덮어쓴다.
+_LOOKUP_SWR_FRESH_SEC = float(os.environ.get("LOOKUP_SWR_FRESH_SEC") or 12 * 3600)
+_LOOKUP_SWR_STALE_SEC = float(os.environ.get("LOOKUP_SWR_STALE_SEC") or 7 * 86400)
+_LOOKUP_SWR_MAX_MEM = 64
+_LOOKUP_SWR_MEM = {}
+_LOOKUP_SWR_LOCK = threading.Lock()
+_LOOKUP_SWR_REFRESHING = set()
+_LOOKUP_SWR_DB = os.path.join(DATA_DIR, "lookup_swr.sqlite3")
+
+
+def _swr_key(q, lazy):
+    return ("lazy:" if lazy else "full:") + re.sub(r"\s+", " ", str(q or "").strip())
+
+
+def _swr_db():
+    conn = sqlite3.connect(_LOOKUP_SWR_DB, timeout=5)
+    conn.execute("CREATE TABLE IF NOT EXISTS swr (key TEXT PRIMARY KEY, ts REAL, payload TEXT, ctx TEXT)")
+    return conn
+
+
+def _swr_mem_put(key, ent):
+    with _LOOKUP_SWR_LOCK:
+        _LOOKUP_SWR_MEM[key] = ent
+        if len(_LOOKUP_SWR_MEM) > _LOOKUP_SWR_MAX_MEM:
+            oldest = min(_LOOKUP_SWR_MEM.items(), key=lambda kv: kv[1].get("ts") or 0)[0]
+            if oldest != key:
+                _LOOKUP_SWR_MEM.pop(oldest, None)
+
+
+def _swr_get(q, lazy):
+    key = _swr_key(q, lazy)
+    now = time.time()
+    with _LOOKUP_SWR_LOCK:
+        hit = _LOOKUP_SWR_MEM.get(key)
+    if hit and (now - float(hit.get("ts") or 0)) <= _LOOKUP_SWR_STALE_SEC:
+        return hit
+    try:
+        conn = _swr_db()
+        try:
+            row = conn.execute("SELECT ts, payload, ctx FROM swr WHERE key = ?", (key,)).fetchone()
+        finally:
+            conn.close()
+        if row and (now - float(row[0] or 0)) <= _LOOKUP_SWR_STALE_SEC:
+            payload = json.loads(row[1]) if row[1] else None
+            ctx = json.loads(row[2]) if row[2] else None
+            if isinstance(payload, dict) and payload.get("ok"):
+                ent = {"ts": float(row[0] or 0), "payload": payload, "ctx": ctx}
+                _swr_mem_put(key, ent)
+                return ent
+    except Exception:
+        pass
+    return None
+
+
+def _swr_put(q, lazy, payload, ctx=None):
+    if not isinstance(payload, dict) or not payload.get("ok"):
+        return
+    key = _swr_key(q, lazy)
+    now = time.time()
+    ent = {"ts": now, "payload": payload, "ctx": ctx}
+    _swr_mem_put(key, ent)
+    try:
+        conn = _swr_db()
+        try:
+            conn.execute(
+                "INSERT OR REPLACE INTO swr (key, ts, payload, ctx) VALUES (?, ?, ?, ?)",
+                (key, now, json.dumps(payload, ensure_ascii=False), (json.dumps(ctx, ensure_ascii=False) if ctx is not None else None)),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
+def _swr_restore_ctx(q, ent):
+    """SWR 히트 시 lazy 컨텍스트 스냅샷을 메모리 컨텍스트 캐시에 복원한다(탭 지연 조회용)."""
+    if not ent:
+        return
+    ctx = ent.get("ctx")
+    if isinstance(ctx, dict) and ctx:
+        try:
+            ctx2 = dict(ctx)
+            ctx2["computed"] = {}
+            _lazy_ctx_store(ctx2.get("q") or q, ctx2)
+        except Exception:
+            pass
+
+
+def _swr_ctx_snapshot(q, payload, lazy):
+    if not lazy or not isinstance(payload, dict):
+        return None
+    pnu = str(payload.get("store_pnu") or ((payload.get("place") or {}).get("pnu") or "") or "").strip()
+    ctx = _lazy_ctx_get(pnu if len(pnu) == 19 else "", q)
+    if ctx is None:
+        ctx = _lazy_ctx_get("", q)
+    if ctx is None:
+        return None
+    try:
+        out = dict(ctx)
+        out.pop("computed", None)
+        json.dumps(out, ensure_ascii=False)
+        return out
+    except Exception:
+        return None
+
+
+def _swr_annotate(payload, ent):
+    age = max(0.0, time.time() - float((ent or {}).get("ts") or 0))
+    out = dict(payload or {})
+    out["_swr"] = {"hit": True, "age_sec": round(age, 2), "fresh": age <= _LOOKUP_SWR_FRESH_SEC, "fresh_sec": _LOOKUP_SWR_FRESH_SEC}
+    return out
+
+
+def _swr_refresh_async(q, host_url, lazy):
+    """stale 캐시를 돌려준 뒤, 백그라운드 스레드에서 조용히 최신 데이터로 갱신한다(요청당 1개)."""
+    key = _swr_key(q, lazy)
+    with _LOOKUP_SWR_LOCK:
+        if key in _LOOKUP_SWR_REFRESHING:
+            return
+        _LOOKUP_SWR_REFRESHING.add(key)
+
+    def _run():
+        try:
+            token = _FORCE_REFRESH.set(True)
+            try:
+                payload = None
+                for kind, data in _lookup_pipeline(q, host_url, lazy=lazy):
+                    if kind == "done":
+                        payload = data
+            finally:
+                _FORCE_REFRESH.reset(token)
+            if payload:
+                _swr_put(q, lazy, payload, _swr_ctx_snapshot(q, payload, lazy))
+        except Exception as e:  # noqa: BLE001
+            try:
+                app.logger.info("[lookup_swr] 백그라운드 갱신 실패 q=%s %s", q, str(e)[:100])
+            except Exception:
+                pass
+        finally:
+            with _LOOKUP_SWR_LOCK:
+                _LOOKUP_SWR_REFRESHING.discard(key)
+
+    try:
+        threading.Thread(target=_run, daemon=True, name="lookup-swr-refresh").start()
+    except Exception:
+        with _LOOKUP_SWR_LOCK:
+            _LOOKUP_SWR_REFRESHING.discard(key)
+
+
 @app.get("/api/lookup")
 def lookup():
     """[2026.12.27.8] ↻ 새로고침 — refresh=1(또는 true)이면 이번 요청만 캐시 읽기를 우회하고
@@ -9772,6 +9954,16 @@ def _lookup_impl():
     lazy = _arg_truthy(request.args.get("lazy"))
     if not q:
         return jsonify(ok=False, error="지번이나 주소를 입력해 주세요."), 400
+    # [2026.12.29.6] SWR 캐시 — refresh=1 이 아니면 신선/stale 캐시를 먼저 본다(외부 호출 0)
+    if not _is_force_refresh():
+        ent = _swr_get(q, lazy)
+        if ent:
+            if lazy:
+                _swr_restore_ctx(q, ent)
+            age = time.time() - float(ent.get("ts") or 0)
+            if age > _LOOKUP_SWR_FRESH_SEC:
+                _swr_refresh_async(q, request.host_url, lazy)
+            return jsonify(_swr_annotate(ent["payload"], ent))
     payload = None
     for kind, data in _lookup_pipeline(q, request.host_url, lazy=lazy):
         if kind == "done":
@@ -9782,6 +9974,10 @@ def _lookup_impl():
             return jsonify(body), status
     if payload is None:
         return jsonify(ok=False, error="조회 결과를 만들지 못했습니다."), 500
+    try:
+        _swr_put(q, lazy, payload, _swr_ctx_snapshot(q, payload, lazy))
+    except Exception:
+        pass
     return jsonify(payload)
 
 
@@ -9808,6 +10004,17 @@ def lookup_stream():
             if not q:
                 yield _sse_event("error", {"ok": False, "error": "지번이나 주소를 입력해 주세요.", "status": 400})
                 return
+            # [2026.12.29.6] SWR 캐시 — 신선하면 즉시 done(0.1~0.3초), 오래됐으면 즉시 done + 백그라운드 갱신
+            if not refresh:
+                ent = _swr_get(q, lazy)
+                if ent:
+                    if lazy:
+                        _swr_restore_ctx(q, ent)
+                    age = time.time() - float(ent.get("ts") or 0)
+                    if age > _LOOKUP_SWR_FRESH_SEC:
+                        _swr_refresh_async(q, host_url, lazy)
+                    yield _sse_event("done", _swr_annotate(ent["payload"], ent))
+                    return
             try:
                 gen = _lookup_pipeline(q, host_url, lazy=lazy)
                 while True:
@@ -9820,6 +10027,10 @@ def lookup_stream():
                     if kind == "step":
                         yield _sse_event("step", data)
                     elif kind == "done":
+                        try:
+                            _swr_put(q, lazy, data, _swr_ctx_snapshot(q, data, lazy))
+                        except Exception:
+                            pass
                         yield _sse_event("done", data)
                     elif kind == "error":
                         status = int(data.get("_status") or 400)
@@ -9846,6 +10057,9 @@ def _lookup_pipeline(q, host_url="", lazy=False):
     가져오고, 토지소유정보·건축 이력·전유부·상가 시세·적정 시세·직방 매물·전·월세 보강은 탭을 열 때
     /api/parcel_tab 으로 지연 조회한다. 기본(lazy=False)은 기존과 100% 동일하다."""
     t_all = time.time()
+    # [2026.12.29.6] 단계별·외부 호출별 실제 ms 타이밍(병목 식별용 로그)
+    _tmarks = {"step1_ms": 0, "step2_ms": 0, "step3_ms": 0, "step4_ms": 0}
+    _sub_t = {}
 
     # ── ① 좌표 · 필지 경계 ─────────────────────────────────────────────
     t0 = time.time()
@@ -9881,10 +10095,13 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "polygons": polygons,
         "sec": round(time.time() - t0, 1), "total_sec": round(time.time() - t_all, 1),
     })
+    _tmarks["step1_ms"] = int(round((time.time() - t0) * 1000))
 
     # ── ② 토지 · 건축물대장 ───────────────────────────────────────────
     t0 = time.time()
+    _te = time.time()
     land = fetch_eum_land(found["address"], q, bcode_hint=((found.get("pnu") or "")[:10] if len(found.get("pnu") or "") == 19 else ""))
+    _sub_t["eum_ms"] = int(round((time.time() - _te) * 1000))
     if isinstance(land, dict):
         # 토지이음 장애로 조례 상한을 못 받아도 법제처 원문으로 확인한 국토계획법 시행령 기본 상한을 참고값으로 내려준다.
         zfb = _canonical_zone(land.get("zone") or "") or (land.get("zone") or "").strip()
@@ -9900,7 +10117,9 @@ def _lookup_pipeline(q, host_url="", lazy=False):
             }
         else:
             land["limitations"] = None
+    _tb = time.time()
     building = find_building(q, found["address"])
+    _sub_t["building_ms"] = int(round((time.time() - _tb) * 1000))
     pnu_guess = (found.get("pnu") or "") or (land or {}).get("pnu") or pnu_from_query(found.get("address") or "") or pnu_from_query(q) or ""
     # [2026.12.27.15] 토지소유정보(VWorld getPossessionAttr) — 실패·키누락·timeout에도 조회 전체는 정상 진행
     # [2026.12.28.4] lazy 모드에서는 토지소유정보를 토지 탭을 열 때(/api/parcel_tab?tab=land) 지연 조회한다.
@@ -9961,6 +10180,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "bld_nm": (building or {}).get("bld_nm") or "", "main_purps": (building or {}).get("main_purps") or "",
         "sec": round(time.time() - t0, 1), "total_sec": round(time.time() - t_all, 1),
     })
+    _tmarks["step2_ms"] = int(round((time.time() - t0) * 1000))
 
     # ── ③ 실거래 · 비교사례 ───────────────────────────────────────────────
     t0 = time.time()
@@ -9976,13 +10196,16 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         nonlocal danji_items, danji_tried
         if danji_items is None and not danji_tried:
             danji_tried = True
+            _td = time.time()
             try:
                 danji_items = _zigbang_on_danjis(found["lat"], found["lng"]) or []
             except Exception:
                 danji_items = []
+            _sub_t["danji_ms"] = _sub_t.get("danji_ms", 0) + int(round((time.time() - _td) * 1000))
         return danji_items
 
-    if prop_kind in ("아파트", ""):
+    # [2026.12.29.6] lazy=1 첫 조회에서는 유형 미확정("")일 때 직방 단지 동기 호출을 건너뛴다(느린 외부 대기 제거)
+    if prop_kind == "아파트" or (prop_kind == "" and not lazy):
         _ensure_danji_items()
     # [2026.12.28.2] 층별현황을 유형 세분(prop_kind) 전에 준비해 augment_with_live_trades에 넘긴다
     #   (기존에는 중복 제거된 floor_uses로만 셈해 오피스텔·연립 세분을 놓쳤다).
@@ -10000,13 +10223,15 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         if floors:
             floor_source = CM_BUILDING_SOURCE
             floor_fetched = ""
+    _ta = time.time()
     aug = augment_with_live_trades(
         ctx, store_pnu, found["lat"], found["lng"], land=land, umd=umd,
         danji_items=danji_items if danji_items else [], building=building,
         floors=floors, include_rent_similar=not lazy,
     )
+    _sub_t["aug_ms"] = int(round((time.time() - _ta) * 1000))
     prop_kind = aug["prop_kind"]
-    if prop_kind in ("아파트", "") and not danji_items:
+    if (prop_kind == "아파트" or (prop_kind == "" and not lazy)) and not danji_items:
         # 이미 시도했으면 _ensure_danji_items 가 다시 호출하지 않는다(같은 조회에서 직방 중복 대기 방지)
         danji_items = _ensure_danji_items()
     # [2026.12.28.4] lazy 첫 조회에서는 건물·매물·적정 시세 관련은 탭을 열 때 /api/parcel_tab 으로 가져온다.
@@ -10053,6 +10278,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "listings": len(listings or []),
         "sec": round(time.time() - t0, 1), "total_sec": round(time.time() - t_all, 1),
     })
+    _tmarks["step3_ms"] = int(round((time.time() - t0) * 1000))
 
     # ── ④ 추정가 정리 (완료 payload) ─────────────────────────────────
     t0 = time.time()
@@ -10134,6 +10360,17 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "step4_sec": round(time.time() - t0, 1),
         "total_sec": round(time.time() - t_all, 1),
     }
+    _tmarks["step4_ms"] = int(round((time.time() - t0) * 1000))
+    try:
+        app.logger.info(
+            "[lookup_timing] q=%s lazy=%s step1=%dms step2=%dms step3=%dms step4=%dms total=%dms sub=%s live=%s",
+            q, lazy, _tmarks["step1_ms"], _tmarks["step2_ms"], _tmarks["step3_ms"], _tmarks["step4_ms"],
+            int(round((time.time() - t_all) * 1000)), json.dumps(_sub_t, ensure_ascii=False),
+            json.dumps(aug.get("live_timing") or {}, ensure_ascii=False),
+        )
+    except Exception:
+        pass
+    payload["_timing"].update({"step1_ms": _tmarks["step1_ms"], "step2_ms": _tmarks["step2_ms"], "step3_ms": _tmarks["step3_ms"], "step4_ms": _tmarks["step4_ms"], "total_ms": int(round((time.time() - t_all) * 1000)), "sub": dict(_sub_t), "live": dict(aug.get("live_timing") or {})})
     yield ("step", {
         "step": 4, "label": "④ 추정가 정리", "detail": "비교사례 추정가 · 지도 반영 완료",
         "prop_kind": prop_kind, "est_total": (valuation or {}).get("est_total") or 0,
@@ -11528,6 +11765,9 @@ def admin_put_settings():
             mode, ok = _app_setting_set("tour_enabled", "1" if on else "0")
             if not ok:
                 return jsonify(ok=False, error="설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."), 500
+            # [2026.12.29.6] 저장 즉시 프로세스 캐시를 비워 다음 /api/config 요청부터 바로 새 값이 읽히게 한다
+            with _APP_SETTINGS_LOCK:
+                _APP_SETTINGS_CACHE.pop("tour_enabled", None)
             try:
                 app.logger.info("[admin_settings] tour_enabled=%s by admin uid=%s (%s)", "1" if on else "0", admin.get("id") if hasattr(admin, "get") else "", mode)
             except Exception:
@@ -12562,8 +12802,18 @@ def manager_delete_registry_pdf(lid: int):
             return jsonify(ok=False, error="계약진행·거래완료된 매물은 등기부를 삭제할 수 없습니다."), 403
         ex = _registry_ex_from_row(old)
         prev = ex.pop("registry", None)
-        if supabase_store.is_enabled() and isinstance(prev, dict) and prev.get("file_path"):
-            supabase_store.delete_listing_registry(prev.get("file_path"))
+        slots_del = ex.pop("registry_slots", None)
+        ex.pop("registry_slot", None)
+        if supabase_store.is_enabled():
+            del_paths = set()
+            if isinstance(prev, dict) and prev.get("file_path"):
+                del_paths.add(prev.get("file_path"))
+            if isinstance(slots_del, dict):
+                for s in slots_del.values():
+                    if isinstance(s, dict) and s.get("file_path"):
+                        del_paths.add(s.get("file_path"))
+            for pth in del_paths:
+                supabase_store.delete_listing_registry(pth)
         ex_str = json.dumps(ex, ensure_ascii=False)
         if supabase_store.is_enabled():
             updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _now_iso()})
@@ -12572,6 +12822,340 @@ def manager_delete_registry_pdf(lid: int):
         conn.commit()
         row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
         return jsonify(ok=True, registry=None, listing=_row_to_listing(row))
+    finally:
+        _close_db(conn)
+
+
+# ── [2026.12.29.6] 📥 엑셀·CSV 매물 일괄 불러오기 — 파일 파싱(/api/listings/import_parse) + 일괄 저장(/api/listings/bulk_import) ──
+IMPORT_MAX_ROWS = 500
+
+
+def _import_parse_csv(raw: bytes):
+    """CSV 바이트 → (headers, rows). UTF-8(BOM 포함)/CP949(EUC-KR) 자동 감지."""
+    text = None
+    for enc in ("utf-8-sig", "utf-8", "cp949", "euc-kr"):
+        try:
+            text = raw.decode(enc)
+            break
+        except Exception:
+            continue
+    if text is None:
+        text = raw.decode("utf-8", "replace")
+    import csv as _csv
+    import io as _io
+    head_line = (text.split("\n", 1)[0] if text else "")
+    delim = "\t" if ("\t" in head_line and "," not in head_line) else ","
+    reader = _csv.reader(_io.StringIO(text), delimiter=delim)
+    rows = []
+    for r in reader:
+        rows.append([str(c or "").strip() for c in r])
+    while rows and not any(str(c).strip() for c in rows[-1]):
+        rows.pop()
+    if not rows:
+        return [], []
+    headers = rows[0]
+    body = rows[1:]
+    return headers, body
+
+
+def _import_parse_xlsx(raw: bytes):
+    """XLSX(zip+xml) 경량 파서 — 추가 패키지 없이 첫 번째 시트를 읽는다. (headers, rows)"""
+    import io as _io
+    import zipfile
+    import xml.etree.ElementTree as _ET
+
+    zf = zipfile.ZipFile(_io.BytesIO(raw))
+    names = set(zf.namelist())
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+        sroot = _ET.fromstring(zf.read("xl/sharedStrings.xml"))
+        for si in sroot:
+            if not si.tag.endswith("}si"):
+                continue
+            shared.append("".join((t.text or "") for t in si.iter() if t.tag.endswith("}t")))
+    sheet_path = "xl/worksheets/sheet1.xml"
+    try:
+        wb = _ET.fromstring(zf.read("xl/workbook.xml"))
+        rels = _ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+        rid = None
+        for el in wb.iter():
+            if el.tag.endswith("}sheet"):
+                rid = el.attrib.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id") or el.attrib.get("r:id")
+                break
+        if rid:
+            for el in rels.iter():
+                if el.tag.endswith("}Relationship") and el.attrib.get("Id") == rid:
+                    tgt = (el.attrib.get("Target") or "").lstrip("/")
+                    if tgt and not tgt.startswith("xl/"):
+                        tgt = "xl/" + tgt
+                    if tgt in names:
+                        sheet_path = tgt
+                    break
+    except Exception:
+        pass
+    if sheet_path not in names:
+        cand = sorted(n for n in names if n.startswith("xl/worksheets/sheet") and n.endswith(".xml"))
+        if not cand:
+            return [], []
+        sheet_path = cand[0]
+    root = _ET.fromstring(zf.read(sheet_path))
+
+    def _col_idx(ref):
+        m = re.match(r"[A-Z]+", ref or "")
+        if not m:
+            return 0
+        n = 0
+        for ch in m.group(0):
+            n = n * 26 + (ord(ch) - 64)
+        return n - 1
+
+    table = []
+    max_col = 0
+    for row in root.iter():
+        if not row.tag.endswith("}row"):
+            continue
+        vals = {}
+        for c in row:
+            if not c.tag.endswith("}c"):
+                continue
+            ci = _col_idx(c.attrib.get("r") or "")
+            t = c.attrib.get("t") or ""
+            if t == "inlineStr":
+                v = "".join((x.text or "") for x in c.iter() if x.tag.endswith("}t"))
+            else:
+                ve = None
+                for x in c:
+                    if x.tag.endswith("}v"):
+                        ve = x
+                        break
+                rawv = (ve.text if ve is not None else "") or ""
+                if t == "s":
+                    try:
+                        v = shared[int(rawv)]
+                    except Exception:
+                        v = rawv
+                else:
+                    v = rawv
+            vals[ci] = str(v or "").strip()
+            if ci + 1 > max_col:
+                max_col = ci + 1
+        table.append(vals)
+    if not table:
+        return [], []
+    rows = [[r.get(i, "") for i in range(max_col)] for r in table]
+    while rows and not any(str(c).strip() for c in rows[-1]):
+        rows.pop()
+    if not rows:
+        return [], []
+    headers = rows[0]
+    body = []
+    for r in rows[1:]:
+        if not any(str(c).strip() for c in r):
+            continue
+        body.append([str(c or "").strip() for c in r])
+    return headers, body
+
+
+@app.post("/api/listings/import_parse")
+def listings_import_parse():
+    """[2026.12.29.6] 엑셀(.xlsx)·CSV 파일 → 헤더·행 미리보기 데이터(저장 없음). 로그인 필수."""
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        f = request.files.get("file")
+        if not f:
+            return jsonify(ok=False, error="불러올 파일이 없습니다."), 400
+        raw = f.read()
+        if not raw:
+            return jsonify(ok=False, error="빈 파일입니다."), 400
+        if len(raw) > 8 * 1024 * 1024:
+            return jsonify(ok=False, error="파일은 8MB 이하만 올릴 수 있어요."), 400
+        fname = str(f.filename or "")[:120]
+        low = fname.lower()
+        if low.endswith(".xlsx") or raw[:2] == b"PK":
+            try:
+                headers, rows = _import_parse_xlsx(raw)
+            except Exception as e:  # noqa: BLE001
+                return jsonify(ok=False, error=f"엑셀 파일을 읽지 못했습니다: {str(e)[:100]}"), 400
+            fmt = "xlsx"
+        elif low.endswith(".csv") or low.endswith(".tsv") or low.endswith(".txt"):
+            headers, rows = _import_parse_csv(raw)
+            fmt = "csv"
+        else:
+            return jsonify(ok=False, error="CSV(.csv) 또는 엑셀(.xlsx) 파일만 올릴 수 있어요."), 400
+        headers = [str(h or "").strip() for h in headers]
+        total = len(rows)
+        rows = rows[:IMPORT_MAX_ROWS + 1]
+        return jsonify(ok=True, headers=headers, rows=rows, total=total, format=fmt, filename=fname, max_rows=IMPORT_MAX_ROWS)
+    finally:
+        _close_db(conn)
+
+
+def _import_money_man(v):
+    """[2026.12.29.6] 가져오기 금액 문자열('1억 5,000'·'1.5억'·'5,000만원'·'185,000,000원') → 만원 정수."""
+    if v is None or v == "":
+        return 0
+    if isinstance(v, (int, float)):
+        return int(round(v))
+    raw = str(v).strip()
+    s = raw.replace(",", "").replace(" ", "")
+    if not s:
+        return 0
+    is_won = s.endswith("원")
+    if is_won:
+        s = s[:-1]
+    if not re.search(r"[억만천]", s):
+        try:
+            n = float(s)
+        except ValueError:
+            return _clean_int(raw)
+        return int(round(n / 10000 if is_won else n))
+    total = 0.0
+    pos = 0
+    had_unit = False
+    for m in re.finditer(r"([0-9]+(?:\.[0-9]+)?)(억|천만|백만|만|천)?", s):
+        total += float(m.group(1)) * {"억": 10000, "천만": 1000, "백만": 100, "만": 1, "천": 0.1}[m.group(2) or "만"]
+        if m.group(2):
+            had_unit = True
+        pos = m.end()
+    if pos == 0:
+        return _clean_int(raw)
+    if is_won and not had_unit:
+        total = total / 10000
+    return int(round(total))
+
+
+def _bulk_listing_payload(it, uid, now):
+    """일괄 가져오기 1건 → listings 저장용 payload. 주소·제목 자동 보정, 허용값만 유지."""
+    addr = str(it.get("address") or "").strip()
+    if not addr:
+        raise ValueError("주소가 비어 있음")
+    title = str(it.get("title") or "").strip() or addr
+    prop = str(it.get("prop_type") or "상가").strip() or "상가"
+    deal = str(it.get("deal_type") or "매매").strip() or "매매"
+    if deal not in ("매매", "전세", "월세", "단기임대"):
+        deal = "매매"
+    status = str(it.get("status") or "접수").strip() or "접수"
+    if status not in ("접수", "광고중", "가계약", "계약진행", "거래완료", "보류"):
+        status = "접수"
+    extra = it.get("extra_json") if isinstance(it.get("extra_json"), dict) else {}
+    extra = dict(extra)
+    if it.get("move_in"):
+        extra["move_in"] = str(it.get("move_in"))[:120]
+    if it.get("violation"):
+        extra["violation"] = str(it.get("violation"))[:30]
+    extra["imported"] = True
+    return {
+        "owner_user_id": uid,
+        "title": title[:200],
+        "deal_type": deal,
+        "prop_type": prop[:30],
+        "status": status,
+        "address": addr[:200],
+        "road_address": str(it.get("road_address") or "").strip()[:200],
+        "lat": _clean_coord(it.get("lat")),
+        "lng": _clean_coord(it.get("lng")),
+        "price_man": _import_money_man(it.get("price_man")),
+        "rent_man": _import_money_man(it.get("rent_man")),
+        "mgmt_fee_man": _clean_float(it.get("mgmt_fee_man")),
+        "area_exclusive_sqm": _clean_float(it.get("area_exclusive_sqm")),
+        "area_supply_sqm": _clean_float(it.get("area_supply_sqm")),
+        "area_land_sqm": _clean_float(it.get("area_land_sqm")),
+        "floor": str(it.get("floor") or "").strip()[:60],
+        "total_floor": str(it.get("total_floor") or "").strip()[:30],
+        "rooms": str(it.get("rooms") or "").strip()[:40],
+        "direction": str(it.get("direction") or "").strip()[:60],
+        "parking": str(it.get("parking") or "").strip()[:80],
+        "approval_date": str(it.get("approval_date") or "").strip()[:30],
+        "features": str(it.get("features") or "").strip()[:2000],
+        "private_memo": str(it.get("private_memo") or "").strip()[:2000],
+        "extra_json": json.dumps(extra, ensure_ascii=False),
+    }
+
+
+@app.post("/api/listings/bulk_import")
+def listings_bulk_import():
+    """[2026.12.29.6] 엑셀·CSV 미리보기 결과를 한 번에 저장(최대 500건).
+    duplicate_mode: skip(기본) | overwrite | append — 주소+거래유형+층/호실 기준, 본인(소유자) 계정 매물만 대상."""
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        b = request.get_json(silent=True) or {}
+        items = b.get("items") if isinstance(b.get("items"), list) else []
+        mode = str(b.get("duplicate_mode") or "skip").strip().lower()
+        if mode not in ("skip", "overwrite", "append"):
+            mode = "skip"
+        if not items:
+            return jsonify(ok=False, error="가져올 매물이 없습니다."), 400
+        if len(items) > IMPORT_MAX_ROWS:
+            items = items[:IMPORT_MAX_ROWS]
+        now = _now_iso()
+        if supabase_store.is_enabled():
+            existing = supabase_store.list_listings(u["id"]) or []
+        else:
+            existing = [dict(r) for r in conn.execute("SELECT * FROM listings WHERE owner_user_id = ?", (u["id"],)).fetchall()]
+
+        def _keyof(x):
+            return (
+                re.sub(r"\s+", "", str(x.get("address") or "").strip()),
+                str(x.get("deal_type") or "").strip(),
+                re.sub(r"\s+", "", str(x.get("floor") or "").strip()),
+            )
+
+        by_key = {}
+        for e in existing:
+            by_key.setdefault(_keyof(e), e)
+        imported = updated = skipped = failed = 0
+        errors = []
+        for idx, it in enumerate(items):
+            try:
+                if not isinstance(it, dict):
+                    raise ValueError("행 형식 오류")
+                payload = _bulk_listing_payload(it, u["id"], now)
+                ex = by_key.get(_keyof(payload))
+                if ex is not None:
+                    if mode == "skip":
+                        skipped += 1
+                        continue
+                    if mode == "overwrite":
+                        patch = {k: v for k, v in payload.items() if k not in ("owner_user_id", "created_at")}
+                        patch["updated_at"] = now
+                        if supabase_store.is_enabled():
+                            supabase_store.update_listing(int(ex["id"]), patch)
+                        else:
+                            cols = [k for k in patch.keys() if k != "id"]
+                            conn.execute(
+                                f"UPDATE listings SET {','.join(c + '=?' for c in cols)} WHERE id = ? AND owner_user_id = ?",
+                                tuple(patch[c] for c in cols) + (int(ex["id"]), u["id"]),
+                            )
+                            conn.commit()
+                        updated += 1
+                        continue
+                payload["created_at"] = now
+                payload["updated_at"] = now
+                if supabase_store.is_enabled():
+                    created = supabase_store.create_listing(payload)
+                    if created and created.get("id"):
+                        by_key[_keyof(payload)] = created
+                else:
+                    cols = list(payload.keys())
+                    cur = conn.execute(
+                        f"INSERT INTO listings ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})",
+                        tuple(payload[c] for c in cols),
+                    )
+                    conn.commit()
+                    new_id = cur.lastrowid
+                    by_key[_keyof(payload)] = {"id": new_id, "address": payload["address"], "deal_type": payload["deal_type"], "floor": payload["floor"]}
+                imported += 1
+            except Exception as e:  # noqa: BLE001
+                failed += 1
+                if len(errors) < 20:
+                    errors.append({"row": idx + 1, "error": str(e)[:120]})
+        return jsonify(ok=True, imported=imported, updated=updated, skipped=skipped, failed=failed, total=len(items), mode=mode, errors=errors)
     finally:
         _close_db(conn)
 

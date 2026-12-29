@@ -1009,22 +1009,36 @@
     try { document.documentElement.classList.toggle("bibi-tour-off", !_tourEnabled); } catch (e) {}
     try { global.__bibiTourEnabled = !!_tourEnabled; } catch (e) {}
   }
+  function _applyTourConfig(cfg) {
+    var was = _tourEnabled;
+    _tourEnabled = !!(cfg && cfg.tour_enabled === true);
+    _applyTourGate();
+    /* [2026.12.29.6] ON → OFF 로 바뀌면 버튼을 즉시 숨기고 진행 중인 투어도 즉시 멈춘다 */
+    if (was && !_tourEnabled && S.active) { try { finish(false); } catch (e) {} }
+    return _tourEnabled;
+  }
   function _loadTourGate() {
     if (_tourConfigPromise) return _tourConfigPromise;
     _injectTourGateCss();
     _applyTourGate(); /* 기본 OFF 를 먼저 적용해 버튼이 잠깐 보이는 깜빡임을 막는다 */
     _tourConfigPromise = Promise.resolve()
-      .then(function () { return global.fetch("api/config", { cache: "no-store" }); })
-      .then(function (r) { return r.json(); })
-      .then(function (cfg) {
-        _tourEnabled = !!(cfg && cfg.tour_enabled === true);
-        _applyTourGate();
-        return _tourEnabled;
+      .then(function () {
+        /* [2026.12.29.6] 공통 헬퍼(BibiConfig)가 있으면 그 캐시·디바운스를 그대로 쓴다 */
+        if (global.BibiConfig && typeof global.BibiConfig.refresh === "function") return global.BibiConfig.refresh();
+        return global.fetch("api/config", { cache: "no-store" }).then(function (r) { return r.json(); });
       })
+      .then(function (cfg) { return _applyTourConfig(cfg); })
       .catch(function () { _tourEnabled = false; _applyTourGate(); return false; });
     return _tourConfigPromise;
   }
   _loadTourGate();
+  /* [2026.12.29.6] 탭 전환(visibilitychange)·포커스 시 BibiConfig 가 발행하는 설정 갱신 이벤트 → 즉시 반영 */
+  try {
+    global.addEventListener("bibi:config-updated", function (ev) {
+      var cfg = ev && ev.detail;
+      if (cfg && typeof cfg === "object") _applyTourConfig(cfg);
+    });
+  } catch (e) {}
 
   var ICON = "/icons/apple-touch-icon.png?v=2026.12.28.7";
   var DONE_KEY = { map: "bibi_tour_done_map_v1", manager: "bibi_tour_done_manager_v1" };
