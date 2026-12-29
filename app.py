@@ -1,3 +1,4 @@
+import base64
 import collections
 import contextvars
 import html as html_lib
@@ -691,6 +692,7 @@ def _fintate_building_to_fields(detail, pnu, query="", resolved_addr=""):
         "use_apr_day": apr,
         "floor_uses": floor_uses,
         "dong_name": b.get("dongName") or "",
+        "regstr_kind": str(b.get("ledgerKind") or "").strip(),
         "source": FINTATE_BUILDING_SOURCE,
     }
 
@@ -1984,7 +1986,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.30.1"
+APP_VERSION = "2026.12.30.2"
 
 
 @app.get("/healthz")
@@ -9401,6 +9403,112 @@ def map_image():
     return Response(buf.getvalue(), mimetype="image/jpeg", headers={"Cache-Control": "public, max-age=300"})
 
 
+def _osm_static_jpeg(lat, lng, z, w, h):
+    """[2026.12.30.2] 37번 — OSM 타일 3×3 합성 정적 지도(키 불필요 · 카카오 정적 지도 실패 시 폴백)."""
+    n = 2 ** z
+    xf = (lng + 180.0) / 360.0 * n
+    lat_rad = math.radians(lat)
+    yf = (1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n
+    cx, cy = int(xf), int(yf)
+    px_in_center = (xf - cx) * 256.0
+    py_in_center = (yf - cy) * 256.0
+    coords = [(cx + dx, cy + dy, dx + 1, dy + 1) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
+
+    def fetch_tile(item):
+        tx, ty, gx, gy = item
+        url = f"https://tile.openstreetmap.org/{z}/{tx}/{ty}.png"
+        try:
+            r = requests.get(url, headers={"User-Agent": "BibiMapExplorer/1.0"}, timeout=5)
+            if r.status_code == 200 and r.content:
+                return gx, gy, Image.open(io.BytesIO(r.content)).convert("RGBA")
+        except Exception:
+            pass
+        return gx, gy, None
+
+    canvas = Image.new("RGBA", (768, 768), (232, 238, 245, 255))
+    with ThreadPoolExecutor(max_workers=9) as ex:
+        for gx, gy, im in ex.map(fetch_tile, coords):
+            if im is not None:
+                canvas.paste(im, (gx * 256, gy * 256))
+    target_x = 256.0 + px_in_center
+    target_y = 256.0 + py_in_center
+    w = max(200, min(760, int(w or 720)))
+    h = max(150, min(760, int(h or 460)))
+    left = max(0, min(768 - w, int(round(target_x - w / 2))))
+    top = max(0, min(768 - h, int(round(target_y - h / 2))))
+    cropped = canvas.crop((left, top, left + w, top + h))
+    pin_x = int(round(target_x - left))
+    pin_y = int(round(target_y - top))
+    draw = ImageDraw.Draw(cropped)
+    draw.ellipse((pin_x - 14, pin_y - 14, pin_x + 14, pin_y + 14), fill=(37, 99, 235, 70))
+    draw.ellipse((pin_x - 9, pin_y - 9, pin_x + 9, pin_y + 9), fill=(255, 255, 255, 255))
+    draw.ellipse((pin_x - 6, pin_y - 6, pin_x + 6, pin_y + 6), fill=(37, 99, 235, 255))
+    buf = io.BytesIO()
+    cropped.convert("RGB").save(buf, format="JPEG", quality=86, optimize=True)
+    return buf.getvalue()
+
+
+@app.get("/api/parcel_static_map")
+def parcel_static_map():
+    """[2026.12.30.2] 37번 — 사업성 분석 리포트 물건 소개 페이지용 정적 위치 지도 이미지.
+
+    카카오 정적 지도(REST 키는 서버에만 보관) → 실패 시 OSM 타일 합성(키 불필요) 순서.
+    7일 캐시(live_cache) · 로그인 필수(_MAP_API_PROTECTED). API 키는 응답·로그에 내보내지 않는다.
+    """
+    try:
+        lat = float(request.args.get("lat", ""))
+        lng = float(request.args.get("lng", ""))
+    except Exception:
+        return jsonify(ok=False, error="lat_lng_required"), 400
+    if not (-90 < lat < 90 and -180 < lng < 180):
+        return jsonify(ok=False, error="lat_lng_invalid"), 400
+    try:
+        w = max(200, min(1000, int(float(request.args.get("w", "720")))))
+        h = max(150, min(800, int(float(request.args.get("h", "460")))))
+        lv = max(1, min(15, int(float(request.args.get("level", "3")))))
+        oz = max(12, min(18, int(float(request.args.get("z", "17")))))
+    except Exception:
+        w, h, lv, oz = 720, 460, 3, 17
+    ckey = f"static_map:{round(lat, 6)}:{round(lng, 6)}:{w}x{h}:{lv}:{oz}"
+    hit = _cache_read(ckey, 7 * 86400)
+    if hit and hit.get("b64"):
+        try:
+            return Response(base64.b64decode(hit["b64"]), mimetype=hit.get("mime") or "image/jpeg",
+                            headers={"Cache-Control": "private, max-age=86400"})
+        except Exception:
+            pass
+    mime = "image/jpeg"
+    data = None
+    key = (os.environ.get("KAKAO_REST_API_KEY") or KAKAO_REST_API_KEY or "").strip()
+    if key:
+        try:
+            r = requests.get(
+                "https://dapi.kakao.com/v2/maps/staticmap",
+                params={"center": f"{lng},{lat}", "size": f"{w}x{h}", "format": "jpg", "scale": "1",
+                        "lv": str(lv), "markers": f"location:{lng},{lat}|option:false"},
+                headers={"Authorization": f"KakaoAK {key}"}, timeout=5,
+            )
+            ct = (r.headers.get("Content-Type") or "").lower()
+            if r.status_code == 200 and r.content and ("image" in ct):
+                data = r.content
+                mime = "image/jpeg" if ("jpeg" in ct or "jpg" in ct) else "image/png"
+        except Exception:
+            data = None
+    if data is None:
+        try:
+            data = _osm_static_jpeg(lat, lng, oz, w, h)
+            mime = "image/jpeg"
+        except Exception:
+            data = None
+    if data is None:
+        return jsonify(ok=False, error="static_map_unavailable"), 502
+    try:
+        _cache_write(ckey, {"b64": base64.b64encode(data).decode("ascii"), "mime": mime})
+    except Exception:
+        pass
+    return Response(data, mimetype=mime, headers={"Cache-Control": "private, max-age=86400"})
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # [2026.12.26.4] 공동주택 전유부 호실 · 평형별 추정가 · 사업성 분석 · 등기부 OCR
 # ─────────────────────────────────────────────────────────────────────────────
@@ -9870,35 +9978,51 @@ def biz_status():
     return jsonify(out), status
 
 
-def _feasibility_exclusion(prop_kind, building, land=None):
-    """사업성 분석 제외 대상 안내 — 도로 필지(2026.12.27.11), 아파트 단지·준공 10년 이하 신축 건물(2026.12.26.5)."""
+def _feasibility_type(prop_kind, building=None, land=None):
+    """[2026.12.30.2] 37번 — 사업성 분석 대상 유형 분류.
+
+    A. 토지 — 나대지·전·답·임야 등 건물 없는 토지 필지
+    B. 통건물 — 일반건축물 통건물(단독·다가구·상가건물·근린생활시설·상가주택·공장/창고 등 호실형이 아닌 건물)
+    C. 호실형 — 아파트·오피스텔·연립/다세대·구분상가(집합건축물 전유부)
+    D. 도로·학교·기타 — 도로 필지, 기타(학교 등), 유형 미확인
+    map.js 의 feasibilityTypeOf 와 같은 기준을 쓴다(client 분류와 일관).
+    """
     jimok = str((land or {}).get("jimok") or "").strip()
     if jimok in ("도로", "도") or jimok.startswith("도로"):
-        return {"kind": "road", "jimok": jimok, "text": "도로 필지는 건축이 불가능해 사업성 분석 대상에서 제외됩니다."}
-    if (prop_kind or "") == "아파트":
-        return {"kind": "apartment", "text": "대규모 아파트 단지는 개별 신축 사업성 분석 대상이 아닙니다."}
-    # [2026.12.28.3] 유형 미확인·기타 비거래 시설(학교 등)은 사업성 분석을 제공하지 않는다
-    if (prop_kind or "") in ("", "기타"):
-        return {
-            "kind": "unknown_kind",
-            "text": ("기타 시설(학교 등)은 사업성 분석 대상이 아닙니다." if prop_kind == "기타"
-                     else "부동산 유형을 확인할 수 없어 사업성 분석을 표시하지 않습니다."),
-        }
-    b = building or {}
-    apr = re.sub(r"\D", "", str(b.get("use_apr_day") or ""))
-    try:
-        yr = int(apr[:4]) if len(apr) >= 4 else int(b.get("approval_year") or 0)
-    except Exception:
-        yr = 0
-    if yr > 0:
-        elapsed = time.localtime().tm_year - yr
-        if 0 <= elapsed <= 10:
-            n = 1 if elapsed == 0 else elapsed
-            return {
-                "kind": "new", "age": elapsed, "years": n,
-                "text": f"신축 건물(준공 {n}년차)은 재신축 사업성 분석 대상이 아닙니다.",
-            }
-    return None
+        return "D"
+    pk = str(prop_kind or "").strip()
+    if not pk or pk == "기타":
+        return "D"
+    if pk == "토지":
+        return "A"
+    if any(k in pk for k in ("아파트", "오피스텔", "연립", "다세대")):
+        return "C"
+    if any(k in pk for k in ("단독", "다가구", "상가", "상업", "업무", "근린", "근생", "공장", "창고")):
+        b = building or {}
+        rk = str(b.get("regstr_kind") or b.get("ledgerKind") or "").strip()
+        mp = str(b.get("main_purps") or "").strip()
+        if "집합" in rk:
+            return "C"
+        if any(k in mp for k in ("공동주택", "아파트", "오피스텔")):
+            return "C"
+        return "B"
+    return "D"
+
+
+def _feasibility_exclusion(prop_kind, building, land=None):
+    """사업성 분석 제외 안내 — [2026.12.30.2] A 토지·B 통건물에만 표시. 호실형(C)·도로·학교·기타(D)는 숨긴다."""
+    ftype = _feasibility_type(prop_kind, building, land)
+    if ftype in ("A", "B"):
+        return None
+    jimok = str((land or {}).get("jimok") or "").strip()
+    if jimok in ("도로", "도") or jimok.startswith("도로"):
+        return {"kind": "road", "jimok": jimok, "text": "도로 필지는 건축이 불가능해 사업성 분석 대상이 아닙니다."}
+    pk = str(prop_kind or "").strip()
+    if pk == "기타":
+        return {"kind": "other", "text": "기타 시설(학교 등)은 사업성 분석 대상이 아닙니다."}
+    if ftype == "C":
+        return {"kind": "unit_type", "text": "호실형(아파트·오피스텔·연립/다세대·구분상가)은 사업성 분석 대상이 아닙니다."}
+    return {"kind": "unknown_kind", "text": "부동산 유형을 확인할 수 없어 사업성 분석을 표시하지 않습니다."}
 
 
 @app.get("/api/legal_place")
@@ -10907,7 +11031,7 @@ _MAP_API_PROTECTED = (
     "/api/land_act", "/api/ordinance", "/api/law_search", "/api/land_plan_detail",
     "/api/parcel_polygon", "/api/tile", "/api/map_image", "/api/legal_place",
     "/api/broker_suggest", "/api/broker_search", "/api/broker_index_status", "/api/biz_status",
-    "/api/registry-pdf/", "/api/analysis_reports", "/api/parcel_3d_context",
+    "/api/registry-pdf/", "/api/analysis_reports", "/api/parcel_3d_context", "/api/parcel_static_map",
 )
 
 

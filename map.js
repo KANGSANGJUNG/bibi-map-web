@@ -2778,36 +2778,54 @@ function parcelApprovalYear(p) {
   const m = String((p && p.approval) || "").match(/(19\d{2}|20\d{2})/);
   return m ? Number(m[1]) : 0;
 }
+/* [2026.12.30.2] 37번 — 사업성 분석 대상 유형 판별 (A 토지 · B 통건물 · C 호실형 · D 도로·학교·기타).
+   app.py _feasibility_type 과 같은 기준이며, deck_ui.js 의 feasibilityTypeOf 와 같은 규칙을 쓴다.
+   · A 토지: 나대지·전·답·임야 등 건물 없는 토지 필지
+   · B 통건물: 단독·다가구·상가건물·근린생활시설·상가주택·공장/창고 등 호실형이 아닌 일반건축물
+   · C 호실형: 아파트·오피스텔·연립/다세대·구분상가(집합건축물 전유부)
+   · D 도로·학교·기타: 도로 필지, 기타(학교 등), 유형 미확인 */
+function parcelCollectiveUnit(p) {
+  const b = (p && p.building && typeof p.building === "object") ? p.building : null;
+  const kind = String((b && (b.regstr_kind || b.regstrKind || b.ledgerKind)) || "").trim();
+  if (/집합/.test(kind)) return true;
+  const ep = p && p.exclusiveParts;
+  if (ep && ((Array.isArray(ep.rooms) && ep.rooms.length > 0) || Number(ep.room_count) > 0)) return true;
+  const dd = p && p.dongData;
+  if (dd && dd.available && Array.isArray(dd.dongs) && dd.dongs.length > 1) return true;
+  const mp = String((b && b.main_purps) || (p && p.bldgUse) || "").trim();
+  if (/공동주택|아파트|오피스텔/.test(mp)) return true;
+  return false;
+}
+function feasibilityTypeOf(p) {
+  if (!p) return "D";
+  const jk = String(p.jimok || "").trim();
+  if (jk === "도로" || jk === "도" || jk.indexOf("도로") === 0) return "D";
+  const pk = String(p.propKind || "").trim();
+  if (!pk || pk === "기타") return "D";
+  if (pk === "토지") return "A";
+  if (/아파트|오피스텔|연립|다세대/.test(pk)) return "C";
+  if (/단독|다가구|상가|상업|업무|근린|근생|공장|창고/.test(pk)) {
+    if (parcelCollectiveUnit(p)) return "C";
+    return "B";
+  }
+  return "D";
+}
 function feasibilityExclusion(p) {
   if (!p) return null;
-  /* [2026.12.28.3] 유형 미확인(기타 비거래 시설)은 사업성 분석을 제공하지 않는다 */
-  if (isUnknownKindParcel(p)) {
-    const pk = String(p.propKind || "");
-    return {
-      kind: "unknown_kind",
-      text: pk === "기타"
-        ? "기타 시설(학교 등)은 사업성 분석 대상이 아닙니다."
-        : "부동산 유형을 확인할 수 없어 사업성 분석을 표시하지 않습니다."
-    };
-  }
-  /* [2026.12.27.11] 지목 '도로' 필지는 건축이 불가능해 사업성 분석에서 제외 */
+  const type = feasibilityTypeOf(p);
+  if (type === "A" || type === "B") return null;
+  const pk = String(p.propKind || "").trim();
   const jk = String(p.jimok || "").trim();
   if (jk === "도로" || jk === "도" || jk.indexOf("도로") === 0) {
-    return { kind: "road", jimok: jk, text: "도로 필지는 건축이 불가능해 사업성 분석 대상에서 제외됩니다." };
+    return { kind: "road", jimok: jk, text: "도로 필지는 건축이 불가능해 사업성 분석 대상이 아닙니다." };
   }
-  if (parcelIsApartment(p)) {
-    return { kind: "apartment", text: "대규모 아파트 단지는 개별 신축 사업성 분석 대상이 아닙니다." };
+  if (pk === "기타") {
+    return { kind: "other", text: "기타 시설(학교 등)은 사업성 분석 대상이 아닙니다." };
   }
-  const yr = parcelApprovalYear(p);
-  if (yr > 0) {
-    const nowY = new Date().getFullYear();
-    const elapsed = nowY - yr;
-    if (elapsed >= 0 && elapsed <= 10) {
-      const n = elapsed === 0 ? 1 : elapsed;
-      return { kind: "new", age: elapsed, text: `신축 건물(준공 ${n}년차)은 재신축 사업성 분석 대상이 아닙니다.` };
-    }
+  if (type === "C") {
+    return { kind: "unit_type", text: "호실형(아파트·오피스텔·연립/다세대·구분상가)은 사업성 분석 대상이 아닙니다." };
   }
-  return null;
+  return { kind: "unknown_kind", text: "부동산 유형을 확인할 수 없어 사업성 분석을 표시하지 않습니다." };
 }
 function syncFeasibilityFoot(p) {
   const btn = document.getElementById("btnFeasibility");
