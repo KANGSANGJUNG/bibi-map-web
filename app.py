@@ -1984,7 +1984,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.29.9"
+APP_VERSION = "2026.12.29.10"
 
 
 @app.get("/healthz")
@@ -4030,9 +4030,11 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     # 2) 유형을 알 수 없을 때 토지이음 지목으로 추정
     if not prop_kind:
         jimok = (land or {}).get("jimok") or ""
+        land_from_fb = bool((land or {}).get("from_fintate_land"))
         if jimok and jimok != "대":
             prop_kind = "토지"
-            basis = f"토지이음 지목({jimok}) 기준"
+            basis = (f"핀테이트 공적자료 지목({jimok}) 기준 · 토지이음 백업" if land_from_fb
+                     else f"토지이음 지목({jimok}) 기준")
         elif jimok == "대":
             # [2026.12.27.3] 건축물대장이 없거나 건물 면적·층수가 0인 나대지는 '상업·업무'가 아닌 '토지'로 분류한다.
             if _is_vacant_land_building(building):
@@ -4044,6 +4046,21 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         elif hint_kind:
             prop_kind = hint_kind
             basis = "검색 힌트 기준"
+        # [2026.12.29.10] 건축물대장 0동(건물 없음)·유형 미확인 필지 — 토지이음이 비어도 핀테이트 공적자료
+        #   land(지목·면적·공시지가·용도지역)가 확인되면 토지로 확정한다.
+        #   (학교 등 기타 비거래 시설은 prop_kind가 이미 '기타'로 정해져 이 블록에 오지 않는다)
+        if not prop_kind and _is_vacant_land_building(building):
+            fb_land = land if land_from_fb else None
+            if not _fintate_land_has_info(fb_land):
+                try:
+                    fb_land = _fintate_land_fallback(pnu)
+                except Exception:
+                    fb_land = None
+            if _fintate_land_has_info(fb_land):
+                prop_kind = "토지"
+                fj = str(fb_land.get("jimok") or "").strip()
+                basis = (f"핀테이트 공적자료 지목({fj}) 기준 · 토지이음 백업" if fj
+                         else "핀테이트 공적자료(면적·공시지가·용도지역) 기준 · 토지이음 백업")
 
     # 유형이 정해진 지금, 나머지 외부 조회(직방 평형 확대 · 핀테이트 주변 · 콘마켓 유사)도 백그라운드로 동시에 시작한다.
     if prop_kind == "아파트" and danji_id:
@@ -4670,6 +4687,86 @@ def _fintate_land_fallback(pnu: str):
         "other_laws": marks2,
         "from_fintate": True,
     }
+
+
+# [2026.12.29.10] 토지이음 빈 응답 필지(농지·임야 등)가 '유형 미확인'으로 빠지지 않도록 핀테이트 land로 빈 토지 필드를 채운다.
+FINTATE_LAND_FALLBACK_NOTE = "토지이음 일시 장애로 핀테이트 공적자료 기반 백업 표시"
+FINTATE_LAND_FALLBACK_KEYS = ("loc", "jimok", "area", "zone", "road_side", "official_won", "official_ym")
+# 이 핵심 칸들이 비어 있을 때만 핀테이트 land 를 조회한다(road_side 등은 원래 비어 있을 수 있어 제외).
+FINTATE_LAND_CORE_KEYS = ("jimok", "area", "zone", "official_won", "official_ym")
+
+
+def _land_eum_url(pnu):
+    return (
+        f"https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?mode=search&selSido={pnu[:2]}&selSgg={pnu[2:5]}"
+        f"&selUmd={pnu[5:8]}&selRi={pnu[8:10]}&landGbn={pnu[10]}&bobn={pnu[11:15]}&bubn={pnu[15:19]}&pnu={pnu}"
+    )
+
+
+def _fintate_land_has_info(fb):
+    """핀테이트 공적자료 land 정보(지목·면적·공시지가·용도지역)가 하나라도 확인되는지."""
+    if not isinstance(fb, dict):
+        return False
+    return any(fb.get(k) not in (None, "", 0) for k in ("jimok", "area", "official_won", "zone"))
+
+
+def _fintate_land_backfill(land, pnu):
+    """[2026.12.29.10] 토지이음이 비어 land 필드가 빈 필지에 핀테이트 공적자료 land(지목·면적·공시지가·용도지역)를 보완한다.
+    · land 가 None 이면 토지이음 응답과 같은 모양의 dict 를 만들어 채운다.
+    · 이미 값이 있는 칸은 건드리지 않는다.
+    반환: (보완한 land 또는 원래 값, 보완 여부)
+    """
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+        return land, False
+    cur = dict(land) if isinstance(land, dict) else None
+    need = cur is None or any(cur.get(k) in (None, "", 0) for k in FINTATE_LAND_CORE_KEYS)
+    if not need:
+        return land, False
+    fb = _fintate_land_fallback(pnu)
+    if not (isinstance(fb, dict) and fb.get("from_fintate") and _fintate_land_has_info(fb)):
+        return land, False
+    if cur is None:
+        cur = {
+            "pnu": pnu, "loc": None, "jimok": None, "area": None, "zone": None,
+            "road_side": None, "official_won": None, "official_ym": None,
+            "trend": None, "trend_labels": None, "fallback_note": None,
+            "eum_url": _land_eum_url(pnu),
+        }
+    filled = False
+    for k in FINTATE_LAND_FALLBACK_KEYS:
+        v = fb.get(k)
+        if v not in (None, "", 0) and cur.get(k) in (None, "", 0):
+            cur[k] = v
+            filled = True
+    if not filled:
+        return land, False
+    # 토지이음 조회가 엉뚱한 PNU(면 코드 등)로 비어 있던 경우도 좌표·지번으로 확인한 PNU로 바로잡는다.
+    cur["pnu"] = pnu
+    cur["eum_url"] = _land_eum_url(pnu)
+    if not cur.get("fallback_note"):
+        cur["fallback_note"] = FINTATE_LAND_FALLBACK_NOTE
+    cur["from_fintate_land"] = True
+    return cur, True
+
+
+def _apply_zone_law_fallback_limits(land):
+    """토지이음 조례 상한을 못 받아도 법제처 원문으로 확인한 국토계획법 시행령 기본 상한을 참고값으로 내려준다."""
+    if not isinstance(land, dict):
+        return land
+    zfb = _canonical_zone(land.get("zone") or "") or (land.get("zone") or "").strip()
+    if zfb in ZONE_LAW_LIMITS:
+        bcr_pct, far_pct = ZONE_LAW_LIMITS[zfb]
+        land["limitations"] = {
+            "zone": zfb,
+            "bcr": {"pct": bcr_pct, "article": ZONE_LAW_LIMITS_SOURCE["article_bcr"]},
+            "far": {"pct": far_pct, "article": ZONE_LAW_LIMITS_SOURCE["article_far"]},
+            "fallback": True,
+            "fallback_note": ZONE_LAW_FALLBACK_NOTE,
+            "law": dict(ZONE_LAW_LIMITS_SOURCE),
+        }
+    else:
+        land["limitations"] = None
+    return land
 
 
 def _eum_basic_cached(pnu: str):
@@ -6898,7 +6995,10 @@ def get_bcode_for_address(addr: str):
 
 
 def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
-    bcode = get_bcode_for_address(resolved_addr) or get_bcode_for_address(query) or (bcode_hint if (isinstance(bcode_hint, str) and len(bcode_hint) == 10 and bcode_hint.isdigit()) else "")
+    # [2026.12.29.10] 리(里) 단위 주소는 지역 검색이 면(面) 법정동코드(예: 둔포면 4420036000)를 돌려줘
+    #   엉뚱한 PNU로 토지이음을 조회하게 된다 → 좌표·지번으로 확인한 필지 PNU의 법정동코드(bcode_hint)를 우선한다.
+    hint_bc = bcode_hint if (isinstance(bcode_hint, str) and len(bcode_hint) == 10 and bcode_hint.isdigit()) else ""
+    bcode = hint_bc or get_bcode_for_address(resolved_addr) or get_bcode_for_address(query) or ""
     if not bcode:
         return None
     jkey = extract_jibun(query) or extract_jibun(resolved_addr)
@@ -6980,6 +7080,7 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
         jimok_out = m_jimok.group(1).strip() if m_jimok else None
         road_side_out = None
         fallback_note = None
+        fb_ym = None
         if not area_val or not jimok_out or not zone_out or not cur_won:
             fb = _fintate_land_fallback(pnu)
             used_fb = False
@@ -6993,10 +7094,11 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
                 zone_out = fb["zone"]; used_fb = True
             if not cur_won and fb.get("official_won"):
                 cur_won = fb["official_won"]; used_fb = True
+                fb_ym = fb.get("official_ym") or ""
             if fb.get("road_side"):
                 road_side_out = fb["road_side"]
             if used_fb:
-                fallback_note = "토지이음 일시 장애로 핀테이트 공적자료 기반 백업 표시"
+                fallback_note = FINTATE_LAND_FALLBACK_NOTE
 
         return {
             "pnu": pnu,
@@ -7006,7 +7108,7 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
             "zone": zone_out,
             "road_side": road_side_out,
             "official_won": cur_won,
-            "official_ym": jiga_rows[-1]["ym"] if jiga_rows else None,
+            "official_ym": jiga_rows[-1]["ym"] if jiga_rows else (fb_ym or None),
             "trend": trend_man if len(trend_man) >= 2 else None,
             "trend_labels": trend_labels if len(trend_labels) >= 2 else None,
             "fallback_note": fallback_note,
@@ -10163,23 +10265,16 @@ def _lookup_pipeline(q, host_url="", lazy=False):
     _sub_t["eum_ms"] = int(round((time.time() - _te) * 1000))
     if isinstance(land, dict):
         # 토지이음 장애로 조례 상한을 못 받아도 법제처 원문으로 확인한 국토계획법 시행령 기본 상한을 참고값으로 내려준다.
-        zfb = _canonical_zone(land.get("zone") or "") or (land.get("zone") or "").strip()
-        if zfb in ZONE_LAW_LIMITS:
-            bcr_pct, far_pct = ZONE_LAW_LIMITS[zfb]
-            land["limitations"] = {
-                "zone": zfb,
-                "bcr": {"pct": bcr_pct, "article": ZONE_LAW_LIMITS_SOURCE["article_bcr"]},
-                "far": {"pct": far_pct, "article": ZONE_LAW_LIMITS_SOURCE["article_far"]},
-                "fallback": True,
-                "fallback_note": ZONE_LAW_FALLBACK_NOTE,
-                "law": dict(ZONE_LAW_LIMITS_SOURCE),
-            }
-        else:
-            land["limitations"] = None
+        _apply_zone_law_fallback_limits(land)
     _tb = time.time()
     building = find_building(q, found["address"])
     _sub_t["building_ms"] = int(round((time.time() - _tb) * 1000))
     pnu_guess = (found.get("pnu") or "") or (land or {}).get("pnu") or pnu_from_query(found.get("address") or "") or pnu_from_query(q) or ""
+    # [2026.12.29.10] 토지이음이 빈 응답인 필지(운교리 231-5 등) — 좌표·지번으로 확인한 PNU로 핀테이트 공적자료
+    #   land(지목·면적·공시지가·용도지역)를 보완하고, 보완된 지목으로 augment_with_live_trades가 유형을 '토지'로 확정한다.
+    land, _land_fb = _fintate_land_backfill(land, pnu_guess)
+    if _land_fb:
+        _apply_zone_law_fallback_limits(land)
     # [2026.12.27.15] 토지소유정보(VWorld getPossessionAttr) — 실패·키누락·timeout에도 조회 전체는 정상 진행
     # [2026.12.28.4] lazy 모드에서는 토지소유정보를 토지 탭을 열 때(/api/parcel_tab?tab=land) 지연 조회한다.
     land_ownership = None
