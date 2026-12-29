@@ -983,7 +983,7 @@ def trade_context(umd, jkey, names, building=None, hint_kind="", min_name_len=3)
         "dong_kind_total": len(pool),
         "prop_kind": prop_kind,
         "basis": prop_basis,
-        "excluded_cancelled": meta.get("excluded_cancelled"),
+        # [2026.12.29.5] 전체 DB 통계(excluded_cancelled = 474건) 노출 제거 — 해제·취소 건수는 필지별 추정가 비교사례로 계산한다
         "db_first_ym": str(meta.get("first_ym") or ""),
         "db_last_ym": str(meta.get("last_ym") or ""),
     }
@@ -2453,6 +2453,7 @@ def parcel_trades():
     valuation = compute_valuation(
         None, None, building, prop_kind, aug["exact_trades"], similar,
         cm_rows=aug.get("cm_rows"), target_pnu=pnu, floors=fl, shop_house=shop_house,
+        val_excluded_cancelled=aug.get("ft_cancelled_count") or 0,
     )
     if lat is not None and lng is not None:
         if prop_kind in ("아파트", "") and danji_items is None:
@@ -2702,14 +2703,18 @@ def _jibun_from_pnu(pnu: str) -> str:
         return ""
 
 
-def _fintate_parcel_trades(pnu: str):
-    """19자리 PNU → 필지 실거래 목록(핀테이트 공개 조회, 해제 거래 제외)."""
+def _fintate_parcel_bundle(pnu: str):
+    """19자리 PNU → {"rows": [해제 제외 실거래], "cancelled": [해제(취소) 거래]} (7일 캐시).
+    [2026.12.29.5] 해제(취소) 거래를 버리지 않고 따로 모아 두어 추정가 비교사례에서 실제로 제외된 건수를 센다."""
     if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
-        return []
-    key = f"fintate_trades2:{pnu}"
+        return {"rows": [], "cancelled": []}
+    key = f"fintate_trades3:{pnu}"
     hit = _cache_read(key, FINTATE_TTL_SEC)
     if hit is not None:
-        return hit
+        if isinstance(hit, dict):
+            return {"rows": hit.get("rows") or [], "cancelled": hit.get("cancelled") or []}
+        # 이전 버전 캐시(리스트) 호환 — 해제 여부 없이 정상 거래만 저장돼 있음
+        return {"rows": hit, "cancelled": []}
     try:
         r = requests.get(
             "https://fintate.com/api/map/parcel-trades",
@@ -2718,24 +2723,23 @@ def _fintate_parcel_trades(pnu: str):
             timeout=3.0,
         )
         if r.status_code != 200:
-            return []
+            return {"rows": [], "cancelled": []}
         data = r.json()
     except Exception:
-        return []
+        return {"rows": [], "cancelled": []}
     rows = data.get("rows") if isinstance(data, dict) else None
     if not isinstance(rows, list):
-        return []
+        return {"rows": [], "cancelled": []}
     slim = []
+    cancelled = []
     for row in rows:
         if not isinstance(row, dict):
-            continue
-        if row.get("canceledAt"):
             continue
         pt = row.get("propertyType") or ""
         conf = row.get("pnuConfidence")
         if pt == "LAND" and conf != "CONFIRMED":
             continue
-        slim.append({
+        slim_row = {
             "propertyType": pt,
             "dealDate": row.get("dealDate"),
             "dealAmount": row.get("dealAmount"),
@@ -2751,9 +2755,24 @@ def _fintate_parcel_trades(pnu: str):
             "complexName": row.get("complexName"),
             "dealType": row.get("dealType"),
             "pnuConfidence": conf,
-        })
-    _cache_write(key, slim)
-    return slim
+        }
+        if row.get("canceledAt"):
+            slim_row["canceledAt"] = row.get("canceledAt")
+            cancelled.append(slim_row)
+            continue
+        slim.append(slim_row)
+    _cache_write(key, {"rows": slim, "cancelled": cancelled})
+    return {"rows": slim, "cancelled": cancelled}
+
+
+def _fintate_parcel_trades(pnu: str):
+    """19자리 PNU → 필지 실거래 목록(핀테이트 공개 조회, 해제 거래 제외)."""
+    return _fintate_parcel_bundle(pnu)["rows"]
+
+
+def _fintate_parcel_cancelled(pnu: str):
+    """19자리 PNU → 해제(취소) 거래 목록(추정가 비교사례 제외 건수 집계용)."""
+    return _fintate_parcel_bundle(pnu)["cancelled"]
 
 
 def _fintate_trade_item(row, umd: str = "", jibun: str = ""):
@@ -3499,7 +3518,7 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
             pass
     return out
 
-def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu=""):
+def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out=None):
     """핀테이트 주변 dots → 이 앱의 유사거래 항목(반경 500m 이내·동일 유형만).
 
     · 토지·단독주택: 콘마켓 유사거래와 같이 대지면적(landArea)을 area·land_extent 로 쓴다.
@@ -3590,12 +3609,29 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu=""):
         have = {(t.get("f_pnu"), t.get("deal_ymd"), int(round(float(t.get("price_won") or 0)))) for t in out}
         try:
             with ThreadPoolExecutor(max_workers=4) as ex:
-                rows_map = dict(zip([p[1] for p in pick], ex.map(lambda p: _fintate_parcel_trades(p[1]), pick)))
+                bundle_map = dict(zip([p[1] for p in pick], ex.map(lambda p: _fintate_parcel_bundle(p[1]), pick)))
         except Exception:
-            rows_map = {}
+            bundle_map = {}
         min_ymd = f"{time.localtime().tm_year - 7:04d}-01-01"
         for dist, pnu, dlat, dlon in pick:
-            for row in rows_map.get(pnu) or []:
+            bundle = bundle_map.get(pnu) or {}
+            # [2026.12.29.5] 이 필지 추정가 비교사례 후보 중 해제(취소)로 제외된 거래를 센다
+            if cancel_out is not None:
+                for crow in bundle.get("cancelled") or []:
+                    if FINTATE_KIND_BY_TYPE.get(crow.get("propertyType") or "") != prop_kind:
+                        continue
+                    cdd = str(crow.get("dealDate") or "")[:10]
+                    if not re.match(r"(\d{4})-(\d{2})-(\d{2})", cdd) or cdd < min_ymd:
+                        continue
+                    try:
+                        camt = float(crow.get("dealAmount") or 0)
+                    except Exception:
+                        camt = 0.0
+                    if camt <= 0:
+                        continue
+                    cancel_out.append({"pnu": pnu, "deal_ymd": cdd, "amount": camt,
+                                      "propertyType": crow.get("propertyType") or ""})
+            for row in bundle.get("rows") or []:
                 if row.get("canceledAt"):
                     continue
                 if FINTATE_KIND_BY_TYPE.get(row.get("propertyType") or "") != prop_kind:
@@ -3925,6 +3961,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     danji_id = None
     live_exact = []
     live_rent_exact = []
+    ft_cancel = []  # [2026.12.29.5] 추정가 비교사례 후보 중 해제(취소)로 제외된 거래
 
     # 1) 직방: PNU → 아파트 단지 → 실거래 (독립 호출은 백그라운드로 먼저 시작)
     if prop_kind in ("", "아파트"):
@@ -3964,7 +4001,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if prop_kind == "아파트" and danji_id:
         _parallel_submit(pool, futs, "zb_full", zigbang_rt_prices_full, danji_id, "sales", 100)
     if pnu_ok and lat is not None and lng is not None and prop_kind in FINTATE_NEARBY_TYPE:
-        _parallel_submit(pool, futs, "ft_nearby", _fintate_nearby_items, lat, lng, prop_kind, umd, pnu)
+        _parallel_submit(pool, futs, "ft_nearby", _fintate_nearby_items, lat, lng, prop_kind, umd, pnu, ft_cancel)
     if pnu_ok and lat is not None and lng is not None and prop_kind in ("상업·업무", "토지", "단독주택", "공장·창고"):
         _parallel_submit(pool, futs, "cm_similar", _cm_fetch_similar, pnu, lat, lng,
                          CM_ICON_BY_KIND.get(prop_kind, "all"), 500, 50)
@@ -4173,7 +4210,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
                 ft_similar = []
         else:
             try:
-                ft_similar = _fintate_nearby_items(lat, lng, prop_kind, umd, pnu) or []
+                ft_similar = _fintate_nearby_items(lat, lng, prop_kind, umd, pnu, ft_cancel) or []
             except Exception:
                 ft_similar = []
     ft_had = bool(ft_similar)
@@ -4352,6 +4389,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         note_parts.append("실시간 공개 자료 기준 · 조회 시점에 따라 달라질 수 있음")
 
     new_meta = dict(meta)
+    new_meta.pop("excluded_cancelled", None)  # [2026.12.29.5] 전체 DB 474건 같은 통계는 페이지에 내리지 않는다
     new_meta.update({
         "source": source,
         "kind_label": kind_label,
@@ -4395,6 +4433,8 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "danji_id": danji_id,
         "sim_rent_deferred": bool(sim_rent_deferred),
         "similar_flags": {"apt_live": bool(apt_live), "base_sim": bool(base_sim)},
+        "ft_cancelled_count": len(ft_cancel),
+        "ft_cancelled": ft_cancel,
     }
 
 
@@ -5400,7 +5440,7 @@ def _last_sale_trade_basic(exact_trades, prop_kind=""):
     return best
 
 
-def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None, floors=None, shop_house=None, apt_full_trades=None, apt_area_types=None):
+def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None, floors=None, shop_house=None, apt_full_trades=None, apt_area_types=None, val_excluded_cancelled=0):
     """매물 추정가 (참고 추정치). 100% 실제 자료만 사용.
 
     - 상업·업무 / 토지 / 단독주택: 공시지가 배수 비교 (거래 당시 공시지가 대비 매매가 배수)
@@ -5745,6 +5785,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         out = {
             "ok": False, "method": "jiga_ratio", "badge": "추정가 산정 보류",
             "reason": reason, "dropped_count": dr_all + ds_all, "comp_count": 0,
+            "val_excluded_cancelled": int(val_excluded_cancelled or 0),
             "candidate_count": probed, "no_jiga_count": no_jiga,
             "target_jiga": target_jiga, "target_jiga_ym": target_jiga_ym, "target_area": round(target_area, 1),
             "disclaimer": disclaimer,
@@ -6039,6 +6080,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         "dropped_count": sel["drop_ratio"] + sel["drop_special"],
         "ratio_outlier_count": sel["drop_ratio"],
         "special_excluded_count": sel["drop_special"],
+        # [2026.12.29.5] 이 필지 추정가 비교사례 후보 중 해제·취소로 제외된 건수 (0이면 화면에 표시하지 않는다)
+        "val_excluded_cancelled": int(val_excluded_cancelled or 0),
         "grade_excluded_count": sel["grade_excluded"],
         "no_jiga_count": no_jiga,
         "basis": basis,
@@ -10017,6 +10060,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         found, land, building, prop_kind, aug["exact_trades"], aug["similar_trades"],
         cm_rows=aug.get("cm_rows"), target_pnu=store_pnu, floors=floors, shop_house=shop_house,
         apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
+        val_excluded_cancelled=aug.get("ft_cancelled_count") or 0,
     )
     rent_market = None
     if not lazy:

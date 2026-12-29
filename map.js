@@ -2413,11 +2413,18 @@ function valInfoHtml(p, useObj, valObj) {
   ].join("");
 
   const extraParts = [];
-  if (Number(useObj.dropped_count) > 0) extraParts.push(row("이상치 제외", `${Number(useObj.dropped_count)}건`));
+  if (Number(useObj.dropped_count) > 0) {
+    const _ro = Number(useObj.ratio_outlier_count) || 0;
+    const _sp = Number(useObj.special_excluded_count) || 0;
+    const _brk = (_ro + _sp > 0) ? ` <span class="vi-note">— 배수 이상 ${_ro}건 · 특수/소액 ${_sp}건</span>` : "";
+    extraParts.push(row("이상치 제외", `${Number(useObj.dropped_count)}건${_brk}`));
+  }
   if (vv.prev_building_excluded || (p.tradesMeta && Number(p.tradesMeta.prev_building_count) > 0)) {
     extraParts.push(row("이전 건물 거래", "추정가 표본에서 제외 (실거래 탭에 참고 표시)"));
   }
-  if (Number((p.tradesMeta || {}).excluded_cancelled) > 0) extraParts.push(row("해제(취소) 거래 제외", `${Number(p.tradesMeta.excluded_cancelled)}건`));
+  /* [2026.12.29.5] 전체 DB 통계(474건) 노출 제거 — 이 필지 추정가 비교사례에서 실제로 해제·취소로 제외된 건수만 */
+  const _valCancelled = Number(useObj.val_excluded_cancelled != null ? useObj.val_excluded_cancelled : (vv.val_excluded_cancelled || 0)) || 0;
+  if (_valCancelled > 0) extraParts.push(row("해제(취소) 거래 제외", `${_valCancelled}건`));
   if (!extraParts.length) extraParts.push(row("별도 항목", "없음"));
 
   const extraHtml = `
@@ -2441,7 +2448,7 @@ function valInfoHtml(p, useObj, valObj) {
       <div class="vi-row"><span class="vi-k">거리</span><span class="vi-v">이 필지 <b>반경 ${_radiusM}m</b> 안의 같은 유형 실거래에서 비교사례를 고릅니다.</span></div>
       <div class="vi-row"><span class="vi-k">① 급지 ${_gfmt(_gLow)}~${_gfmt(_gHigh)}배</span><span class="vi-v">땅값(공시지가) 수준이 이 필지와 너무 다른 거래(반값 이하이거나 2배를 넘는 거래)는 뺍니다.${_relaxed ? ' <span class="vi-note">이 필지는 사례가 적어 이 필터를 완화해 계산했어요.</span>' : ''}</span></div>
       <div class="vi-row"><span class="vi-k">② 배수 ${_gfmt(_rFloor)}~${_gfmt(_rCap)}배</span><span class="vi-v">거래가가 공시지가의 몇 배인지가 비정상적인 특수거래(가족 간 거래·급매·개발 호재로 갑자기 튄 가격 등)는 뺍니다.</span></div>
-      <div class="vi-row"><span class="vi-k">③ ${_gfmt(_minArea)}㎡·${Number(_minPrice / 10000).toLocaleString()}만원 미만 제외</span><span class="vi-v">자투리 땅·초소액 지분 거래처럼 시세 대표성이 없는 작은 거래는 뺍니다.</span></div>
+      <div class="vi-row"><span class="vi-k">③ ${escapeHtml(fmtArea(_minArea, "-"))}·${Number(_minPrice / 10000).toLocaleString()}만원 미만 제외</span><span class="vi-v">자투리 땅·초소액 지분 거래처럼 시세 대표성이 없는 작은 거래는 뺍니다.</span></div>
     `);
   } else {
     guideCard = card("🔎 비교사례는 이렇게 골라요", `
@@ -2513,11 +2520,11 @@ function valCompareCardHtml(p, useObj, vv) {
       const tot0 = j0 * area;
       const tot1 = j1 * area;
       rows.push(rowHtml("①", "공시지가 변동",
-        `${escapeHtml(jym)}년 ${j0.toLocaleString()}원/㎡ → ${escapeHtml(jigaNowYm || "현재")} ${j1.toLocaleString()}원/㎡ (${jp >= 0 ? "+" : ""}${jp}%)` +
+        `${escapeHtml(jym)}년 ${escapeHtml(fmtUnitPrice(j0))} → ${escapeHtml(jigaNowYm || "현재")} ${escapeHtml(fmtUnitPrice(j1))} (${jp >= 0 ? "+" : ""}${jp}%)` +
         (area > 0 ? `<br><span class="vc-sub">공시지가 기준 땅값 ${escapeHtml(money(tot0))} → ${escapeHtml(money(tot1))} (${(j1 / j0).toFixed(2)}배)</span>` : "")));
     } else {
       rows.push(rowHtml("①", "공시지가 변동",
-        `거래 당시 공시지가 미제공 — 현재 공시지가 ${jigaNow > 0 ? `${jigaNow.toLocaleString()}원/㎡ (${escapeHtml(jigaNowYm)})` : "미확인"}만 있어 변동폭을 비교할 수 없어요.`));
+        `거래 당시 공시지가 미제공 — 현재 공시지가 ${jigaNow > 0 ? `${escapeHtml(fmtUnitPrice(jigaNow))} (${escapeHtml(jigaNowYm)})` : "미확인"}만 있어 변동폭을 비교할 수 없어요.`));
     }
     /* ② 주변 시세 배수 차이 */
     if (lst && Number(lst.ratio_at_trade) > 0 && med > 0) {
@@ -3525,6 +3532,13 @@ function renderSidebar() {
       ? bldgAccWrap(p, "floorRent", `층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span>`,
           `<div id="floorRentCard">${renderFloorRentHtml(p)}</div>`)
       : "";
+    /* [2026.12.29.5] 나대지·순수 토지 — 건물 탭의 등기부등본 표를 숨기고 토지 탭 안내 + 이동 버튼만 표시 */
+    const bldgObj = p.building || null;
+    const noBuildingHere = !bldgObj || (!Number(bldgObj.tot_area) && !Number(bldgObj.grnd_flr) && !bldgObj.main_purps);
+    const hideBldgRegistry = noBuildingHere || p.propKind === "토지";
+    const bldgRegBody = hideBldgRegistry
+      ? `<div class="lp-note" id="bldgNoBuildingReg"><b>건물이 없는 토지(나대지)입니다.</b> 등기부등본은 토지 탭에서 확인하세요.<div style="margin-top:8px;"><button type="button" class="ord-link" data-bldg-to-land="1">토지 탭으로 →</button></div></div>`
+      : registryQuickBarHtml(p);
     body.innerHTML = `
       ${bldgAccWrap(p, "ledger", `건축물 대장 요약${shopHouseBadgeHtml(p)}`, bldgLedgerBodyHtml)}
       ${bldgAccWrap(p, "history", buildingHistoryAccTitle(p), renderBuildingHistoryCard(p))}
@@ -3532,8 +3546,15 @@ function renderSidebar() {
       ${storesAccHtml}
       ${showRentCross ? bldgAccWrap(p, "rent", renderAptRentCrossTitleHtml(p), renderAptRentCrossHtml(p)) : ""}
       ${floorRentAccHtml}
-      ${bldgAccWrap(p, "reg", "📄 등기부등본", registryQuickBarHtml(p))}
+      ${bldgAccWrap(p, "reg", "📄 등기부등본", bldgRegBody)}
     `;
+    body.querySelectorAll("[data-bldg-to-land]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        appState.dtab = "land";
+        document.querySelectorAll(".d-tab").forEach(b => b.classList.toggle("active", b.dataset.dtab === "land"));
+        renderSidebar();
+      });
+    });
     bindBldgAccEvents(p);
     body.querySelectorAll("[data-blddong]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -11697,6 +11718,10 @@ function mapAddListingFromCurrent() {
       return sv ? (sv.summary || null) : null;
     },
     ensureMortgageRates: () => { try { ensureFeasMortgageRates(); } catch (e) {} },
+    /* [2026.12.29.5] 은행별 금리 선택기 재사용 — 금감원 주담대 금리 목록을 DeckUI 에도 전달 */
+    getMortgageRates: () => {
+      try { return FeasLoans.rates || null; } catch (e) { return null; }
+    },
     getRatesAvg: () => {
       try { const r = FeasLoans.rates; return (r && r.ok && r.summary) ? (Number(r.summary.avg) || 0) : 0; } catch (e) { return 0; }
     },

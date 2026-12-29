@@ -474,3 +474,80 @@ html[data-theme="dark"] .deck-slide:not(.cover), html[data-theme="dark"] .deck-s
 .deck-field input[type="date"] { color-scheme: light; }
 html[data-theme="dark"] .deck-field input[type="date"] { color-scheme: dark; }
 .deck-table td.r, .deck-table th.r, .deck-calc-row b, .deck-cmp-rows .r b, .deck-kpi .v, .deck-vault-meta { font-variant-numeric: tabular-nums; }
+
+/* ══ [2026.12.29.5] .28 — 4·5·6·7·8·9·10·11·12·13·14·15번 스타일 ══ */
+/* 4번 — 토지비 포함/제외 토글 */
+.deck-land-toggle { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 0 2px; font-size: 11px; }
+.deck-land-toggle .lbl { font-weight: 800; color: var(--ink-muted, #64748b); }
+.deck-land-toggle button { border: 1.5px solid var(--border); background: var(--surface, #fff); color: var(--ink); border-radius: 999px; min-height: 28px; padding: 0 10px; font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
+.deck-land-toggle button.on { border-color: #2563eb; color: #1d4ed8; background: rgba(37, 99, 235, .09); }
+.deck-land-toggle .who { font-size: 10px; color: var(--ink-muted, #64748b); font-weight: 600; }
+/* 7번 — 임대 보유 / 준공 후 매도 탭 */
+.deck-rebuild-views { display: flex; gap: 6px; margin: 8px 0 2px; flex-wrap: wrap; align-items: center; }
+.deck-rebuild-views button { border: 1.5px solid var(--border); background: var(--surface, #fff); color: var(--ink); border-radius: 9px; min-height: 30px; padding: 0 12px; font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+.deck-rebuild-views button.on { border-color: #2563eb; color: #1d4ed8; background: linear-gradient(180deg, rgba(37, 99, 235, .12), rgba(37, 99, 235, .03)); }
+.deck-rebuild-views .vt-note { font-size: 11px; font-weight: 800; color: #1d4ed8; }
+/* 5번 — 근거 1줄 */
+.deck-calc-basis { font-size: 10px; line-height: 1.45; color: var(--ink-muted, #64748b); padding: 0 0 5px 10px; border-bottom: 1px dashed var(--border); word-break: keep-all; }
+/* 6번 — 대출 · 금리 패널 */
+.deck-rate-box { margin-top: 9px; border: 1px dashed var(--border); border-radius: 10px; padding: 8px 9px; background: var(--surface-alt, #f8fafc); }
+html[data-theme="dark"] .deck-rate-box { background: rgba(15, 23, 42, .45); }
+.deck-rate-sum { font-size: 10.5px; font-weight: 700; color: var(--ink-muted, #64748b); line-height: 1.5; margin-bottom: 6px; }
+.deck-rate-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.deck-rate-bank { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 8px; padding: 3px 6px; font-size: 10px; font-weight: 700; background: var(--surface, #fff); flex-wrap: wrap; }
+.deck-rate-bank small { color: var(--ink-muted, #64748b); font-weight: 600; }
+.deck-rate-apply { border: 1px solid #93c5fd; background: rgba(37, 99, 235, .07); color: #1d4ed8; border-radius: 6px; min-height: 22px; padding: 0 5px; font-family: inherit; font-size: 9.5px; font-weight: 800; cursor: pointer; }
+.deck-rate-apply:hover { background: rgba(37, 99, 235, .16); }
+.deck-rate-rows { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.deck-rate-row { display: flex; align-items: center; gap: 6px; width: 100%; border: 1px solid var(--border); border-radius: 7px; background: var(--surface, #fff); color: var(--ink); padding: 3px 7px; font-family: inherit; font-size: 10px; cursor: pointer; text-align: left; }
+.deck-rate-row:hover { border-color: #2563eb; }
+.deck-rate-row .flr-bank { font-weight: 800; white-space: nowrap; }
+.deck-rate-row .flr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted, #64748b); }
+.deck-rate-row .flr-rate b { color: #1d4ed8; }
+/* 8번 — 조건부 단가 입력칸 */
+.deck-cond[hidden] { display: none !important; }
+.deck-cond { display: flex; flex-direction: column; }
+/* 12번 — 대안 탭 4개 대응 */
+.deck-case-tabs { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+/* 9·10번 — 층별 정보 표 + 3D 층별 컷어웨이 평면도 */
+.deck-floor-sec { margin-top: 9px; border: 1px solid var(--border); border-radius: 13px; overflow: hidden; background: linear-gradient(180deg, #f8fafc, #eef2f7); }
+html[data-theme="dark"] .deck-floor-sec { background: linear-gradient(180deg, #16202e, #101827); }
+.deck-floor-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 9px; align-items: start; }
+.deck-floor-table-wrap { min-width: 0; }
+.deck-floor-table { font-size: 10px; width: 100%; }
+.deck-floor-table th, .deck-floor-table td { padding: 4px 5px; white-space: nowrap; }
+.deck-floor-table th { font-size: 9px; }
+.deck-floor-table td .muted, .deck-floor-table .muted { color: var(--ink-muted, #64748b); font-size: 9px; font-weight: 600; }
+.deck-floor-table tr[data-deck-floorrow] { cursor: pointer; }
+.deck-floor-table tr[data-deck-floorrow]:hover td { background: rgba(37, 99, 235, .05); }
+.deck-floor-table tr.sel td { background: rgba(245, 158, 11, .14); font-weight: 800; box-shadow: inset 3px 0 0 #f59e0b; }
+.deck-floor-table tr.under td { color: var(--ink-muted, #64748b); }
+.deck-floor-use { width: 100%; min-height: 26px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface, #fff); color: var(--ink); font-family: inherit; font-size: 10.5px; font-weight: 800; padding: 0 3px; }
+.deck-floor-use-tag { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; background: rgba(37, 99, 235, .10); color: #1d4ed8; white-space: nowrap; }
+.deck-floor-cutwrap { min-width: 0; }
+.deck-floor-stage { height: 300px; border: 1px solid var(--border); border-radius: 10px; }
+.deck-floor-stage canvas { display: block; width: 100%; height: 100%; outline: none; }
+@media (max-width: 760px) {
+  .deck-floor-grid { grid-template-columns: 1fr; }
+  .deck-floor-stage { height: 280px; }
+}
+/* 10번 — 두 영역 각각 화면 전체 보기 (모달 밖 fixed) */
+.deck-3d.deck-fs, .deck-floor-sec.deck-fs {
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 99999;
+  border-radius: 0; margin: 0; border: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: #f8fafc;
+}
+html[data-theme="dark"] .deck-3d.deck-fs, html[data-theme="dark"] .deck-floor-sec.deck-fs { background: #0f172a; }
+.deck-3d.deck-fs .deck-3d-stage { flex: 1 1 auto; height: auto; min-height: 0; }
+.deck-3d.deck-fs .deck-3d-foot { display: none; }
+.deck-floor-sec.deck-fs .deck-floor-grid { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); overflow: hidden; }
+.deck-floor-sec.deck-fs .deck-floor-cutwrap { display: flex; flex-direction: column; min-height: 0; }
+.deck-floor-sec.deck-fs .deck-floor-stage { height: calc(100dvh - 150px); min-height: 0; flex: 0 0 auto; }
+.deck-fs-close { border-color: #f59e0b !important; color: #92400e !important; background: rgba(245, 158, 11, .12) !important; }
+html[data-theme="dark"] .deck-fs-close { color: #fcd34d !important; }
+html.deck-fs-active, html.deck-fs-active body { overflow: hidden !important; }
+/* 13번 — PPT 핵심 요약형 */
+.deck-cover-kpi { margin-top: 10px; display: inline-block; max-width: 980px; padding: 7px 12px; border-radius: 9px; background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .22); font-size: 12px; font-weight: 700; color: #e2e8f0; line-height: 1.5; }
+.deck-b-img.sm { height: 238px; }
+.deck-b-table.compact { font-size: 9.5px; }
+.deck-b-table.compact th, .deck-b-table.compact td { padding: 4px 5px; }
