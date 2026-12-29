@@ -2644,18 +2644,21 @@ html[data-view-mode="pc"] .modal-card,
 .kakao-marker:hover .km-dot,
 .kakao-marker:active .km-dot { transform: scale(1.2); }
 
+/* [2026.12.30.1] 빨간 핀 이탈 수정 — 컨테이너를 0×0 기준점으로 두고 SVG 바늘 끝(8.8, 31.4)을 정확히 (0,0) 에 맞춘다.
+   Kakao CustomOverlay 앵커(xAnchor/yAnchor)는 첨부 시점의 offsetWidth/offsetHeight 에 비례해 margin 을 주므로,
+   크기가 0 이면 측정 시점·확대/축소·라벨 길이와 무관하게 기준점(바늘 끝)이 지도 좌표 위에서 절대 움직이지 않는다. */
 .kakao-active-pin {
   position: relative;
-  width: 30px;
-  height: 34px;
+  width: 0;
+  height: 0;
   display: block;
   pointer-events: none;
 }
 
 .kakao-active-pin .kap-ring {
   position: absolute;
-  left: 57.3%;
-  top: 29.4%;
+  left: 8.4px;      /* 핀 머리 원 중심 (17.2, 10.0) − 바늘 끝 (8.8, 31.4) */
+  top: -21.4px;
   width: 26px;
   height: 26px;
   margin-left: -13px;
@@ -2663,11 +2666,15 @@ html[data-view-mode="pc"] .modal-card,
   border-radius: 50%;
   background: rgba(220, 38, 38, 0.20);
   animation: mapPinPulse 1.8s ease-out infinite;
+  transform-origin: 50% 50%;
 }
 
 .kakao-active-pin .kap-dot {
   position: absolute;
-  inset: 0;
+  left: -8.8px;     /* SVG 30×34 의 바늘 끝 (8.8, 31.4) 이 컨테이너 원점 (0,0) 에 오도록 */
+  top: -31.4px;
+  width: 30px;
+  height: 34px;
   display: block;
   filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.45));
 }
@@ -2676,8 +2683,8 @@ html[data-view-mode="pc"] .modal-card,
 
 .kakao-active-pin .kap-label {
   position: absolute;
-  top: calc(100% + 2px);
-  left: 50%;
+  top: 4.6px;
+  left: 6.2px;
   transform: translateX(-50%);
   padding: 2px 8px;
   border-radius: 999px;

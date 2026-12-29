@@ -6468,6 +6468,7 @@ function drawRawKakaoPolygons(src, fit = true) {
   });
   if (!drawn.length) return false;
   kakaoState.polygons = drawn;
+  kakaoState.polygonCenter = kakaoPolygonInnerPoint(src);
   if (fit && typeof kakaoFitPolygonGentle === "function") {
     try { kakaoFitPolygonGentle(src); } catch (e) {}
   }
@@ -6646,7 +6647,6 @@ function lookupLoadingHtml() {
       <span class="val-lookup-pill-elapsed" id="valLookupElapsed">${_lookupElapsedLabel()}</span>
       <button type="button" class="val-lookup-cancel" id="valLookupCancel" aria-label="조회 취소" title="조회 취소">✕ 중지</button>
     </div>
-    <div class="val-hero-main"><span class="val-lookup-loading-txt">불러오는 중…</span></div>
     <div class="val-hero-sub">실제 공시지가·실거래로 추정가를 계산하는 중이에요.</div>
   </div>`;
 }
@@ -9308,6 +9308,7 @@ const kakaoState = {
   polygonKey: "",
   polygonLoading: "",
   polygonSeq: 0,
+  polygonCenter: null,  /* [2026.12.30.1] 활성 필지 경계 폴리곤의 내부 중심점 — 빨간 핀은 여기에 둔다(없으면 지오코딩 좌표) */
   loadTimer: 0,
   ignoreMapClickUntil: 0,
   fallbackDone: false,
@@ -9774,6 +9775,7 @@ function setKakaoFallback() {
   kakaoState.active = false;
   kakaoState.polygons = [];
   kakaoState.polygonKey = "";
+  kakaoState.polygonCenter = null;
   kakaoState.polygonLoading = "";
   setKakaoUiActive(false);
   if (mapView.mode === "local") renderLocalMap();
@@ -9825,6 +9827,7 @@ function setupKakaoMap() {
   kakaoState.lastParcelKey = "";
   kakaoState.polygons = [];
   kakaoState.polygonKey = "";
+  kakaoState.polygonCenter = null;
   kakaoState.polygonLoading = "";
   kakaoState.active = true;
   kakaoState.activating = false;
@@ -10661,6 +10664,7 @@ function clearKakaoPolygons() {
   }
   kakaoState.polygons = [];
   kakaoState.polygonKey = "";
+  kakaoState.polygonCenter = null;
 }
 
 function kakaoFitPolygonGentle(polys) {
@@ -10758,6 +10762,7 @@ function loadAndDrawKakaoPolygon(pnu) {
         // VWORLD_API_KEY 미설정(no_key)·경계 없음(not_found): 조용히 기존 빨간 핀만 둔다.
         clearKakaoPolygons();
         kakaoState.polygonKey = key;
+        renderKakaoActivePin(activeParcel());
         return;
       }
       clearKakaoPolygons();
@@ -10793,11 +10798,15 @@ function loadAndDrawKakaoPolygon(pnu) {
       });
       if (!drawn.length) {
         kakaoState.polygonKey = key;
+        renderKakaoActivePin(activeParcel());
         return;
       }
       kakaoState.polygons = drawn;
       kakaoState.polygonKey = key;
+      kakaoState.polygonCenter = kakaoPolygonInnerPoint(src);
       kakaoFitPolygonGentle(src);
+      /* [2026.12.30.1] 경계가 그려지면 빨간 핀을 지오코딩 좌표 → 필지 내부 중심점으로 옮긴다 */
+      renderKakaoActivePin(activeParcel());
     });
 }
 
@@ -10807,14 +10816,157 @@ function shortKakaoLabel(jibun) {
   return parts.slice(-2).join(" ");
 }
 
+/* ── [2026.12.30.1] 빨간 핀 위치: 필지 경계 폴리곤의 내부 중심점 ─────────────
+   · VWorld 폴리곤(rings = [외곽선 [[lat,lng],...], 구멍선 ...])이 있으면
+     ① 면적 가중 무게중심이 필지 안이면 그 점(진짜 중심),
+     ② ㄱ자처럼 오목해 무게중심이 밖이면 경계에서 가장 먼 내부 점(안전 점)을 쓴다.
+   · 폴리곤이 없으면 호출부가 지오코딩 좌표(p.lat, p.lng)로 폴백한다.
+   · 미터 평면(위도 보정)에서 계산해 위경도로 되돌린다. */
+function kakaoRingAreaCentroid(pts) {
+  let a2 = 0, cx = 0, cy = 0;
+  for (let i = 0, n = pts.length; i < n; i++) {
+    const p = pts[i], q = pts[(i + 1) % n];
+    const cr = p[0] * q[1] - q[0] * p[1];
+    a2 += cr;
+    cx += (p[0] + q[0]) * cr;
+    cy += (p[1] + q[1]) * cr;
+  }
+  if (!Number.isFinite(a2) || Math.abs(a2) < 1e-9) return null;
+  return { x: cx / (3 * a2), y: cy / (3 * a2), area: Math.abs(a2) / 2 };
+}
+
+function kakaoPointInRings(x, y, rings) {
+  /* 외곽선 + 구멍선을 모두 합친 even-odd 판정 */
+  let inside = false;
+  for (let r = 0; r < rings.length; r++) {
+    const pts = rings[r];
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if (((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / (yj - yi) + xi)) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function kakaoDistToRings(x, y, rings) {
+  let best = Infinity;
+  for (let r = 0; r < rings.length; r++) {
+    const pts = rings[r];
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const ax = pts[j][0], ay = pts[j][1], bx = pts[i][0], by = pts[i][1];
+      const dx = bx - ax, dy = by - ay;
+      const L2 = dx * dx + dy * dy;
+      let t = L2 > 0 ? ((x - ax) * dx + (y - ay) * dy) / L2 : 0;
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      const ex = ax + dx * t - x, ey = ay + dy * t - y;
+      const d = Math.sqrt(ex * ex + ey * ey);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
+function kakaoPolygonInnerPoint(src) {
+  if (!Array.isArray(src) || !src.length) return null;
+  let best = null;
+  for (let pi = 0; pi < src.length; pi++) {
+    const ringsRaw = src[pi];
+    if (!Array.isArray(ringsRaw) || !ringsRaw.length) continue;
+    const ringsLL = [];
+    for (let ri = 0; ri < ringsRaw.length; ri++) {
+      const ring = ringsRaw[ri];
+      if (!Array.isArray(ring) || ring.length < 3) continue;
+      const pts = [];
+      for (let ci = 0; ci < ring.length; ci++) {
+        const c = ring[ci];
+        if (!Array.isArray(c) || c.length < 2) continue;
+        const la = Number(c[0]), lo = Number(c[1]);
+        if (Number.isFinite(la) && Number.isFinite(lo)) pts.push([la, lo]);
+      }
+      if (pts.length >= 3) ringsLL.push(pts);
+    }
+    if (!ringsLL.length) continue;
+    const outer = ringsLL[0];
+    let lat0 = 0, lng0 = 0;
+    for (let k = 0; k < outer.length; k++) { lat0 += outer[k][0]; lng0 += outer[k][1]; }
+    lat0 /= outer.length; lng0 /= outer.length;
+    const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+    const ky = 110540;
+    const rings = ringsLL.map(r => r.map(p => [(p[1] - lng0) * kx, (p[0] - lat0) * ky]));
+    const cen = kakaoRingAreaCentroid(rings[0]);
+    if (!cen || !(cen.area > 0)) continue;
+    let px = cen.x, py = cen.y;
+    if (!kakaoPointInRings(px, py, rings)) {
+      /* 오목한 필지 — 격자 탐색으로 경계에서 가장 먼 내부 점을 찾고 주변을 미세 보정 */
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (let k = 0; k < rings[0].length; k++) {
+        const p = rings[0][k];
+        if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
+      }
+      const N = 24;
+      let bx = px, by = py, bd = -1;
+      for (let i = 0; i <= N; i++) {
+        for (let j = 0; j <= N; j++) {
+          const x = minX + ((maxX - minX) * i) / N;
+          const y = minY + ((maxY - minY) * j) / N;
+          if (!kakaoPointInRings(x, y, rings)) continue;
+          const d = kakaoDistToRings(x, y, rings);
+          if (d > bd) { bd = d; bx = x; by = y; }
+        }
+      }
+      let step = Math.max(maxX - minX, maxY - minY) / N;
+      for (let it = 0; it < 16 && step > 0.02; it++) {
+        let moved = false;
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+        for (let di = 0; di < dirs.length; di++) {
+          const x = bx + dirs[di][0] * step, y = by + dirs[di][1] * step;
+          if (!kakaoPointInRings(x, y, rings)) continue;
+          const d = kakaoDistToRings(x, y, rings);
+          if (d > bd + 1e-6) { bd = d; bx = x; by = y; moved = true; }
+        }
+        if (!moved) step /= 2;
+      }
+      px = bx; py = by;
+    }
+    if (!best || cen.area > best.area) {
+      best = { area: cen.area, lat: lat0 + py / ky, lng: lng0 + px / kx };
+    }
+  }
+  if (!best) return null;
+  if (!Number.isFinite(best.lat) || !Number.isFinite(best.lng)) return null;
+  return { lat: best.lat, lng: best.lng };
+}
+
+/* [2026.12.30.1] 현재 필지(pnu)의 경계 폴리곤 내부 중심점 — 경계가 없거나 다른 필지 것이면 null */
+function kakaoActivePinCenterFor(p) {
+  const c = kakaoState.polygonCenter;
+  const pnu = p && typeof p.pnu === "string" ? p.pnu.trim() : "";
+  if (c && pnu && kakaoState.polygonKey === pnu && Number.isFinite(Number(c.lat)) && Number.isFinite(Number(c.lng))) {
+    return c;
+  }
+  return null;
+}
+
+/* [2026.12.30.1] 활성 필지 핀 좌표 — 경계 내부 중심점이 있으면 그것, 없으면 지오코딩 좌표 */
+function kakaoActivePinPos(p) {
+  const c = kakaoActivePinCenterFor(p);
+  if (c) return new kakao.maps.LatLng(Number(c.lat), Number(c.lng));
+  return kakaoParcelPos(p);
+}
+
 function renderKakaoActivePin(p) {
   const map = kakaoState.map;
   if (!kakaoState.active || !map || !p) return;
-  const pos = kakaoParcelPos(p);
+  const pos = kakaoActivePinPos(p);
   if (!pos) return;
   clearKakaoTempPin();  /* [2026.12.27.11] 정식 마커가 그려지면 임시 위치 핀은 제거 */
   const label = shortKakaoLabel(p.jibun) || p.jibun || "선택 필지";
-  const key = `${Number(p.lat).toFixed(6)}:${Number(p.lng).toFixed(6)}:${label}`;
+  const pinLat = typeof pos.getLat === "function" ? Number(pos.getLat()) : Number(pos.lat);
+  const pinLng = typeof pos.getLng === "function" ? Number(pos.getLng()) : Number(pos.lng);
+  /* [2026.12.30.1] 중심점(c)·지오코딩(g) 구분을 키에 넣어 — 경계가 늦게 도착해 3cm 만 달라도 핀을 중심으로 옴긴다 */
+  const posSrcTag = kakaoActivePinCenterFor(p) ? "c" : "g";
+  const key = `${posSrcTag}:${pinLat.toFixed(6)}:${pinLng.toFixed(6)}:${label}`;
   if (kakaoState.activePin && kakaoState.activePinKey === key) return;
   if (kakaoState.activePin) {
     try { kakaoState.activePin.setMap(null); } catch (e) {}
@@ -10835,11 +10987,14 @@ function renderKakaoActivePin(p) {
   el.appendChild(ring);
   el.appendChild(dot);
   el.appendChild(lbl);
+  /* [2026.12.30.1] 핀 앵커 이탈 수정 — 컨테이너(.kakao-active-pin)를 0×0 으로 두고 바늘 끝을 CSS 로 (0,0) 에 맞췄다.
+     Kakao CustomOverlay 는 첨부 시점의 offsetWidth/offsetHeight × xAnchor/yAnchor 를 margin 으로 적용하므로,
+     크기 0 · 앵커 0 이면 측정 시점·확대/축소·라벨 길이와 무관하게 기준점이 정확히 지도 좌표 위에 고정된다. */
   const overlay = new kakao.maps.CustomOverlay({
     position: pos,
     content: el,
-    xAnchor: 0.2933,
-    yAnchor: 0.9235,
+    xAnchor: 0,
+    yAnchor: 0,
     zIndex: 5,
     clickable: false,
   });
