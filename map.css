@@ -1878,6 +1878,18 @@ html[data-theme="dark"] .bld-section {
   transform: translateX(-50%) translateY(0);
   pointer-events: auto;
 }
+/* [2026.12.29.11] 지도가 1초 안에 먼저 움직이므로 큰 단계 진행 카드 대신 한 줄짜리 가벼운 '조회 중' 알약만 보여 준다 */
+.lookup-overlay.lookup-compact {
+  width: auto;
+  max-width: min(420px, calc(100vw - 24px));
+  padding: 9px 12px;
+  border-radius: 14px;
+}
+.lookup-overlay.lookup-compact .lookup-head { margin-bottom: 0; }
+.lookup-overlay.lookup-compact .lookup-bar,
+.lookup-overlay.lookup-compact .lookup-steps { display: none; }
+.lookup-overlay.lookup-compact .lookup-title { font-size: 12.5px; }
+.lookup-overlay.lookup-compact .lookup-spinner { width: 18px; height: 18px; flex: 0 0 18px; }
 @media (max-width: 860px) {
   .lookup-overlay { top: 152px; }
 }

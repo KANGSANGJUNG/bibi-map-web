@@ -250,6 +250,9 @@ function fmtBasisText(text) {
   return t;
 }
 
+/* [2026.12.29.11] 조회 중 가벼운 로딩 표시 상태 — 지도 이동·핀은 quick_parcel 로 먼저,
+   숫자 자리에는 '불러오는 중…' 표시만 띄웠다가 완료되면 바로 채운다. */
+let _lookupPending = null;
 let appState = {
   selectedId: "p1",
   dtab: "valuation",
@@ -3202,20 +3205,12 @@ function ensureParcelTabsLoaded(p, tabs) {
   return Promise.all(want.map(t => loadParcelTab(p, t, {}).catch(() => null)));
 }
 
-/* [2026.12.29.6] 추정가 첫 표시 직후(≈150ms) 나머지 탭을 조용히 백그라운드 선로딩 —
-   사용자가 탭을 누를 때 "불러오는 중…" 대기 0초. 화면은 건드리지 않고 캐시만 채운다. */
+/* [2026.12.29.11] 0.15초 뒤 7개 자동 선로딩(land·building·deals·similar·listings·행위제한·토지이용계획)
+   완전 중지 — 사용자가 누른 탭만 그때 1개씩 /api/parcel_tab 으로 조회한다(이미 연 탭은 메모리 캐시 재사용). */
 let _lazyPrefetchTimer = 0;
 function scheduleLazyPrefetch(p, delayMs) {
-  if (!p || !p.lazyMode) return;
-  try { clearTimeout(_lazyPrefetchTimer); } catch (e) {}
-  const token = (p.pnu || p.jibun || "") + "|" + (p._lookupKey || "");
-  _lazyPrefetchTimer = setTimeout(() => {
-    try {
-      if (activeParcel() !== p) return;
-      if (((p.pnu || p.jibun || "") + "|" + (p._lookupKey || "")) !== token) return;
-      prefetchParcelTabs(p);
-    } catch (e) {}
-  }, delayMs == null ? 150 : delayMs);
+  /* [2026.12.29.11] 자동 프리페치 비활성 — 호출돼도 아무것도 하지 않는다(검증 훅 호환용으로 함수만 유지) */
+  return;
 }
 function prefetchParcelTabs(p) {
   if (!p || !p.lazyMode) return Promise.resolve();
@@ -3271,6 +3266,11 @@ function renderSidebar() {
   }
 
   const body = document.getElementById("sidebarBody");
+  /* [2026.12.29.11] 조회 중에는 큰 단계 진행 카드 대신 숫자 자리에만 가벼운 '불러오는 중…' 표시 */
+  if (_lookupPending) {
+    if (body) body.innerHTML = lookupLoadingHtml();
+    return;
+  }
   const isDealsTab = appState.dtab === "deals" || appState.dtab === "listings";
   const isSimilarTab = appState.dtab === "similar";
   const hasAptSwitch = !!(p.propKind === "아파트" && p.aptCommercial && p.aptCommercial.available);
@@ -6115,8 +6115,7 @@ function renderAll() {
 
 document.querySelectorAll(".d-tab").forEach(btn => {
   btn.addEventListener("click", () => {
-    appState.dtab = btn.dataset.dtab;
-    document.querySelectorAll(".d-tab").forEach(b => b.classList.toggle("active", b === btn));
+    setActiveDTab(btn.dataset.dtab);
     renderSidebar();
   });
 });
@@ -6353,6 +6352,8 @@ const LookupProgress = (() => {
     const { root, title, elapsed } = els();
     if (!root) return token;
     root.classList.remove("done", "err", "fallback");
+    /* [2026.12.29.11] 지도가 1초 안에 먼저 움직이므로 큰 단계 진행 카드 대신 한 줄짜리 가벼운 '조회 중' 알약만 보여 준다 */
+    root.classList.add("lookup-compact");
     if (title) title.textContent = `${targetLabel || "필지"} 조회 중`;
     startedAt = performance.now();
     if (elapsed) elapsed.textContent = "0.0초";
@@ -6593,6 +6594,27 @@ async function readLookupSse(res, onEvent) {
 
 let _activeLookupAbort = null;
 let _lastLookedUpKey = "";
+/* [2026.12.29.11] 조회 / 매물관리 지번 진입 즉시 UX — [추정가] 탭 자동 전환 + 숫자 자리 가벼운 '불러오는 중…' */
+function setActiveDTab(dtab) {
+  if (!dtab) return;
+  appState.dtab = dtab;
+  document.querySelectorAll(".d-tab").forEach(b => b.classList.toggle("active", b.dataset.dtab === dtab));
+}
+function lookupLoadingHtml() {
+  return `<div class="val-hero" id="valLookupLoading" aria-busy="true" role="status">
+    <div class="val-hero-top"><span class="val-hero-title">추정가 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">(참고용)</span></span></div>
+    <div class="val-hero-main"><span class="val-hero-amount" style="opacity:.55;">불러오는 중…</span></div>
+    <div class="val-hero-sub">실제 공시지가·실거래로 추정가를 계산하는 중이에요.</div>
+  </div>`;
+}
+function beginLookupLoading(ctrl, q) {
+  _lookupPending = { ctrl: ctrl, q: q || "" };
+  setActiveDTab("valuation");
+  try { renderSidebar(); } catch (e) {}
+}
+function endLookupLoading(ctrl) {
+  if (_lookupPending && _lookupPending.ctrl === ctrl) _lookupPending = null;
+}
 function _normAddrKey(s) {
   return String(s || "").trim().replace(/\s+/g, " ");
 }
@@ -6603,6 +6625,9 @@ function notifyLookupDone(ok, jibun, q) {
 async function runAddressLookup(q, showCandidates = true, hint = null, forceRefresh = false) {
   const qKey = _normAddrKey(q);
   if (!forceRefresh && qKey && _lastLookedUpKey && qKey === _lastLookedUpKey) {
+    /* [2026.12.29.11] 같은 지번 재조회(이미 로드된 필지)도 [추정가] 탭으로 자동 전환 */
+    setActiveDTab("valuation");
+    try { renderSidebar(); } catch (e) {}
     notifyLookupDone(true, "", q);
     return;
   }
@@ -6620,6 +6645,8 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
   if (refreshBtn) refreshBtn.disabled = true;
   if (cancelBtn) cancelBtn.style.display = "inline-flex";
   const loadToken = LookupProgress.start(q);
+  /* [2026.12.29.11] 어느 탭에 있었든 [추정가] 탭으로 자동 전환 + 숫자 자리 가벼운 로딩 표시(지도 이동은 quick_parcel 이 먼저) */
+  beginLookupLoading(abortCtrl, q);
   // [2026.12.27.8] 지도 영역 먼저 그리기 — quick_parcel(지도 이동·필지 경계)을 기다리지 않고
   // /api/lookup 과 동시에 출발한다. quick 이 먼저 오면 1초 안에 지도가 움직이고,
   // lookup 결과가 도착하면 그때 사이드바·추천을 채운다. lookup 이 먼저 반영되면 quick 은 isStale 로 중단.
@@ -6633,6 +6660,8 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
     btn.disabled = false;
     if (refreshBtn) refreshBtn.disabled = false;
     if (cancelBtn) cancelBtn.style.display = "none";
+    endLookupLoading(abortCtrl);
+    try { renderAll(); } catch (e) {}
     LookupProgress.finish(loadToken, false);
     return;
   }
@@ -6806,8 +6835,9 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       /* [2026.12.29.6] 새로고침 1회 완료 시 즉시 해제(렌더 전에 해제 — 첫 renderSidebar 탭 로드가 refresh=1 을 다시 쓰지 않게)
          + 추정가 첫 표시 뒤 나머지 탭 백그라운드 선로딩 */
       custom._forceRefresh = false;
+      endLookupLoading(abortCtrl);
       renderAll();
-      scheduleLazyPrefetch(custom);
+      /* [2026.12.29.11] 자동 선로딩(scheduleLazyPrefetch) 중지 — 탭은 사용자가 누를 때만 1개씩 조회한다 */
       LookupProgress.finish(loadToken, true, `${custom.jibun || q} 정보를 반영했어요`);
       notifyLookupDone(true, custom.jibun || "", q);
     } else {
@@ -6816,6 +6846,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       appState.customParcel = custom;
       appState.selectedId = custom.id;
       clearKakaoTempPin();
+      endLookupLoading(abortCtrl);
       renderAll();
       LookupProgress.finish(loadToken, false, "정확한 필지를 찾지 못해 기본 화면을 표시했어요");
       notifyLookupDone(false, "", q);
@@ -6823,6 +6854,8 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
   } catch (err) {
     if (err && err.name === "AbortError") {
       clearKakaoTempPin();
+      endLookupLoading(abortCtrl);
+      try { renderAll(); } catch (e) {}
       LookupProgress.finish(loadToken, false, "조회를 취소했어요");
       return;
     }
@@ -6830,6 +6863,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
     appState.customParcel = custom;
     appState.selectedId = custom.id;
     clearKakaoTempPin();
+    endLookupLoading(abortCtrl);
     renderAll();
     LookupProgress.finish(loadToken, false, "네트워크 오류로 조회를 끝내지 못했어요");
   } finally {
@@ -12015,6 +12049,38 @@ function mapAddListingFromCurrent() {
 /* ══════════════════════════════════════════════════════════════════════
  * [2026.12.29.2] 매물분석(/map) — 분석 · 사업성 · 리포트 통합 모듈(DeckUI) 연결
  * ══════════════════════════════════════════════════════════════════════ */
+/* [2026.12.29.11] 분석 · 리포트 열 때 미수신 필수값 보충 — 아직 안 연 탭(building·land)과 토지이용계획만.
+   이미 연 탭(p._tabLoaded)과 캐시(LAND_PLAN.cache)는 재조회 0건. */
+function deckMissingTabs(p) {
+  const out = [];
+  if (!p || !p.lazyMode) return out;
+  const pending = Array.isArray(p.tabPending) ? p.tabPending : [];
+  ["building", "land"].forEach(tab => {
+    if (pending.indexOf(tab) < 0) return;
+    if (p._tabLoaded && p._tabLoaded[tab]) return;
+    out.push(tab);
+  });
+  return out;
+}
+function deckNeedsSupplement(p, pnu) {
+  if (deckMissingTabs(p).length) return true;
+  if (pnu && !LAND_PLAN.cache[pnu] && !LAND_PLAN.loading[pnu] && !LAND_PLAN.error[pnu]) return true;
+  return false;
+}
+function ensureDeckMissingData(p, pnu) {
+  const jobs = [];
+  deckMissingTabs(p).forEach(tab => {
+    jobs.push(loadParcelTab(p, tab, {}).catch(() => null));
+  });
+  if (pnu) {
+    try {
+      const lp = ensureLandPlan(pnu, p);
+      if (lp && typeof lp.then === "function") jobs.push(lp.catch(() => null));
+    } catch (e) {}
+  }
+  if (!jobs.length) return Promise.resolve([]);
+  return Promise.allSettled(jobs);
+}
 (function configureDeckUI() {
   if (!window.DeckUI) return;
   window.DeckUI.configure({
@@ -12033,6 +12099,9 @@ function mapAddListingFromCurrent() {
     getLandPlanError: (pnu) => (pnu && LAND_PLAN.error[pnu]) || "",
     isLandPlanLoading: (pnu) => !!(pnu && LAND_PLAN.loading[pnu]),
     ensureLandPlan: (pnu, p) => ensureLandPlan(pnu, p),
+    /* [2026.12.29.11] 분석 · 리포트를 열 때 아직 안 받은 필수값만 그때 보충 — 토지이용계획 · building(floorRent) · land */
+    deckNeedsSupplement: (p, pnu) => deckNeedsSupplement(p, pnu),
+    ensureDeckMissing: (p, pnu) => ensureDeckMissingData(p, pnu),
     ensureAct: (pnu, p) => new Promise((resolve) => {
       try { ensureLandAct(pnu, p); } catch (e) {}
       let n = 0;

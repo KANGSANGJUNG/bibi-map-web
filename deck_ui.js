@@ -2030,15 +2030,32 @@
     try { ensureActItems(); } catch (e) {}
     var pnu = pnuOf();
     if (cached_plan_exists(pnu)) S._planReady = true;
-    if (pnu && typeof H.ensureLandPlan === "function") {
+    /* [2026.12.29.11] 온디맨드 조회 뒤 — 📊 분석 · 리포트를 열 때 아직 안 받은 필수값(토지이용계획 · building의 floorRent · land)만 그때 보충.
+       이미 연 탭/캐시는 재조회 0건. 보충 중에는 창 안에 가벼운 '데이터 불러오는 중…' 안내를 띄운다. */
+    S._userEdited = false;
+    var keyAtOpen = S.parcelKey;
+    var needSup = false;
+    try {
+      needSup = (typeof H.deckNeedsSupplement === "function") ? !!H.deckNeedsSupplement(p, pnu) : !!(pnu && !cached_plan_exists(pnu));
+    } catch (e2) { needSup = false; }
+    S._dataLoading = needSup;
+    S._suppReady = !needSup;
+    var pr = null;
+    if (typeof H.ensureDeckMissing === "function") {
+      try { pr = H.ensureDeckMissing(p, pnu); } catch (e) {}
+    } else if (pnu && typeof H.ensureLandPlan === "function") {
       /* [2026.12.29.5] LAND_PLAN 캐시 유무와 상관없이 buildD()를 즉시 1회 실행 —
          앞 화면(매물분석)의 추정가·대지면적·건물정보·실거래가 바로 보이게 한다 */
-      var pr = null;
       try { pr = H.ensureLandPlan(pnu, p); } catch (e) {}
-      var keyAtOpen = S.parcelKey;
-      if (pr && typeof pr.then === "function") {
-        pr.then(function () { if (S.open && S.parcelKey === keyAtOpen) { try { refreshData(); } catch (e) {} } }).catch(function () {});
-      }
+    }
+    if (pr && typeof pr.then === "function") {
+      var onSupDone = function () {
+        if (S.open && S.parcelKey === keyAtOpen) {
+          S._dataLoading = false;
+          try { refreshData(); } catch (e) {}
+        }
+      };
+      pr.then(onSupDone).catch(onSupDone);
     }
     S.D = buildD();
     /* openModal 로 #infoModal 열기 — 제목에 '사업성 분석'을 유지해 기존 따라하기 감지와 호환 */
@@ -2088,6 +2105,21 @@
         }
       }
     }
+    /* [2026.12.29.11] 온디맨드 보충(건물 floorRent · 토지 · 토지이용계획) 완료 — 사용자가 아직 입력을 바꾸지 않았으면
+       실제 데이터로 추천안·초기값을 다시 계산한다(입력값은 유지) */
+    if (!S._dataLoading && S._suppReady === false) {
+      S._suppReady = true;
+      if (!S._userEdited) { S.inputs = {}; S.cases = null; }
+      else {
+        if (S.cases) { try { S.cases = DeckCalc.recommendCases(S.D); } catch (e) {} }
+        if (S.inputs.rebuild && !(S.inputs.rebuild._touched && Object.keys(S.inputs.rebuild._touched).length)) {
+          S.inputs.rebuild = DeckCalc.rebuildDefaults(S.D, S.cases, { target: S.target });
+          S.inputs.rebuild._ctxBuildings = S.contextBuildings || null;
+        }
+      }
+    }
+    var dnEl = document.getElementById("deckDataNotice");
+    if (dnEl && !S._dataLoading && dnEl.parentNode) { try { dnEl.parentNode.removeChild(dnEl); } catch (e) {} }
     if (S.step === 2 && S.purpose) {
       /* 아직 초기화되지 않은 목적 입력만 채운다(사용자가 입력한 값 유지) */
       if (S.D && !S.inputs[S.purpose] && (S.D.hasPlan || S.D.planError || !pnuOf())) initPurpose(S.purpose);
@@ -3185,6 +3217,8 @@
     if (S.step === 1) inner = renderStep1();
     else if (S.step === 2) inner = renderStep2();
     else inner = renderStep3();
+    /* [2026.12.29.11] 미수신 필수값 보충 중이면 창 안에 가벼운 안내 한 줄 */
+    if (S._dataLoading) inner = '<div class="deck-data-loading" id="deckDataNotice" role="status" aria-live="polite" style="font-size:12px;font-weight:700;color:var(--ink-muted);margin:0 0 8px;padding:6px 10px;border-radius:8px;background:var(--surface-alt,#f1f5f9);">⏳ 데이터 불러오는 중…</div>' + inner;
     root.className = "deck-root";
     root.innerHTML = '<div class="deck-scroll" id="deckScroll">' + inner + '</div><div class="deck-bar no-print" id="deckBar">' + renderBarHtml() + '</div>';
     /* 후처리 — 1단계 보관함, 3D 뷰어, 3단계 미리보기 */
@@ -3580,7 +3614,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2026.12.29.10";
+      s.src = "/vendor/three.min.js?v=2026.12.29.11";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
