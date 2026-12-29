@@ -2124,19 +2124,41 @@ function renderValuationHero(p) {
    최신 거래 1건의 거래 연월(YYYY.MM) · 거래 유형 · 면적(전용/대지 기준) · 층 · 호실/지분 여부를 보여 주고,
    매매 거래면 `2021.05 실거래 3.3억 → 현재 추정 4.6억 (+39% · +1.3억)` 비교 1줄을 붙인다.
    카드(또는 `실거래 탭 보기 →` 버튼)를 누르면 실거래 탭으로 이동한다. */
+/* [2026.12.29.4] 최근 매매 실거래 선택 — 호실(1세대) 추정가와 건물 전체(통매매)를 섞지 않는다.
+   · 아파트·연립·다세대·오피스텔: 전용면적 ±35% 이내의 호실 거래를 우선 선택
+   · 적합한 호실 거래가 없고 통매매/단독/타유형 거래만 있으면 whole=true + 배지('건물 전체(통매매)' 또는 '참고 거래')를 붙이고 비교 1줄을 숨긴다 */
+function pickSaleTrade(p) {
+  const items = (Array.isArray(p && p.exactTradeItems) ? p.exactTradeItems : []).filter(it =>
+    it && !it.prevBuilding && ["전세", "월세"].indexOf(it.dealType || "") < 0 && Number(it.amountMan) > 0);
+  if (!items.length) return null;
+  const pk = String((p && p.propKind) || "");
+  const isUnitHouse = ["아파트", "연립·다세대", "오피스텔"].indexOf(pk) >= 0;
+  if (!isUnitHouse) return { it: items[0], whole: false, badge: "" };
+  const use = (typeof activeValuation === "function") ? activeValuation(p) : ((p && p.valuation) || null);
+  const ta = Number((use && use.target_area) || (p && p.valuation && p.valuation.target_area) || 0);
+  if (!(ta > 0)) return { it: items[0], whole: false, badge: "" };
+  const fit = items.filter(it => {
+    const a = Number(it.areaSqm) || 0;
+    if (a > 0 && Math.abs(a - ta) / ta <= 0.35) return true;
+    /* 호실·구분건물 표기가 명확한 항목(층·호 표기 있고 면적缺) */
+    return !(a > 0) && /호/.test(String(it.floor || ""));
+  });
+  if (fit.length) return { it: fit[0], whole: false, badge: "" };
+  const it0 = items[0];
+  const a0 = Number(it0.areaSqm) || 0;
+  const unitKinds = ["아파트", "연립·다세대", "오피스텔"];
+  const whole = a0 > 0 && a0 > ta * 1.35 && (unitKinds.indexOf(String(it0.kind || "")) >= 0 || a0 >= ta * 1.6);
+  return { it: it0, whole: true, badge: whole ? "건물 전체(통매매)" : "참고 거래" };
+}
 function latestSaleTrade(p) {
-  const items = Array.isArray(p && p.exactTradeItems) ? p.exactTradeItems : [];
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (!it || it.prevBuilding) continue;
-    if (["전세", "월세"].indexOf(it.dealType || "") >= 0) continue;
-    if (Number(it.amountMan) > 0) return it;
-  }
-  return null;
+  const picked = pickSaleTrade(p);
+  return picked ? picked.it : null;
 }
 
 function tradeEstCompare(p) {
-  const sale = latestSaleTrade(p);
+  const picked = pickSaleTrade(p);
+  if (!picked || picked.whole) return null; /* 통매매·타유형 거래는 호실 추정가와 비교 1줄을 만들지 않는다 */
+  const sale = picked.it;
   const use = (typeof activeValuation === "function") ? activeValuation(p) : null;
   if (!sale || !use || !(Number(use.est_total) > 0)) return null;
   const vv = (p && p.valuation) || {};
@@ -2168,7 +2190,8 @@ function repPriceCardHtml(p) {
     ? `최근 실거래 <small>${escapeHtml(pk)} · 전용면적 기준</small>`
     : "최근 실거래 <small>이 필지</small>";
   const items = Array.isArray(p.exactTradeItems) ? p.exactTradeItems : [];
-  const it = items[0] || null;
+  const picked = pickSaleTrade(p);
+  const it = picked ? picked.it : (items[0] || null);
   if (!it) {
     return `<div class="info-card rep-price-card" id="repPriceCard" style="padding:10px 12px;">
       <div class="kv-label">${label}</div>
@@ -2186,7 +2209,8 @@ function repPriceCardHtml(p) {
   const vv = p.valuation || {};
   const warns = (Array.isArray(vv.warnings) ? vv.warnings : []);
   const unitWarn = warns.some(w => w && w.code === "unit_trade");
-  const cmp = tradeEstCompare(p);
+  const isWholeTrade = !!(picked && picked.whole);
+  const cmp = isWholeTrade ? null : tradeEstCompare(p);
   return `<div class="info-card rep-price-card" id="repPriceCard" role="button" tabindex="0" data-open-deals="1" title="누르면 실거래 탭으로 이동합니다" style="padding:10px 12px;cursor:pointer;">
     <div class="rep-top">
       <span class="kv-label">${label}</span>
@@ -2196,7 +2220,7 @@ function repPriceCardHtml(p) {
       <span class="sim-deal-badge ${dtCls}">${escapeHtml(dt)}</span>
       <strong class="rep-amount">${escapeHtml(it.amountText || "-")}</strong>
     </div>
-    <div class="rep-sub">${escapeHtml(subParts.join(" · "))}${unitWarn ? ` <span class="rep-tag" title="건물 일부(호실·지분) 거래라 필지 전체 추정가와 직접 비교할 수 없습니다">호실·지분 거래</span>` : ""}${it.prevBuilding ? ` <span class="prev-bldg-badge">참고 · 이전 건물</span>` : ""}</div>
+    <div class="rep-sub">${escapeHtml(subParts.join(" · "))}${unitWarn ? ` <span class="rep-tag" title="건물 일부(호실·지분) 거래라 필지 전체 추정가와 직접 비교할 수 없습니다">호실·지분 거래</span>` : ""}${isWholeTrade ? ` <span class="rep-tag whole" title="건물 전체(통매매) 또는 추정가(호실·1세대)와 맞지 않는 거래라 비교하지 않았습니다">${escapeHtml(picked.badge)}</span>` : ""}${it.prevBuilding ? ` <span class="prev-bldg-badge">참고 · 이전 건물</span>` : ""}</div>
     ${cmp ? `<div class="rep-compare" id="repCompareLine">${escapeHtml(cmp.text)}${cmp.areaDiff ? ` <span class="rep-compare-note">면적 상이(참고)</span>` : ""}</div>` : ""}
     <div class="rep-foot">
       <span class="rep-src">${escapeHtml(it.source ? `출처 ${it.source}` : "")}</span>
@@ -2443,8 +2467,16 @@ function valInfoHtml(p, useObj, valObj) {
    분해하고, 값이 없는 항목은 지어내지 않고 `미제공`으로 정직하게 표시한다. */
 function valCompareCardHtml(p, useObj, vv) {
   if (!useObj || !(Number(useObj.est_total) > 0)) return "";
-  const sale = latestSaleTrade(p);
-  if (!sale) return "";
+  const picked = pickSaleTrade(p);
+  if (!picked) return "";
+  const sale = picked.it;
+  if (picked.whole) {
+    /* [2026.12.29.4] 호실(1세대) 추정가 vs 통매매 비교 금지 — 수치 비교 없이 안내만 */
+    return `<div class="vi-card vi-compare" id="valCompareCard">
+      <div class="vi-card-head">📈 최근 실거래 → 현재 추정가, 왜 달라졌나요?</div>
+      <div class="vi-card-body"><div class="vc-row"><span class="vc-no">!</span><div class="vc-body"><b>직접 비교하지 않았어요</b> 최근 거래는 <b>${escapeHtml(picked.badge)}</b> 거래라 호실(1세대) 추정가와 단순 비교하지 않습니다. 같은 면적·호실 거래가 확인되면 비교해 드립니다.</div></div></div>
+    </div>`;
+  }
   const tradeWon = Number(sale.amountMan) * 10000;
   const estWon = Number(useObj.est_total);
   if (!(tradeWon > 0) || !(estWon > 0)) return "";
@@ -8488,7 +8520,7 @@ function taxTransferFormHtml(p) {
       <td><input type="text" data-owner-idx="${i}" data-owner-field="name" value="${escapeHtml(o.name || "")}" placeholder="성명"></td>
       <td><input type="text" data-owner-idx="${i}" data-owner-field="share" value="${escapeHtml(o.share || "")}" placeholder="1/4"></td>
       <td><select data-owner-idx="${i}" data-owner-field="cause">${taxCauseOptions(o.cause)}</select></td>
-      <td><input type="text" inputmode="numeric" data-owner-idx="${i}" data-owner-field="acquireDate" value="${escapeHtml(String(o.acquireDate || "").slice(0, 10))}" placeholder="YYYY-MM-DD" autocomplete="off"></td>
+      <td><input type="date" data-owner-idx="${i}" data-owner-field="acquireDate" value="${escapeHtml(String(o.acquireDate || "").slice(0, 10))}" autocomplete="off"></td>
       <td><input type="text" data-owner-idx="${i}" data-owner-field="acquisitionCost" value="${escapeHtml(o.acquisitionCost || "")}" placeholder="예: 1.3억"></td>
       <td><input type="text" data-owner-idx="${i}" data-owner-field="expense" value="${escapeHtml(o.expense || "")}" placeholder="0원"></td>
       <td><button type="button" class="tax-row-del" data-owner-del="${i}" aria-label="소유자 삭제" title="소유자 삭제">✕</button></td>
@@ -8500,8 +8532,8 @@ function taxTransferFormHtml(p) {
     <div class="tax-field-grid">
       <label class="tax-field"><span>양도가액 <small>기본값: 현재 추정가</small></span>
         <input type="text" data-tax-field="saleInput" value="${escapeHtml(taxState.saleInput || "")}" placeholder="예: 26억" autocomplete="off"></label>
-      <label class="tax-field"><span>양도일 <small>YYYY-MM-DD</small></span>
-        <input type="text" inputmode="numeric" data-tax-field="saleDate" value="${escapeHtml(taxState.saleDate || TaxCalc.todayIso())}" placeholder="예: 2026-12-27" autocomplete="off"></label>
+      <label class="tax-field"><span>양도일</span>
+        <input type="date" data-tax-field="saleDate" value="${escapeHtml(String(taxState.saleDate || TaxCalc.todayIso()).slice(0, 10))}" autocomplete="off"></label>
       <label class="tax-field"><span>토지 비율(%) <small>추정가 분리 비중</small></span>
         <input type="number" step="0.1" min="0" max="100" data-tax-field="landPct" value="${escapeHtml(taxState.landPct || "")}" placeholder="예: 84.3"></label>
       <label class="tax-field"><span>건물 비율(%)</span>

@@ -467,3 +467,10 @@ html[data-theme="dark"] .deck-slide:not(.cover), html[data-theme="dark"] .deck-s
   .deck-case-tabs { grid-template-columns: 1fr; }
   .deck-case-tab { flex-direction: row; align-items: center; gap: 5px; flex-wrap: wrap; }
 }
+
+/* ══ [2026.12.29.4] 금액·숫자 입력 오른쪽 정렬 + tabular-nums · 날짜 달력 컨트롤 다크 대응 ══ */
+.deck-field input[data-fkind="money"], .deck-field input[data-fkind="num"],
+.deck-field input[type="number"], .deck-field input[type="date"] { text-align: right; font-variant-numeric: tabular-nums; }
+.deck-field input[type="date"] { color-scheme: light; }
+html[data-theme="dark"] .deck-field input[type="date"] { color-scheme: dark; }
+.deck-table td.r, .deck-table th.r, .deck-calc-row b, .deck-cmp-rows .r b, .deck-kpi .v, .deck-vault-meta { font-variant-numeric: tabular-nums; }

@@ -1,6 +1,6 @@
 /* ══════════════════════════════════════════════════════════════════════
- * [2026.12.29.3] deck_ui.js — 매물분석 '분석 · 사업성 · 리포트' 통합 모듈
- *   · .26: 3D 좌표계(+X 동 · -Z 북) · 카메라 거울 반전 · 태양 방향 · 방위표 N · 실제 도로(VWorld) · 다크모드 KPI 카드
+ * [2026.12.29.4] deck_ui.js — 매물분석 '분석 · 사업성 · 리포트' 통합 모듈
+ *   · .27: 같은 단계 스크롤 유지 · 금액 우정렬/날짜 달력 · 매도 필요경비 자동 · 현실 층고(1층 4.2m) · 3D 가리는 건물만 반투명 ·\n *          도로 중앙 점선/도로명 라벨 · 옥상 파라펫 · 주차장법 별표1 법정 주차대수 + 옥외/필로티/지하/기계식 3D 설계 · 다크 3D 바닥\n *   · .26: 3D 좌표계(+X 동 · -Z 북) · 카메라 거울 반전 · 태양 방향 · 방위표 N · 실제 도로(VWorld) · 다크모드 KPI 카드
  *   · .25: [2026.12.29.2] 통합 모듈
  *   1단계 목적 2×3 + 🧭 잘 모르겠어요 3칸 비교 + 대상자
  *   2단계 6종 목적별 시뮬레이션 (+ 매도 상세) — 실데이터 자동 초기값 · 실시간 재계산
@@ -451,9 +451,10 @@
       var annual = monthly * 12;
       var profit = sale > 0 ? sale - total : null;
       var equity = total - landLoan - bldLoan;
+      var prof = floorProfileFor(name);
       return {
         key: key, name: name, tag: tag, reason: reason, bcrPct: bcrPct, farPct: farPct, floors: floors,
-        floorHeightM: FLOOR_H, heightM: round1(floors * FLOOR_H),
+        floorHeightM: prof.typical, firstFloorH: prof.first, heightM: buildingHeight(name, prof.typical, floors),
         footprintM2: footprint, gfaM2: gfa, gfaPyeong: round1(gfaPy),
         costUnitManPy: Math.round(unitCostMid * (costFactor || 1)),
         constructionMan: cc, demolitionMan: demoMan, designMan: design, contingencyMan: contingency,
@@ -499,6 +500,7 @@
     var rate = Number(D.baseRate || 0) || 4.9;
     return {
       caseKey: c.key, floors: c.floors, floorHeightM: c.floorHeightM,
+      parkingMode: "auto", underParkingUnitMan: PARKING_UNIT_COST.underground, mechParkingUnitMan: PARKING_UNIT_COST.mechanical,
       demolitionMan: c.demolitionMan, constructionMan: c.constructionMan,
       designPct: 5.5, contingencyPct: 3.0, months: c.periodMonths,
       landLoanLtv: 50, landLoanRate: round2(rate + 1.0), landLoanMan: c.landLoanMan,
@@ -514,13 +516,10 @@
     for (var i = 0; i < cases.length; i++) if (cases[i].key === inputs.caseKey) base = cases[i];
     if (!base) base = cases[0];
     var floors = clamp(Math.round(num(inputs.floors, base.floors)), 1, 20);
-    var floorH = num(inputs.floorHeightM, FLOOR_H) || FLOOR_H;
     var land = Number(D.landAreaM2 || 0) || 1;
     var footprint = round1(land * base.bcrPct / 100);
-    var gfa = Math.min(round1(land * Math.max(base.farPct, base.bcrPct) / 100), round1(footprint * floors));
-    /* 층수가 용적률보다 작으면 그 층수 연면적, 크면 용적률 상한 */
-    gfa = Math.min(round1(footprint * floors), round1(land * base.farPct / 100));
-    if (gfa <= 0) gfa = round1(footprint * floors);
+    var pp = parkingPlan(D, base, inputs);
+    var gfa = pp.gfaM2;
     var gfaPy = gfa / PY;
     var construction = Math.max(0, num(inputs.constructionMan, base.constructionMan));
     var demolition = Math.max(0, num(inputs.demolitionMan, base.demolitionMan));
@@ -535,19 +534,21 @@
     var landRate = Math.max(0, num(inputs.landLoanRate, 5.9));
     var bldRate = Math.max(0, num(inputs.bldLoanRate, 6.4));
     var interest = Math.round(landLoan * landRate / 100 * months / 12 + bldLoan * bldRate / 100 * months / 12 * 0.5);
-    var total = Math.round(landEst + construction + demolition + design + contingency + interest);
+    var parkingCost = pp.costMan;
+    var total = Math.round(landEst + construction + demolition + design + contingency + interest + parkingCost);
     var equity = Math.max(0, total - landLoan - bldLoan);
     var sale = Math.max(0, num(inputs.saleValueMan, base.saleValueMan));
     var monthly = Math.max(0, num(inputs.monthlyRentMan, base.monthlyRentMan));
     var deposit = Math.max(0, num(inputs.depositMan, base.depositMan));
     var annual = monthly * 12;
     var profit = sale > 0 ? sale - total : null;
+    var floorH = pp.floorHeightM;
     return {
       caseKey: base.key, name: base.name, tag: base.tag, reason: base.reason,
-      bcrPct: base.bcrPct, farPct: base.farPct, floors: floors, floorHeightM: floorH, heightM: round1(floors * floorH),
+      bcrPct: base.bcrPct, farPct: base.farPct, floors: floors, floorHeightM: floorH, firstFloorH: pp.firstFloorH, heightM: pp.heightM,
       footprintM2: footprint, gfaM2: gfa, gfaPyeong: round1(gfaPy),
       demolitionMan: demolition, constructionMan: construction, designMan: design, contingencyMan: contingency,
-      months: months, interestMan: interest, landEstMan: landEst,
+      months: months, interestMan: interest, landEstMan: landEst, parkingCostMan: parkingCost, parking: pp,
       landLoanMan: landLoan, bldLoanMan: bldLoan, loanTotalMan: landLoan + bldLoan, equityMan: equity,
       totalProjectCostMan: total, saleValueMan: sale, monthlyRentMan: monthly, depositMan: deposit, annualRentMan: annual,
       profitMan: profit, marginPct: profit != null && total > 0 ? round1(profit / total * 100) : null,
@@ -561,6 +562,7 @@
         { label: "설계·인허가", value: design, kind: "cost" },
         { label: "예비비", value: contingency, kind: "cost" },
         { label: "건설기간 이자", value: interest, kind: "cost" },
+        { label: "주차 " + pp.modeLabel, value: parkingCost, kind: "cost" },
       ],
     };
   }
@@ -875,9 +877,12 @@
     if (!acqDate) acqDate = isoMinusMonths(60);
     if (!acqPrice) acqPrice = Math.round(est * 0.7);
     var maxClaim = Number(D.registryMaxClaimWon || 0);
+    /* [2026.12.29.4] 취득가 확인 시 필요경비 자동 추정 · 미확인(가정치)이면 0원 유지 */
+    var expEst = (!assumed && acqPrice > 0) ? estimateSellExpense(acqPrice, D) : null;
     return {
       salePriceMan: est, acqPriceMan: acqPrice, acqDate: acqDate, acqAssumed: assumed,
-      expenseMan: 0, loanBalanceMan: Math.round(maxClaim / 10000), otherCostMan: 0, saleDate: todayIso(),
+      expenseMan: expEst ? expEst.totalMan : 0, expenseAuto: !!expEst, expenseDetail: expEst || null,
+      loanBalanceMan: Math.round(maxClaim / 10000), otherCostMan: 0, saleDate: todayIso(),
     };
   }
   function calcSell(inputs, D) {
@@ -897,6 +902,7 @@
     var netCash = sale - taxMan - feeMan - loanBal - other;
     return {
       salePriceMan: sale, acqPriceMan: acqPrice, acqAssumed: !!inputs.acqAssumed, acqDate: inputs.acqDate || "",
+      expenseMan: Math.max(0, num(inputs.expenseMan, 0)), expenseAuto: !!inputs.expenseAuto, expenseDetail: inputs.expenseDetail || null,
       gainMan: sale - acqPrice, transferTaxMan: taxMan, transferTaxDetail: tax, brokerFeeMan: feeMan,
       loanBalanceMan: loanBal, otherCostMan: other, totalDeductionMan: taxMan + feeMan + loanBal + other,
       netCashMan: netCash, takeHomePct: sale > 0 ? round1(netCash / sale * 100) : null,
@@ -973,8 +979,138 @@
     return out;
   }
 
+  /* ── [2026.12.29.4] 매도 필요경비 자동 추정 (취득가 확인 시) ─────────────
+     취득세(일반 4.6% · 농지 3.4% · 주택 1주택 1.1~3.5%) + 매수 중개보수(상한요금+VAT) + 등기비(법무사비 ~0.2%) */
+  function estimateSellExpense(acqPriceMan, D) {
+    var priceMan = Math.max(0, Number(acqPriceMan) || 0);
+    if (!(priceMan > 0)) return { ok: false, totalMan: 0, acqTaxMan: 0, brokerFeeMan: 0, legalFeeMan: 0 };
+    var D2 = D || {};
+    var kind = taxKindOf(D2.propKind, D2.jimok);
+    var acq = calcAcquisitionWon(priceMan * 10000, kind, { jimok: D2.jimok || "", houseCount: 1, adjusted: false, over85: false });
+    var acqTaxMan = Math.round(acq.totalTax / 10000);
+    var fee = calcBrokerFee({ deal: "sale", prop: brokerPropOf(D2.propKind), priceMan: priceMan });
+    var feeMan = Math.round(fee.totalWon / 10000);
+    var legalMan = Math.round(clamp(priceMan * 0.002, 30, 250));
+    return {
+      ok: true, acqTaxMan: acqTaxMan, brokerFeeMan: feeMan, legalFeeMan: legalMan,
+      acqRatePct: round2(acq.acqRate + acq.eduRate + acq.ruralRate), totalMan: acqTaxMan + feeMan + legalMan,
+    };
+  }
+
+  /* ── [2026.12.29.4] 용도별 현실 층고 — 1층(근생·상가) + 기준층 ─────────── */
+  var FLOOR_PROFILES = {
+    commercial: { first: 4.2, typical: 3.6 }, shophouse: { first: 4.2, typical: 3.3 },
+    residential: { first: 3.2, typical: 3.2 }, default: { first: 3.3, typical: 3.3 },
+  };
+  var PARAPET_H = 1.5;
+  function floorProfileFor(caseName) {
+    var nm = String(caseName || "");
+    if (/근린생활|근생|상업|업무|판매|의료|위락/.test(nm)) return { key: "commercial", first: FLOOR_PROFILES.commercial.first, typical: FLOOR_PROFILES.commercial.typical };
+    if (/상가주택/.test(nm)) return { key: "shophouse", first: FLOOR_PROFILES.shophouse.first, typical: FLOOR_PROFILES.shophouse.typical };
+    if (/다가구|오피스텔|단독주택|주택|아파트|연립/.test(nm)) return { key: "residential", first: FLOOR_PROFILES.residential.first, typical: FLOOR_PROFILES.residential.typical };
+    return { key: "default", first: FLOOR_PROFILES.default.first, typical: FLOOR_PROFILES.default.typical };
+  }
+  function firstFloorHFor(caseName, typicalH) {
+    var t = Number(typicalH) || 3.3;
+    var nm = String(caseName || "");
+    if (/근린생활|근생|상업|업무|판매|의료|위락/.test(nm)) return round2(t + 0.6);
+    if (/상가주택/.test(nm)) return round2(t + 0.9);
+    return round2(t);
+  }
+  function buildingHeight(caseName, typicalH, floors) {
+    var n = Math.max(1, Math.round(Number(floors) || 1));
+    var t = Number(typicalH) || 3.3;
+    return round1(firstFloorHFor(caseName, t) + (n - 1) * t);
+  }
+
+  /* ── [2026.12.29.4] 주차장법 시행령 별표1(시행 2026. 8. 28.) 기반 법정 주차대수 ── */
+  var PARKING_MODES = [
+    { v: "auto", l: "자동 추천" }, { v: "outdoor", l: "옥외 자주식" }, { v: "pilotis", l: "1층 필로티" },
+    { v: "underground", l: "지하주차장" }, { v: "mechanical", l: "기계식" },
+  ];
+  var PARKING_UNIT_COST = { underground: 3000, mechanical: 1800 }; /* 만원/대 참고 단가 */
+  var PARKING_STALL_W = 2.5, PARKING_STALL_D = 5.0, PARKING_STALL_AREA = 27; /* 1면당 차로 여유 포함 실무 근사 25~30㎡ */
+  function parkingModeLabel(m) {
+    for (var i = 0; i < PARKING_MODES.length; i++) if (PARKING_MODES[i].v === m) return PARKING_MODES[i].l;
+    return m || "자동 추천";
+  }
+  function parkingRuleFor(caseName) {
+    var nm = String(caseName || "");
+    if (/다가구|오피스텔|공동주택|아파트|연립|단독주택|주택/.test(nm) && !/상가주택/.test(nm)) {
+      return { key: "residential", divisor: 60, label: "다가구·공동주택·오피스텔", basis: "주택건설기준 등에 관한 규정 제27조 근사 · 전용 약 60㎡당 1대", approx: true };
+    }
+    if (/위락/.test(nm)) return { key: "amusement", divisor: 100, label: "위락시설", basis: "시설면적 100㎡당 1대" };
+    if (/숙박/.test(nm)) return { key: "neighborhood", divisor: 200, label: "근린생활시설(1·2종)·숙박", basis: "시설면적 200㎡당 1대" };
+    if (/근린생활|근생|상가주택|상가|판매|의료/.test(nm)) return { key: "neighborhood", divisor: 200, label: "근린생활시설(1·2종)·숙박", basis: "시설면적 200㎡당 1대" };
+    if (/업무|상업|사무/.test(nm)) return { key: "business", divisor: 150, label: "업무·판매·의료시설", basis: "시설면적 150㎡당 1대" };
+    return { key: "neighborhood", divisor: 200, label: "근린생활시설(1·2종)·숙박", basis: "시설면적 200㎡당 1대" };
+  }
+  function estimateParking(caseName, gfaM2) {
+    var gfa = Math.max(0, Number(gfaM2) || 0);
+    var rule = parkingRuleFor(caseName);
+    var raw = rule.key === "residential" ? (gfa * 0.7) / rule.divisor : gfa / rule.divisor;
+    var count = raw < 1 ? 0 : Math.floor(raw + 0.5);
+    return {
+      count: count, raw: round2(raw), divisor_m2: rule.divisor, key: rule.key, label: rule.label, basis: rule.basis,
+      approx: !!rule.approx, gfa_m2: round1(gfa),
+      note: "주차장법 시행령 제6조·별표1(시행 2026. 8. 28.) — 소수점 0.5 이상 올림, 1대 미만이면 0대",
+      local_note: "지자체 주차장 조례로 별표1 기준의 ±50% 범위에서 강화·완화될 수 있습니다",
+    };
+  }
+  function resolveParkingMode(mode, parking, D) {
+    var count = Math.max(0, Number(parking && parking.count) || 0);
+    var requested = mode || "auto";
+    if (requested !== "auto") return { mode: requested, reason: parkingModeLabel(requested) + " 선택", auto: false };
+    if (count <= 0) return { mode: "outdoor", reason: "법정 주차대수 0대 — 옥외 자주식", auto: true };
+    var land = Number((D && D.landAreaM2) || 0) || 0;
+    var foot = Number((D && D.maxFootprintM2) || 0) || 0;
+    if (!(foot > 0) && land > 0) foot = land * (Number((D && D.bcrPct) || 50) / 100);
+    var freeArea = Math.max(0, land - foot);
+    var outdoorCap = Math.floor(freeArea * 0.6 / PARKING_STALL_AREA);
+    if (outdoorCap >= count) return { mode: "outdoor", reason: "옥외 여유 공간으로 법정 " + count + "대 모두 배치 가능", auto: true, outdoorCap: outdoorCap };
+    var pilotisCap = Math.floor(foot / PARKING_STALL_AREA);
+    if (pilotisCap >= 1) return { mode: "pilotis", reason: "옥외 " + outdoorCap + "대만 가능 → 1층 필로티 우선(약 " + pilotisCap + "대)", auto: true, outdoorCap: outdoorCap, pilotisCap: pilotisCap };
+    if (count >= 8 || (land > 0 && land < 120)) return { mode: "underground", reason: "옥외·필로티 부족(대수 많음·협소) → 지하주차장", auto: true, outdoorCap: outdoorCap, pilotisCap: pilotisCap };
+    return { mode: "mechanical", reason: "옥외·필로티 부족 → 기계식 주차타워", auto: true, outdoorCap: outdoorCap, pilotisCap: pilotisCap };
+  }
+  function parkingPlan(D, base, inputs) {
+    inputs = inputs || {};
+    base = base || {};
+    var land = Number(D.landAreaM2 || 0) || 1;
+    var bcr = Number(base.bcrPct) || 0, far = Number(base.farPct) || 0;
+    var floors = clamp(Math.round(num(inputs.floors, base.floors)), 1, 20);
+    var footprint = round1(land * bcr / 100);
+    var gfa = Math.min(round1(footprint * floors), round1(land * far / 100));
+    if (gfa <= 0) gfa = round1(footprint * floors);
+    var park = estimateParking(base.name, gfa);
+    var resolved = resolveParkingMode(inputs.parkingMode || "auto", park, { landAreaM2: land, maxFootprintM2: footprint, bcrPct: bcr });
+    var fh = num(inputs.floorHeightM, base.floorHeightM) || base.floorHeightM || FLOOR_H;
+    var firstH = round2(firstFloorHFor(base.name, fh) + (resolved.mode === "pilotis" ? 0.6 : 0));
+    var heightM = round1(firstH + (floors - 1) * fh);
+    var costMan = 0, detail = "";
+    if (resolved.mode === "underground") {
+      var u = Math.max(0, num(inputs.underParkingUnitMan, PARKING_UNIT_COST.underground));
+      costMan = Math.round(park.count * u); detail = "지하주차장 " + park.count + "대 × " + u + "만원";
+    } else if (resolved.mode === "mechanical") {
+      var u2 = Math.max(0, num(inputs.mechParkingUnitMan, PARKING_UNIT_COST.mechanical));
+      costMan = Math.round(park.count * u2); detail = "기계식 주차 " + park.count + "대 × " + u2 + "만원";
+    } else if (resolved.mode === "pilotis") detail = "1층 필로티 주차 — 추가 시공비 없음(신축비 포함)";
+    else detail = "옥외 자주식 — 추가 시공비 없음";
+    return {
+      parking: park, resolved: resolved, mode: resolved.mode, modeLabel: parkingModeLabel(resolved.mode), requested: inputs.parkingMode || "auto",
+      floors: floors, gfaM2: gfa, footprintM2: footprint, floorHeightM: fh, firstFloorH: firstH, heightM: heightM,
+      costMan: costMan, costDetail: detail,
+      pilotisNote: resolved.mode === "pilotis" ? "1층 필로티 주차 — 거주·영업 층은 2층부터 시작하며, 필로티 주차장은 건축법 시행령 제119조에 따라 바닥면적·용적률 산정에서 제외될 수 있습니다(지자체 확인)" : "",
+    };
+  }
+
   var DeckCalc = {
-    PY: PY, FLOOR_H: FLOOR_H,
+    PY: PY, FLOOR_H: FLOOR_H, PARAPET_H: PARAPET_H, FLOOR_PROFILES: FLOOR_PROFILES,
+    floorProfileFor: floorProfileFor, firstFloorHFor: firstFloorHFor, buildingHeight: buildingHeight,
+    estimateSellExpense: estimateSellExpense,
+    PARKING_MODES: PARKING_MODES, PARKING_UNIT_COST: PARKING_UNIT_COST, PARKING_STALL_W: PARKING_STALL_W, PARKING_STALL_D: PARKING_STALL_D, PARKING_STALL_AREA: PARKING_STALL_AREA,
+    parkingModeLabel: parkingModeLabel, parkingRuleFor: parkingRuleFor, estimateParking: estimateParking,
+    resolveParkingMode: resolveParkingMode, parkingPlan: parkingPlan,
     esc: esc, num: num, round1: round1, round2: round2, clamp: clamp, comma: comma,
     fmtMan: fmtMan, fmtManWon: fmtManWon, fmtWon: fmtWon, fmtPct: fmtPct, fmtPctPlain: fmtPctPlain,
     todayIso: todayIso, isoMinusMonths: isoMinusMonths,
@@ -1185,6 +1321,7 @@
     }
     S.open = true; S.p = p; S.parcelKey = parcelKeyOf(p);
     S.step = 1; S.tab = "purpose"; S.purpose = ""; S.target = "self"; S.compareShown = false;
+    S._prevStep = null; S._planReady = false;
     S.storageId = null; S.savedAt = 0; S.inputs = {}; S.cases = null; S.D = null;
     S.preview = { busy: false, ready: false, slidesHtml: "", err: "", capture: null, pages: 0 };
     S.vault = { items: [], loading: false, err: "", onlyPnu: false, loaded: false };
@@ -1198,14 +1335,18 @@
     try { if (typeof H.ensureMortgageRates === "function") H.ensureMortgageRates(); } catch (e) {}
     try { ensureActItems(); } catch (e) {}
     var pnu = pnuOf();
-    var launching = false;
+    if (cached_plan_exists(pnu)) S._planReady = true;
     if (pnu && typeof H.ensureLandPlan === "function") {
-      var cached = null;
-      try { cached = H.getLandPlan(pnu); } catch (e) {}
-      if (!cached) { launching = true; }
-      try { H.ensureLandPlan(pnu, p); } catch (e) {}
+      /* [2026.12.29.4] LAND_PLAN 캐시 유무와 상관없이 buildD()를 즉시 1회 실행 —
+         앞 화면(매물분석)의 추정가·대지면적·건물정보·실거래가 바로 보이게 한다 */
+      var pr = null;
+      try { pr = H.ensureLandPlan(pnu, p); } catch (e) {}
+      var keyAtOpen = S.parcelKey;
+      if (pr && typeof pr.then === "function") {
+        pr.then(function () { if (S.open && S.parcelKey === keyAtOpen) { try { refreshData(); } catch (e) {} } }).catch(function () {});
+      }
     }
-    if (!launching) S.D = buildD();
+    S.D = buildD();
     /* openModal 로 #infoModal 열기 — 제목에 '사업성 분석'을 유지해 기존 따라하기 감지와 호환 */
     if (typeof H.openModal === "function") {
       H.openModal("📊 분석 · 사업성 분석 리포트 · " + (p.jibun || ""), `<div class="deck-root" id="deckRoot"><div class="deck-loading">분석 자료를 불러오는 중…</div></div>`);
@@ -1227,16 +1368,36 @@
     try { if (typeof global.appState !== "undefined") global.appState.feasibilityModalPnu = null; } catch (e) {}
   }
 
+  function cached_plan_exists(pnu) {
+    if (!pnu) return false;
+    var lp = null;
+    try { lp = (typeof H.getLandPlan === "function" ? H.getLandPlan(pnu) : null); } catch (e) {}
+    return !!lp;
+  }
+
   function refreshData() {
     if (!S.open) return;
     try { var rv = (typeof H.getRegistry === "function" ? H.getRegistry(S.p) : null); S.regSummary = rv ? (rv.summary || rv) : null; S.regOwners = ownersOfSummary(S.regSummary); } catch (e) {}
     S.D = buildD();
+    /* [2026.12.29.4] 토지이용계획이 뒤늦게 도착하면 그 전에 기본값으로 만들어진 입력 초기값을 버리고
+       실데이터(건폐율·용적률·추천층수·추천안)로 다시 초기화한다(사용자가 이미 입력한 값은 유지) */
+    if (S.D && S.D.hasPlan && !S._planReady) {
+      S._planReady = true;
+      if (!S._userEdited) { S.inputs = {}; S.cases = null; }
+      else {
+        if (S.cases) { var fresh = DeckCalc.recommendCases(S.D); S.cases = fresh; }
+        if (S.inputs.rebuild && !(S.inputs.rebuild._touched && Object.keys(S.inputs.rebuild._touched).length)) {
+          S.inputs.rebuild = DeckCalc.rebuildDefaults(S.D, S.cases);
+        }
+      }
+    }
     if (S.step === 2 && S.purpose) {
       /* 아직 초기화되지 않은 목적 입력만 채운다(사용자가 입력한 값 유지) */
-      initPurpose(S.purpose);
+      if (S.D && !S.inputs[S.purpose] && (S.D.hasPlan || S.D.planError || !pnuOf())) initPurpose(S.purpose);
       render();
     } else if (S.step === 1) {
       if (S.tab === "purpose") renderStep1Patch();
+      else renderVaultArea();
     }
   }
 
@@ -1372,7 +1533,7 @@
       S.step = 2;
     } else S.step = 1;
     destroyViewer();
-    render();
+    render(true);
     toast("보관함에서 리포트를 불러왔어요.");
   }
   function registerVaultItem(id) {
@@ -1541,6 +1702,7 @@
   var FIELD_DEFS = {
     rebuild: [
       { k: "floors", label: "층수", sub: "3D·연면적 반영", type: "num", step: 1, min: 1, max: 20 },
+      { k: "floorHeightM", label: "기준층 층고", unit: "m", sub: "1층은 용도별 자동 +", type: "num", step: 0.1, min: 2.4, max: 6 },
       { k: "months", label: "공사기간", unit: "개월", type: "num", step: 1, min: 1, max: 60 },
       { k: "demolitionMan", label: "철거비", unit: "만원", sub: "기존 건물 연면적 기준", type: "money" },
       { k: "constructionMan", label: "신축비", unit: "만원", sub: "연면적 × 평당 단가", type: "money" },
@@ -1553,6 +1715,9 @@
       { k: "saleValueMan", label: "예상 매각가", unit: "만원", sub: "완공 후 통매매", type: "money" },
       { k: "monthlyRentMan", label: "예상 월세", unit: "만원/월", sub: "완공 후 임대", type: "money" },
       { k: "depositMan", label: "예상 보증금", unit: "만원", type: "money" },
+      { k: "parkingMode", label: "주차 배치", sub: "주차장법 별표1 법정대수", type: "select", options: PARKING_MODES },
+      { k: "underParkingUnitMan", label: "지하주차 단가", unit: "만원/대", sub: "지하주차장 선택 시", type: "money" },
+      { k: "mechParkingUnitMan", label: "기계식 주차 단가", unit: "만원/대", sub: "기계식 선택 시", type: "money" },
     ],
     remodel: [
       { k: "areaPyeong", label: "리모델링 면적", unit: "평", sub: "기존 건물 연면적", type: "num", step: 0.1 },
@@ -1626,8 +1791,8 @@
     sell: [
       { k: "salePriceMan", label: "매도가", unit: "만원", sub: "기본 추정가", type: "money" },
       { k: "acqPriceMan", label: "취득가액", unit: "만원", type: "money" },
-      { k: "acqDate", label: "취득일", sub: "YYYY-MM-DD", type: "text" },
-      { k: "saleDate", label: "양도일", sub: "YYYY-MM-DD", type: "text" },
+      { k: "acqDate", label: "취득일", type: "date" },
+      { k: "saleDate", label: "양도일", type: "date" },
       { k: "expenseMan", label: "필요경비", unit: "만원", type: "money" },
       { k: "loanBalanceMan", label: "대출 잔액", unit: "만원", type: "money" },
       { k: "otherCostMan", label: "기타 비용", unit: "만원", type: "money" },
@@ -1643,9 +1808,11 @@
     var label = '<span>' + esc(f.label) + (f.unit ? ' <small>' + esc(f.unit) + '</small>' : '') + (f.sub ? ' <small>· ' + esc(f.sub) + '</small>' : '') + '</span>';
     var ctrl;
     if (f.type === "select") {
-      ctrl = '<select data-deck-field="' + esc(f.k) + '" data-pk="' + purpose + '">' + (f.options || []).map(function (o) {
+      ctrl = '<select data-deck-field="' + esc(f.k) + '" data-pk="' + purpose + '" data-fkind="select">' + (f.options || []).map(function (o) {
         return '<option value="' + esc(o.v) + '"' + (String(v) === String(o.v) ? " selected" : "") + '>' + esc(o.l) + '</option>';
       }).join("") + '</select>';
+    } else if (f.type === "date") {
+      ctrl = '<input type="date" data-deck-field="' + esc(f.k) + '" data-pk="' + purpose + '" data-fkind="date" value="' + esc(String(v || "").slice(0, 10)) + '">';
     } else if (f.type === "money") {
       ctrl = '<input type="text" inputmode="numeric" autocomplete="off" data-deck-field="' + esc(f.k) + '" data-pk="' + purpose + '" data-fkind="money" value="' + esc(fmtCommaInput(v)) + '">';
     } else if (f.type === "num") {
@@ -1706,12 +1873,17 @@
       { k: "③ 신축비 (" + r.floors + "층 · " + r.gfaPyeong + "평)", v: fmtMan(r.constructionMan) + "원" },
       { k: "④ 설계·인허가 + 예비비", v: fmtMan(r.designMan + r.contingencyMan) + "원" },
       { k: "⑤ 건설기간 이자 (" + r.months + "개월)", v: fmtMan(r.interestMan) + "원" },
-      { k: "총 사업비 (①~⑤)", v: fmtMan(r.totalProjectCostMan) + "원", cls: "total" },
+      { k: "⑥ 주차 — " + r.parking.modeLabel + " (법정 " + r.parking.parking.count + "대)", v: fmtMan(r.parkingCostMan) + "원", cls: r.parkingCostMan > 0 ? "" : "" },
+      { k: "총 사업비 (①~⑥)", v: fmtMan(r.totalProjectCostMan) + "원", cls: "total" },
       { k: "대출 합계 (토지 " + fmtMan(r.landLoanMan) + " + 건축 " + fmtMan(r.bldLoanMan) + ")", v: fmtMan(r.loanTotalMan) + "원" },
       { k: "자기자본 (총사업비 − 대출)", v: fmtMan(r.equityMan) + "원" },
       { k: "완공 후 연 매출/임대료", v: fmtMan(r.annualRentMan) + "원" },
       { k: "회수기간 (총사업비 ÷ 연임대료)", v: r.paybackYears != null ? r.paybackYears + "년" : "-" },
-    ]) + '</div>';
+    ]) +
+      '<div class="deck-note" id="deckParkingNote">※ 주차장법 시행령 [별표 1](시행 2026. 8. 28.) — ' + esc(r.parking.parking.label) + " " + esc(r.parking.parking.basis) + ' → 법정 <b>' + r.parking.parking.count + '대</b> (' + esc(r.parking.modeLabel) + ' · ' + esc(r.parking.resolved.reason) + ')' +
+      (r.parking.parking.approx ? " · 주거 유형은 전용률 70% 기준 참고치" : "") + '<br>' + esc(r.parking.parking.local_note) +
+      (r.parking.pilotisNote ? '<br>' + esc(r.parking.pilotisNote) : '') + '</div>' +
+      '</div>';
     return kpi + detail;
   }
   function rebuildCasesTable() {
@@ -1848,12 +2020,15 @@
       { k: "매도가", v: fmtMan(r.salePriceMan) + "원" },
       { k: "취득가액 (" + (r.acqAssumed ? "가정" : r.acqDate || "") + ")", v: fmtMan(r.acqPriceMan) + "원" },
       { k: "양도차익", v: fmtMan(r.gainMan) + "원" },
+      { k: (r.expenseAuto ? "필요경비 (추정 자동)" : "필요경비"), v: "−" + fmtMan(r.expenseMan) + "원" },
       { k: "양도소득세 + 지방소득세", v: "−" + fmtMan(r.transferTaxMan) + "원" },
       { k: "중개보수 (VAT 포함)", v: "−" + fmtMan(r.brokerFeeMan) + "원" },
       { k: "대출 상환", v: "−" + fmtMan(r.loanBalanceMan) + "원" },
       { k: "기타 비용", v: "−" + fmtMan(r.otherCostMan) + "원" },
       { k: "실수령 현금", v: fmtMan(r.netCashMan) + "원", cls: "total acc" },
-    ]) + '<div class="deck-note">※ 매도가·취득가액·취득일을 바꾸면 양도세와 실수령 현금이 바로 다시 계산됩니다.</div></div>';
+    ]) +
+      (r.expenseAuto && r.expenseDetail ? '<div class="deck-note" id="deckSellExpenseNote">※ 취득가 기준 추정 필요경비(취득세·중개보수·등기비) 자동 반영 — 취득세 ' + fmtMan(r.expenseDetail.acqTaxMan) + '원(약 ' + r.expenseDetail.acqRatePct + '%) · 매수 중개보수 ' + fmtMan(r.expenseDetail.brokerFeeMan) + '원 · 등기비 ' + fmtMan(r.expenseDetail.legalFeeMan) + '원 · 실제 영수증 금액으로 수정 가능</div>' : '') +
+      '<div class="deck-note">※ 매도가·취득가액·취득일을 바꾸면 양도세와 실수령 현금이 바로 다시 계산됩니다.</div></div>';
     return kpi + detail;
   }
   var OUT_FN = { rebuild: outRebuild, remodel: outRemodel, buyhold: outBuyhold, flip: outFlip, live: outLive, startup: outStartup, sell: outSell };
@@ -1864,9 +2039,22 @@
     var purpose = S.purpose;
     var D = S.D;
     var planLoading = !!(D && !D.hasPlan && pnuOf() && !D.planError && (typeof H.isLandPlanLoading === "function" ? H.isLandPlanLoading(pnuOf()) : true));
-    if (!D || planLoading) {
+    if (!D) {
       return '<div class="deck-step" data-deck-step="2">' + parcelTopline() + stepbarHtml(2) +
-        '<div class="deck-loading">' + (D && D.planError ? '토지이용계획 상세를 불러오지 못했어요: ' + esc(D.planError) + '<br>입력값을 직접 채워 계속 진행할 수 있습니다.' : '토지이용계획(건폐율·용적률·신축비·임대시세)을 불러와 목적별 초기값을 채우는 중…') + '</div></div>';
+        '<div class="deck-loading">토지이용계획(건폐율·용적률·신축비·임대시세)을 불러와 목적별 초기값을 채우는 중…</div></div>';
+    }
+    if (planLoading) {
+      /* [2026.12.29.4] LAND_PLAN 도착 전에도 앞 화면의 추정가·대지면적·건물·실거래는 먼저 보여 주고,
+         가짜 3층(용도지역 미확인 폴백)이 뜨지 않게 토지이용계획 로딩 배지를 표시한다 */
+      var bits = [];
+      if (D.estTotalMan > 0) bits.push("추정가 " + fmtMan(D.estTotalMan) + "원");
+      if (D.landAreaM2 > 0) bits.push("대지 " + comma(D.landAreaM2) + "㎡(" + D.landAreaPyeong + "평)");
+      if (D.bld && D.bld.exists) bits.push("건축물 " + (D.bld.mainPurps || "건축물") + " · " + D.bld.grndFlr + "층");
+      if (D.tradeCount > 0) bits.push("실거래 " + D.tradeCount + "건");
+      return '<div class="deck-step" data-deck-step="2">' + parcelTopline() + stepbarHtml(2) +
+        '<div class="deck-panel" id="deckPlanLoadingCard"><h4>⏳ 토지이용계획 불러오는 중… <span class="deck-badge blue" id="deckPlanLoadingBadge">용도지역 · 건폐율 · 용적률 확인 중</span></h4>' +
+        '<div class="deck-note" style="font-size:11.5px;">' + (bits.length ? esc(bits.join(" · ")) : "필지 정보를 불러오는 중입니다") + '</div>' +
+        '<div class="deck-note">토지이용계획(용도지역·조례 상한)이 도착하면 추천 층수·건폐율·용적률·사업비를 실제 값으로 다시 계산합니다.</div></div></div>';
     }
     var defs = FIELD_DEFS[purpose] || [];
     var P = PURPOSE_MAP[purpose] || { icon: "📊", nm: purpose };
@@ -1876,7 +2064,10 @@
       '<div class="deck-p2-badges"><span class="deck-badge blue">👥 ' + esc(targetName(S.target)) + '</span>' +
       (S.target === "cobroker" ? '<span class="deck-badge amber">🔒 공동중개 마스킹</span>' : '') +
       '<span class="deck-badge green">✓ 실데이터 자동 채움</span></div></div>';
-    var html = '<div class="deck-step" data-deck-step="2">' + head;
+    var planFallbackNote = (!D.hasPlan && D.planError)
+      ? '<div class="deck-note warn" id="deckPlanFallbackNote">※ 토지이용계획 상세를 불러오지 못했어요: ' + esc(D.planError) + ' — 용도지역 ' + esc(D.zone || "미확인") + ' 기본 상한(건폐율 ' + (D.bcrPct || 50) + '% · 용적률 ' + (D.farPct || 200) + '%)으로 계산합니다. 입력값을 직접 수정해 계속 진행할 수 있습니다.</div>'
+      : ((!D.hasPlan && !pnuOf()) ? '<div class="deck-note warn" id="deckPlanFallbackNote">※ 필지번호(PNU)가 없어 토지이용계획 없이 용도지역 기본 상한으로 계산합니다.</div>' : '');
+    var html = '<div class="deck-step" data-deck-step="2">' + head + planFallbackNote;
     if (purpose === "rebuild") {
       var cases = S.cases || DeckCalc.recommendCases(D);
       S.cases = cases;
@@ -1894,7 +2085,8 @@
         '<div data-deck-out="rebuildCases" style="margin-top:10px;">' + rebuildCasesTable() + '</div>';
     } else {
       html += '<div class="deck-p2-grid"><div class="deck-col-left"><div class="deck-panel"><h4>✏️ 입력값 <small>실데이터 자동 초기값 · 바꾸면 즉시 재계산</small></h4>' + fieldsHtml(purpose, defs) + '</div>' +
-        (purpose === "sell" && S.inputs.sell && S.inputs.sell.acqAssumed ? '<div class="deck-note warn">※ 등기부 취득가액이 없어 취득가액을 추정가의 70%, 취득일을 5년 전으로 가정했습니다. 실제 값으로 바꿔 주세요.</div>' : '') +
+        (purpose === "sell" && S.inputs.sell ? '<div class="deck-note warn" id="deckSellAssumedNote"' + (S.inputs.sell.acqAssumed ? '' : ' style="display:none"') + '>※ 등기부 취득가액이 없어 취득가액을 추정가의 70%, 취득일을 5년 전으로 가정했습니다. 실제 값으로 바꾸면 필요경비도 자동으로 다시 계산됩니다.</div>' : '') +
+        (purpose === "sell" ? '<div class="deck-note" id="deckSellExpenseAutoNote"' + (S.inputs.sell && S.inputs.sell.expenseAuto ? '' : ' style="display:none"') + '>※ 취득가 기준 추정 필요경비(취득세·중개보수·등기비) 자동 반영 · 실제 영수증 금액으로 수정 가능</div>' : '') +
         '</div><div class="deck-col-right"><div data-deck-out="' + esc(purpose) + '">' + outHtml(purpose) + '</div></div></div>';
     }
     html += '</div>';
@@ -1909,6 +2101,12 @@
     if (!purpose || !S.D) return;
     var host = document.querySelector('[data-deck-out="' + purpose + '"]');
     if (host) host.innerHTML = outHtml(purpose);
+    if (purpose === "sell" && S.inputs.sell) {
+      var an = document.getElementById("deckSellAssumedNote");
+      if (an) an.style.display = S.inputs.sell.acqAssumed ? "" : "none";
+      var en = document.getElementById("deckSellExpenseAutoNote");
+      if (en) en.style.display = S.inputs.sell.expenseAuto ? "" : "none";
+    }
     if (purpose === "rebuild") {
       var host2 = document.querySelector('[data-deck-out="rebuildCases"]');
       if (host2) host2.innerHTML = rebuildCasesTable();
@@ -1941,11 +2139,17 @@
     var bar = document.getElementById("deckBar");
     if (bar) bar.innerHTML = renderBarHtml();
   }
-  function render() {
+  function render(forceTop) {
     if (!S.open) return;
     var root = document.getElementById("deckRoot");
     if (!root) root = document.getElementById("modalContent");
     if (!root) return;
+    /* [2026.12.29.4] 같은 단계 내 재렌더(목적·대상자·대안 탭·입력 변경)에서는 스크롤 위치를 그대로 유지,
+       실제 단계 전환(goStep2·back1·back2·report·보관함 탭 전환)에서만 맨 위로 이동 */
+    var oldScr = document.getElementById("deckScroll");
+    var prevScroll = oldScr ? oldScr.scrollTop : 0;
+    var prevStep = S._prevStep;
+    var sameStep = (prevStep === S.step);
     var inner;
     if (S.step === 1) inner = renderStep1();
     else if (S.step === 2) inner = renderStep2();
@@ -1959,10 +2163,12 @@
     if (S.step === 2 && S.purpose === "rebuild") {
       try { initViewer(); } catch (e) { show3dFallbackNote(e); }
     }
-    if (S.step === 3) {
-      var sc = document.getElementById("deckScroll"); if (sc) sc.scrollTop = 0;
+    var scr = document.getElementById("deckScroll");
+    if (scr) {
+      if (forceTop === true || !sameStep || S.step === 3) scr.scrollTop = 0;
+      else scr.scrollTop = prevScroll;
     }
-    var scr = document.getElementById("deckScroll"); if (scr && S.step !== 3) scr.scrollTop = 0;
+    S._prevStep = S.step;
   }
 
   /* ── 1단계·공통 클릭/입력 위임 ── */
@@ -1978,16 +2184,20 @@
       var tabBtn = t.closest("[data-deck-tab]");
       if (tabBtn) {
         var tb = tabBtn.dataset.deckTab;
-        if (tb === "vault" && S.step === 1) { S.tab = "vault"; render(); return; }
-        if (tb === "purpose" && S.step === 1) { S.tab = "purpose"; render(); return; }
+        if (S.step === 1) {
+          if (S.tab !== tb) { S.tab = tb; render(true); }
+          else if (tb === "vault") render(true);
+          if (tb === "vault") return;
+          if (tb === "purpose") return;
+        }
       }
       var pBtn = t.closest("[data-deck-purpose]");
       if (pBtn) {
         var pk = pBtn.dataset.deckPurpose;
         S.purpose = pk;
         S.compareShown = pk === "compare";
-        S.step = 1; S.tab = "purpose"; S.preview = { busy: false, ready: false, slidesHtml: "", err: "", capture: null, pages: 0 };
-        render();
+        if (S.step !== 1 || S.tab !== "purpose") { S.step = 1; S.tab = "purpose"; render(true); }
+        else render();
         if (pk === "compare") {
           var cw = document.getElementById("deckCompareWrap");
           if (cw && cw.scrollIntoView) { try { cw.scrollIntoView({ block: "nearest" }); } catch (er) {} }
@@ -2006,7 +2216,7 @@
         else toast("목적을 먼저 선택해 주세요.");
         return;
       }
-      if (t.closest("[data-deck-back1]")) { S.step = 1; S.tab = "purpose"; destroyViewer(); S.preview = { busy: false, ready: false, slidesHtml: "", err: "", capture: null, pages: 0 }; render(); return; }
+      if (t.closest("[data-deck-back1]")) { S.step = 1; S.tab = "purpose"; destroyViewer(); S.preview = { busy: false, ready: false, slidesHtml: "", err: "", capture: null, pages: 0 }; render(true); return; }
       if (t.closest("[data-deck-back2]")) { goStep2(S.purpose); return; }
       if (t.closest("[data-deck-store]")) { storeTemp(); return; }
       if (t.closest("[data-deck-report]")) { buildPreviewAndShow(); return; }
@@ -2019,6 +2229,7 @@
       var pk = el.dataset.pk; var k = el.dataset.deckField; var kind = el.dataset.fkind;
       if (!pk || !k) return;
       if (!S.inputs[pk]) S.inputs[pk] = {};
+      S._userEdited = true;
       var val = el.value;
       if (kind === "money") {
         var digits = String(val).replace(/[^0-9]/g, "");
@@ -2112,6 +2323,20 @@
         /* interiorMan 은 산출값 — 화면 입력칸은 단가×면적 */
       }
     }
+    if (pk === "sell") {
+      /* [2026.12.29.4] 취득가 확인(!acqAssumed) 시 필요경비(취득세·중개보수·등기비) 자동 추정,
+         사용자가 필요경비를 직접 수정하면 덮어쓰지 않는다. 취득가 미확인(가정치)이면 0원 유지 */
+      if (k === "acqPriceMan") {
+        if (ins.acqAssumed && Number(ins.acqPriceMan) > 0) ins.acqAssumed = false;
+        if (!ins.acqAssumed && !touched.expenseMan) {
+          var ex = DeckCalc.estimateSellExpense(Number(ins.acqPriceMan) || 0, S.D);
+          ins.expenseMan = ex.totalMan; ins.expenseAuto = ex.ok; ins.expenseDetail = ex;
+          setFieldValue("sell", "expenseMan", ins.expenseMan);
+        }
+      } else if (k === "expenseMan") {
+        ins.expenseAuto = false;
+      }
+    }
   }
   function setFieldValue(pk, k, v) {
     var el = document.querySelector('[data-deck-field="' + k + '"]');
@@ -2130,6 +2355,10 @@
     def.demolitionMan = c.demolitionMan; def.constructionMan = c.constructionMan;
     def.months = c.periodMonths; def.landLoanMan = c.landLoanMan; def.bldLoanMan = c.bldLoanMan;
     def.saleValueMan = c.saleValueMan; def.monthlyRentMan = c.monthlyRentMan; def.depositMan = c.depositMan;
+    def.floorHeightM = c.floorHeightM;
+    if (prev.parkingMode) def.parkingMode = prev.parkingMode;
+    if (prev.underParkingUnitMan != null) def.underParkingUnitMan = prev.underParkingUnitMan;
+    if (prev.mechParkingUnitMan != null) def.mechParkingUnitMan = prev.mechParkingUnitMan;
     def.setbackOn = prev.setbackOn !== false;
     def._touched = {};
     S.inputs.rebuild = def;
@@ -2138,11 +2367,11 @@
   }
   function goStep2(purpose) {
     if (!purpose) return;
-    S.purpose = purpose; S.step = 2;
+    S.purpose = purpose; S.step = 2; S.tab = "purpose";
     S.preview = { busy: false, ready: false, slidesHtml: "", err: "", capture: null, pages: 0 };
-    if (S.D) initPurpose(purpose);
+    if (S.D && (S.D.hasPlan || S.D.planError || !pnuOf())) initPurpose(purpose);
     destroyViewer();
-    render();
+    render(true);
   }
 
   /* ══════════════════════════ 3D 신축 매스 뷰어 ══════════════════════════ */
@@ -2167,6 +2396,7 @@
           '<span class="deck-3d-chip" id="deck3dChipSource">주변 건물 불러오는 중…</span>' +
           '<span class="deck-3d-chip gold" id="deck3dChipSetback" style="display:none;"></span>' +
           '<span class="deck-3d-chip red" id="deck3dChipCut" style="display:none;"></span>' +
+          '<span class="deck-3d-chip acc" id="deck3dChipParking" style="display:none;"></span>' +
         '</div>' +
         '<span class="deck-3d-hint">드래그 회전 · 휠/핀치 줌 · 두 손가락 회전</span>' +
       '</div>' +
@@ -2186,7 +2416,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2026.12.29.3";
+      s.src = "/vendor/three.min.js?v=2026.12.29.4";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
@@ -2278,11 +2508,14 @@
   }
 
   function rebuildSlabPolys(D, base, inputs) {
-    /* 대상 필지 신축 건물의 층별 슬라브 폴리곤(로컬 m) — 건폐율×층수 + 일조권 사선제한 */
+    /* 대상 필지 신축 건물의 층별 슬라브 폴리곤(로컬 m) — 건폐율×층수 + 일조권 사선제한
+       [2026.12.29.4] 용도별 현실 층고(1층 4.2m + 기준층 3.6m 등) · 1층 필로티 +0.6m · 층별 실제 높이 반영 */
     var page = S.viewer && S.viewer.geom;
-    if (!page) return { slabs: [], removed: 0, setbackApplies: false };
-    var floors = Math.max(1, Math.min(20, Math.round(Number(inputs.floors) || base.floors || 1)));
-    var fh = Number(inputs.floorHeightM) || DeckCalc.FLOOR_H;
+    if (!page) return { slabs: [], removed: 0, setbackApplies: false, totalH: 0, parking: null };
+    var pp = DeckCalc.parkingPlan(D, base, inputs || {});
+    var floors = pp.floors;
+    var fh = pp.floorHeightM, firstH = pp.firstFloorH;
+    var mode = pp.mode;
     var targetArea = Number(base.footprintM2 || (D.maxFootprintM2 || 0)) || 0;
     var parcel = page.parcelPoly;
     var northY = page.northY;
@@ -2305,8 +2538,11 @@
     var slabs = [], removed = 0;
     var footNorth = Math.max.apply(null, foot.map(function (p) { return p[1]; }));
     var gap = Math.max(0, northY - footNorth);
+    var z = 0;
     for (var i = 0; i < floors; i++) {
-      var hTop = (i + 1) * fh;
+      var h = i === 0 ? firstH : fh;
+      var z0 = z, hTop = z + h;
+      z = hTop;
       var poly = foot;
       if (applySetback) {
         var req = DeckCalc.setbackRequired(hTop, D.zone).required_m;
@@ -2314,10 +2550,172 @@
         poly = clipPolyNorth(foot, maxAllowedY);
         if (poly.length < 3 || polyArea(poly) < 0.5) { removed += 1; continue; }
       }
-      slabs.push({ index: i, z0: i * fh, z1: hTop, poly: poly });
+      slabs.push({ index: i, z0: z0, z1: hTop, poly: poly, height: h, setback: applySetback });
     }
-    return { slabs: slabs, removed: removed, setbackApplies: DeckCalc.zoneAppliesSetback(D.zone), gap: gap };
+    return {
+      slabs: slabs, removed: removed, setbackApplies: DeckCalc.zoneAppliesSetback(D.zone), gap: gap,
+      foot: foot, parcelPoly: parcel, totalH: z, floorHeightM: fh, firstFloorH: firstH,
+      mode: mode, pilotis: mode === "pilotis", parking: pp,
+    };
   }
+
+  /* ── [2026.12.29.4] 주차면 배치 기하 (로컬 m) — 옥외/필로티/지하/기계식 ── */
+  function pointInPoly(x, y, poly) {
+    var inside = false;
+    for (var i = 0, j = (poly || []).length - 1; i < (poly || []).length; j = i++) {
+      var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  function rectCorners(cx, cy, ang, w, d) {
+    var c = Math.cos(ang), s = Math.sin(ang), hw = w / 2, hd = d / 2;
+    return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(function (p) { return [cx + p[0] * c - p[1] * s, cy + p[0] * s + p[1] * c]; });
+  }
+  function rectHitsPoly(cx, cy, ang, w, d, poly) {
+    var cs = rectCorners(cx, cy, ang, w, d);
+    for (var i = 0; i < cs.length; i++) if (pointInPoly(cs[i][0], cs[i][1], poly)) return true;
+    var c = Math.cos(-ang), s = Math.sin(-ang);
+    for (var j = 0; j < (poly || []).length; j++) {
+      var dx = poly[j][0] - cx, dy = poly[j][1] - cy;
+      var lx = dx * c - dy * s, ly = dx * s + dy * c;
+      if (Math.abs(lx) <= w / 2 && Math.abs(ly) <= d / 2) return true;
+    }
+    return false;
+  }
+  function polyBBox(poly) {
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    (poly || []).forEach(function (p) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
+    return { minX: minX, maxX: maxX, minY: minY, maxY: maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY };
+  }
+  function stallsInside(areaPoly, blockedPoly, ang, maxCount) {
+    var bb = polyBBox(areaPoly);
+    var W = PARKING_W(), D = PARKING_D();
+    var pitchV = W + 0.15, pitchU = D + 5.6;
+    var candidates = [];
+    var nx = Math.max(1, Math.floor(bb.w / pitchV) + 2), ny = Math.max(1, Math.floor(bb.h / pitchU) + 2);
+    for (var oy = 0; oy < 2; oy++) {
+      for (var i = -1; i <= Math.max(nx, ny) + 1; i++) {
+        for (var j = -1; j <= Math.max(nx, ny) + 1; j++) {
+          var cx = bb.minX + i * pitchV + W / 2 + (oy ? pitchU / 2 : 0);
+          var cy = bb.minY + j * pitchU + D / 2 + (oy ? pitchV / 2 : 0);
+          if (cx < bb.minX - 0.01 || cx > bb.maxX + 0.01 || cy < bb.minY - 0.01 || cy > bb.maxY + 0.01) continue;
+          var cs = rectCorners(cx, cy, ang, W, D);
+          var ok = true;
+          for (var k = 0; k < 4; k++) if (!pointInPoly(cs[k][0], cs[k][1], areaPoly)) { ok = false; break; }
+          if (!ok) continue;
+          if (blockedPoly && rectHitsPoly(cx, cy, ang, W, D, blockedPoly)) continue;
+          candidates.push({ cx: cx, cy: cy, ang: ang, w: W, d: D });
+          if (candidates.length > 220) break;
+        }
+        if (candidates.length > 220) break;
+      }
+      if (candidates.length > 220) break;
+    }
+    var accepted = [];
+    for (var c = 0; c < candidates.length && accepted.length < maxCount; c++) {
+      var cd = candidates[c];
+      var hit = false;
+      for (var a = 0; a < accepted.length; a++) {
+        var ac = accepted[a];
+        if (Math.abs(cd.cx - ac.cx) < (W + 0.1) && Math.abs(cd.cy - ac.cy) < (D + 0.1) && cd.ang === ac.ang) { hit = true; break; }
+      }
+      if (!hit) accepted.push(cd);
+    }
+    return accepted;
+  }
+  function PARKING_W() { return DeckCalc.PARKING_STALL_W; }
+  function PARKING_D() { return DeckCalc.PARKING_STALL_D; }
+  function layoutParking(V, res) {
+    /* 옥외/필로티 주차면 좌표 + 지하 램프 + 기계식 타워 — 3D·2D 공통 */
+    var out = { stalls: [], ramp: null, tower: null, columns: [], mode: res.mode, required: res.parking ? res.parking.parking.count : 0 };
+    if (!V.geom || !res.foot) return out;
+    var parcel = res.parcelPoly || V.geom.parcelPoly;
+    var foot = res.foot;
+    var cen = polyCentroid(parcel);
+    /* 전면(도로 방향): 가장 가까운 도로의 방향 벡터 */
+    var front = [0, -1];
+    var bestD = Infinity;
+    var roadGeoms = (V.geom.roads || []).concat(V.geom.roadLines || []);
+    roadGeoms.forEach(function (rd) {
+      var pts = rd.kind === "polygon" ? rd.ring : rd.path;
+      if (!pts || !pts.length) return;
+      var c = polyCentroid(pts);
+      var d = Math.hypot(c[0] - cen[0], c[1] - cen[1]);
+      if (d < bestD) { bestD = d; front = [c[0] - cen[0], c[1] - cen[1]]; }
+    });
+    var fl = Math.hypot(front[0], front[1]) || 1;
+    front = [front[0] / fl, front[1] / fl];
+    var ang = Math.atan2(front[1], front[0]);
+    res.front = front;
+    if (res.mode === "outdoor") {
+      var a1 = stallsInside(parcel, foot, ang, out.required);
+      var a2 = stallsInside(parcel, foot, ang + Math.PI / 2, out.required);
+      out.stalls = a1.length >= a2.length ? a1 : a2;
+      out.capacity = out.stalls.length;
+    } else if (res.mode === "pilotis") {
+      /* 1층 필로티 바닥 — 건물 발자국 안(안쪽으로 0.4m 축소) 주차면 + 구조 기둥 */
+      var fc = polyCentroid(foot);
+      var inner = scalePoly(foot, fc, 0.94);
+      var p1 = stallsInside(inner, null, ang, out.required);
+      var p2 = stallsInside(inner, null, ang + Math.PI / 2, out.required);
+      out.stalls = p1.length >= p2.length ? p1 : p2;
+      out.capacity = out.stalls.length;
+      var colPoly = scalePoly(foot, fc, 0.96);
+      out.columns = colPoly.map(function (p) { return [p[0], p[1]]; });
+      if (colPoly.length <= 4) {
+        for (var i = 0; i < colPoly.length; i++) {
+          var a = colPoly[i], b = colPoly[(i + 1) % colPoly.length];
+          out.columns.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+        }
+      }
+    } else if (res.mode === "underground") {
+      /* 진출입 램프 입구 — 필지 전면 경계 안쪽 */
+      var base = parcel.map(function (p) { return p[0] * front[0] + p[1] * front[1]; });
+      var frontEdge = Math.max.apply(null, base);
+      var cbase = cen[0] * front[0] + cen[1] * front[1];
+      var perp = [-front[1], front[0]];
+      var placed = null;
+      [0, 4.5, -4.5, 9, -9].forEach(function (off) {
+        if (placed) return;
+        var proj = frontEdge - 5.2;
+        var cx = front[0] * proj + perp[0] * (cen[0] * perp[0] + cen[1] * perp[1] + off);
+        var cy = front[1] * proj + perp[1] * (cen[0] * perp[0] + cen[1] * perp[1] + off);
+        var cs = rectCorners(cx, cy, ang, 3.2, 6.0);
+        var ok = true;
+        for (var k = 0; k < 4; k++) if (!pointInPoly(cs[k][0], cs[k][1], parcel)) { ok = false; break; }
+        if (ok && !rectHitsPoly(cx, cy, ang, 3.2, 6.0, foot)) placed = { cx: cx, cy: cy, ang: ang, w: 3.2, d: 6.0 };
+      });
+      if (!placed) {
+        var proj2 = frontEdge - 4.5;
+        placed = { cx: front[0] * proj2, cy: front[1] * proj2, ang: ang, w: 3.2, d: 6.0 };
+      }
+      out.ramp = placed;
+    } else if (res.mode === "mechanical") {
+      /* 기계식 주차타워 — 건물 측면 빈 자리 또는 건물 접합 */
+      var placedT = null;
+      [18, -18, 9, -9, 27, -27, 36, -36].forEach(function (deg) {
+        if (placedT) return;
+        var a2 = ang + deg * Math.PI / 180;
+        var cx2 = fc2x(foot, 0) + Math.cos(a2) * (Math.sqrt(polyArea(foot)) * 0.5 + 3.2);
+        var cy2 = fc2y(foot, 0) + Math.sin(a2) * (Math.sqrt(polyArea(foot)) * 0.5 + 3.2);
+        var cs2 = rectCorners(cx2, cy2, ang, 5.5, 5.5);
+        var ok2 = true;
+        for (var k2 = 0; k2 < 4; k2++) if (!pointInPoly(cs2[k2][0], cs2[k2][1], parcel)) { ok2 = false; break; }
+        if (ok2 && !rectHitsPoly(cx2, cy2, ang, 5.5, 5.5, foot)) placedT = { cx: cx2, cy: cy2, ang: ang };
+      });
+      if (!placedT) {
+        var fcx = polyCentroid(foot)[0], fcy = polyCentroid(foot)[1];
+        var fx = fcx + Math.cos(ang) * (Math.sqrt(polyArea(foot)) * 0.5 + 2.0), fy = fcy + Math.sin(ang) * (Math.sqrt(polyArea(foot)) * 0.5 + 2.0);
+        placedT = { cx: fx, cy: fy, ang: ang };
+      }
+      var levels = Math.max(2, Math.ceil(out.required / 2));
+      out.tower = { cx: placedT.cx, cy: placedT.cy, ang: placedT.ang, size: 5.5, levels: levels, h: levels * 2.2 };
+    }
+    return out;
+  }
+  function fc2x(poly) { return polyCentroid(poly)[0]; }
+  function fc2y(poly) { return polyCentroid(poly)[1]; }
 
   function destroyViewer() {
     if (S.viewer && typeof S.viewer.destroy === "function") { try { S.viewer.destroy(); } catch (e) {} }
@@ -2431,7 +2829,14 @@
         }
       });
       var roadCount = ((data && data.roads) || []).length;
-      V.geom = { parcelPoly: parcelLocal, northY: northY, buildings: blds, roads: roadsLocal };
+      /* [2026.12.29.4] LT_L_SPRD 중심선 별도 목록 — 중앙 점선·도로명 라벨용 */
+      var roadLinesLocal = [];
+      ((data && data.road_lines) || []).forEach(function (ln, li) {
+        if (!ln || !Array.isArray(ln.path)) return;
+        var pathLoc2 = ringToLocal(ln.path, V.center[0], V.center[1]);
+        if (pathLoc2.length >= 2) roadLinesLocal.push({ kind: "line", path: pathLoc2, width: Math.max(2, Math.min(30, Number(ln.width_m) || 7)), name: ln.name || "", id: ln.id || ("roadline-" + li) });
+      });
+      V.geom = { parcelPoly: parcelLocal, northY: northY, buildings: blds, roads: roadsLocal, roadLines: roadLinesLocal };
       /* UI 칩·안내 */
       var chipSrc = document.getElementById("deck3dChipSource");
       var note = document.getElementById("deck3dNote");
@@ -2504,11 +2909,9 @@
       if (cutChip) {
         var cutAny = false, maxCut = 0;
         if (applies && on) {
-          var fhN = Number(V.inputs.floorHeightM) || DeckCalc.FLOOR_H;
-          var flN = Math.max(1, Math.round(Number(V.inputs.floors) || base.floors || 1));
           var gapN = Number(res.gap != null ? res.gap : 1.5);
-          for (var fi = 0; fi < flN; fi++) {
-            var reqN = DeckCalc.setbackRequired((fi + 1) * fhN, D.zone).required_m;
+          for (var fi = 0; fi < (res.slabs || []).length; fi++) {
+            var reqN = DeckCalc.setbackRequired(res.slabs[fi].height ? res.slabs[fi].z1 : (fi + 1) * (res.floorHeightM || DeckCalc.FLOOR_H), D.zone).required_m;
             if (reqN > gapN + 0.01) { cutAny = true; maxCut = Math.max(maxCut, reqN - gapN); }
           }
         }
@@ -2516,6 +2919,13 @@
           cutChip.style.display = "";
           cutChip.textContent = res.removed > 0 ? ("상부 " + res.removed + "개 층 사선제한으로 제외") : ("사선제한으로 상부 층 매스 깎임 (최대 " + (Math.round(maxCut * 10) / 10) + "m)");
         } else cutChip.style.display = "none";
+      }
+      /* [2026.12.29.4] 주차 법정 대수·배치 칩 */
+      var parkChip = document.getElementById("deck3dChipParking");
+      if (parkChip && res.parking) {
+        parkChip.style.display = "";
+        parkChip.textContent = "법정 주차 " + res.parking.parking.count + "대 · " + res.parking.modeLabel + (res.parking.costMan > 0 ? " (+" + fmtMan(res.parking.costMan) + "원)" : "");
+        parkChip.className = "deck-3d-chip acc";
       }
       return res;
     }
@@ -2542,16 +2952,20 @@
       sun.shadow.camera.near = 1; sun.shadow.camera.far = 260;
       sun.shadow.bias = -0.0008;
       scene.add(sun); scene.add(sun.target);
-      var ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshPhongMaterial({ color: 0xe7eef5, shininess: 0 }));
+      var groundDark = isDarkTheme();
+      var groundMat = new THREE.MeshPhongMaterial({ color: groundDark ? 0x1e293b : 0xe7eef5, shininess: 0 });
+      var ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), groundMat);
       ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true;
       scene.add(ground);
-      var grid = new THREE.GridHelper(240, 48, 0xcbd5e1, 0xdde5ee);
+      /* [2026.12.29.4] 다크모드 바닥·격자도 어두운 슬레이트 톤(#1e293b / #334155)으로 통일 */
+      var grid = new THREE.GridHelper(240, 48, groundDark ? 0x475569 : 0xcbd5e1, groundDark ? 0x334155 : 0xdde5ee);
       grid.position.y = -0.01; scene.add(grid);
       var parcelGroup = new THREE.Group(); scene.add(parcelGroup);
       var roadGroup = new THREE.Group(); scene.add(roadGroup);
       var bldGroup = new THREE.Group(); scene.add(bldGroup);
       var slabGroup = new THREE.Group(); scene.add(slabGroup);
       var cornerGroup = new THREE.Group(); scene.add(cornerGroup);
+      var parkingGroup = new THREE.Group(); scene.add(parkingGroup);
 
       /* [2026.12.29.3] 표준 오른손 좌표계 — +X = 동(East), +Y = 위(Up), -Z = 북(North), +Z = 남(South)
          (카카오맵과 동일: 정면(az=0)에서 남쪽(+Z)이 카메라, 북쪽(-Z)이 화면 앞, 오른쪽 = 동(+X)) */
@@ -2609,38 +3023,155 @@
           return sp;
         } catch (e) { return null; }
       }
+      function roundRectPath(c2, x, y, w, h, r) {
+        c2.beginPath(); c2.moveTo(x + r, y); c2.lineTo(x + w - r, y); c2.quadraticCurveTo(x + w, y, x + w, y + r);
+        c2.lineTo(x + w, y + h - r); c2.quadraticCurveTo(x + w, y + h, x + w - r, y + h); c2.lineTo(x + r, y + h);
+        c2.quadraticCurveTo(x, y + h, x, y + h - r); c2.lineTo(x, y + r); c2.quadraticCurveTo(x, y, x + r, y); c2.closePath();
+      }
+      /* [2026.12.29.4] 도로명 알약 라벨 스프라이트 — 같은 이름은 가장 긴 선 중간에 1개만 */
+      function roadLabelSprite(text, x, z) {
+        try {
+          var str = String(text || "").trim(); if (!str) return null;
+          var cv = document.createElement("canvas");
+          var c2 = cv.getContext("2d"); if (!c2) return null;
+          c2.font = "800 30px Pretendard, sans-serif";
+          var tw = Math.ceil(c2.measureText(str).width);
+          cv.width = tw + 44; cv.height = 56;
+          var g = cv.getContext("2d");
+          g.font = "800 30px Pretendard, sans-serif";
+          g.fillStyle = "rgba(15,23,42,0.88)";
+          roundRectPath(g, 2, 4, cv.width - 4, 48, 24); g.fill();
+          g.strokeStyle = "rgba(255,255,255,0.55)"; g.lineWidth = 2; roundRectPath(g, 2, 4, cv.width - 4, 48, 24); g.stroke();
+          g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle";
+          g.fillText(str, cv.width / 2, 29);
+          var tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+          var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+          var hM = 2.3, wM = hM * cv.width / cv.height;
+          sp.position.set(x, 1.7, z); sp.scale.set(wM, hM, 1); sp.renderOrder = 8;
+          return sp;
+        } catch (e) { return null; }
+      }
+      function pSprite(x, y, z, size) {
+        try {
+          var cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
+          var c2 = cv.getContext("2d"); if (!c2) return null;
+          c2.fillStyle = "rgba(37,99,235,0.94)"; c2.beginPath(); c2.arc(32, 32, 28, 0, Math.PI * 2); c2.fill();
+          c2.fillStyle = "#fff"; c2.font = "900 38px sans-serif"; c2.textAlign = "center"; c2.textBaseline = "middle"; c2.fillText("P", 32, 35);
+          var tex = new THREE.CanvasTexture(cv);
+          var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+          sp.position.set(x, y, z); sp.scale.set(size || 1.6, size || 1.6, 1); sp.renderOrder = 9;
+          return sp;
+        } catch (e) { return null; }
+      }
+      function pathLenLocal(pts) { var t = 0; for (var i = 0; i < pts.length - 1; i++) t += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); return t; }
+      function pointAlongPathLocal(path, frac) {
+        if (!path || !path.length) return [0, 0];
+        var segs = [], tot = 0;
+        for (var i = 0; i < path.length - 1; i++) { var d = Math.hypot(path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1]); segs.push(d); tot += d; }
+        if (tot <= 0) return path[0];
+        var target = tot * frac, acc = 0;
+        for (var j = 0; j < segs.length; j++) {
+          if (acc + segs[j] >= target) { var t = segs[j] > 0 ? (target - acc) / segs[j] : 0; return [path[j][0] + (path[j + 1][0] - path[j][0]) * t, path[j][1] + (path[j + 1][1] - path[j][1]) * t]; }
+          acc += segs[j];
+        }
+        return path[path.length - 1];
+      }
+      function offsetPathLocal(path, off) {
+        var out = [];
+        for (var i = 0; i < path.length; i++) {
+          var a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
+          var dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+          out.push([path[i][0] + (-dy / len) * off, path[i][1] + (dx / len) * off]);
+        }
+        return out;
+      }
+      function addRoadDashed(pts, y, col, opacity, dash, gap) {
+        var cp = pts.map(function (pt) { return new THREE.Vector3(pt[0], y, -pt[1]); });
+        var cl = new THREE.Line(new THREE.BufferGeometry().setFromPoints(cp), new THREE.LineDashedMaterial({ color: col, dashSize: dash || 1.9, gapSize: gap || 1.3, transparent: true, opacity: opacity == null ? 0.95 : opacity }));
+        try { cl.computeLineDistances(); } catch (e) {}
+        roadGroup.add(cl); return cl;
+      }
+      function addRoadSolid(pts, y, col, opacity) {
+        var cp = pts.map(function (pt) { return new THREE.Vector3(pt[0], y, -pt[1]); });
+        var ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(cp), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: opacity == null ? 1 : opacity }));
+        roadGroup.add(ln); return ln;
+      }
+      function addGroupLineSeg(group, pts2, y, col, opacity) {
+        var cp = pts2.map(function (pt) { return new THREE.Vector3(pt[0], y, -pt[1]); });
+        group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(cp), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: opacity == null ? 1 : opacity })));
+      }
+      function parapetMesh(poly, z0, h, col) {
+        try {
+          var c = polyCentroid(poly);
+          var inner = scalePoly(poly, c, 0.9).slice().reverse();
+          var sh = shapeFromPoly(poly);
+          var hole = new THREE.Path();
+          for (var i = 0; i < inner.length; i++) { if (i === 0) hole.moveTo(inner[i][0], inner[i][1]); else hole.lineTo(inner[i][0], inner[i][1]); }
+          hole.closePath();
+          sh.holes.push(hole);
+          var g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false });
+          g.rotateX(-Math.PI / 2); g.translate(0, z0, 0);
+          var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: col }));
+          m.castShadow = true; m.receiveShadow = false;
+          return m;
+        } catch (e) { return null; }
+      }
       V.rebuildGeometry = function () {
         while (parcelGroup.children.length) { var c = parcelGroup.children.pop(); if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }
         while (roadGroup.children.length) { var rc = roadGroup.children.pop(); if (rc.geometry) rc.geometry.dispose(); if (rc.material) rc.material.dispose(); }
         while (bldGroup.children.length) { var b = bldGroup.children.pop(); if (b.geometry) b.geometry.dispose(); if (b.material) b.material.dispose(); }
         while (slabGroup.children.length) { var s = slabGroup.children.pop(); if (s.geometry) s.geometry.dispose(); if (s.material) s.material.dispose(); }
         while (cornerGroup.children.length) { var q2 = cornerGroup.children.pop(); if (q2.geometry) q2.geometry.dispose(); if (q2.material) q2.material.dispose(); }
+        while (parkingGroup.children.length) { var pk0 = parkingGroup.children.pop(); if (pk0.geometry) pk0.geometry.dispose(); if (pk0.material) pk0.material.dispose(); }
         if (!V.geom) return;
-        var darkNow = isDarkTheme();
-        var roadCol = darkNow ? 0x64748b : 0x475569;
-        var roadEdgeCol = darkNow ? 0x94a3b8 : 0x334155;
-        var roadCenterCol = darkNow ? 0xcbd5e1 : 0xf8fafc;
-        /* 실제 도로 — 바닥(0.0)과 필지(0.18) 사이 */
+        var capLight = !!V._captureLight;
+        var darkNow = isDarkTheme() && !capLight;
+        var parts = { parapet: false, door: false, pilotisCols: 0, stallLines: 0, dashedLines: 0, labels: 0, roadMeshes: 0, roadPolys: 0 };
+        var roadCol = darkNow ? 0x334155 : 0x475569;
+        var roadCenterCol = darkNow ? 0xfde68a : 0xfef9c3;
+        var curbCol = darkNow ? 0xcbd5e1 : 0xe2e8f0;
+        /* 실제 도로 — 폴리곤은 매끈한 단일 톤 아스팔트 면(지적 필지 외곽선 없음) */
         (V.geom.roads || []).forEach(function (rd) {
           try {
             if (rd.kind === "polygon" && rd.ring && rd.ring.length >= 3) {
               var rg = extrude(rd.ring, 0, 0.08);
               var rm = new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ color: roadCol }));
               rm.receiveShadow = true; rm.castShadow = false;
-              roadGroup.add(rm);
-              var ep = rd.ring.concat([rd.ring[0]]).map(function (pt) { return new THREE.Vector3(pt[0], 0.09, -pt[1]); });
-              roadGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ep), new THREE.LineBasicMaterial({ color: roadEdgeCol, transparent: true, opacity: 0.55 })));
+              roadGroup.add(rm); parts.roadMeshes++; parts.roadPolys++;
             } else if (rd.kind === "line" && rd.path && rd.path.length >= 2) {
               var wg = ribbonGeometry(rd.path, rd.width || 7, 0.06);
               var wm = new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: roadCol, side: THREE.DoubleSide }));
               wm.receiveShadow = true; wm.castShadow = false;
-              roadGroup.add(wm);
-              var cp = rd.path.map(function (pt) { return new THREE.Vector3(pt[0], 0.1, -pt[1]); });
-              var cl = new THREE.Line(new THREE.BufferGeometry().setFromPoints(cp), new THREE.LineDashedMaterial({ color: roadCenterCol, dashSize: 1.6, gapSize: 1.2, transparent: true, opacity: 0.78 }));
-              try { cl.computeLineDistances(); } catch (e) {}
-              roadGroup.add(cl);
+              roadGroup.add(wm); parts.roadMeshes++;
+              var hw = Math.max(1, (rd.width || 7)) / 2 - 0.15;
+              addRoadSolid(offsetPathLocal(rd.path, hw), 0.09, curbCol, 0.55);
+              addRoadSolid(offsetPathLocal(rd.path, -hw), 0.09, curbCol, 0.55);
             }
           } catch (e) {}
+        });
+        /* LT_L_SPRD 중심선 — 중앙 점선 + 도로명 라벨(같은 이름 1개, 가장 긴 선 중간) */
+        var linesForCenter = (V.geom.roadLines && V.geom.roadLines.length) ? V.geom.roadLines : (V.geom.roads || []).filter(function (rd) { return rd.kind === "line" && rd.path; });
+        var nameBest = [];
+        linesForCenter.forEach(function (ln) {
+          try {
+            if (!(ln.path && ln.path.length >= 2)) return;
+            addRoadDashed(ln.path, 0.11, roadCenterCol, 0.95, 1.9, 1.3); parts.dashedLines++;
+            if (ln.name) {
+              var len = pathLenLocal(ln.path);
+              var hit = null;
+              for (var ni = 0; ni < nameBest.length; ni++) if (nameBest[ni].name === ln.name) hit = nameBest[ni];
+              if (!hit) nameBest.push({ name: ln.name, len: len, path: ln.path });
+              else if (len > hit.len) { hit.len = len; hit.path = ln.path; }
+            }
+          } catch (e) {}
+        });
+        var placedLabels = [];
+        nameBest.forEach(function (u) {
+          var mid = pointAlongPathLocal(u.path, 0.5);
+          for (var li = 0; li < placedLabels.length; li++) if (Math.hypot(placedLabels[li][0] - mid[0], placedLabels[li][1] - mid[1]) < 12) return;
+          placedLabels.push(mid);
+          var sp = roadLabelSprite(u.name, mid[0], -mid[1]);
+          if (sp) { roadGroup.add(sp); parts.labels++; }
         });
         /* 필지 판 */
         var parcel = V.geom.parcelPoly;
@@ -2648,11 +3179,11 @@
           var pg = extrude(parcel, 0, 0.18);
           var pm = new THREE.Mesh(pg, new THREE.MeshPhongMaterial({ color: 0xd6e4d2, shininess: 0, transparent: true, opacity: 0.96 }));
           pm.receiveShadow = true; parcelGroup.add(pm);
-          var edgeGeo = new THREE.EdgesGeometry(new THREE.BufferGeometry().setFromPoints(parcel.map(function (pt) { return new THREE.Vector3(pt[0], 0.2, -pt[1]); })));
           var lineGeo = new THREE.BufferGeometry().setFromPoints(parcel.concat([parcel[0]]).map(function (pt) { return new THREE.Vector3(pt[0], 0.22, -pt[1]); }));
           parcelGroup.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x1e3a5f })));
         }
-        /* 주변 건물 — 무광 회색 매스 */
+        /* 주변 건물 — 무광 회색 매스 + [2026.12.29.4] 가리는 앞쪽 건물만 자동 반투명(얇은 외곽선) */
+        V._bldRecs = [];
         V.geom.buildings.forEach(function (b, i) {
           if (!b.ring || b.ring.length < 3) return;
           try {
@@ -2662,21 +3193,105 @@
             var m = new THREE.Mesh(g, mat);
             m.castShadow = true; m.receiveShadow = true;
             bldGroup.add(m);
+            var edg = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: darkNow ? 0x94a3b8 : 0x475569, transparent: true, opacity: 0.6 }));
+            edg.visible = false;
+            bldGroup.add(edg);
+            var bb = polyBBox(b.ring);
+            V._bldRecs.push({ mesh: m, mat: mat, edges: edg, occ: false, bbox: { minX: bb.minX, maxX: bb.maxX, minZ: -bb.maxY, maxZ: -bb.minY, h: b.height } });
           } catch (e) {}
         });
-        /* 대상 신축 건물 — 층별 슬래브 */
+        /* 대상 신축 건물 — 층별 슬래브(1층 강조 · 층간 라인 · 옥상 파라펫 · 1층 필로티) */
         var res = V.currentSlabs();
+        V._totalH = res.totalH || 0;
+        var parkLayout = layoutParking(V, res);
+        V.parking = { required: parkLayout.required, mode: parkLayout.mode, label: res.parking ? res.parking.modeLabel : "", stalls: parkLayout.stalls.length,
+          costMan: res.parking ? res.parking.costMan : 0, capacity: parkLayout.capacity || 0, columns: parkLayout.columns.length,
+          ramp: parkLayout.ramp, tower: parkLayout.tower };
+        V._stallLayout = parkLayout;
         res.slabs.forEach(function (sl) {
           try {
+            if (res.pilotis && sl.index === 0) {
+              /* 1층 필로티 — 바닥 판 + 회색 구조 기둥(층 전체 열린 공간) */
+              var pg1 = extrude(sl.poly, 0, 0.16);
+              var pm1 = new THREE.Mesh(pg1, new THREE.MeshPhongMaterial({ color: 0x94a3b8, shininess: 0 }));
+              pm1.receiveShadow = true; slabGroup.add(pm1);
+              parkLayout.columns.forEach(function (cp) {
+                var clm = new THREE.Mesh(new THREE.BoxGeometry(0.5, sl.z1 - 0.16, 0.5), new THREE.MeshLambertMaterial({ color: darkNow ? 0x94a3b8 : 0x64748b }));
+                clm.position.set(cp[0], 0.16 + (sl.z1 - 0.16) / 2, -cp[1]);
+                clm.castShadow = true; clm.receiveShadow = true; slabGroup.add(clm);
+              });
+              slabGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(pg1), new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.6 })));
+              parts.pilotisCols = parkLayout.columns.length;
+              return;
+            }
+            var isFirst = sl.index === 0;
             var g2 = extrude(sl.poly, sl.z0 + (sl.z0 > 0 ? 0.08 : 0), sl.z1 - 0.08);
-            var mat2 = new THREE.MeshPhongMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.84, shininess: 40, emissive: 0x0b2f6b, emissiveIntensity: 0.18 });
+            var mat2 = new THREE.MeshPhongMaterial({ color: isFirst ? 0x2563eb : 0x3b82f6, transparent: true, opacity: isFirst ? 0.9 : 0.84, shininess: 40, emissive: isFirst ? 0x0b2f6b : 0x082355, emissiveIntensity: isFirst ? 0.28 : 0.16 });
             var m2 = new THREE.Mesh(g2, mat2);
             m2.castShadow = true; m2.receiveShadow = false;
             slabGroup.add(m2);
-            var ed = new THREE.LineSegments(new THREE.EdgesGeometry(g2), new THREE.LineBasicMaterial({ color: 0x1e40af, transparent: true, opacity: 0.65 }));
-            slabGroup.add(ed);
+            slabGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(g2), new THREE.LineBasicMaterial({ color: isFirst ? 0x0b2f6b : 0x1e40af, transparent: true, opacity: isFirst ? 0.9 : 0.65 })));
+            if (isFirst) {
+              try {
+                var bbF = polyBBox(sl.poly);
+                var doorW = Math.min(bbF.w * 0.5, 8), doorH = Math.min(2.6, (sl.z1 - sl.z0) * 0.62);
+                var door = new THREE.Mesh(new THREE.BoxGeometry(doorW, doorH, 0.12), new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.55 }));
+                door.position.set(bbF.cx, 0.25 + doorH / 2, -bbF.minY + 0.02);
+                slabGroup.add(door); parts.door = true;
+              } catch (e) {}
+            }
           } catch (e) {}
         });
+        /* 옥상 파라펫 — 최상부 슬래브 테두리 난간 */
+        if (res.slabs.length) {
+          try {
+            var top = res.slabs[res.slabs.length - 1];
+            var para = parapetMesh(top.poly, top.z1 - 0.02, DeckCalc.PARAPET_H, darkNow ? 0x94a3b8 : 0xcbd5e1);
+            if (para) { slabGroup.add(para); parts.parapet = true; }
+          } catch (e) {}
+        }
+        /* 주차 — 옥외/필로티 주차면 흰색 구획선 + P 마킹 / 지하 램프 / 기계식 타워 */
+        try {
+          var stallCol = darkNow ? 0xf8fafc : 0xffffff;
+          var stallY = res.mode === "pilotis" ? 0.2 : 0.22;
+          if (parkLayout.stalls.length) {
+            var lpts = [];
+            parkLayout.stalls.forEach(function (st) {
+              var cs = rectCorners(st.cx, st.cy, st.ang, st.w, st.d);
+              for (var k = 0; k < 4; k++) {
+                var a = cs[k], b2 = cs[(k + 1) % 4];
+                lpts.push(new THREE.Vector3(a[0], stallY, -a[1]), new THREE.Vector3(b2[0], stallY, -b2[1]));
+              }
+            });
+            parkingGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lpts), new THREE.LineBasicMaterial({ color: stallCol, transparent: true, opacity: 0.95 })));
+            parts.stallLines = parkLayout.stalls.length;
+            for (var pi = 0; pi < Math.min(2, parkLayout.stalls.length); pi++) {
+              var spP = pSprite(parkLayout.stalls[pi].cx, stallY + 1.1, -parkLayout.stalls[pi].cy, 1.5);
+              if (spP) parkingGroup.add(spP);
+            }
+          }
+          if (res.mode === "underground" && parkLayout.ramp) {
+            var rp = parkLayout.ramp;
+            var rc = rectCorners(rp.cx, rp.cy, rp.ang, rp.w, rp.d);
+            var rg2 = extrude(rc, 0.18, 0.28);
+            var rmesh = new THREE.Mesh(rg2, new THREE.MeshLambertMaterial({ color: darkNow ? 0x0f172a : 0x334155 }));
+            rmesh.receiveShadow = true; parkingGroup.add(rmesh);
+            addGroupLineSeg(parkingGroup, rc.concat([rc[0]]), 0.32, 0xf8fafc, 0.95);
+            var rsp = roadLabelSprite("P ▼ 지하주차장 진입로", rp.cx, -rp.cy);
+            if (rsp) parkingGroup.add(rsp);
+          }
+          if (res.mode === "mechanical" && parkLayout.tower) {
+            var tw = parkLayout.tower;
+            var tring = rectCorners(tw.cx, tw.cy, tw.ang, tw.size, tw.size);
+            var tg2 = extrude(tring, 0, tw.h);
+            var tmesh = new THREE.Mesh(tg2, new THREE.MeshLambertMaterial({ color: darkNow ? 0x64748b : 0x6b7280 }));
+            tmesh.castShadow = true; tmesh.receiveShadow = true; parkingGroup.add(tmesh);
+            parkingGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(tg2), new THREE.LineBasicMaterial({ color: darkNow ? 0xcbd5e1 : 0x334155, transparent: true, opacity: 0.85 })));
+            for (var lv = 1; lv <= tw.levels; lv++) addGroupLineSeg(parkingGroup, tring.concat([tring[0]]), lv * 2.2 + 0.01, darkNow ? 0xcbd5e1 : 0x334155, 0.75);
+            var tsp = pSprite(tw.cx, tw.h + 1.4, -tw.cy, 2.2);
+            if (tsp) parkingGroup.add(tsp);
+          }
+        } catch (e) {}
         /* 정북 표시 — 북쪽(-Z) 방향 화살표 + N 배지 */
         try {
           if (V.geom.parcelPoly) {
@@ -2689,6 +3304,8 @@
             if (nBadge) cornerGroup.add(nBadge);
           }
         } catch (e) {}
+        V._parts = parts;
+        if (V.updateOcclusion) { try { V.updateOcclusion(); } catch (e) {} }
       };
       V.applySun = function () {
         var sp = DeckCalc.sunPosition(V.lat, V.season, V.hour);
@@ -2700,12 +3317,64 @@
         var rd = document.getElementById("deckSolarReadout");
         if (rd) rd.textContent = (V.season === "winter" ? "동지 " : "하지 ") + fmtHour(V.hour) + " · 고도 " + sp.elevationDeg + "° · 방위 " + sp.azimuthDeg + "°";
       };
+      function projectRect(pts3, cam) {
+        var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, any = false;
+        for (var i = 0; i < pts3.length; i++) {
+          var v = pts3[i].clone().project(cam);
+          if (!isFinite(v.x) || !isFinite(v.y) || v.z > 1) continue;
+          any = true; minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x); minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
+        }
+        return any ? { minX: minX, maxX: maxX, minY: minY, maxY: maxY } : null;
+      }
+      /* [2026.12.29.4] 카메라 → 신축 건물을 가리는 앞쪽 건물만 자동 반투명(opacity 0.22) + 외곽선 */
+      V.updateOcclusion = function () {
+        if (!V._bldRecs || !V._bldRecs.length || !V.geom) return;
+        var parcel = V.geom.parcelPoly;
+        if (!parcel || parcel.length < 3) return;
+        camera.updateMatrixWorld();
+        var pb = polyBBox(parcel);
+        var H = V._totalH || 12;
+        var tpts = [];
+        [pb.minX, pb.maxX].forEach(function (x) { [pb.minY, pb.maxY].forEach(function (y) { [0, H].forEach(function (h) { tpts.push(new THREE.Vector3(x, h, -y)); }); }); });
+        var tRect = projectRect(tpts, camera);
+        if (!tRect) return;
+        var tArea = Math.max(1e-6, (tRect.maxX - tRect.minX) * (tRect.maxY - tRect.minY));
+        var tCenter = new THREE.Vector3((pb.minX + pb.maxX) / 2, H / 2, -(pb.minY + pb.maxY) / 2);
+        var tDist = camera.position.distanceTo(tCenter);
+        var tDepth = -tCenter.clone().applyMatrix4(camera.matrixWorldInverse).z;
+        var camPos = camera.position;
+        V._bldRecs.forEach(function (rec) {
+          var bb = rec.bbox;
+          var bpts = [];
+          [bb.minX, bb.maxX].forEach(function (x) { [bb.minZ, bb.maxZ].forEach(function (z) { [0, bb.h].forEach(function (y) { bpts.push(new THREE.Vector3(x, y, z)); }); }); });
+          var r = projectRect(bpts, camera);
+          var occ = false;
+          if (r) {
+            var ox = Math.min(r.maxX, tRect.maxX) - Math.max(r.minX, tRect.minX);
+            var oy = Math.min(r.maxY, tRect.maxY) - Math.max(r.minY, tRect.minY);
+            if (ox > 0 && oy > 0 && (ox * oy) / tArea > 0.015) {
+              var bc = new THREE.Vector3((bb.minX + bb.maxX) / 2, bb.h / 2, (bb.minZ + bb.maxZ) / 2);
+              var bDepth = -bc.clone().applyMatrix4(camera.matrixWorldInverse).z;
+              /* 카메라에 더 가깝고 실제로 대상 앞을 가로막는 앞쪽 건물만 */
+              if (bDepth > 0 && bDepth < tDepth - 0.5 && camPos.distanceTo(bc) < tDist - 1) occ = true;
+            }
+          }
+          if (rec.occ !== occ) {
+            rec.occ = occ;
+            rec.mat.transparent = occ; rec.mat.opacity = occ ? 0.22 : 1; rec.mat.depthWrite = !occ; rec.mat.needsUpdate = true;
+            rec.edges.visible = occ;
+            rec.mesh.castShadow = !occ;
+          }
+        });
+      };
       V.applyCamera = function () {
         var azr = V.az * Math.PI / 180, elr = V.el * Math.PI / 180;
-        var tx = 0, ty = Math.max(4, (Number(V.inputs.floors) || base.floors) * (Number(V.inputs.floorHeightM) || DeckCalc.FLOOR_H) * 0.42), tz = 0;
+        var totalH = V._totalH || (Number(V.inputs.floors) || base.floors) * (Number(V.inputs.floorHeightM) || DeckCalc.FLOOR_H);
+        var tx = 0, ty = Math.max(4, totalH * 0.42), tz = 0;
         /* [2026.12.29.3] az=0(정면) → 남쪽(+Z)에서 북쪽(-Z)을 바라봄 · 화면 오른쪽 = 동(+X) */
         camera.position.set(Math.sin(azr) * Math.cos(elr) * V.dist, ty + Math.sin(elr) * V.dist, Math.cos(azr) * Math.cos(elr) * V.dist);
         camera.lookAt(tx, ty, tz);
+        try { V.updateOcclusion(); } catch (e) {}
       };
       V.resize = function () {
         var w = (V.stage && V.stage.clientWidth) || 480, h = (V.stage && V.stage.clientHeight) || 320;
@@ -2715,12 +3384,25 @@
         V.dirty = true;
       };
       V.capture = function () {
-        V.resize(); V.rebuildGeometry(); V.applySun(); V.applyCamera();
+        V.resize();
+        var wasDark = isDarkTheme();
+        /* [2026.12.29.4] 다크모드에서도 PPT 흰 종이에 어울리는 밝은 배경으로 캡처 */
+        if (wasDark) V._captureLight = true;
+        V.rebuildGeometry(); V.applySun(); V.applyCamera();
+        var prevBg = scene.background;
+        if (wasDark) { scene.background = new THREE.Color(0xf8fafc); ground.visible = false; grid.visible = false; }
         renderer.render(scene, camera);
-        try { return V.canvas.toDataURL("image/png"); } catch (e) { return null; }
+        var url = null;
+        try { url = V.canvas.toDataURL("image/png"); } catch (e) {}
+        if (wasDark) {
+          scene.background = prevBg; ground.visible = true; grid.visible = true; V._captureLight = false;
+          try { V.rebuildGeometry(); V.applySun(); V.applyCamera(); renderer.render(scene, camera); } catch (e) {}
+          V.dirty = true;
+        }
+        return url;
       };
       /* 내부 검증용 참조(읽기 전용) — 방향·태양·도로 그룹 확인 */
-      V._three = { scene: scene, camera: camera, sun: sun, groups: { parcel: parcelGroup, road: roadGroup, bld: bldGroup, slab: slabGroup, corner: cornerGroup } };
+      V._three = { scene: scene, camera: camera, sun: sun, ground: ground, grid: grid, groups: { parcel: parcelGroup, road: roadGroup, bld: bldGroup, slab: slabGroup, corner: cornerGroup, parking: parkingGroup } };
       V.rebuildGeometry();
       updateChips();
       V.applySun();
@@ -2742,6 +3424,7 @@
     }
 
     /* ── Canvas 2D 아이소메트릭 폴백 ── */
+    function RingAvg(ring, k) { return ring.reduce(function (s, p) { return s + p[k]; }, 0) / (ring.length || 1); }
     function startCanvas2D() {
       V.mode = "canvas2d";
       var badge = document.getElementById("deck3dEngineBadge"); if (badge) badge.textContent = "2D 아이소메트릭";
@@ -2769,7 +3452,8 @@
       }
       function makeCam() {
         var azr = V.az * Math.PI / 180, elr = V.el * Math.PI / 180;
-        var tz = Math.max(3, (Number(V.inputs.floors) || base.floors) * (Number(V.inputs.floorHeightM) || DeckCalc.FLOOR_H) * 0.42);
+        var totalH2 = V._totalH || (Number(V.inputs.floors) || base.floors) * (Number(V.inputs.floorHeightM) || DeckCalc.FLOOR_H);
+        var tz = Math.max(3, totalH2 * 0.42);
         var pos = [Math.sin(azr) * Math.cos(elr) * V.dist, -Math.cos(azr) * Math.cos(elr) * V.dist, tz + Math.sin(elr) * V.dist];
         var target = [0, 0, tz];
         var fwd = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
@@ -2786,6 +3470,19 @@
         V.resize(); V.renderNow();
         try { return V.canvas.toDataURL("image/png"); } catch (e) { return null; }
       };
+      function segHitsBox2d(p0, p1, minX, maxX, minY, maxY, maxZ) {
+        var lo = 0, hi = 0.999;
+        var d = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+        var mins = [minX, minY, 0], maxs = [maxX, maxY, maxZ];
+        for (var i = 0; i < 3; i++) {
+          if (Math.abs(d[i]) < 1e-9) { if (p0[i] < mins[i] || p0[i] > maxs[i]) return false; continue; }
+          var t1 = (mins[i] - p0[i]) / d[i], t2 = (maxs[i] - p0[i]) / d[i];
+          if (t1 > t2) { var tt = t1; t1 = t2; t2 = tt; }
+          lo = Math.max(lo, t1); hi = Math.min(hi, t2);
+          if (lo > hi) return false;
+        }
+        return lo > 0.001 && hi < 0.999 && lo < hi;
+      }
       V.renderNow = function () {
         var w = V._w || 480, h = V._h || 320, dpr = V._dpr || 1;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2795,18 +3492,17 @@
         var sp = DeckCalc.sunPosition(V.lat, V.season, V.hour);
         var sunV = sp.vector;
         var faces = [];
-        /* [2026.12.29.3] 도로 — 바닥에 먼저 깐다 (폴리곤 = 실제 도로 필지, 라인 = width_m 리본) */
+        /* [2026.12.29.4] 도로 — 매끈한 단일 톤 아스팔트 면(필지 외곽선 없음) + 중앙 점선 */
         var dark2d = false;
         try { dark2d = document.documentElement.getAttribute("data-theme") === "dark"; } catch (e) {}
-        var roadFill2d = dark2d ? "#64748b" : "#475569";
+        var roadFill2d = dark2d ? "#334155" : "#475569";
         (V.geom.roads || []).forEach(function (rd) {
           try {
             if (rd.kind === "polygon" && rd.ring && rd.ring.length >= 3) {
               var rp = rd.ring.map(function (q) { return project([q[0], q[1], 0.04], cam); });
               if (rp.some(function (q) { return !q; })) return;
               ctx.beginPath(); rp.forEach(function (q, i) { if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.closePath();
-              ctx.fillStyle = roadFill2d; ctx.globalAlpha = 0.92; ctx.fill(); ctx.globalAlpha = 1;
-              ctx.strokeStyle = dark2d ? "rgba(226,232,240,.45)" : "rgba(15,23,42,.45)"; ctx.lineWidth = 1; ctx.stroke();
+              ctx.fillStyle = roadFill2d; ctx.globalAlpha = 0.96; ctx.fill(); ctx.globalAlpha = 1;
             } else if (rd.kind === "line" && rd.path && rd.path.length >= 2) {
               var lp2 = rd.path.map(function (q) { return project([q[0], q[1], 0.04], cam); });
               if (lp2.some(function (q) { return !q; })) return;
@@ -2815,8 +3511,17 @@
               var pxW = (pa && pb) ? Math.max(2, Math.hypot(pb[0] - pa[0], pb[1] - pa[1])) : 6;
               ctx.strokeStyle = roadFill2d; ctx.lineWidth = pxW; ctx.lineJoin = "round"; ctx.lineCap = "butt";
               ctx.beginPath(); lp2.forEach(function (q, i) { if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.stroke();
-              ctx.strokeStyle = dark2d ? "rgba(248,250,252,.7)" : "rgba(248,250,252,.85)"; ctx.lineWidth = Math.max(1, pxW * 0.08); ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
             }
+          } catch (e) {}
+        });
+        var centerLines2d = (V.geom.roadLines && V.geom.roadLines.length) ? V.geom.roadLines : (V.geom.roads || []).filter(function (rd) { return rd.kind === "line" && rd.path; });
+        centerLines2d.forEach(function (ln) {
+          try {
+            var cp2 = ln.path.map(function (q) { return project([q[0], q[1], 0.11], cam); });
+            if (cp2.some(function (q) { return !q; })) return;
+            ctx.strokeStyle = dark2d ? "rgba(253,230,138,.9)" : "rgba(254,249,195,.9)";
+            ctx.lineWidth = 1.2; ctx.setLineDash([6, 5]);
+            ctx.beginPath(); cp2.forEach(function (q, i) { if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.stroke(); ctx.setLineDash([]);
           } catch (e) {}
         });
         /* 그림자 — 지면에 투영 */
@@ -2842,8 +3547,9 @@
           }
         }
         /* 면 만들기 */
-        var addPrism = function (ring, z0, z1, baseCol, isSlab) {
+        var addPrism = function (ring, z0, z1, baseCol, isSlab, alphaIn, strokeIn) {
           var n = ring.length; if (n < 3) return;
+          var alphaV = alphaIn == null ? (isSlab ? 0.86 : 1) : alphaIn;
           var lit = function (nrm, base) {
             var d = nrm[0] * sunV[0] + nrm[1] * sunV[1] + nrm[2] * sunV[2];
             var b = Math.max(0.35, Math.min(1.15, 0.58 + 0.55 * Math.max(0, d)));
@@ -2858,28 +3564,68 @@
             if (pr.some(function (p) { return !p; })) continue;
             var depth = (pts3[0][0] + pts3[1][0] + pts3[2][0] + pts3[3][0]) / 4 * cam.fwd[0] + (pts3[0][1] + pts3[1][1] + pts3[2][1] + pts3[3][1]) / 4 * cam.fwd[1] + (pts3[0][2] + pts3[1][2] + pts3[2][2] + pts3[3][2]) / 4 * cam.fwd[2];
             var col = lit(nrm, baseCol);
-            faces.push({ pts: pr, depth: depth, fill: "rgb(" + col[0] + "," + col[1] + "," + col[2] + ")", alpha: isSlab ? 0.86 : 1, stroke: isSlab ? "rgba(29,64,175,.55)" : "rgba(71,85,105,.25)" });
+            faces.push({ pts: pr, depth: depth, fill: "rgb(" + col[0] + "," + col[1] + "," + col[2] + ")", alpha: alphaV, stroke: strokeIn || (isSlab ? "rgba(29,64,175,.55)" : "rgba(71,85,105,.25)") });
           }
           var top = ring.map(function (p) { return project([p[0], p[1], z1], cam); });
           if (!top.some(function (p) { return !p; })) {
             var colT = lit([0, 0, 1], baseCol);
-            var tz = ring.reduce(function (s, p) { return s + p[2]; }, 0) / n;
-            var tx = ring.reduce(function (s, p) { return s + p[0]; }, 0) / n;
-            var ty = ring.reduce(function (s, p) { return s + p[1]; }, 0) / n;
-            faces.push({ pts: top, depth: tx * cam.fwd[0] + ty * cam.fwd[1] + tz * cam.fwd[2], fill: "rgb(" + colT[0] + "," + colT[1] + "," + colT[2] + ")", alpha: isSlab ? 0.9 : 1, stroke: isSlab ? "rgba(29,64,175,.65)" : "rgba(71,85,105,.3)" });
+            var tz = RingAvg(ring, 2);
+            var tx = RingAvg(ring, 0);
+            var ty = RingAvg(ring, 1);
+            faces.push({ pts: top, depth: tx * cam.fwd[0] + ty * cam.fwd[1] + tz * cam.fwd[2], fill: "rgb(" + colT[0] + "," + colT[1] + "," + colT[2] + ")", alpha: Math.min(1, alphaV + 0.04), stroke: strokeIn || (isSlab ? "rgba(29,64,175,.65)" : "rgba(71,85,105,.3)") });
           }
         };
+        /* [2026.12.29.4] 가리는 앞쪽 건물만 자동 반투명 — 카메라→신축 건물 중심 선분 교차 판정 */
+        var slabRes = V.currentSlabs();
+        var tCen = polyCentroid(parcel || [[0, 0]]);
+        var tPoint2 = [tCen[0], tCen[1], (slabRes.totalH || 10) * 0.5];
+        var camPos2 = cam.pos;
         V.geom.buildings.forEach(function (b, i) {
           var baseCol = i % 2 === 0 ? [156, 163, 175] : [203, 213, 225];
-          addPrism(b.ring, 0, b.height, baseCol, false);
+          var bb2 = polyBBox(b.ring);
+          var occ2 = segHitsBox2d(camPos2, tPoint2, bb2.minX, bb2.maxX, bb2.minY, bb2.maxY, b.height);
+          if (occ2) addPrism(b.ring, 0, b.height, baseCol, false, 0.28, "rgba(71,85,105,.6)");
+          else addPrism(b.ring, 0, b.height, baseCol, false);
         });
-        slabRes.slabs.forEach(function (sl) { addPrism(sl.poly, sl.z0 + (sl.z0 > 0 ? 0.08 : 0), sl.z1 - 0.08, [59, 130, 246], true); });
+        var park2 = layoutParking(V, slabRes);
+        V.parking = { required: park2.required, mode: park2.mode, label: slabRes.parking ? slabRes.parking.modeLabel : "", stalls: park2.stalls.length,
+          costMan: slabRes.parking ? slabRes.parking.costMan : 0, capacity: park2.capacity || 0, columns: park2.columns.length,
+          ramp: park2.ramp, tower: park2.tower };
+        V._parts2d = { pilotisCols: park2.columns.length, stallLines: park2.stalls.length, tower: !!park2.tower, ramp: !!park2.ramp };
+        slabRes.slabs.forEach(function (sl) {
+          if (slabRes.pilotis && sl.index === 0) {
+            addPrism(sl.poly, 0, 0.16, [148, 163, 184], false);
+            park2.columns.forEach(function (cp3) {
+              var sq = [[cp3[0] - 0.25, cp3[1] - 0.25], [cp3[0] + 0.25, cp3[1] - 0.25], [cp3[0] + 0.25, cp3[1] + 0.25], [cp3[0] - 0.25, cp3[1] + 0.25]];
+              addPrism(sq, 0.16, sl.z1, [100, 116, 139], false);
+            });
+            return;
+          }
+          var colS = sl.index === 0 ? [37, 99, 235] : [59, 130, 246];
+          addPrism(sl.poly, sl.z0 + (sl.z0 > 0 ? 0.08 : 0), sl.z1 - 0.08, colS, true, 0.86);
+        });
+        if (park2.tower) addPrism(rectCorners(park2.tower.cx, park2.tower.cy, park2.tower.ang, park2.tower.size, park2.tower.size), 0, park2.tower.h, [107, 114, 128], false);
+        if (park2.ramp) addPrism(rectCorners(park2.ramp.cx, park2.ramp.cy, park2.ramp.ang, park2.ramp.w, park2.ramp.d), 0.18, 0.3, [51, 65, 85], false);
         faces.sort(function (a, b) { return b.depth - a.depth; });
         faces.forEach(function (f) {
           ctx.beginPath(); f.pts.forEach(function (p, i) { if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); }); ctx.closePath();
           ctx.globalAlpha = f.alpha; ctx.fillStyle = f.fill; ctx.fill(); ctx.globalAlpha = 1;
-          if (f.stroke) { ctx.strokeStyle = f.stroke; ctx.lineWidth = 0.7; ctx.stroke(); }
+          if (f.stroke) { ctx.strokeStyle = f.stroke; ctx.lineWidth = f.alpha < 0.5 ? 1.1 : 0.7; ctx.stroke(); }
         });
+        /* [2026.12.29.4] 주차면 구획선(흰색) + P 마킹 — 2D 폴백도 표시 */
+        try {
+          var stY2 = slabRes.mode === "pilotis" ? 0.2 : 0.22;
+          ctx.strokeStyle = dark2d ? "#f8fafc" : "#ffffff"; ctx.lineWidth = 1.1;
+          park2.stalls.forEach(function (st) {
+            var cs = rectCorners(st.cx, st.cy, st.ang, st.w, st.d).map(function (q) { return project([q[0], q[1], stY2], cam); });
+            if (cs.some(function (q) { return !q; })) return;
+            ctx.beginPath(); cs.forEach(function (q, i) { if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.closePath(); ctx.stroke();
+          });
+          if (park2.stalls.length) {
+            var q0 = project([park2.stalls[0].cx, park2.stalls[0].cy, stY2 + 1.0], cam);
+            if (q0) { ctx.fillStyle = "#2563eb"; ctx.font = "bold 11px sans-serif"; ctx.fillText("P", q0[0] - 4, q0[1] + 4); }
+          }
+        } catch (e) {}
         /* 북쪽 화살표 */
         try {
           var nb = project([polyCentroid(parcel || [[0, 0]])[0], V.geom.northY + 5, 0.2], cam);
@@ -3357,7 +4103,7 @@
       /* 3D 캡처 + 사업비 차트 */
       var cap = ctx.capture;
       var imgHtml = cap
-        ? '<div class="deck-b-img"><img src="' + cap + '" alt="3D 신축 매스 캡처"><div class="cap">현재 3D 시점 캡처 · ' + esc(r.name) + ' ' + r.floors + '층 · ' + (DeckCalc.zoneAppliesSetback(D.zone) ? "일조권 사선제한 적용" : "일조권 사선제한 미적용") + '</div></div>'
+        ? '<div class="deck-b-img"><img src="' + cap + '" alt="3D 신축 매스 캡처"><div class="cap">현재 3D 시점 캡처 · ' + esc(r.name) + ' ' + r.floors + '층 · ' + (r.parking ? '주차 ' + esc(r.parking.modeLabel) + ' ' + r.parking.parking.count + '대 · ' : '') + (DeckCalc.zoneAppliesSetback(D.zone) ? "일조권 사선제한 적용" : "일조권 사선제한 미적용") + '</div></div>'
         : '<div class="deck-b-box tint"><div class="deck-b-text"><b>3D 매스 도식</b> — 연면적 ' + comma(r.gfaM2) + '㎡ · ' + r.floors + '층 · 높이 ' + r.heightM + 'm<br>' + esc(r.reason) + '</div></div>';
       blocks.push(blkGrid2(imgHtml, wf));
       if (S.cases && S.cases.length) {
@@ -3373,16 +4119,20 @@
         '<tr><td>③ 신축비</td><td class="r">' + fmtMan(r.constructionMan) + '원</td><td>' + r.gfaPyeong + '평 · ' + r.name + '</td></tr>',
         '<tr><td>④ 설계·인허가 + 예비비</td><td class="r">' + fmtMan(r.designMan + r.contingencyMan) + '원</td><td>신축비의 ' + inp("rebuild").designPct + '% + ' + inp("rebuild").contingencyPct + '%</td></tr>',
         '<tr><td>⑤ 건설기간 이자</td><td class="r">' + fmtMan(r.interestMan) + '원</td><td>토지 ' + fmtMan(r.landLoanMan) + ' · 건축 ' + fmtMan(r.bldLoanMan) + ' · ' + r.months + '개월</td></tr>',
+        '<tr><td>⑥ 주차 — ' + esc(r.parking.modeLabel) + '</td><td class="r">' + fmtMan(r.parkingCostMan) + '원</td><td>법정 ' + r.parking.parking.count + '대 · ' + esc(r.parking.parking.basis) + '</td></tr>',
         '<tr class="total"><td>총 사업비</td><td class="r">' + fmtMan(r.totalProjectCostMan) + '원</td><td>자기자본 ' + fmtMan(r.equityMan) + '원</td></tr>',
       ], { note: "단위: 만원" }));
       var sbText;
       if (!DeckCalc.zoneAppliesSetback(D.zone)) {
         sbText = '<b>일조권 사선제한</b> — 용도지역(' + esc(D.zone || "미확인") + ')이 전용·일반주거지역이 아니어서 「건축법 시행령」 제86조 제1항을 적용하지 않습니다.';
       } else {
-        var topH = r.floors * r.floorHeightM;
+        var topH = r.heightM || (r.floors * r.floorHeightM);
         sbText = '<b>일조권 사선제한(건축법 시행령 제86조 제1항)</b> — ' + esc(D.zone) + ' 적용 · 높이 10m 이하 부분은 정북 경계에서 1.5m 이상, 10m 초과 부분은 높이의 1/2 이상 이격. 본 ' + r.floors + '층(' + topH.toFixed(1) + 'm)은 최상부 ' + DeckCalc.setbackRequired(topH, D.zone).required_m + 'm 이격이 필요합니다' + (inp("rebuild").setbackOn ? ' (3D에 반영).' : ' (3D 토글 OFF 상태).');
       }
       blocks.push(blkText('<div class="deck-b-box gold">' + sbText + '<br>※ 부지 경계·도로·대지 형태에 따라 실제 인허가 기준과 달라질 수 있어 건축사·관할 구청 확인이 필요합니다.</div>'));
+      if (r.parking) {
+        blocks.push(blkText('<div class="deck-b-box tint"><b>주차 설계 — 주차장법 시행령 별표1(시행 2026. 8. 28.)</b> — ' + esc(r.parking.parking.label) + ' ' + esc(r.parking.parking.basis) + ' → 법정 <b>' + r.parking.parking.count + '대</b> · 배치 <b>' + esc(r.parking.modeLabel) + '</b> (' + esc(r.parking.resolved.reason) + ')' + (r.parkingCostMan > 0 ? ' · 설치비 ' + fmtMan(r.parkingCostMan) + '원 반영' : ' · 추가 설치비 없음') + '<br>' + esc(r.parking.parking.local_note) + (r.parking.pilotisNote ? '<br>' + esc(r.parking.pilotisNote) : '') + '</div>'));
+      }
     } else {
       if (wf) blocks.push(blkHtml(wf));
       if (purpose === "remodel") {
@@ -3627,7 +4377,7 @@
   }
 
   function summarySentence(purpose, r, D) {
-    if (purpose === "rebuild") return D.address + " — " + r.name + " " + r.floors + "층(연면적 " + comma(r.gfaM2) + "㎡) 신축 시 총사업비 " + fmtMan(r.totalProjectCostMan) + "원, 예상 매각가 " + (r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족") + (r.profitMan != null ? ", 개발이익 " + fmtMan(r.profitMan) + "원(ROE " + (r.roePct != null ? r.roePct + "%" : "-") + ")" : "") + ". 주변 시세·건축비 기본값으로 산정한 참고치입니다.";
+    if (purpose === "rebuild") return D.address + " — " + r.name + " " + r.floors + "층(연면적 " + comma(r.gfaM2) + "㎡) 신축 시 총사업비 " + fmtMan(r.totalProjectCostMan) + "원, 예상 매각가 " + (r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족") + (r.profitMan != null ? ", 개발이익 " + fmtMan(r.profitMan) + "원(ROE " + (r.roePct != null ? r.roePct + "%" : "-") + ")" : "") + "." + (r.parking ? " 법정 주차 " + r.parking.parking.count + "대 · " + r.parking.modeLabel + " 배치." : "") + " 주변 시세·건축비 기본값으로 산정한 참고치입니다.";
     if (purpose === "remodel") return D.address + " — 수리비 " + fmtMan(r.repairMan) + "원(대출이자 포함 총 " + fmtMan(r.totalInvestMan) + "원) 투자 시 예상 가치 상승 +" + fmtMan(r.valueUpliftMan) + "원, 월세 " + fmtMan(r.rentBeforeMan) + "→" + fmtMan(r.rentAfterMan) + "원, 순이익 " + fmtMan(r.netGainMan) + "원(투자 대비 " + (r.simpleRoiPct != null ? r.simpleRoiPct + "%" : "-") + ").";
     if (purpose === "buyhold") return D.address + " — 매입가 " + fmtMan(r.priceMan) + "원 기준 총 투입 현금 " + fmtMan(r.equityMan) + "원, NOI " + fmtMan(r.noiMan) + "원, 연 임대수익률 " + (r.capRatePct != null ? r.capRatePct + "%" : "-") + ", 자기자본 수익률 " + (r.cashOnCashPct != null ? r.cashOnCashPct + "%" : "-") + ", 월 현금흐름 " + fmtMan(r.monthlyCashFlowMan) + "원입니다.";
     if (purpose === "flip") return D.address + " — 매입 " + fmtMan(r.buyPriceMan) + "원 → 매도 " + fmtMan(r.sellPriceMan) + "원(" + r.holdMonths + "개월) 시 취득세·중개보수·이자·양도세 등 " + fmtMan(r.totalCostsMan) + "원 차감 후 세후 순이익 " + fmtMan(r.netProfitMan) + "원(수익률 " + (r.roiPct != null ? r.roiPct + "%" : "-") + "), 손익분기 매도가 " + (r.breakevenSaleMan != null ? fmtMan(r.breakevenSaleMan) + "원" : "-") + "입니다.";
@@ -3677,7 +4427,7 @@
     if (!S.D || !S.purpose) return;
     S.preview = { busy: true, ready: false, slidesHtml: "", err: "", capture: null, pages: 0 };
     S.step = 3;
-    render();
+    render(true);
     var doBuild = function (capture) {
       try {
         var out = buildDeckSlides(S.purpose, S.inputs[S.purpose] || {}, { capture: capture });

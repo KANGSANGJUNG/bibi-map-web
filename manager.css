@@ -815,3 +815,9 @@ html[data-theme="light"] .form-section-head > span:first-child, html[data-theme=
 .temp-report-banner span { font-weight: 900; text-decoration: underline; text-underline-offset: 2px; }
 .temp-report-banner .temp-report-sub { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--muted, #93a1b5); text-decoration: none; }
 .temp-report-banner.applied { border-style: solid; border-color: #10b981; background: rgba(16, 185, 129, .14); color: #34d399; cursor: default; }
+
+/* ══ [2026.12.29.4] 금액·숫자 입력 오른쪽 정렬 + tabular-nums · 날짜 달력 컨트롤 다크 대응 ══ */
+.field input[type="number"], .field input[inputmode="numeric"], .field input[data-fkind="money"],
+input[type="number"].lin, input[inputmode="numeric"].lin { text-align: right; font-variant-numeric: tabular-nums; }
+input[type="date"] { color-scheme: light; font-variant-numeric: tabular-nums; }
+html[data-theme="dark"] input[type="date"] { color-scheme: dark; }

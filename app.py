@@ -8529,7 +8529,9 @@ PARCEL_3D_MAX_ROADS = 60
 PARCEL_3D_ROAD_PAD_M = 20
 PARCEL_3D_ROAD_DEFAULT_WIDTH_M = 7.0
 _P3D_ROAD_JIMOK = "도"
-PARCEL_3D_CACHE_VERSION = "v2"
+PARCEL_3D_CACHE_VERSION = "v3"
+PARCEL_3D_MAX_ROAD_LINES = 40
+PARCEL_3D_ROAD_MIN_LINE_M = 6.0
 
 
 def _p3d_centroid(ring):
@@ -8714,12 +8716,29 @@ def _p3d_road_name(props):
     return ""
 
 
-def _p3d_road_width_m(props):
+def _p3d_road_width_from_name(name):
+    """[2026.12.29.4] 도로명 접미사로 현실 폭 근사 — 대로 20m · 로 10~12m · 길 6m."""
+    nm = str(name or "").strip()
+    if not nm:
+        return None
+    if "대로" in nm:
+        return 20.0
+    if nm.endswith("로") or "로" in nm[-3:]:
+        return 11.0
+    if nm.endswith("길") or "길" in nm[-3:]:
+        return 6.0
+    return None
+
+
+def _p3d_road_width_m(props, name=""):
     props = props if isinstance(props, dict) else {}
     for k in ("width_m", "width", "road_width", "rw", "wid"):
         n = _p3d_num(props.get(k))
         if n is not None and 1.5 <= n <= 40:
             return round(n, 1)
+    by_name = _p3d_road_width_from_name(name)
+    if by_name is not None:
+        return by_name
     return PARCEL_3D_ROAD_DEFAULT_WIDTH_M
 
 
@@ -8752,15 +8771,48 @@ def _p3d_line_midpoint(path):
         return path[len(path) // 2] if path else None
 
 
+def _p3d_path_len_m(path):
+    try:
+        tot = 0.0
+        for i in range(len(path) - 1):
+            tot += _p3d_dist_m(path[i][0], path[i][1], path[i + 1][0], path[i + 1][1]) or 0.0
+        return tot
+    except Exception:
+        return 0.0
+
+
+def _p3d_filter_road_lines(lines, max_n=PARCEL_3D_MAX_ROAD_LINES):
+    """[2026.12.29.4] LT_L_SPRD 중심선 정리 — 짧은 파편·중복 제거 후 가까운 순 최대 N개."""
+    out = []
+    seen = set()
+    for ln in sorted(lines or [], key=lambda x: x.get("dist") or 0.0):
+        path = ln.get("path") or []
+        if len(path) < 2:
+            continue
+        if _p3d_path_len_m(path) < PARCEL_3D_ROAD_MIN_LINE_M:
+            continue
+        a, b = path[0], path[-1]
+        sig = (str(ln.get("name") or ""), round(a[0], 5), round(a[1], 5), round(b[0], 5), round(b[1], 5))
+        sig2 = (str(ln.get("name") or ""), round(b[0], 5), round(b[1], 5), round(a[0], 5), round(a[1], 5))
+        if sig in seen or sig2 in seen:
+            continue
+        seen.add(sig)
+        out.append(ln)
+        if len(out) >= max_n:
+            break
+    return out
+
+
 def _p3d_roads(clat, clng, radius, host_url=""):
-    """[2026.12.29.3] 3D 바닥에 깔 실제 도로 — (roads, roads_source).
-    1) 연속지적도 LP_PA_CBND_BUBUN 중 지목 '도' 필지 → 실제 도로 폭 그대로의 폴리곤
-    2) 도로 필지가 없으면 도로명주소 도로 LT_L_SPRD 중심선 → width_m 리본
+    """[2026.12.29.4] 3D 바닥에 깔 실제 도로 — (roads, roads_source, road_lines).
+    1) 연속지적도 LP_PA_CBND_BUBUN 중 지목 '도' 필지 → 실제 도로 폭 그대로의 폴리곤(roads)
+    2) 도로명주소 도로 LT_L_SPRD 중심선 → road_lines 별도 제공(중앙 점선·도로명 라벨용)
+       도로 폴리곤이 없으면 이 중심선으로 width_m 리본(kind=line)도 함께 만든다(하위 호환).
     도로명(rn)은 LT_L_SPRD 중심선으로 보강한다(병행 조회 · 실패해도 도로 도형은 유지).
     """
     key = (os.environ.get("VWORLD_API_KEY") or "").strip()
     if not key:
-        return [], ""
+        return [], "", []
     r_box = float(radius) + float(PARCEL_3D_ROAD_PAD_M)
     d_lat = r_box / 111320.0
     d_lng = r_box / (111320.0 * max(0.2, math.cos(math.radians(float(clat)))))
@@ -8775,16 +8827,18 @@ def _p3d_roads(clat, clng, radius, host_url=""):
         if not isinstance(feat, dict):
             continue
         props = feat.get("properties") if isinstance(feat.get("properties"), dict) else {}
+        nm = _p3d_road_name(props)
         for path in _p3d_geojson_lines(feat.get("geometry")):
             mid = _p3d_line_midpoint(path) or path[len(path) // 2]
             dist = _p3d_dist_m(clat, clng, mid[0], mid[1])
             lines.append({
                 "id": str(feat.get("id") or f"road-line-{idx}"),
-                "name": _p3d_road_name(props), "width_m": _p3d_road_width_m(props),
+                "name": nm, "width_m": _p3d_road_width_m(props, nm),
                 "path": _p3d_round_ring(path),
                 "mid": mid, "dist": dist if dist is not None else 0.0,
             })
     lines.sort(key=lambda x: x.get("dist") or 0.0)
+    road_lines = _p3d_filter_road_lines(lines)
 
     # 1) 연속지적도 도로 필지(지목 '도') → 실제 도로 폴리곤
     poly_feats, _st_poly = _p3d_vworld_features("LP_PA_CBND_BUBUN", box, size=500, timeout=6.0, host_url=host_url)
@@ -8804,7 +8858,7 @@ def _p3d_roads(clat, clng, radius, host_url=""):
             continue
         name = ""
         best = None
-        for ln in lines:
+        for ln in road_lines:
             if not ln.get("name"):
                 continue
             if c and _p3d_point_in_ring(ln["mid"][0], ln["mid"][1], polys[0][0]):
@@ -8824,14 +8878,14 @@ def _p3d_roads(clat, clng, radius, host_url=""):
     if roads:
         source = "vworld_LP_PA_CBND_BUBUN"
     else:
-        for ln in lines[:PARCEL_3D_MAX_ROADS]:
+        for ln in road_lines[:PARCEL_3D_MAX_ROADS]:
             roads.append({
                 "id": ln["id"], "kind": "line", "name": ln["name"], "jibun": "", "pnu": "",
                 "width_m": ln["width_m"], "dist_m": round(ln["dist"], 1), "path": ln["path"],
             })
         if roads:
             source = "vworld_LT_L_SPRD"
-    return roads[:PARCEL_3D_MAX_ROADS], source
+    return roads[:PARCEL_3D_MAX_ROADS], source, road_lines[:PARCEL_3D_MAX_ROAD_LINES]
 
 
 def _p3d_target_polygons(pnu, host_url=""):
@@ -9027,16 +9081,18 @@ def parcel_3d_context():
     # [2026.12.29.3] 실제 도로 — 실패해도 3D 뷰어는 그대로 동작하도록 안전 폴백
     roads = []
     roads_source = ""
+    road_lines = []
     if key_exists:
         try:
-            roads, roads_source = _p3d_roads(clat, clng, radius, host_url=host_url)
+            roads, roads_source, road_lines = _p3d_roads(clat, clng, radius, host_url=host_url)
         except Exception:
-            roads, roads_source = [], ""
+            roads, roads_source, road_lines = [], "", []
 
     payload = {
         "ok": True, "pnu": pnu, "center": [round(clat, 7), round(clng, 7)],
         "target": {"pnu": pnu, "polygons": target_polys, "jibun": jibun, "addr": addr},
         "buildings": buildings, "roads": roads, "roads_source": roads_source, "roads_count": len(roads),
+        "road_lines": road_lines, "road_lines_count": len(road_lines),
         "approximate": approximate, "source": source or "approx_blocks",
         "fallback_reason": fallback_reason, "radius_m": radius, "count": len(buildings),
         "cached": False,

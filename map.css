@@ -3385,3 +3385,17 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
   html.ledger-print-mode #ledgerModal table.ledger-form td,
   html.ledger-print-mode #ledgerModal .ledger-watermark span { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 }
+
+/* ══ [2026.12.29.4] 금액·숫자 입력/표 오른쪽 정렬 + tabular-nums · 날짜 달력 컨트롤 다크 대응 ══ */
+input[type="number"], input[inputmode="numeric"], .money-input,
+.tax-field input[type="number"], .fl-field input[type="number"], .fl-field input[inputmode="numeric"],
+.tax-owner-table input[inputmode="numeric"], #ledgerModal input[type="number"], #ledgerModal input[inputmode="numeric"] {
+  text-align: right; font-variant-numeric: tabular-nums;
+}
+input[type="date"] { color-scheme: light; font-variant-numeric: tabular-nums; }
+:root[data-theme="dark"] input[type="date"], html[data-theme="dark"] input[type="date"] { color-scheme: dark; }
+.tax-field input[type="date"], .tax-owner-table input[type="date"] { color: var(--ink); min-height: 32px; }
+.tax-field input, .tax-owner-table input { font-variant-numeric: tabular-nums; }
+.tax-table td.num, .pyeong-table td, .vi-row .vi-v, .apt-room-est-row .are-v, .rep-amount, .val-hero-amount { font-variant-numeric: tabular-nums; }
+.rep-tag.whole { background: rgba(37, 99, 235, .14); color: var(--accent); }
+:root[data-theme="dark"] .rep-tag.whole { background: rgba(96, 165, 250, .2); color: #93c5fd; }
