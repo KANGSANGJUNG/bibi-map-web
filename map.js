@@ -6115,6 +6115,9 @@ function renderAll() {
 
 document.querySelectorAll(".d-tab").forEach(btn => {
   btn.addEventListener("click", () => {
+    /* [2026.12.29.12] 조회 중에는 다른 탭으로 못 넘어간다 — [추정가] 탭 유지 */
+    if (_lookupPending) return;
+    if (btn.classList.contains("is-busy-locked")) return;
     setActiveDTab(btn.dataset.dtab);
     renderSidebar();
   });
@@ -6403,32 +6406,28 @@ const LookupProgress = (() => {
     if (sub) sub.textContent = msg || "일반 조회로 이어서 불러오는 중…";
   }
 
-  function finish(token, ok = true, summary = "") {
+  function finish(token, ok = true, summary = "", silent = false) {
     if (token !== activeToken) return;
     clearTimers();
     const { root, title, sub, elapsed, bar, steps } = els();
     if (!root) return;
     const sec = ((performance.now() - startedAt) / 1000).toFixed(1);
     if (elapsed) elapsed.textContent = `${sec}초`;
-    if (ok) {
-      root.classList.add("done");
-      steps.forEach(el => {
-        el.classList.remove("active");
-        el.classList.add("done");
-        const dot = el.querySelector(".lookup-step-dot");
-        if (dot) dot.textContent = "✓";
-      });
-      if (bar) bar.style.width = "100%";
-      if (title) title.textContent = "조회 완료";
-      if (sub) sub.textContent = summary || `모든 정보를 화면에 반영했어요 (${sec}초)`;
-    } else {
-      root.classList.add("err");
-      if (title) title.textContent = "조회 확인 필요";
-      if (sub) sub.textContent = summary || "일부 정보를 불러오지 못했어요";
+    /* [2026.12.29.12] 조회 중 알약은 [추정가] 탭 안으로 이동 — 지도 위 오버레이는 오류 안내(.err)일 때만 잠깐 보여 준다 */
+    if (silent) {
+      root.classList.remove("show", "done", "err");
+      return;
     }
+    if (ok) {
+      root.classList.remove("show", "done", "err");
+      return;
+    }
+    root.classList.add("err");
+    if (title) title.textContent = "조회 확인 필요";
+    if (sub) sub.textContent = summary || "일부 정보를 불러오지 못했어요";
     hideTimerId = setTimeout(() => {
-      if (token === activeToken) root.classList.remove("show");
-    }, ok ? 950 : 1800);
+      if (token === activeToken) root.classList.remove("show", "err");
+    }, 1800);
   }
 
   return { start, step, fallback, finish };
@@ -6594,26 +6593,76 @@ async function readLookupSse(res, onEvent) {
 
 let _activeLookupAbort = null;
 let _lastLookedUpKey = "";
+/* [2026.12.29.12] [추정가] 탭 안 조회 중 알약 경과 초 — 조회 시작 시각 기준으로 0.1초마다 갱신 */
+let _lookupStartedAt = 0;
+let _lookupTickTimer = 0;
 /* [2026.12.29.11] 조회 / 매물관리 지번 진입 즉시 UX — [추정가] 탭 자동 전환 + 숫자 자리 가벼운 '불러오는 중…' */
 function setActiveDTab(dtab) {
   if (!dtab) return;
   appState.dtab = dtab;
   document.querySelectorAll(".d-tab").forEach(b => b.classList.toggle("active", b.dataset.dtab === dtab));
 }
+/* [2026.12.29.12] 조회 중에는 [추정가]가 아닌 탭을 잠근다(disabled · aria-disabled · .is-busy-locked) */
+function _setLookupTabLock(locked) {
+  document.querySelectorAll(".d-tab").forEach(b => {
+    if (!b || !b.dataset || b.dataset.dtab === "valuation") return;
+    if (locked) {
+      b.classList.add("is-busy-locked");
+      b.setAttribute("aria-disabled", "true");
+      b.disabled = true;
+    } else {
+      b.classList.remove("is-busy-locked");
+      b.removeAttribute("aria-disabled");
+      b.disabled = false;
+    }
+  });
+}
+function _lookupElapsedLabel() {
+  if (!_lookupStartedAt) return "0.0초";
+  return `${((performance.now() - _lookupStartedAt) / 1000).toFixed(1)}초`;
+}
+function _startLookupTicker() {
+  _stopLookupTicker();
+  _lookupStartedAt = performance.now();
+  _lookupTickTimer = setInterval(() => {
+    const el = document.getElementById("valLookupElapsed");
+    if (!el) return;
+    const txt = _lookupElapsedLabel();
+    if (el.textContent !== txt) el.textContent = txt;
+  }, 100);
+}
+function _stopLookupTicker() {
+  if (_lookupTickTimer) { clearInterval(_lookupTickTimer); _lookupTickTimer = 0; }
+  _lookupStartedAt = 0;
+}
 function lookupLoadingHtml() {
+  const q = (_lookupPending && _lookupPending.q) ? String(_lookupPending.q).trim() : "";
+  const label = q ? `${q} 조회 중` : "필지 조회 중";
   return `<div class="val-hero" id="valLookupLoading" aria-busy="true" role="status">
     <div class="val-hero-top"><span class="val-hero-title">추정가 <span style="font-weight:600;color:var(--ink-muted);font-size:11px;">(참고용)</span></span></div>
-    <div class="val-hero-main"><span class="val-hero-amount" style="opacity:.55;">불러오는 중…</span></div>
+    <div class="val-lookup-pill" id="valLookupPill">
+      <span class="val-lookup-spinner" aria-hidden="true"></span>
+      <span class="val-lookup-pill-label">${escapeHtml(label)}</span>
+      <span class="val-lookup-pill-elapsed" id="valLookupElapsed">${_lookupElapsedLabel()}</span>
+      <button type="button" class="val-lookup-cancel" id="valLookupCancel" aria-label="조회 취소" title="조회 취소">✕ 중지</button>
+    </div>
+    <div class="val-hero-main"><span class="val-lookup-loading-txt">불러오는 중…</span></div>
     <div class="val-hero-sub">실제 공시지가·실거래로 추정가를 계산하는 중이에요.</div>
   </div>`;
 }
 function beginLookupLoading(ctrl, q) {
   _lookupPending = { ctrl: ctrl, q: q || "" };
   setActiveDTab("valuation");
+  _setLookupTabLock(true);
+  _startLookupTicker();
   try { renderSidebar(); } catch (e) {}
 }
 function endLookupLoading(ctrl) {
-  if (_lookupPending && _lookupPending.ctrl === ctrl) _lookupPending = null;
+  if (_lookupPending && _lookupPending.ctrl === ctrl) {
+    _lookupPending = null;
+    _stopLookupTicker();
+  }
+  _setLookupTabLock(!!_lookupPending);
 }
 function _normAddrKey(s) {
   return String(s || "").trim().replace(/\s+/g, " ");
@@ -6662,7 +6711,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
     if (cancelBtn) cancelBtn.style.display = "none";
     endLookupLoading(abortCtrl);
     try { renderAll(); } catch (e) {}
-    LookupProgress.finish(loadToken, false);
+    LookupProgress.finish(loadToken, false, "조회를 취소했어요", true);
     return;
   }
   try {
@@ -6856,7 +6905,7 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       clearKakaoTempPin();
       endLookupLoading(abortCtrl);
       try { renderAll(); } catch (e) {}
-      LookupProgress.finish(loadToken, false, "조회를 취소했어요");
+      LookupProgress.finish(loadToken, false, "조회를 취소했어요", true);
       return;
     }
     const custom = buildCustomParcel(q, hint);
@@ -6867,6 +6916,8 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
     renderAll();
     LookupProgress.finish(loadToken, false, "네트워크 오류로 조회를 끝내지 못했어요");
   } finally {
+    /* [2026.12.29.12] 정상·오류·취소 어느 경로로 빠져나가든 탭 잠금·알약 타이머가 남지 않도록 여기서 한 번 더 보장 */
+    if (_lookupPending && _lookupPending.ctrl === abortCtrl) endLookupLoading(abortCtrl);
     // [2026.12.27.8] 이 요청이 아직 최신일 때만 버튼 상태를 되돌린다(새 조회의 '조회 중'을 덮지 않게)
     if (_activeLookupAbort === abortCtrl) {
       _activeLookupAbort = null;
@@ -11729,6 +11780,11 @@ bindKakaoEvents();
   };
   if (cancelBtn) cancelBtn.addEventListener("click", _doCancelLookup);
   if (cancelOverlayBtn) cancelOverlayBtn.addEventListener("click", _doCancelLookup);
+  /* [2026.12.29.12] [추정가] 탭 안 알약의 ✕ 중지 — 지도 위 오버레이는 조회 중 숨겨지므로 탭 안에서 바로 취소 */
+  document.addEventListener("click", ev => {
+    const t = ev.target;
+    if (t && t.closest && t.closest("#valLookupCancel")) { ev.preventDefault(); _doCancelLookup(); }
+  });
   if (bc) {
     bc.addEventListener("message", ev => {
       const msg = ev.data || {};

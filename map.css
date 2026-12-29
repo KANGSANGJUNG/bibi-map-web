@@ -1890,6 +1890,64 @@ html[data-theme="dark"] .bld-section {
 .lookup-overlay.lookup-compact .lookup-steps { display: none; }
 .lookup-overlay.lookup-compact .lookup-title { font-size: 12.5px; }
 .lookup-overlay.lookup-compact .lookup-spinner { width: 18px; height: 18px; flex: 0 0 18px; }
+/* [2026.12.29.12] 조회 중 알약은 [추정가] 탭 안으로 이동 — 지도 위 오버레이는 오류 안내(.err)일 때만 잠깐 표시 */
+.lookup-overlay.lookup-compact:not(.err) { display: none; }
+
+/* [2026.12.29.12] [추정가] 탭 안 한 줄 조회 중 알약(회전 스피너 + 필지명 조회 중 + 경과 초) + 본문 톤 '불러오는 중…' */
+.val-lookup-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 6px 9px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.val-lookup-spinner {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  animation: lookupSpin 0.8s linear infinite;
+}
+.val-lookup-pill-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.val-lookup-pill-elapsed { flex: 0 0 auto; font-size: 11.5px; font-weight: 700; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.val-lookup-cancel {
+  flex: 0 0 auto;
+  margin-left: 2px;
+  padding: 2px 7px;
+  border: 1px solid var(--red);
+  border-radius: 999px;
+  background: var(--red-soft);
+  color: var(--red);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.val-lookup-loading-txt {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  letter-spacing: -0.01em;
+}
+/* [2026.12.29.12] 조회 중 다른 탭 잠금 */
+.d-tab.is-busy-locked,
+.d-tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
 @media (max-width: 860px) {
   .lookup-overlay { top: 152px; }
 }
