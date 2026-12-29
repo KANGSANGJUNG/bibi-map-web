@@ -1982,6 +1982,10 @@ def locale_file(name):
     return resp
 
 
+# [2026.12.29.7] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.7 와 일치)
+APP_VERSION = "2026.12.29.7"
+
+
 @app.get("/healthz")
 def healthz():
     return jsonify(ok=True)

@@ -396,8 +396,10 @@ html[data-theme="dark"] .deck-slide:not(.cover), html[data-theme="dark"] .deck-s
   .deck-purpose-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .deck-purpose-btn { min-height: 84px; padding: 11px; }
   .deck-cmp-grid { grid-template-columns: 1fr; }
-  .deck-p2-grid, .deck-p2-grid.rebuild { grid-template-columns: 1fr; }
-  .deck-cols2, .deck-cols3 { grid-template-columns: 1fr; }
+  /* [2026.12.29.7] 1fr(auto min-content) → minmax(0,1fr): 390px 에서 표·패널이 트랙을 밀어낸 가로 넘침 0 */
+  .deck-p2-grid, .deck-p2-grid.rebuild { grid-template-columns: minmax(0, 1fr); }
+  .deck-col-left, .deck-col-right, .deck-step { min-width: 0; }
+  .deck-cols2, .deck-cols3 { grid-template-columns: minmax(0, 1fr); }
   .deck-3d-stage { height: 280px; }
   .deck-bar { padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
   .deck-bar .deck-bar-hint { flex: 1 1 100%; margin-right: 0; }
@@ -577,3 +579,31 @@ html[data-theme="dark"] .deck-acc-sum, html[data-theme="dark"] .deck-acc-arrow {
 .deck-floor-table tr.total.all-on .deck-floor-all-badge { background:#2563eb; border-color:#2563eb; color:#fff; }
 html[data-theme="dark"] .deck-floor-table tr.total .deck-floor-all-badge { border-color: rgba(148,163,184,.45); color:#cbd5e1; }
 html[data-theme="dark"] .deck-floor-table tr.total.all-on .deck-floor-all-badge { background:#3b82f6; border-color:#3b82f6; color:#fff; }
+
+
+/* ══ [2026.12.29.7] 리모델링 · 수직증축 3D 매스 · 법적 한도 ══ */
+.deck-legal-box { margin-top: 8px; border: 1px solid rgba(37, 99, 235, .25); background: rgba(37, 99, 235, .06); border-radius: 10px; padding: 7px 9px; font-size: 10.5px; line-height: 1.5; color: var(--ink, #0f172a); word-break: keep-all; }
+html[data-theme="dark"] .deck-legal-box { background: rgba(37, 99, 235, .14); border-color: rgba(96, 165, 250, .35); color: #e2e8f0; }
+.deck-legal-h { font-size: 11.5px; font-weight: 900; color: #1d4ed8; margin-bottom: 2px; }
+html[data-theme="dark"] .deck-legal-h { color: #93c5fd; }
+.deck-legal-h small { font-weight: 700; color: var(--ink-muted, #64748b); }
+.deck-legal-t { font-weight: 700; }
+.deck-legal-l { margin-top: 3px; font-size: 10px; color: var(--ink-muted, #64748b); }
+.deck-check { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 11px; font-weight: 800; cursor: pointer; }
+.deck-check input { width: 16px; height: 16px; accent-color: #2563eb; flex: 0 0 auto; }
+.deck-check small { font-weight: 600; color: var(--ink-muted, #64748b); }
+.deck-rm-views { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-alt, #f1f5f9); }
+html[data-theme="dark"] .deck-rm-views { background: #0f172a; border-color: rgba(148, 163, 184, .3); }
+.deck-rm-views .deck-3d-tool { border: 0; background: transparent; min-height: 24px; padding: 0 7px; }
+.deck-rm-views .deck-3d-tool.on { background: #2563eb; color: #fff; }
+.deck-rm-views .deck-3d-tool.on:hover { color: #fff; }
+.deck-floor-flag { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 800; white-space: nowrap; }
+.deck-floor-flag.ex { background: rgba(148, 163, 184, .25); color: #475569; }
+.deck-floor-flag.add { background: rgba(245, 158, 11, .22); color: #92400e; }
+html[data-theme="dark"] .deck-floor-flag.ex { color: #cbd5e1; }
+html[data-theme="dark"] .deck-floor-flag.add { color: #fbbf24; }
+.deck-floor-table tr.added td { background: rgba(245, 158, 11, .06); }
+@media (max-width: 760px) {
+  .deck-3d-head .deck-3d-tools { width: 100%; }
+  .deck-rm-views { order: -1; }
+}
