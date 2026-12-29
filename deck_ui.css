@@ -115,6 +115,9 @@
 
 /* ── 대상자 알약 ── */
 .deck-targets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+/* [2026.12.29.9] 33번 — 1단계 ① 대상자 → ② 목적 순서 */
+.deck-targets.deck-targets-first { margin-top: 2px; margin-bottom: 14px; }
+.deck-sec-title-purpose { margin-top: 2px; }
 .deck-targets .lbl { font-size: 12px; font-weight: 800; margin-right: 2px; }
 .deck-pill { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--border); background: var(--surface, #fff); color: var(--ink); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .deck-pill:hover { border-color: #93c5fd; }
