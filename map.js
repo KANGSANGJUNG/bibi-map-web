@@ -1888,7 +1888,7 @@ function renderValuationSplit(use) {
       </div>
       ${sp.bld_exceeds_total ? `<div class="val-split-sub" style="color:var(--red);font-weight:700;margin-top:5px;">⚠ ${escapeHtml(sp.note)}</div>` : ""}
       ${sp.bld_cost_split ? `<div class="val-split-sub" style="margin-top:5px;">※ 층별 용도 면적 분리 적용 — 상가 ${escapeHtml(fmtArea(sp.bld_cost_split.commercial_area_m2))} × ${Number(sp.bld_cost_split.commercial_unit_man_py || 635).toLocaleString()}만원/평 + 주택 ${escapeHtml(fmtArea(sp.bld_cost_split.residential_area_m2))} × ${Number(sp.bld_cost_split.residential_unit_man_py || 687.6).toLocaleString()}만원/평</div>` : ""}
-      ${Number(sp.bld_age_years || 0) >= 30 ? `<div class="val-old-badge">⚠ 노후 건물 ${Number(sp.bld_age_years)}년${sp.bld_approval_year ? ` (${sp.bld_approval_year}년 사용승인)` : ""} · ${escapeHtml(sp.bld_remain_rule || "노후 지수감가 (반감기 25년 · 최소 5%)")} 적용 — 건물 상태·리모델링에 따라 실제 가치 차이가 클 수 있어요</div>` : ""}
+      ${Number(sp.bld_age_years || 0) >= 30 ? `<div class="val-old-badge"><div>⚠ 노후 건물 ${Number(sp.bld_age_years)}년${sp.bld_approval_year ? ` (${sp.bld_approval_year}년 사용승인)` : ""}</div><div>· ${escapeHtml(sp.bld_remain_rule || "노후(30년+) 지수감가 (반감기 25년 · 최소 5%)")} 적용</div><div>· 건물 상태·리모델링에 따라 실제 가치 차이가 클 수 있어요</div></div>` : ""}
     </div>`;
 }
 
@@ -12713,18 +12713,8 @@ function syncKakaoMapDark() {
     const bub = wrap ? wrap.querySelector(".val-help-bubble") : null;
     return bub ? bub.innerHTML : "";
   }
-  function show(btn, pinned) {
-    if (!btn) return;
-    const html = bubbleHtmlOf(btn);
-    if (!html) return;
+  function place(btn) {
     const el = ensureBox();
-    el.innerHTML = '<button type="button" class="bibi-tip-pin" data-bibi-tip-pin="1" aria-pressed="' + (pinned ? "true" : "false") + '" aria-label="도움말 고정" title="고정(핀)">📌</button>' +
-      '<div class="bibi-tip-body">' + html + '</div>';
-    el.classList.add("open");
-    el.classList.toggle("pinned", !!pinned);
-    ST.target = btn; ST.pinned = !!pinned;
-    if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
-    try { btn.setAttribute("aria-expanded", "true"); } catch (e) {}
     el.style.left = "0px"; el.style.top = "0px";
     const rect = btn.getBoundingClientRect();
     const vw = window.innerWidth || document.documentElement.clientWidth || 360;
@@ -12739,6 +12729,30 @@ function syncKakaoMapDark() {
     }
     el.style.left = Math.round(left) + "px";
     el.style.top = Math.round(top) + "px";
+  }
+  /* [2026.12.30.10] .45 — 2번: 핀 고정 툴팁이 스크롤·리사이즈를 따라 ? 버튼을 추적(뷰포트 밖으로 나가면 닫힘) */
+  function followTarget() {
+    if (!ST.target || !ST.box || !ST.box.classList.contains("open")) return;
+    if (!document.body.contains(ST.target)) { hideNow(); return; }
+    const rect = ST.target.getBoundingClientRect();
+    const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    if (rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw) { hideNow(); return; }
+    place(ST.target);
+  }
+  function show(btn, pinned) {
+    if (!btn) return;
+    const html = bubbleHtmlOf(btn);
+    if (!html) return;
+    const el = ensureBox();
+    el.innerHTML = '<button type="button" class="bibi-tip-pin" data-bibi-tip-pin="1" aria-pressed="' + (pinned ? "true" : "false") + '" aria-label="도움말 고정" title="고정(핀)">📌</button>' +
+      '<div class="bibi-tip-body">' + html + '</div>';
+    el.classList.add("open");
+    el.classList.toggle("pinned", !!pinned);
+    ST.target = btn; ST.pinned = !!pinned;
+    if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+    try { btn.setAttribute("aria-expanded", "true"); } catch (e) {}
+    place(btn);
   }
   function scheduleHide(delay) {
     if (ST.hideTimer) clearTimeout(ST.hideTimer);
@@ -12789,6 +12803,8 @@ function syncKakaoMapDark() {
     if (k === "Escape" || k === "Esc" || k === 27) { if (ST.target) hideNow(); }
   });
   window.addEventListener("resize", () => { if (ST.target && ST.box && ST.box.classList.contains("open")) show(ST.target, ST.pinned); });
+  /* [2026.12.30.10] .45 — 2번: 스크롤(어느 스크롤 컨테이너든 capture)하면 열려 있는 풍선이 ? 버튼을 따라간다 */
+  window.addEventListener("scroll", () => { followTarget(); }, { capture: true, passive: true });
   window.__bibiHelpTip = {
     hide: hideNow,
     state: () => ({ open: !!(ST.box && ST.box.classList.contains("open")), pinned: ST.pinned, hasTarget: !!ST.target }),

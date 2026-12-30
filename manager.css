@@ -588,6 +588,8 @@
     padding-bottom: 6px; border-bottom: 1px solid var(--border);
   }
   .form-section-sub { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  /* [2026.12.30.10] .45 — 1번: 공적 자료 최근 조회일시 */
+  .official-fetched-at { font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
   .parcel-ov-close {
     border: 0; background: transparent; color: #64748b; font-size: 15px; line-height: 1;
     cursor: pointer; padding: 0 2px;
@@ -764,6 +766,21 @@
   }
   .lform-foot {
     margin-top: 6px; font-size: 12.5px; color: #555; text-align: right;
+  }
+  /* [2026.12.30.10] .45 — 5번: 법제처 원문 재구성 확인·설명서 4종 — 쪽 나눔(인쇄)·작성방법·서식 표기 */
+  .lform-page { position: relative; }
+  .lform-page + .lform-page { margin-top: 10px; padding-top: 8px; border-top: 1px dashed #94a3b8; }
+  .lform-page-head { text-align: right; font-size: 9px; color: #334155; margin-bottom: 3px; }
+  .lform-seal { font-size: 8.5px; color: #444; white-space: nowrap; }
+  .lform-req-list { font-size: 9px; color: #1e3a5f; background: #f1f5f9; border: 0.7px solid #94a3b8; padding: 3px 6px; margin: 0 0 6px; line-height: 1.45; }
+  .lform-guide .lform-guide-body { border: 0.8px solid #444; padding: 7px 9px; background: #fafafa; }
+  .lform-guide-p { font-size: 9.5px; line-height: 1.55; color: #111; margin: 0 0 4px; word-break: break-word; }
+  .lform-guide-p:first-child { font-size: 12px; font-weight: 800; margin-bottom: 5px; }
+  @media print {
+    html.legal-print-mode .lform-page + .lform-page { margin-top: 0 !important; padding-top: 0 !important; border-top: 0 !important; break-before: page; page-break-before: always; }
+    html.legal-print-mode .lform-tbl { page-break-inside: auto; }
+    html.legal-print-mode .lform-guide-p { font-size: 8.6px; line-height: 1.45; }
+    html.legal-print-mode .lform .lin { border: 0 !important; padding: 0 !important; min-height: 0 !important; }
   }
   @media (max-width: 860px) {
     .img-grid { grid-template-columns: 1fr; }

@@ -1337,3 +1337,54 @@ html[data-theme="dark"] .deck-floor-section .bld-row.deck-fs-row.sel .bld-floor-
   .deck-floor-section .deck-fs-use .deck-floor-fac { max-width: 132px; }
   .deck-zone-item.applied { padding-left: 0; border-left: 0; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * [2026.12.30.10] .45 — 6·7·8·9·10·11·12번 수정 스타일
+ *   10 층별 카드 2줄·우측 정렬 · 9 1층 필로티 고정 배지 · 11 🅿 법정 주차 배지 · 12 매도 정산 중앙 1열
+ * ══════════════════════════════════════════════════════════════════════════ */
+/* ── 10번: 층별 카드 2줄·우측 정렬 ── */
+.deck-floor-section .floor-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.deck-floor-section .floor-line { min-width: 0; }
+.deck-floor-section .floor-line1 { display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+.deck-floor-section .floor-line1 .deck-fs-use { flex: 1 1 auto; justify-content: flex-start; }
+.deck-floor-section .floor-line1 .deck-fs-meta { margin: 0; flex: 0 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: 3px 6px; flex-wrap: wrap; text-align: right; }
+.deck-floor-section .floor-line2 { display: flex; justify-content: flex-end; text-align: right; }
+.deck-floor-section .floor-line2 .deck-fs-money { font-size: 12.5px; font-weight: 800; color: var(--ink, #0f172a); line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.deck-floor-section .deck-fs-badge { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(245, 158, 11, .16); color: #b45309; white-space: nowrap; }
+html[data-theme="dark"] .deck-floor-section .floor-line2 .deck-fs-money { color: #e2e8f0; }
+html[data-theme="dark"] .deck-floor-section .deck-fs-badge { background: rgba(245, 158, 11, .22); color: #fcd34d; }
+@media (max-width: 560px) {
+  .deck-floor-section .floor-line1 { align-items: flex-start; }
+  .deck-floor-section .floor-line1 .deck-fs-meta { flex: 1 1 100%; justify-content: flex-start; text-align: left; }
+  .deck-floor-section .floor-line2 { justify-content: flex-start; text-align: left; }
+}
+/* ── 9번: 1층 필로티 고정 배지 ── */
+.deck-floor-use-fixed { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: rgba(100, 116, 139, .16); color: #475569; border: 1px dashed #94a3b8; white-space: nowrap; }
+html[data-theme="dark"] .deck-floor-use-fixed { background: rgba(148, 163, 184, .18); color: #cbd5e1; border-color: #64748b; }
+/* ── 11번: 🅿 법정 N대 · 방식(자동) 배지 ── */
+.deck-ctl-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.deck-ctl-row .deck-floor-ctl { flex: 1 1 auto; min-width: 0; }
+.deck-park-badge { display: inline-block; padding: 5px 9px; border-radius: 999px; border: 1px solid rgba(37, 99, 235, .35); background: rgba(37, 99, 235, .08); color: #1d4ed8; font-size: 12.5px; font-weight: 800; white-space: nowrap; line-height: 1.3; vertical-align: middle; }
+.deck-park-badge b { font-weight: 900; }
+.deck-ctl-row .deck-tip-btn { flex: 0 0 auto; }
+html[data-theme="dark"] .deck-park-badge { background: rgba(59, 130, 246, .18); border-color: rgba(96, 165, 250, .5); color: #93c5fd; }
+@media (max-width: 560px) {
+  .deck-ctl-row .deck-floor-ctl { flex: 1 1 100%; }
+  .deck-park-badge { font-size: 12px; white-space: normal; }
+}
+/* ── 12번: 매도 정산 중앙 1열 명세서 ── */
+.deck-sell-wrap { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.deck-sell-wrap .deck-panel { margin-top: 0; }
+.deck-sell-kpi .deck-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.deck-sell-inputs { border: 1px solid var(--border); border-radius: 11px; padding: 9px 11px; background: var(--surface-sub, var(--surface-alt, #f8fafc)); }
+.deck-sell-inputs-head { font-size: 12.5px; font-weight: 800; color: var(--ink); margin-bottom: 6px; }
+.deck-sell-inputs-head small { font-weight: 600; color: var(--ink-muted, #64748b); margin-left: 4px; }
+.deck-sell-bar .deck-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.deck-sell-bar .deck-field { min-width: 0; margin: 0; }
+.deck-kpi-slash { opacity: .5; margin: 0 2px; }
+@media (max-width: 640px) {
+  .deck-sell-kpi .deck-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .deck-sell-bar .deck-fields { grid-template-columns: 1fr; }
+}
+html[data-theme="dark"] .deck-sell-inputs { background: rgba(30, 41, 59, .92); border-color: rgba(148, 163, 184, .28); }
+html[data-theme="dark"] .deck-sell-inputs-head { color: #e2e8f0; }
