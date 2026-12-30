@@ -322,7 +322,7 @@ def _floor_kind_shares(floors, building=None):
     return {k: v / total for k, v in agg.items()}
 
 
-def _refine_prop_kind_by_floors(prop_kind: str, building, pnu, floors=None):
+def _refine_prop_kind_by_floors(prop_kind: str, building, pnu, floors=None, detail=None, detail_checked=False):
     """건축물대장 주용도가 '공동주택'·'업무시설'처럼 뭉뚱그려져 있을 때
     층별 주용도(면적 가중 과반)와 기타용도(etc_purps)로 유형을 보수적으로 세분한다.
 
@@ -340,7 +340,9 @@ def _refine_prop_kind_by_floors(prop_kind: str, building, pnu, floors=None):
     if not rows and isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit():
         rows = floors_for_pnu(pnu)
     if not rows:
-        detail = _fintate_parcel_detail(pnu) if (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()) else None
+        # [2026.12.31.2] .48 — 조회 파이프라인이 이미 받아 둔 핀테이트 상세가 있으면 다시 호출하지 않는다.
+        if not detail_checked:
+            detail = _fintate_parcel_detail(pnu) if (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()) else None
         if detail:
             rows = _fintate_floors(detail, _fintate_pick_building(detail))
     shares = _floor_kind_shares(rows, b)
@@ -429,9 +431,16 @@ def _fintate_mark_rate_limited():
     _FINTATE_BAN_UNTIL["ts"] = time.time() + FINTATE_BAN_SEC
 
 
+# [2026.12.31.2] .48 — 타임아웃·네트워크 오류로 실패한 PNU 는 90초 동안 다시 시도하지 않는 짧은 실패 메모.
+#   (같은 조회 안에서 유형 세분·토지 백업·비교사례가 같은 3초 타임아웃을 2~3번 반복 대기하던 문제)
+_FINTATE_DETAIL_FAIL = {}
+FINTATE_DETAIL_FAIL_TTL_SEC = 90
+
+
 def _fintate_parcel_detail(pnu):
     """19자리 PNU → 핀테이트 필지 상세(건축물대장 buildings·floors 포함, 7일 캐시).
-    네트워크 실패·429·404 는 None(캐시 안 함). 건축물대장 필드가 없는 응답도 None."""
+    네트워크 실패·429·404 는 None(캐시 안 함). 건축물대장 필드가 없는 응답도 None.
+    [2026.12.31.2] .48 — 타임아웃·네트워크 오류 실패는 90초 실패 메모로 반복 대기를 막는다."""
     if not (isinstance(pnu, str) and re.fullmatch(r"\d{19}", pnu or "")):
         return None
     key = f"fintate_parcel3:{pnu}"
@@ -439,6 +448,8 @@ def _fintate_parcel_detail(pnu):
     if hit is not None:
         return hit or None
     if _fintate_rate_limited():
+        return None
+    if time.time() < float(_FINTATE_DETAIL_FAIL.get(pnu) or 0):
         return None
     try:
         r = requests.get(
@@ -453,6 +464,7 @@ def _fintate_parcel_detail(pnu):
             return None
         d = r.json()
     except Exception:
+        _FINTATE_DETAIL_FAIL[pnu] = time.time() + FINTATE_DETAIL_FAIL_TTL_SEC
         return None
     if not isinstance(d, dict) or not isinstance(d.get("buildings"), list) or not isinstance(d.get("floors"), list):
         return None
@@ -476,6 +488,7 @@ def _fintate_parcel_detail(pnu):
             for f in d.get("floors") if isinstance(f, dict)
         ],
     }
+    _FINTATE_DETAIL_FAIL.pop(pnu, None)
     _cache_write(key, slim)
     return slim
 
@@ -1738,25 +1751,25 @@ def _addr_suggest_dedupe(items, q=""):
 
 
 def _addr_suggest_build(q):
-    """병렬 조회 후 정규화·중복제거·관련도 정렬해 상위 8건을 돌려준다."""
+    """[2026.12.31.2] .48 — 카카오 주소·키워드 전용 고속 자동완성.
+    타이핑 중에는 VWorld 지번/도로명 조회(_vworld_geocode)를 기다리지 않는다(응답이 메일 단위로 자주 늦어
+    입력할 때마다 전체 대기시간을 좌우했다). VWorld 는 사용자가 엔터/선택으로 최종 조회(/api/lookup →
+    _maps_geocode_kr)할 때 카카오에 좌표가 없는 경우에만 보조로 쓴다.
+    사직동 내장 좌표표(_sajik_*)는 네트워크 없는 로컬 계산이라 그대로 함께 쓴다."""
     def _get(f):
         try:
             return f.result()
         except Exception:
             return None
 
-    with ThreadPoolExecutor(max_workers=7) as ex:
+    with ThreadPoolExecutor(max_workers=5) as ex:
         f_addr = ex.submit(_kakao_address_candidates, q, ADDR_SUGGEST_LIMIT)
         f_kw = ex.submit(_kakao_keyword_candidates, q, ADDR_SUGGEST_LIMIT)
-        f_vp = ex.submit(_vworld_geocode, q, "PARCEL")
-        f_vr = ex.submit(_vworld_geocode, q, "ROAD")
         f_sj = ex.submit(_sajik_static_candidate, q)
         f_sr = ex.submit(_sajik_road_candidate, q)
         f_rg = ex.submit(_sajik_region_candidate, q)
         addr_list = _get(f_addr) or []
         kw_list = _get(f_kw) or []
-        vp = _get(f_vp)
-        vr = _get(f_vr)
         sj = _get(f_sj)
         sr = _get(f_sr)
         rg = _get(f_rg)
@@ -1783,16 +1796,7 @@ def _addr_suggest_build(q):
             "sub": "장소 · " + addr if addr and addr != nm else "장소 · 단지·건물명",
             "lat": it.get("lat"), "lng": it.get("lng"), "source": it.get("source") or "Kakao Map",
         })
-    for g, kind in ((vp, "지번"), (vr, "도로명")):
-        if not isinstance(g, dict):
-            continue
-        addr = str(g.get("address") or "").strip()
-        if not addr:
-            continue
-        items.append({
-            "title": addr, "address": addr, "name": "", "kind": kind,
-            "sub": f"{kind} 주소 · VWorld", "lat": g.get("lat"), "lng": g.get("lng"), "source": "VWorld",
-        })
+    # [2026.12.31.2] .48 — 타이핑 중 VWorld 지번/도로명 후보 항목 제거(최종 조회 _maps_geocode_kr 에서만 보조 사용)
     for c, kind in ((sj, "지번"), (sr, "도로명"), (rg, "지번")):
         if not isinstance(c, dict):
             continue
@@ -2005,7 +2009,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.31.1"
+APP_VERSION = "2026.12.31.2"
 
 
 @app.get("/healthz")
@@ -2046,6 +2050,15 @@ def favicon():
 @app.get("/api/load")
 def load():
     return jsonify(ok=True, has_public_api_key=True)
+
+
+# ── [2026.12.31.2] .48 — 전국 지자체 주차장 조례 별표 사전(data/parking_ordinances.json) 공개 서빙 ──
+#   · 법제처 원본 별표(.hwp)에서 추출한 공개 조례 수치만 담은 정적 JSON(개인정보 없음). 사업성 분석 화면이 읽는다.
+@app.get("/data/parking_ordinances.json")
+def parking_ordinances_file():
+    resp = make_response(send_from_directory(os.path.join(BASE_DIR, "data"), "parking_ordinances.json", mimetype="application/json"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 # ── [2026.12.28.7] 전역 앱 설정(app_settings) — 관리자 콘솔의 따라하기(BibiTour) 노출 ON/OFF ──
@@ -2592,17 +2605,23 @@ def _cache_read(key: str, ttl: float):
     return None
 
 
+# [2026.12.31.2] .48 — 병렬 스레드(비교사례 10개 동시 조회 등)가 같은 SQLite 캐시에 동시에 쓰다가
+#   'database is locked' 로 조용히 실패해 캐시가 비고 같은 외부 호출을 다시 하던 문제 → 쓰기만 직렬화한다.
+_CACHE_WRITE_LOCK = threading.Lock()
+
+
 def _cache_write(key: str, payload):
     try:
-        conn = get_db()
-        try:
-            conn.execute(
-                "INSERT OR REPLACE INTO live_cache (key, payload, ts) VALUES (?, ?, ?)",
-                (key, json.dumps(payload, ensure_ascii=False), time.time()),
-            )
-            conn.commit()
-        finally:
-            conn.close()
+        with _CACHE_WRITE_LOCK:
+            conn = get_db()
+            try:
+                conn.execute(
+                    "INSERT OR REPLACE INTO live_cache (key, payload, ts) VALUES (?, ?, ?)",
+                    (key, json.dumps(payload, ensure_ascii=False), time.time()),
+                )
+                conn.commit()
+            finally:
+                conn.close()
     except Exception:
         pass
 
@@ -3658,7 +3677,8 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
     if pick:
         have = {(t.get("f_pnu"), t.get("deal_ymd"), int(round(float(t.get("price_won") or 0)))) for t in out}
         try:
-            with ThreadPoolExecutor(max_workers=4) as ex:
+            # [2026.12.31.2] .48 — 실측 4스레드 3.5~4.2초(병렬 상한 3.5초에 걸려 시세 보류 빈발) → 6스레드로 완화
+            with ThreadPoolExecutor(max_workers=6) as ex:
                 bundle_map = dict(zip([p[1] for p in pick], ex.map(lambda p: _fintate_parcel_bundle(p[1]), pick)))
         except Exception:
             bundle_map = {}
@@ -3994,10 +4014,12 @@ def _parallel_result(futs, key, default=None, timeout=30.0):
 # [2026.12.29.6 / 2026.12.29.8] 외부 호출 1곳이 전체를 5~10초 붙잡지 않도록 결과 대기 상한(초)
 #   2026.12.29.8 — 2.0 → 3.5초 완화(잠깐 2초를 넘겨 소스가 빠진 채 추정시세 배수가 달라지던 문제) +
 #   타임아웃으로 소스가 빠지면 _live_partial 로 표시해 불완전 추정시세를 보여 주거나 SWR 캐시에 저장하지 않는다.
-LIVE_CALL_TIMEOUT_SEC = float(os.environ.get("LIVE_CALL_TIMEOUT_SEC") or 3.5)
+# [2026.12.31.2] .48 — 실측: 핀테이트 주변거래 보강(필지별 건축물대장 묶음 조회)이 4스레드일 때 3.5~4.2초로
+#   상한 3.5초를 자주 넘어 시세 보류가 빈발했다 → 묶음 조회 6스레드로 줄여 2.4~3.3초로 낮추고, 경계선 여유를 위해 상한을 4.0초로 둔다.
+LIVE_CALL_TIMEOUT_SEC = float(os.environ.get("LIVE_CALL_TIMEOUT_SEC") or 4.0)
 
 
-def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind="", danji_items=None, building=None, floors=None, include_rent_similar=True):
+def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind="", danji_items=None, building=None, floors=None, include_rent_similar=True, fintate_detail=None, fintate_detail_checked=False):
     """로컬(사직동·동래구·평산동) 실거래에 전국 실시간(직방 아파트 실거래·콘마켓 유사거래)을 결합한다.
     [2026.12.28.4] include_rent_similar=False(lazy=1 첫 조회)면 유사거래 전·월세 보강(_fintate_rent_similar_items)을
     생략하고, 유사거래 탭을 열 때 /api/parcel_tab?tab=similar 에서 한 번만 보강한다."""
@@ -4015,7 +4037,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         elif mp and classify_main_purps(mp) == prop_kind:
             basis = f"건축물대장 주용도({mp})"
     # 주용도가 '공동주택'·'업무시설'처럼 뭉뚱그려진 건물은 층별 주용도(면적 가중)로 연립·다세대/오피스텔을 가른다
-    prop_kind, refine_basis = _refine_prop_kind_by_floors(prop_kind, building, pnu, floors=floors)
+    prop_kind, refine_basis = _refine_prop_kind_by_floors(prop_kind, building, pnu, floors=floors, detail=fintate_detail, detail_checked=fintate_detail_checked)
     if refine_basis:
         basis = refine_basis
     # [2026.12.28.7] step3 속도 개선 — 직방 단지·실거래, 핀테이트 필지거래·주변거래, 콘마켓 유사거래처럼
@@ -5857,7 +5879,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         batch = cands[probed:n]
         probed = n
         try:
-            with ThreadPoolExecutor(max_workers=6) as ex:
+            # [2026.12.31.2] .48 — 콘마켓 필지주소 조회(후보 15~20곳) 6 → 10스레드
+            with ThreadPoolExecutor(max_workers=10) as ex:
                 list(ex.map(_resolve, batch))
         except Exception:
             pass
@@ -5872,11 +5895,25 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                 resolved.append(c)
         jiga_map = {}
         if resolved:
+            _rp = list(dict.fromkeys(c["pnu"] for c in resolved))
             try:
-                # 공시지가 조회(토지이음)는 후보가 30건까지 늘어날 수 있어 8개 동시 조회로 응답 시간을 지킨다
-                with ThreadPoolExecutor(max_workers=8) as ex:
-                    for pnu, rows in zip([c["pnu"] for c in resolved], ex.map(_jiga_rows_cached, [c["pnu"] for c in resolved])):
-                        jiga_map[pnu] = rows
+                # 공시지가 조회(토지이음)는 후보가 30건까지 늘어날 수 있어 동시 조회로 응답 시간을 지킨다
+                # [2026.12.31.2] .48 — ① 뒤에서 적산법(_compute_summation_valuation)이 다시 조회할 비교사례 핀테이트 건축물대장을
+                #   미리 받아 두고(순차 2차 대기 제거 · 7일 캐시 재사용), ② 토지이음(공시지가)과 핀테이트(건축물대장)는
+                #   서로 다른 호스트라 각각 전용 풀로 동시에 출발시킨다(한 풀을 나눠 쓰면 배치가 두 번 돌아 2배 느림).
+                with ThreadPoolExecutor(max_workers=12) as ex_jiga, ThreadPoolExecutor(max_workers=12) as ex_det:
+                    _f_jiga = {p: ex_jiga.submit(_jiga_rows_cached, p) for p in _rp}
+                    _f_det = {p: ex_det.submit(_fintate_parcel_detail, p) for p in _rp}
+                    for p in _rp:
+                        try:
+                            jiga_map[p] = _f_jiga[p].result()
+                        except Exception:
+                            jiga_map[p] = []
+                    for p in _rp:
+                        try:
+                            _f_det[p].result()
+                        except Exception:
+                            pass
             except Exception:
                 for c in resolved:
                     if c["pnu"] not in jiga_map:
@@ -10237,6 +10274,13 @@ def _swr_annotate(payload, ent):
     age = max(0.0, time.time() - float((ent or {}).get("ts") or 0))
     out = dict(payload or {})
     out["_swr"] = {"hit": True, "age_sec": round(age, 2), "fresh": age <= _LOOKUP_SWR_FRESH_SEC, "fresh_sec": _LOOKUP_SWR_FRESH_SEC}
+    # [2026.12.31.2] .48 — 캐시 히트 응답임을 timings_ms 에도 표시(원래 계산했던 구간 ms 는 그대로 보존)
+    _tm = payload.get("timings_ms") if isinstance(payload, dict) else None
+    if isinstance(_tm, dict):
+        _tm2 = dict(_tm)
+        _tm2["swr_hit"] = True
+        _tm2["swr_age_ms"] = int(round(age * 1000))
+        out["timings_ms"] = _tm2
     return out
 
 
@@ -10441,47 +10485,51 @@ def _lookup_pipeline(q, host_url="", lazy=False):
 
     # ── ② 토지 · 건축물대장 ───────────────────────────────────────────
     t0 = time.time()
-    _te = time.time()
-    land = fetch_eum_land(found["address"], q, bcode_hint=((found.get("pnu") or "")[:10] if len(found.get("pnu") or "") == 19 else ""))
-    _sub_t["eum_ms"] = int(round((time.time() - _te) * 1000))
-    if isinstance(land, dict):
-        # 토지이음 장애로 조례 상한을 못 받아도 법제처 원문으로 확인한 국토계획법 시행령 기본 상한을 참고값으로 내려준다.
-        _apply_zone_law_fallback_limits(land)
-    _tb = time.time()
-    building = find_building(q, found["address"])
-    _sub_t["building_ms"] = int(round((time.time() - _tb) * 1000))
-    pnu_guess = (found.get("pnu") or "") or (land or {}).get("pnu") or pnu_from_query(found.get("address") or "") or pnu_from_query(q) or ""
-    # [2026.12.29.10] 토지이음이 빈 응답인 필지(운교리 231-5 등) — 좌표·지번으로 확인한 PNU로 핀테이트 공적자료
-    #   land(지목·면적·공시지가·용도지역)를 보완하고, 보완된 지목으로 augment_with_live_trades가 유형을 '토지'로 확정한다.
-    land, _land_fb = _fintate_land_backfill(land, pnu_guess)
-    if _land_fb:
-        _apply_zone_law_fallback_limits(land)
-    # [2026.12.27.15] 토지소유정보(VWorld getPossessionAttr) — 실패·키누락·timeout에도 조회 전체는 정상 진행
-    # [2026.12.28.4] lazy 모드에서는 토지소유정보를 토지 탭을 열 때(/api/parcel_tab?tab=land) 지연 조회한다.
+    store_pnu = ""
+    floors = []
+    floor_source = ""
+    floor_fetched = ""
+    floor_data = None
+    fintate_detail = None
+    cm_bld = None
+    building = None
+    building_source = ""
+    building_source_note = ""
     land_ownership = None
     road_ownership = None
-    if (not lazy) and len(pnu_guess) == 19 and pnu_guess.isdigit():
-        try:
-            land_ownership = _vworld_land_ownership(pnu_guess, host_url, (land or {}).get("jimok") or "")
-        except Exception:
-            land_ownership = {"available": False, "pnu": pnu_guess, "reason": "error"}
-        try:
-            road_ownership = _road_owner_note((land or {}).get("jimok") or "", land_ownership)
-        except Exception:
-            road_ownership = None
-    if isinstance(land, dict):
-        land["ownership"] = land_ownership
-        land["road_ownership"] = road_ownership
-    building_source = "국토교통부 건축HUB 건축물대장 색인" if building else ""
-    building_source_note = ""
-    cm_bld = None
-    fintate_detail = None
-    if not building and len(pnu_guess) == 19:
-        # 2순위: 핀테이트 건축물대장(국토교통부 표제부·층별현황 원본 그대로).
-        # 응답이 정상이고 buildings 가 비면 그 필지는 대장상 건축물이 없는 것으로 본다(콘마켓 안 부름).
-        fintate_detail = _fintate_parcel_detail(pnu_guess)
-        if fintate_detail is not None:
-            fb = _fintate_building_to_fields(fintate_detail, pnu_guess, q, found.get("address") or "")
+    store_data = None
+    danji_items = None
+    danji_tried = False
+    aug = None
+    _p2_pool = None
+    _f_ftd = None
+    _early_aug = None
+
+    if lazy:
+        # [2026.12.31.2] .48 — 첫 조회(lazy=1) 실측 병목 제거
+        #   기존: 토지이음(eum) → 핀테이트 건축물대장 → 콘마켓 건축물 → 실거래(병렬 3.5초 상한)를 차례로 대기(실측 9.5~11초)
+        #   변경: ① 건축물대장(로컬 색인 → 핀테이트 → 콘마켓)을 토지이음과 동시에 출발
+        #         ② 건축물대장으로 유형이 확정되면 토지이음을 기다리지 않고 실거래 외부 호출을 먼저 출발
+        #   (데이터·표시 규칙·부분 실패 시 보류 원칙은 기존과 동일)
+        _tb = time.time()
+        building = find_building(q, found["address"])
+        _sub_t["building_ms"] = int(round((time.time() - _tb) * 1000))
+        pnu_pre = (found.get("pnu") or "") or pnu_from_query(found.get("address") or "") or pnu_from_query(q) or ""
+        _p2_pool = ThreadPoolExecutor(max_workers=3)
+        _te = time.time()
+        _f_eum = _p2_pool.submit(
+            fetch_eum_land, found["address"], q,
+            bcode_hint=((found.get("pnu") or "")[:10] if len(found.get("pnu") or "") == 19 else ""),
+        )
+        if not building and len(pnu_pre) == 19 and pnu_pre.isdigit():
+            _f_ftd = _p2_pool.submit(_fintate_parcel_detail, pnu_pre)
+
+        def _resolve_fintate_building(_det, _pnu):
+            nonlocal building, fintate_detail, building_source, building_source_note
+            fintate_detail = _det
+            if _det is None:
+                return
+            fb = _fintate_building_to_fields(_det, _pnu, q, found.get("address") or "")
             if fb:
                 # [2026.12.28.2] 안전장치: 건물 지번이 이 필지 지번과 다르면 붙이지 않는다(이웃 필지 건물 오매칭 방지).
                 _fb_jb = extract_jibun(fb.get("plat_plc") or "")
@@ -10490,25 +10538,213 @@ def _lookup_pipeline(q, host_url="", lazy=False):
             if fb:
                 building = fb
                 building_source = FINTATE_BUILDING_SOURCE
-                building_source_note = _fintate_building_note(fintate_detail)
-    if not building and fintate_detail is None and len(pnu_guess) == 19:
-        # 3순위: 콘마켓 요약(핀테이트 응답 실패·제한 시에만).
-        cm_bld = _cm_current_building(pnu_guess)
-        if cm_bld:
-            building = _cm_building_to_fields(cm_bld, pnu_guess, q, found.get("address") or "")
-            building_source = CM_BUILDING_SOURCE
-            building_source_note = CM_BUILDING_NOTE
-    umd = extract_umd(found["address"]) or extract_umd(q) or extract_umd(found["address"]) or (extract_umd(building.get("plat_plc") or "") if building else "") or "사직동"
-    if ("경산" in (found["address"] or "")) or ("경산" in q):
-        umd = "경산평산동"
-    jkey = extract_jibun(found["address"]) or extract_jibun(q)
-    names = [
-        (building.get("bld_nm") if building else ""),
-        found.get("name") or "",
-        (building.get("new_plat_plc") if building else "") or "",
-    ]
-    ctx = trade_context(umd, jkey, names, building)
-    prop_kind = ctx["prop_kind"]
+                building_source_note = _fintate_building_note(_det)
+
+        _f_cm = None
+        if _f_ftd is not None:
+            _tfd = time.time()
+            try:
+                _det = _f_ftd.result(timeout=4.0)
+            except Exception:
+                _det = None
+            _sub_t["fintate_detail_ms"] = int(round((time.time() - _tfd) * 1000))
+            _resolve_fintate_building(_det, pnu_pre)
+            if _det is None and not building:
+                # 3순위: 콘마켓 요약(핀테이트 응답 실패·제한 시에만) — 토지이음과 동시에 출발
+                _f_cm = _p2_pool.submit(_cm_current_building, pnu_pre)
+        if _f_cm is not None:
+            try:
+                cm_bld = _f_cm.result(timeout=4.0)
+            except Exception:
+                cm_bld = None
+            if cm_bld:
+                building = _cm_building_to_fields(cm_bld, pnu_pre, q, found.get("address") or "")
+                building_source = CM_BUILDING_SOURCE
+                building_source_note = CM_BUILDING_NOTE
+
+        umd = extract_umd(found["address"]) or extract_umd(q) or (extract_umd(building.get("plat_plc") or "") if building else "") or "사직동"
+        if ("경산" in (found["address"] or "")) or ("경산" in q):
+            umd = "경산평산동"
+        jkey = extract_jibun(found["address"]) or extract_jibun(q)
+        names = [
+            (building.get("bld_nm") if building else ""),
+            found.get("name") or "",
+            (building.get("new_plat_plc") if building else "") or "",
+        ]
+        ctx = trade_context(umd, jkey, names, building)
+        prop_kind = ctx["prop_kind"]
+
+        # 층별현황(로컬 → 핀테이트 → 콘마켓) — 이미 손에 있는 데이터라 지연 없음
+        floor_data = _floor_payload()
+        floors = floors_for_pnu(pnu_pre) if len(pnu_pre) == 19 else []
+        floor_source = floor_data.get("source") or "국토교통부 건축HUB 건축물대장 층별현황"
+        floor_fetched = floor_data.get("fetched")
+        if not floors and fintate_detail is not None:
+            floors = _fintate_floors(fintate_detail, _fintate_pick_building(fintate_detail))
+            if floors:
+                floor_source = FINTATE_FLOOR_SOURCE
+                floor_fetched = ""
+        if not floors and cm_bld:
+            floors = _cm_floors(cm_bld)
+            if floors:
+                floor_source = CM_BUILDING_SOURCE
+                floor_fetched = ""
+
+        # 건축물대장으로 유형이 확정되면(또는 나대지+핀테이트 공적자료로 토지가 확실하면) 토지이음 응답을 기다리지 않고
+        # 실거래 외부 호출(핀테이트 필지거래·주변거래·콘마켓 유사거래)을 먼저 출발시킨다.
+        # 아파트는 직방 단지 목록(_zigbang_on_danjis)이 먼저 필요해 기존 순서를 유지한다.
+        _pk_early = prop_kind
+        _pk_guessed = False
+        if not _pk_early and _is_vacant_land_building(building) and fintate_detail is not None:
+            _fl = fintate_detail.get("land") or {}
+            if any(_fl.get(k) not in (None, "", 0) for k in ("jimok", "area", "zone1", "officialPrice")):
+                _pk_early = "토지"
+                _pk_guessed = True
+        if _pk_early and _pk_early != "아파트" and len(pnu_pre) == 19 and pnu_pre.isdigit():
+            _ctx_aug = ctx
+            if _pk_early != prop_kind:
+                _tm = dict(ctx.get("trades_meta") or {})
+                _tm["prop_kind"] = _pk_early
+                _ctx_aug = dict(ctx)
+                _ctx_aug["prop_kind"] = _pk_early
+                _ctx_aug["trades_meta"] = _tm
+            _cv = contextvars.copy_context()
+            _early_aug = {
+                "started": time.time(), "guessed": _pk_guessed, "ctx_prop_kind": prop_kind,
+                "fut": _p2_pool.submit(
+                    _cv.run, augment_with_live_trades, _ctx_aug, pnu_pre, found["lat"], found["lng"],
+                    land=None, umd=umd, hint_kind="", danji_items=[], building=building, floors=floors,
+                    include_rent_similar=False, fintate_detail=fintate_detail,
+                    fintate_detail_checked=(_f_ftd is not None),
+                ),
+            }
+            _sub_t["aug_early"] = 1
+
+        # 토지이음(land) 응답 — 위 건축물대장·실거래 호출과 동시에 진행 중이었다.
+        try:
+            land = _f_eum.result(timeout=12.0)
+        except Exception:
+            land = None
+        _sub_t["eum_ms"] = int(round((time.time() - _te) * 1000))
+        if isinstance(land, dict):
+            _apply_zone_law_fallback_limits(land)
+        pnu_guess = pnu_pre or ((land or {}).get("pnu") or "")
+        # [2026.12.29.10] 토지이음이 빈 응답인 필지 — 좌표·지번으로 확인한 PNU로 핀테이트 공적자료 land를 보완
+        land, _land_fb = _fintate_land_backfill(land, pnu_guess)
+        if _land_fb:
+            _apply_zone_law_fallback_limits(land)
+        # PNU를 토지이음 응답에서야 얻은 드문 경우 — 이제 건축물대장(핀테이트 → 콘마켓)·층별현황을 확인한다(기존 순서와 동일).
+        # (early aug 는 pnu_pre 가 유효할 때만 출발했으므로 이 경우 _early_aug 는 없다)
+        if len(pnu_guess) == 19 and pnu_guess != pnu_pre:
+            if building is None and not building_source:
+                if fintate_detail is None and len(pnu_guess) == 19:
+                    fintate_detail = _fintate_parcel_detail(pnu_guess)
+                    _resolve_fintate_building(fintate_detail, pnu_guess)
+                if not building and fintate_detail is None and len(pnu_guess) == 19:
+                    cm_bld = _cm_current_building(pnu_guess)
+                    if cm_bld:
+                        building = _cm_building_to_fields(cm_bld, pnu_guess, q, found.get("address") or "")
+                        building_source = CM_BUILDING_SOURCE
+                        building_source_note = CM_BUILDING_NOTE
+            umd = extract_umd(found["address"]) or extract_umd(q) or (extract_umd(building.get("plat_plc") or "") if building else "") or umd
+            if ("경산" in (found["address"] or "")) or ("경산" in q):
+                umd = "경산평산동"
+            names = [
+                (building.get("bld_nm") if building else ""),
+                found.get("name") or "",
+                (building.get("new_plat_plc") if building else "") or "",
+            ]
+            ctx = trade_context(umd, jkey, names, building)
+            prop_kind = ctx["prop_kind"]
+            if not floors:
+                floors = floors_for_pnu(pnu_guess) if len(pnu_guess) == 19 else []
+                if floors:
+                    floor_source = floor_data.get("source") or "국토교통부 건축HUB 건축물대장 층별현황"
+                    floor_fetched = floor_data.get("fetched")
+            if not floors and fintate_detail is not None:
+                floors = _fintate_floors(fintate_detail, _fintate_pick_building(fintate_detail))
+                if floors:
+                    floor_source = FINTATE_FLOOR_SOURCE
+                    floor_fetched = ""
+            if not floors and cm_bld:
+                floors = _cm_floors(cm_bld)
+                if floors:
+                    floor_source = CM_BUILDING_SOURCE
+                    floor_fetched = ""
+        store_pnu = pnu_guess
+        if isinstance(land, dict):
+            land["ownership"] = None
+            land["road_ownership"] = None
+    else:
+        _te = time.time()
+        land = fetch_eum_land(found["address"], q, bcode_hint=((found.get("pnu") or "")[:10] if len(found.get("pnu") or "") == 19 else ""))
+        _sub_t["eum_ms"] = int(round((time.time() - _te) * 1000))
+        if isinstance(land, dict):
+            # 토지이음 장애로 조례 상한을 못 받아도 법제처 원문으로 확인한 국토계획법 시행령 기본 상한을 참고값으로 내려준다.
+            _apply_zone_law_fallback_limits(land)
+        _tb = time.time()
+        building = find_building(q, found["address"])
+        _sub_t["building_ms"] = int(round((time.time() - _tb) * 1000))
+        pnu_guess = (found.get("pnu") or "") or (land or {}).get("pnu") or pnu_from_query(found.get("address") or "") or pnu_from_query(q) or ""
+        # [2026.12.29.10] 토지이음이 빈 응답인 필지(운교리 231-5 등) — 좌표·지번으로 확인한 PNU로 핀테이트 공적자료
+        #   land(지목·면적·공시지가·용도지역)를 보완하고, 보완된 지목으로 augment_with_live_trades가 유형을 '토지'로 확정한다.
+        land, _land_fb = _fintate_land_backfill(land, pnu_guess)
+        if _land_fb:
+            _apply_zone_law_fallback_limits(land)
+        # [2026.12.27.15] 토지소유정보(VWorld getPossessionAttr) — 실패·키누락·timeout에도 조회 전체는 정상 진행
+        # [2026.12.28.4] lazy 모드에서는 토지소유정보를 토지 탭을 열 때(/api/parcel_tab?tab=land) 지연 조회한다.
+        land_ownership = None
+        road_ownership = None
+        if (not lazy) and len(pnu_guess) == 19 and pnu_guess.isdigit():
+            try:
+                land_ownership = _vworld_land_ownership(pnu_guess, host_url, (land or {}).get("jimok") or "")
+            except Exception:
+                land_ownership = {"available": False, "pnu": pnu_guess, "reason": "error"}
+            try:
+                road_ownership = _road_owner_note((land or {}).get("jimok") or "", land_ownership)
+            except Exception:
+                road_ownership = None
+        if isinstance(land, dict):
+            land["ownership"] = land_ownership
+            land["road_ownership"] = road_ownership
+        building_source = "국토교통부 건축HUB 건축물대장 색인" if building else ""
+        building_source_note = ""
+        cm_bld = None
+        fintate_detail = None
+        if not building and len(pnu_guess) == 19:
+            # 2순위: 핀테이트 건축물대장(국토교통부 표제부·층별현황 원본 그대로).
+            # 응답이 정상이고 buildings 가 비면 그 필지는 대장상 건축물이 없는 것으로 본다(콘마켓 안 부름).
+            fintate_detail = _fintate_parcel_detail(pnu_guess)
+            if fintate_detail is not None:
+                fb = _fintate_building_to_fields(fintate_detail, pnu_guess, q, found.get("address") or "")
+                if fb:
+                    # [2026.12.28.2] 안전장치: 건물 지번이 이 필지 지번과 다르면 붙이지 않는다(이웃 필지 건물 오매칭 방지).
+                    _fb_jb = extract_jibun(fb.get("plat_plc") or "")
+                    if addr_jb and _fb_jb and (_fb_jb != addr_jb or _is_san_jibun_text(fb.get("plat_plc") or "") != addr_san):
+                        fb = None
+                if fb:
+                    building = fb
+                    building_source = FINTATE_BUILDING_SOURCE
+                    building_source_note = _fintate_building_note(fintate_detail)
+        if not building and fintate_detail is None and len(pnu_guess) == 19:
+            # 3순위: 콘마켓 요약(핀테이트 응답 실패·제한 시에만).
+            cm_bld = _cm_current_building(pnu_guess)
+            if cm_bld:
+                building = _cm_building_to_fields(cm_bld, pnu_guess, q, found.get("address") or "")
+                building_source = CM_BUILDING_SOURCE
+                building_source_note = CM_BUILDING_NOTE
+        umd = extract_umd(found["address"]) or extract_umd(q) or extract_umd(found["address"]) or (extract_umd(building.get("plat_plc") or "") if building else "") or "사직동"
+        if ("경산" in (found["address"] or "")) or ("경산" in q):
+            umd = "경산평산동"
+        jkey = extract_jibun(found["address"]) or extract_jibun(q)
+        names = [
+            (building.get("bld_nm") if building else ""),
+            found.get("name") or "",
+            (building.get("new_plat_plc") if building else "") or "",
+        ]
+        ctx = trade_context(umd, jkey, names, building)
+        prop_kind = ctx["prop_kind"]
+
     yield ("step", {
         "step": 2, "label": "② 토지 · 건축물대장", "detail": "공시지가 · 용도지역 · 건축물대장 확인",
         "prop_kind": prop_kind, "jimok": (land or {}).get("jimok") or "", "zone": (land or {}).get("zone") or "",
@@ -10519,93 +10755,175 @@ def _lookup_pipeline(q, host_url="", lazy=False):
 
     # ── ③ 실거래 · 비교사례 ───────────────────────────────────────────────
     t0 = time.time()
-    # [2026.12.28.7] lazy=1 첫 조회 응답에는 상가 목록(stores=[])을 쓰지 않으므로 _store_payload 를 아예 읽지 않는다.
-    store_data = None if lazy else _store_payload()
-    store_pnu = pnu_guess
-
-    # [2026.12.28.7] 직방 주변 단지 목록은 이 조회에서 최대 1번만 외부 호출한다(유형이 뒤늦게 아파트로 바뀌어도 중복 대기 없음).
-    danji_items = None
-    danji_tried = False
-
-    def _ensure_danji_items():
-        nonlocal danji_items, danji_tried
-        if danji_items is None and not danji_tried:
-            danji_tried = True
-            _td = time.time()
-            try:
-                danji_items = _zigbang_on_danjis(found["lat"], found["lng"]) or []
-            except Exception:
-                danji_items = []
-            _sub_t["danji_ms"] = _sub_t.get("danji_ms", 0) + int(round((time.time() - _td) * 1000))
-        return danji_items
-
-    # [2026.12.29.6] lazy=1 첫 조회에서는 유형 미확정("")일 때 직방 단지 동기 호출을 건너뛴다(느린 외부 대기 제거)
-    if prop_kind == "아파트" or (prop_kind == "" and not lazy):
-        _ensure_danji_items()
-    # [2026.12.28.2] 층별현황을 유형 세분(prop_kind) 전에 준비해 augment_with_live_trades에 넘긴다
-    #   (기존에는 중복 제거된 floor_uses로만 셈해 오피스텔·연립 세분을 놓쳤다).
-    floor_data = _floor_payload()
-    floors = floors_for_pnu(store_pnu) if len(store_pnu) == 19 else []
-    floor_source = floor_data.get("source") or "국토교통부 건축HUB 건축물대장 층별현황"
-    floor_fetched = floor_data.get("fetched")
-    if not floors and fintate_detail is not None:
-        floors = _fintate_floors(fintate_detail, _fintate_pick_building(fintate_detail))
-        if floors:
-            floor_source = FINTATE_FLOOR_SOURCE
-            floor_fetched = ""
-    if not floors and cm_bld:
-        floors = _cm_floors(cm_bld)
-        if floors:
-            floor_source = CM_BUILDING_SOURCE
-            floor_fetched = ""
-    _ta = time.time()
-    aug = augment_with_live_trades(
-        ctx, store_pnu, found["lat"], found["lng"], land=land, umd=umd,
-        danji_items=danji_items if danji_items else [], building=building,
-        floors=floors, include_rent_similar=not lazy,
-    )
-    _sub_t["aug_ms"] = int(round((time.time() - _ta) * 1000))
-    prop_kind = aug["prop_kind"]
-    if (prop_kind == "아파트" or (prop_kind == "" and not lazy)) and not danji_items:
-        # 이미 시도했으면 _ensure_danji_items 가 다시 호출하지 않는다(같은 조회에서 직방 중복 대기 방지)
-        danji_items = _ensure_danji_items()
-    # [2026.12.28.4] lazy 첫 조회에서는 건물·매물·적정 시세 관련은 탭을 열 때 /api/parcel_tab 으로 가져온다.
-    stores = [] if lazy else (stores_for_pnu(store_pnu) if len(store_pnu) == 19 else [])
-    # 상가주택(상업·업무 + 층별 주거·상가 혼합) 판별 — 추정시세 건물값 분리 계산·보조 배지에 사용
-    shop_house = _shop_house_info(prop_kind, building, floors)
-    # 공동주택 전유부(호실별 전용·공용면적) — 건설물대장 전유공용면적 API, 7일 캐시, 실패 시 자동 폴백
-    exclusive_parts = None
-    dong_data = None
-    if (not lazy) and prop_kind in ("아파트", "연립·다세대", "오피스텔") and len(store_pnu) == 19:
-        try:
-            exclusive_parts = _exclusive_parts_info(store_pnu)
-        except Exception:
-            exclusive_parts = None
-        try:
-            dong_data = _dong_data(store_pnu)
-        except Exception:
-            dong_data = None
     if lazy:
+        # [2026.12.28.4] lazy 첫 조회에서는 건물·매물·적정 시세 관련은 탭을 열 때 /api/parcel_tab 으로 가져온다.
+        store_data = None
+        store_pnu = store_pnu or pnu_guess
+
+        def _ensure_danji_items():
+            nonlocal danji_items, danji_tried
+            if danji_items is None and not danji_tried:
+                danji_tried = True
+                _td = time.time()
+                try:
+                    danji_items = _zigbang_on_danjis(found["lat"], found["lng"]) or []
+                except Exception:
+                    danji_items = []
+                _sub_t["danji_ms"] = _sub_t.get("danji_ms", 0) + int(round((time.time() - _td) * 1000))
+            return danji_items
+
+        if _early_aug is not None:
+            # ② 단계에서 미리 출발시킨 실거래·비교사례 조회 결과를 기다린다.
+            _ta = time.time()
+            try:
+                aug = _early_aug["fut"].result(timeout=LIVE_CALL_TIMEOUT_SEC + 4.0)
+            except Exception:
+                aug = None
+            _sub_t["aug_wait_ms"] = int(round((time.time() - _ta) * 1000))
+            _sub_t["aug_ms"] = _sub_t["aug_wait_ms"]
+            if aug is None:
+                # 스레드 실행이 예외로 끝난 드문 경우 — 기존 방식으로 한 번 더 조회
+                _ta = time.time()
+                aug = augment_with_live_trades(
+                    ctx, store_pnu, found["lat"], found["lng"], land=land, umd=umd,
+                    danji_items=[], building=building, floors=floors, include_rent_similar=False,
+                    fintate_detail=fintate_detail, fintate_detail_checked=(_f_ftd is not None),
+                )
+                _sub_t["aug_ms"] = int(round((time.time() - _ta) * 1000))
+        else:
+            # [2026.12.29.6] lazy=1 첫 조회에서는 유형 미확정("")일 때 직방 단지 동기 호출을 건너뛴다(느린 외부 대기 제거)
+            if prop_kind == "아파트":
+                _ensure_danji_items()
+            _ta = time.time()
+            aug = augment_with_live_trades(
+                ctx, store_pnu, found["lat"], found["lng"], land=land, umd=umd,
+                danji_items=danji_items if danji_items else [], building=building,
+                floors=floors, include_rent_similar=False,
+                fintate_detail=fintate_detail, fintate_detail_checked=(_f_ftd is not None),
+            )
+            _sub_t["aug_ms"] = int(round((time.time() - _ta) * 1000))
+        if _early_aug is not None and _early_aug.get("guessed") and not _early_aug.get("ctx_prop_kind"):
+            # 나대지 토지를 먼저 확정해 출발시킨 경우 — 토지이음 land 응답의 지목에 맞는 근거 문구로 바로잡는다.
+            _jimok_l = (land or {}).get("jimok") or ""
+            _from_fb = bool((land or {}).get("from_fintate_land"))
+            _basis_fix = ""
+            if _jimok_l and _jimok_l != "대":
+                _basis_fix = (f"핀테이트 공적자료 지목({_jimok_l}) 기준 · 토지이음 백업" if _from_fb else f"토지이음 지목({_jimok_l}) 기준")
+            elif _jimok_l == "대" and _is_vacant_land_building(building):
+                _basis_fix = "토지이음 지목(대) · 건축물대장 없음(나대지) 기준"
+            if _basis_fix:
+                try:
+                    aug["basis"] = _basis_fix
+                    aug["trades_meta"]["basis"] = _basis_fix
+                except Exception:
+                    pass
+        prop_kind = aug["prop_kind"]
+        if prop_kind == "아파트" and not danji_items:
+            # 이미 시도했으면 _ensure_danji_items 가 다시 호출하지 않는다(같은 조회에서 직방 중복 대기 방지)
+            danji_items = _ensure_danji_items()
+        stores = []
+        # 상가주택(상업·업무 + 층별 주거·상가 혼합) 판별 — 추정시세 건물값 분리 계산·보조 배지에 사용
+        shop_house = _shop_house_info(prop_kind, building, floors)
+        exclusive_parts = None
+        dong_data = None
         listings, listing_meta = None, None
+        apt_commercial = None
+        floor_rent = None
+        building_history = None
+        try:
+            if _p2_pool is not None:
+                _p2_pool.shutdown(wait=False)
+        except Exception:
+            pass
     else:
-        listings, listing_meta = build_listings(
-            found["lat"], found["lng"], prop_kind, jkey, building, danji_items or [], umd, danji=aug.get("danji"),
-            target_pnu=store_pnu, floors=floors, shop_house=shop_house,
+        # [2026.12.28.7] lazy=1 첫 조회 응답에는 상가 목록(stores=[])을 쓰지 않으므로 _store_payload 를 아예 읽지 않는다.
+        store_data = None if lazy else _store_payload()
+        store_pnu = pnu_guess
+
+        # [2026.12.28.7] 직방 주변 단지 목록은 이 조회에서 최대 1번만 외부 호출한다(유형이 뒤늦게 아파트로 바뀌어도 중복 대기 없음).
+        danji_items = None
+        danji_tried = False
+
+        def _ensure_danji_items():
+            nonlocal danji_items, danji_tried
+            if danji_items is None and not danji_tried:
+                danji_tried = True
+                _td = time.time()
+                try:
+                    danji_items = _zigbang_on_danjis(found["lat"], found["lng"]) or []
+                except Exception:
+                    danji_items = []
+                _sub_t["danji_ms"] = _sub_t.get("danji_ms", 0) + int(round((time.time() - _td) * 1000))
+            return danji_items
+
+        # [2026.12.29.6] lazy=1 첫 조회에서는 유형 미확정("")일 때 직방 단지 동기 호출을 건너뛴다(느린 외부 대기 제거)
+        if prop_kind == "아파트" or (prop_kind == "" and not lazy):
+            _ensure_danji_items()
+        # [2026.12.28.2] 층별현황을 유형 세분(prop_kind) 전에 준비해 augment_with_live_trades에 넘긴다
+        #   (기존에는 중복 제거된 floor_uses로만 셈해 오피스텔·연립 세분을 놓쳤다).
+        floor_data = _floor_payload()
+        floors = floors_for_pnu(store_pnu) if len(store_pnu) == 19 else []
+        floor_source = floor_data.get("source") or "국토교통부 건축HUB 건축물대장 층별현황"
+        floor_fetched = floor_data.get("fetched")
+        if not floors and fintate_detail is not None:
+            floors = _fintate_floors(fintate_detail, _fintate_pick_building(fintate_detail))
+            if floors:
+                floor_source = FINTATE_FLOOR_SOURCE
+                floor_fetched = ""
+        if not floors and cm_bld:
+            floors = _cm_floors(cm_bld)
+            if floors:
+                floor_source = CM_BUILDING_SOURCE
+                floor_fetched = ""
+        _ta = time.time()
+        aug = augment_with_live_trades(
+            ctx, store_pnu, found["lat"], found["lng"], land=land, umd=umd,
+            danji_items=danji_items if danji_items else [], building=building,
+            floors=floors, include_rent_similar=not lazy,
         )
-    # 아파트 단지 필지에 상가 정보(입점 업체·대장 상가 층·주변 상가 매물)가 있으면 분리 표시용으로 함께 내려보낸다.
-    apt_commercial = None
-    if (not lazy) and prop_kind == "아파트":
-        try:
-            apt_commercial = _apt_commercial_info(found["lat"], found["lng"], stores, floors, pnu=store_pnu, umd=umd)
-        except Exception:
-            apt_commercial = None
-    floor_rent = None if lazy else compute_floor_rent(found["lat"], found["lng"], prop_kind, floors=floors, building=building)
-    building_history = None
-    if (not lazy) and len(store_pnu) == 19:
-        try:
-            building_history = _permit_history_cached(store_pnu)
-        except Exception:
-            building_history = None
+        _sub_t["aug_ms"] = int(round((time.time() - _ta) * 1000))
+        prop_kind = aug["prop_kind"]
+        if (prop_kind == "아파트" or (prop_kind == "" and not lazy)) and not danji_items:
+            # 이미 시도했으면 _ensure_danji_items 가 다시 호출하지 않는다(같은 조회에서 직방 중복 대기 방지)
+            danji_items = _ensure_danji_items()
+        # [2026.12.28.4] lazy 첫 조회에서는 건물·매물·적정 시세 관련은 탭을 열 때 /api/parcel_tab 으로 가져온다.
+        stores = [] if lazy else (stores_for_pnu(store_pnu) if len(store_pnu) == 19 else [])
+        # 상가주택(상업·업무 + 층별 주거·상가 혼합) 판별 — 추정시세 건물값 분리 계산·보조 배지에 사용
+        shop_house = _shop_house_info(prop_kind, building, floors)
+        # 공동주택 전유부(호실별 전용·공용면적) — 건설물대장 전유공용면적 API, 7일 캐시, 실패 시 자동 폴백
+        exclusive_parts = None
+        dong_data = None
+        if (not lazy) and prop_kind in ("아파트", "연립·다세대", "오피스텔") and len(store_pnu) == 19:
+            try:
+                exclusive_parts = _exclusive_parts_info(store_pnu)
+            except Exception:
+                exclusive_parts = None
+            try:
+                dong_data = _dong_data(store_pnu)
+            except Exception:
+                dong_data = None
+        if lazy:
+            listings, listing_meta = None, None
+        else:
+            listings, listing_meta = build_listings(
+                found["lat"], found["lng"], prop_kind, jkey, building, danji_items or [], umd, danji=aug.get("danji"),
+                target_pnu=store_pnu, floors=floors, shop_house=shop_house,
+            )
+        # 아파트 단지 필지에 상가 정보(입점 업체·대장 상가 층·주변 상가 매물)가 있으면 분리 표시용으로 함께 내려보낸다.
+        apt_commercial = None
+        if (not lazy) and prop_kind == "아파트":
+            try:
+                apt_commercial = _apt_commercial_info(found["lat"], found["lng"], stores, floors, pnu=store_pnu, umd=umd)
+            except Exception:
+                apt_commercial = None
+        floor_rent = None if lazy else compute_floor_rent(found["lat"], found["lng"], prop_kind, floors=floors, building=building)
+        building_history = None
+        if (not lazy) and len(store_pnu) == 19:
+            try:
+                building_history = _permit_history_cached(store_pnu)
+            except Exception:
+                building_history = None
+
     yield ("step", {
         "step": 3, "label": "③ 실거래 · 비교사례", "detail": "실거래 · 유사거래 집계",
         "prop_kind": prop_kind,
@@ -10617,17 +10935,21 @@ def _lookup_pipeline(q, host_url="", lazy=False):
 
     # ── ④ 추정시세 정리 (완료 payload) ─────────────────────────────────
     t0 = time.time()
-    valuation = compute_valuation(
-        found, land, building, prop_kind, aug["exact_trades"], aug["similar_trades"],
-        cm_rows=aug.get("cm_rows"), target_pnu=store_pnu, floors=floors, shop_house=shop_house,
-        apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
-        val_excluded_cancelled=aug.get("ft_cancelled_count") or 0,
-    )
     # [2026.12.29.8] 타임아웃으로 필수 비교사례가 빠진 부분 응답이면 추정시세를 정상 표시하지 않는다(보류 카드 · SWR 미저장)
     _partial_blocked = bool(aug.get("live_partial"))
     _partial_sources = list(aug.get("live_partial_sources") or [])
+    _valuation_skipped_partial = False
     if _partial_blocked:
+        # [2026.12.31.2] .48 — 어차피 보류 카드로 대체할 추정시세(외부 비교사례 조회 포함)는 계산하지 않는다(실측 2.5~4.8초 절약).
         valuation = _partial_blocked_valuation(_partial_sources)
+        _valuation_skipped_partial = True
+    else:
+        valuation = compute_valuation(
+            found, land, building, prop_kind, aug["exact_trades"], aug["similar_trades"],
+            cm_rows=aug.get("cm_rows"), target_pnu=store_pnu, floors=floors, shop_house=shop_house,
+            apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
+            val_excluded_cancelled=aug.get("ft_cancelled_count") or 0,
+        )
     rent_market = None
     if not lazy:
         rent_market = compute_rent_market(
@@ -10714,6 +11036,16 @@ def _lookup_pipeline(q, host_url="", lazy=False):
     except Exception:
         pass
     payload["_timing"].update({"step1_ms": _tmarks["step1_ms"], "step2_ms": _tmarks["step2_ms"], "step3_ms": _tmarks["step3_ms"], "step4_ms": _tmarks["step4_ms"], "total_ms": int(round((time.time() - t_all) * 1000)), "sub": dict(_sub_t), "live": dict(aug.get("live_timing") or {})})
+    # [2026.12.31.2] .48 — /api/lookup 응답의 가벼운 진단 필드(구간별 실측 ms). 캐시 히트는 _swr_annotate 가 swr_hit=True 를 덧붙인다.
+    payload["timings_ms"] = {
+        "step1": _tmarks["step1_ms"], "step2": _tmarks["step2_ms"], "step3": _tmarks["step3_ms"], "step4": _tmarks["step4_ms"],
+        "total": payload["_timing"]["total_ms"],
+        "eum": _sub_t.get("eum_ms"), "building": _sub_t.get("building_ms"),
+        "fintate_detail": _sub_t.get("fintate_detail_ms"), "aug": _sub_t.get("aug_ms"),
+        "aug_early": _sub_t.get("aug_early", 0),
+        "valuation_skipped_partial": bool(_valuation_skipped_partial),
+        "live": dict(aug.get("live_timing") or {}),
+    }
     yield ("step", {
         "step": 4, "label": "④ 추정시세 정리", "detail": "비교사례 추정시세 · 지도 반영 완료",
         "prop_kind": prop_kind, "est_total": (valuation or {}).get("est_total") or 0,

@@ -251,6 +251,10 @@
   .btn-kakao { background: #fee500; border-color: #fee500; color: #191600; justify-content: center; font-weight: 800; padding: 10px; }
   .btn-naver { background: #03c75a; border-color: #03c75a; color: #fff; justify-content: center; font-weight: 800; padding: 10px; }
   .btn-google { background: #fff; border-color: #d1d5db; color: #111827; justify-content: center; font-weight: 800; padding: 10px; }
+  /* [2026.12.31.2] .48 — .btn:hover 가 배경/테두리를 --card-hover/accent 로 덮어써 브랜드 색·흰 글씨가 사라지던 문제 → hover 도 브랜드 색 유지 */
+  .btn-naver:hover { background: #02b350; border-color: #02b350; color: #fff; }
+  .btn-kakao:hover { background: #f4dc00; border-color: #f4dc00; color: #191600; }
+  .btn-google:hover { background: #f8fafc; border-color: #9ca3af; color: #111827; }
   .btn-social-off { opacity: .52; }
   .auth-divider { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); margin: 14px 0; }
   .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }

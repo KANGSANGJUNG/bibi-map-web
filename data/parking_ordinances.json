@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-31",
+  "description": "비비맵 사업성 분석 주차대수 — 지자체 「주차장 설치 및 관리 조례」 별표(부설주차장 설치대상 시설물 종류 및 설치기준). regions 의 각 항목은 법제처 국가법령정보센터 자치법규 별표 원본(.hwp/.hwpx)을 rhwp export-tables 로 직접 추출한 값만 수록한다(parsed_from='hwp'|'hwpx'). 파일에 없는 지역은 national_fallback(주차장법 시행령 [별표 1])을 쓰고 UI 에 '미확인 지역 — 주차장법 시행령 별표 1 기본 기준 적용'으로 표시한다. 키는 PNU 앞 5자리(시군구) → 앞 2자리(시도) 순으로 찾는다.",
+  "keying": "PNU(19자리) 앞 5자리(시군구 코드) → 앞 2자리(시도 코드) 순. 예: 부산광역시 = '26'",
+  "national_fallback": {
+    "region_key": "NATIONAL",
+    "region_name": "전국 기본(미확인 지역)",
+    "ordinance_name": "주차장법 시행령 [별표 1]",
+    "table_label": "[별표 1]",
+    "effective_date": "2026-08-28",
+    "promulgation": "대통령령 (시행 2026. 8. 28.)",
+    "source_url": "https://www.law.go.kr/LSW/flDownload.do?flSeq=168526235",
+    "parsed_from": "national_fallback",
+    "rules": {
+      "amusement": {
+        "divisor_m2": 100,
+        "label": "위락시설"
+      },
+      "office": {
+        "divisor_m2": 150,
+        "label": "문화·집회·종교·판매·운수·의료·운동·업무·방송국·장례식장"
+      },
+      "neighborhood": {
+        "divisor_m2": 200,
+        "label": "제1·2종 근린생활시설·숙박"
+      },
+      "detached": {
+        "small_over_m2": 50,
+        "base_up_to_m2": 150,
+        "base_count": 1,
+        "over_divisor_m2": 100,
+        "label": "단독주택(다가구 제외)"
+      },
+      "housing": {
+        "per_household": 1,
+        "small_30_per_household": 0.5,
+        "label": "다가구·공동주택·오피스텔(주건규 제27조)"
+      },
+      "factory": {
+        "divisor_m2": 350,
+        "label": "수련시설·공장·발전시설"
+      },
+      "storage": {
+        "divisor_m2": 400,
+        "label": "창고·학생기숙사"
+      },
+      "other": {
+        "divisor_m2": 200,
+        "label": "그 밖의 건축물"
+      }
+    },
+    "note": "지자체 조례로 별표 1 기준의 2분의 1 범위에서 강화·완화할 수 있음(주차장법 시행령 제6조 제1항 단서·제2항)."
+  },
+  "regions": {
+    "26": {
+      "region_key": "26",
+      "region_name": "부산광역시",
+      "ordinance_name": "부산광역시 주차장 설치 및 관리 조례",
+      "table_label": "별표 7",
+      "table_title": "[별표 7] 부설주차장의 설치대상시설물 종류 및 설치기준(제14조 관련)",
+      "effective_date": "2026-04-08",
+      "promulgation": "부산광역시조례 제7913호, 2026. 4. 8., 일부개정",
+      "source_url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2120413",
+      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=170227373&flNm=%5B%EB%B3%84%ED%91%9C+7%5D++%EB%B6%80%EC%84%A4%EC%A3%BC%EC%B0%A8%EC%9E%A5%EC%9D%98+%EC%84%A4%EC%B9%98%EB%8C%80%EC%83%81%EC%8B%9C%EC%84%A4%EB%AC%BC+%EC%A2%85%EB%A5%98+%EB%B0%8F+%EC%84%A4%EC%B9%98%EA%B8%B0%EC%A4%80%28%EC%A0%9C14%EC%A1%B0+%EA%B4%80%EB%A0%A8%29.hwp",
+      "parsed_from": "hwp",
+      "parse_tool": "rhwp export-tables (법제처 flDownload.do 원본 HWP 66,048B)",
+      "rules": {
+        "amusement": {
+          "divisor_m2": 67,
+          "label": "위락시설",
+          "source_no": 1
+        },
+        "office": {
+          "divisor_m2": 100,
+          "label": "판매·업무·의료·문화·운동시설 등",
+          "source_no": 2
+        },
+        "neighborhood": {
+          "divisor_m2": 134,
+          "label": "제1·2종 근린생활시설·숙박",
+          "source_no": 3
+        },
+        "detached": {
+          "small_over_m2": 50,
+          "base_up_to_m2": 180,
+          "base_count": 1,
+          "over_divisor_m2": 120,
+          "label": "단독주택(다가구 제외)",
+          "source_no": 4
+        },
+        "housing": {
+          "per_household": 1.0,
+          "small_30_per_household": 0.5,
+          "label": "다가구·공동주택·오피스텔",
+          "source_no": 5
+        },
+        "factory": {
+          "divisor_m2": 350,
+          "label": "수련시설·공장·발전시설",
+          "source_no": 7
+        },
+        "storage": {
+          "divisor_m2": 400,
+          "label": "창고·학생기숙사·데이터센터",
+          "source_no": 8
+        },
+        "other": {
+          "divisor_m2": 200,
+          "label": "그 밖의 건축물",
+          "source_no": 11
+        }
+      },
+      "note": "부산광역시 주차장 설치 및 관리 조례 제14조 → 별표 7. 시설면적 100㎡ 미만 소수 처리·비고는 「주차장법 시행령」 별표 1 비고 4·6호(소수 첫째자리 합산 후 0.5 이상 올림, 총 1대 미만 0대)를 따른다."
+    }
+  },
+  "fetched_regions_count": 1,
+  "missing_regions_note": "위 regions 에 없는 시·도/시·군은 2026-12-31 기준 미확보 — national_fallback 적용(UI 에 미확인 지역으로 표시). 매주 개정 감시에서 순차 보강."
+}

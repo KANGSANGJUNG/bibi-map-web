@@ -6188,6 +6188,58 @@ function persistSearchHistory(list) {
   } catch {}
 }
 
+/* ── [2026.12.31.2] .48 — 내 매물 주소 0ms 자동완성 캐시 ─────────────────────────────
+ *  · /api/manager/listings 의 매물 주소(지번·도로명)를 localStorage 에 캐시해 두고
+ *    입력창에서 최근 검색과 함께 0ms 로 즉시 보여 준다. 로그인 후 한 번만 조용히 새로 받는다. */
+const MY_ADDR_CACHE_KEY = "bibi_my_listing_addrs_v1";
+const MY_ADDR_MAX = 30;
+function loadMyAddrCache() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(MY_ADDR_CACHE_KEY) || "[]");
+    return Array.isArray(arr) ? arr.filter(x => x && (x.address || x.road)) : [];
+  } catch { return []; }
+}
+function persistMyAddrCache(list) {
+  try { localStorage.setItem(MY_ADDR_CACHE_KEY, JSON.stringify((list || []).slice(0, MY_ADDR_MAX))); } catch {}
+}
+let _myAddrFetched = false;
+async function refreshMyAddrCache(force) {
+  if (_myAddrFetched && !force) return;
+  _myAddrFetched = true;
+  try {
+    const d = await fetch("api/manager/listings", { cache: "no-store" }).then(r => r.json());
+    if (!d || !d.ok || !Array.isArray(d.listings)) return;
+    const seen = {};
+    const out = [];
+    d.listings.forEach(it => {
+      if (!it) return;
+      const addr = String(it.address || "").trim();
+      const road = String(it.road_address || "").trim();
+      const key = (addr || road).replace(/\s+/g, "");
+      if (!key || seen[key]) return;
+      seen[key] = 1;
+      out.push({ address: addr || road, road: road && road !== addr ? road : "", title: String(it.title || it.name || "").trim() });
+    });
+    persistMyAddrCache(out);
+  } catch {}
+}
+function sugMyAddrRows(q) {
+  const qq = String(q || "").trim().toLowerCase();
+  const out = [];
+  loadMyAddrCache().forEach(it => {
+    if (out.length >= 3) return;
+    const hay = [it.address, it.road, it.title].join(" ").toLowerCase();
+    if (qq && !hay.includes(qq)) return;
+    out.push({
+      type: "my",
+      title: it.address || it.road,
+      sub: ["내 매물 주소", (it.road && it.road !== it.address) ? it.road : it.title, "0ms"].filter(Boolean).join(" · "),
+      query: it.address || it.road
+    });
+  });
+  return out;
+}
+
 function removeSearchHistory(idx) {
   const list = loadSearchHistory();
   if (idx >= 0 && idx < list.length) list.splice(idx, 1);
@@ -6978,8 +7030,9 @@ document.getElementById("searchForm").addEventListener("submit", async e => {
 });
 
 /* ── [2026.12.27.14] 주소 검색창 실시간 초고속 자동완성 ─────────────────────────────
- *  · 입력 130ms 디바운스 · 2글자 이상이면 /api/addr_suggest 호출(AbortController 로 이전 요청 취소)
- *  · 최근 검색(0ms, localStorage) + 실시간 추천 주소(지번·도로명·단지/건물명)를 한 드롭다운에 함께 표시
+ *  · 입력 90ms 디바운스 · 2글자 이상이면 /api/addr_suggest 호출(AbortController 로 이전 요청 취소)
+ *  · 최근 검색·내 매물 주소(0ms, localStorage) + 실시간 추천 주소(카카오 주소·키워드)를 한 드롭다운에 함께 표시
+ *    [2026.12.31.2] .48 — 자동완성 서버가 카카오 전용으로 빨라지고, 내 매물 주소는 0ms 로 먼저 보여 준다
  *  · ↑/↓ + Enter · 마우스 클릭으로 선택하면 즉시 조회 · Esc/바깥 클릭 시 닫힘
  * ─────────────────────────────────────────────────────────────────────────── */
 const AddrSuggest = { timer: 0, abort: null, seq: 0, items: [], q: "", loading: false, ms: null, active: -1, rows: [] };
@@ -7015,6 +7068,7 @@ function renderAddrSuggestDropdown() {
   if (!dd) return;
   const q = (AddrSuggest.q || "").trim();
   const histRows = sugHistoryRows(q);
+  const myRows = sugMyAddrRows(q);
   const sugRows = (AddrSuggest.items || []).map(it => ({
     type: "suggest",
     title: it.title || it.address || "",
@@ -7023,7 +7077,7 @@ function renderAddrSuggestDropdown() {
     query: it.address || it.title || "",
     raw: it
   }));
-  const rows = histRows.concat(sugRows);
+  const rows = histRows.concat(myRows, sugRows);
   AddrSuggest.rows = rows;
   if (AddrSuggest.active >= rows.length) AddrSuggest.active = rows.length - 1;
   if (!rows.length && !q && !AddrSuggest.loading) { hideSearchDropdown(); return; }
@@ -7035,6 +7089,13 @@ function renderAddrSuggestDropdown() {
         <span class="hist-del" data-sug-del="${r.historyIdx}" role="button" aria-label="최근 검색 삭제">×</span>
       </button>`).join("");
   }
+  if (myRows.length) {
+    const myOff = histRows.length;
+    html += `<div class="sug-section-head"><span>내 매물 주소</span><span class="sug-ms">0ms</span></div>`;
+    html += myRows.map((r, i) => `<button type="button" class="search-opt hist-opt my-opt${AddrSuggest.active === (myOff + i) ? " active" : ""}" data-sug-idx="${myOff + i}">
+        <span class="hist-main"><span class="search-opt-title">${escapeHtml(r.title)}</span><span class="search-opt-sub">${escapeHtml(r.sub)}</span></span>
+      </button>`).join("");
+  }
   if (q) {
     const msTxt = AddrSuggest.loading ? "검색 중" : (AddrSuggest.ms != null ? `${Math.round(AddrSuggest.ms)}ms` : "");
     html += `<div class="sug-section-head"><span>추천 주소</span><span class="sug-ms">${escapeHtml(msTxt)}</span></div>`;
@@ -7044,7 +7105,7 @@ function renderAddrSuggestDropdown() {
       html += `<div class="sug-hint">추천 주소가 없어요. 🔍 조회를 눌러 그대로 검색해 보세요.</div>`;
     } else {
       html += sugRows.map((r, j) => {
-        const flatIdx = histRows.length + j;
+        const flatIdx = histRows.length + myRows.length + j;
         const kcls = r.kind === "지번" ? "jibun" : (r.kind === "도로명" ? "road" : "place");
         return `<button type="button" class="search-opt sug-opt${AddrSuggest.active === flatIdx ? " active" : ""}" data-sug-idx="${flatIdx}">
           <span class="sug-kind ${kcls}">${escapeHtml(r.kind)}</span>
@@ -7101,14 +7162,14 @@ function addrSuggestOnInput() {
     AddrSuggest.items = [];
     AddrSuggest.loading = false;
     AddrSuggest.ms = null;
-    if (q.length === 0 && !loadSearchHistory().length) { hideSearchDropdown(); return; }
-    renderAddrSuggestDropdown(); /* 최근 검색(0ms)만 즉시 표시 */
+    if (q.length === 0 && !loadSearchHistory().length && !loadMyAddrCache().length) { hideSearchDropdown(); return; }
+    renderAddrSuggestDropdown(); /* 최근 검색·내 매물 주소(0ms)만 즉시 표시 */
     return;
   }
   AddrSuggest.items = [];
   AddrSuggest.ms = null;
   AddrSuggest.loading = true;
-  renderAddrSuggestDropdown(); /* 최근 검색 먼저 0ms · 추천 주소는 130ms 뒤 호출 */
+  renderAddrSuggestDropdown(); /* 최근 검색·내 매물 주소 먼저 0ms · 추천 주소는 90ms 뒤 호출 */
   AddrSuggest.timer = setTimeout(async () => {
     if (mySeq !== AddrSuggest.seq) return;
     const cur = (document.getElementById("searchInput")?.value || "").trim();
@@ -7133,23 +7194,25 @@ function addrSuggestOnInput() {
     } finally {
       if (AddrSuggest.abort === ac) AddrSuggest.abort = null;
     }
-  }, 130);
+  }, 90);
 }
 
 const searchInputEl = document.getElementById("searchInput");
 if (searchInputEl) {
+  refreshMyAddrCache(); /* [2026.12.31.2] .48 — 내 매물 주소를 한 번 조용히 받아 캐시(있으면 0ms 표시용) */
   searchInputEl.addEventListener("focus", () => {
     if (appState.composing) return;
-    /* 포커스 시에는 최근 검색(0ms)만 보여준다 — 글자를 치면 그때 추천 주소를 불러온다 */
+    /* 포커스 시에는 최근 검색·내 매물 주소(0ms)만 보여준다 — 글자를 치면 그때 추천 주소를 불러온다 */
     AddrSuggest.q = "";
     AddrSuggest.items = [];
     AddrSuggest.loading = false;
     AddrSuggest.ms = null;
     AddrSuggest.active = -1;
-    if (loadSearchHistory().length) renderAddrSuggestDropdown();
+    refreshMyAddrCache();
+    if (loadSearchHistory().length || loadMyAddrCache().length) renderAddrSuggestDropdown();
   });
   searchInputEl.addEventListener("click", () => {
-    if (!(searchInputEl.value || "").trim() && loadSearchHistory().length) {
+    if (!(searchInputEl.value || "").trim() && (loadSearchHistory().length || loadMyAddrCache().length)) {
       AddrSuggest.q = "";
       AddrSuggest.items = [];
       AddrSuggest.active = -1;
