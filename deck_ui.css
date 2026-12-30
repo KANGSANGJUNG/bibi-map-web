@@ -1277,3 +1277,63 @@ html[data-theme="dark"] .deck-fs-total.all-on { background: #2563eb; color: #fff
 .deck-ask-mini .deck-ask-input { width: 130px; min-height: 30px; padding: 3px 7px; font-size: 13px; }
 .deck-ask-mini .deck-ask-diff { flex-basis: auto; flex: 1 1 auto; text-align: right; }
 html[data-theme="dark"] .deck-ask-mini { background: #1e293b; border-color: rgba(148, 163, 184, .25); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * [2026.12.30.9] .44 — 4건 수정 스타일
+ *   1 주인 신축 토지 담보대출(항상 표시) · 2 조례→적용→달성비율(%) 요약 바
+ *   3 단면도 map.css .bld-section·.bld-roof·.bld-row 구조 · 4 합계 옆 ? 툴팁
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 2번: 상단 건폐율·용적률 — 조례(법정) → 적용 (달성 비율%) ── */
+.deck-zone-flow { display: inline-flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+.deck-zone-arrow { font-weight: 900; color: #94a3b8; }
+.deck-zone-ratio { font-size: 12.5px; font-weight: 800; color: #1d4ed8; font-variant-numeric: tabular-nums; }
+.deck-zone-item b.over + .deck-zone-ratio { color: #b91c1c; }
+.deck-zone-item.applied.deck-zone-rate .lbl { color: var(--ink-muted, #64748b); }
+.deck-zone-item.deck-zone-base b { font-weight: 900; }
+html[data-theme="dark"] .deck-zone-ratio { color: #93c5fd; }
+html[data-theme="dark"] .deck-zone-item b.over + .deck-zone-ratio { color: #fca5a5; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .deck-zone-ratio { color: #93c5fd; }
+  :root:not([data-theme="light"]) .deck-zone-item b.over + .deck-zone-ratio { color: #fca5a5; }
+}
+
+/* ── 3번: 사업성 분석 단면도 — map.css .bld-section(건물 탭 단면도) 그대로 사용 ── */
+.deck-floor-section { margin-top: 6px; }
+.deck-floor-section .bld-row.deck-fs-row { cursor: pointer; transition: background .12s, box-shadow .12s; -webkit-tap-highlight-color: transparent; }
+.deck-floor-section .bld-row.deck-fs-row:hover { background: rgba(37, 99, 235, .07); }
+.deck-floor-section .bld-row.deck-fs-row.sel { background: rgba(37, 99, 235, .14); box-shadow: inset 3px 0 0 #2563eb; }
+.deck-floor-section .bld-row.deck-fs-row.sel .bld-floor-tag { color: #1d4ed8; }
+.deck-floor-section .bld-row.deck-fs-row.under { background: var(--surface-alt, #f1f5f9); }
+.deck-floor-section .bld-row.deck-fs-row.added { box-shadow: inset 3px 0 0 #f59e0b; }
+.deck-floor-section .bld-row.deck-fs-row.b1 { box-shadow: inset 3px 0 0 #64748b; }
+.deck-floor-section .bld-row.deck-fs-row.sel.added { box-shadow: inset 3px 0 0 #f59e0b, inset 0 0 0 1px #2563eb; }
+.deck-floor-section .bld-cell { gap: 4px; }
+.deck-floor-section .bld-floor-tag .deck-floor-flag { margin-left: 2px; }
+.deck-floor-section .bld-content { padding: 8px 9px 8px 10px; }
+.deck-floor-section .deck-fs-use { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+.deck-floor-section .deck-fs-use .deck-floor-use,
+.deck-floor-section .deck-fs-use .deck-floor-fac { width: auto; max-width: 150px; min-height: 30px; }
+.deck-floor-section .deck-fs-meta { margin-top: 3px; font-size: 12.5px; color: var(--ink-muted, #64748b); font-weight: 600; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+html[data-theme="dark"] .deck-floor-section .bld-row.deck-fs-row:hover { background: rgba(59, 130, 246, .14); }
+html[data-theme="dark"] .deck-floor-section .bld-row.deck-fs-row.sel { background: rgba(59, 130, 246, .25); box-shadow: inset 3px 0 0 #60a5fa; }
+html[data-theme="dark"] .deck-floor-section .bld-row.deck-fs-row.sel .bld-floor-tag { color: #93c5fd; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .deck-floor-section .bld-row.deck-fs-row:hover { background: rgba(59, 130, 246, .14); }
+  :root:not([data-theme="light"]) .deck-floor-section .bld-row.deck-fs-row.sel { background: rgba(59, 130, 246, .25); box-shadow: inset 3px 0 0 #60a5fa; }
+  :root:not([data-theme="light"]) .deck-floor-section .bld-row.deck-fs-row.sel .bld-floor-tag { color: #93c5fd; }
+}
+
+/* ── 4번: 합계 줄 + 바로 옆 ? 툴팁 ── */
+.deck-fs-totalrow { display: flex; align-items: center; gap: 6px; margin-top: 9px; }
+.deck-fs-totalrow .deck-fs-total { flex: 1 1 auto; width: auto; margin-top: 0; min-width: 0; }
+.deck-fs-totalrow .deck-tip-btn { flex: 0 0 auto; }
+
+@media (max-width: 560px) {
+  .deck-floor-section .bld-row { grid-template-columns: 64px minmax(0, 1fr); }
+  .deck-floor-section .bld-cell { padding: 7px 5px; }
+  .deck-floor-section .bld-floor-tag { font-size: 12.5px; }
+  .deck-floor-section .deck-fs-use .deck-floor-use,
+  .deck-floor-section .deck-fs-use .deck-floor-fac { max-width: 132px; }
+  .deck-zone-item.applied { padding-left: 0; border-left: 0; }
+}

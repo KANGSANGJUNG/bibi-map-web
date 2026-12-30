@@ -2005,7 +2005,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.30.8"
+APP_VERSION = "2026.12.30.9"
 
 
 @app.get("/healthz")
