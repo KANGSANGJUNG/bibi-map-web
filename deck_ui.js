@@ -723,8 +723,14 @@
     var askMan = Math.max(0, num(inputs._askMan, 0));
     var landAskApplied = false;
     if (includeLand && askMan > 0) { landEst = askMan; landAskApplied = true; }
-    var landLoan = Math.max(0, num(inputs.landLoanMan, base.landLoanMan));
-    var bldLoan = Math.max(0, num(inputs.bldLoanMan, base.bldLoanMan));
+    /* [2026.12.30.6] .41 — 대출은 금액 직접 입력 대신 비율(%) 기준 자동 산정:
+       · 토지대출 = 반영 토지가(토지 추정시세 또는 주인 호가) × 대출비율 landLoanLtv% (기본 50%)
+       · 건축대출 = 신축비 × 대출비율 bldLoanRatio% (기본 80%)
+       토지가·호가·신축비·층수·대안이 바뀌면 매번 다시 계산된다 */
+    var landLoanLtv = clamp(num(inputs.landLoanLtv, 50), 0, 100);
+    var bldLoanRatio = clamp(num(inputs.bldLoanRatio, 80), 0, 100);
+    var landLoan = Math.round(Math.max(0, landEst) * landLoanLtv / 100);
+    var bldLoan = Math.round(Math.max(0, construction) * bldLoanRatio / 100);
     var landRate = Math.max(0, num(inputs.landLoanRate, 5.9));
     var bldRate = Math.max(0, num(inputs.bldLoanRate, 6.4));
     var landLoanEff = includeLand ? landLoan : 0;
@@ -790,7 +796,8 @@
       sellNowMan: sellNowMan, compareDiffMan: profit != null ? Math.round(profit - sellNowMan) : null,
       basisDemolition: basisDemolition, basisConstruction: basisConstruction, basisSale: basisSale,
       parkingCostMan: parkingCost, parking: pp,
-      landLoanMan: landLoan, landLoanEffMan: landLoanEff, bldLoanMan: bldLoan, loanTotalMan: landLoanEff + bldLoan, equityMan: equity,
+      landLoanMan: landLoan, landLoanEffMan: landLoanEff, bldLoanMan: bldLoan, landLoanLtv: landLoanLtv, bldLoanRatio: bldLoanRatio,
+      loanTotalMan: landLoanEff + bldLoan, equityMan: equity,
       totalProjectCostMan: total, saleValueMan: sale, monthlyRentMan: monthly, depositMan: deposit, annualRentMan: annual,
       profitMan: profit, marginPct: profit != null && total > 0 ? round1(profit / total * 100) : null,
       roePct: profit != null && equity > 0 ? round1(profit / equity * 100) : null,
@@ -1693,7 +1700,9 @@
     } else {
       park = estimateParking(base.name, gfa);
     }
-    var resolved = resolveParkingMode(inputs.parkingMode || "auto", park, { landAreaM2: land, maxFootprintM2: footprint, bcrPct: bcr });
+    /* [2026.12.30.6] .41 — 주차 배치 수동 선택 제거: 주차장법 시행령 별표1 법정대수와 대지면적·건폐율·용적률로
+       가능한 최적 방식 1개를 항상 자동 선정한다(입력에 남은 parkingMode 값이 있어도 무시) */
+    var resolved = resolveParkingMode("auto", park, { landAreaM2: land, maxFootprintM2: footprint, bcrPct: bcr });
     var fh = num(inputs.floorHeightM, base.floorHeightM) || base.floorHeightM || FLOOR_H;
     var firstH, heightM, perFloorH = null;
     if (uses) {
@@ -1719,7 +1728,7 @@
     else if (resolved.mode === "none") detail = resolved.reason;
     else detail = "옥외 자주식 — 추가 시공비 없음";
     return {
-      parking: park, resolved: resolved, mode: resolved.mode, modeLabel: parkingModeLabel(resolved.mode), requested: inputs.parkingMode || "auto",
+      parking: park, resolved: resolved, mode: resolved.mode, modeLabel: parkingModeLabel(resolved.mode), requested: "auto",
       floors: floors, gfaM2: gfa, footprintM2: footprint, floorHeightM: fh, firstFloorH: firstH, heightM: heightM,
       floorUses: uses, floorHeights: perFloorH,
       costMan: costMan, costDetail: detail,
@@ -2353,6 +2362,7 @@
     S.preview = { busy: false, ready: false, slidesHtml: "", err: "", capture: null, floorCapture: null, pages: 0 };
     S.vault = { items: [], loading: false, err: "", onlyPnu: false, loaded: false };
     S.actError = "";
+    S.ratePop = null;
     destroyViewer();
     try { teardownDeckPreview(); } catch (eTd0) {}
     /* 레지스트리 요약 */
@@ -2413,6 +2423,9 @@
 
   function onModalClose() {
     S.open = false;
+    try { hideTipNow(); } catch (e) {}
+    try { closeRatePop(); } catch (e) {}
+    try { closeBasisPop(); } catch (e) {}
     try { closeDeckFullscreen(); } catch (e) {}
     try { teardownDeckPreview(); } catch (eTd) {}
     destroyFloorViewer();
@@ -2484,6 +2497,9 @@
       if (S.tab === "purpose") renderStep1Patch();
       else renderVaultArea();
     }
+    /* [2026.12.30.6] .41 — 금리 목록(금감원 API 응답)이 늦게 도착하면 열려 있는 금리 팝업·근거 팝업도 최신 값으로 갱신 */
+    try { if (S.ratePop) renderRatePop(); } catch (eRp) {}
+    try { var bpopR = document.getElementById("deckBasisPop"); if (bpopR && bpopR.classList.contains("open")) renderBasisPop(); } catch (eBp) {}
   }
 
   function ensureActItems() {
@@ -2721,14 +2737,14 @@
       return html;
     }
     /* [2026.12.30.2] 37번 — ① 대상자(주인/매수인) → ② 가능한 목적 전체 자동 체크 → 빼고 싶은 것만 해제 */
-    html += '<div class="deck-sec-title" id="deckTargetTitle">① 누구에게 보여 줄까요? <small>주인 — 현재 소유자 관점 · 매수인 — 매입·투자 관점</small></div>';
+    html += '<div class="deck-sec-title" id="deckTargetTitle">① 누구에게 보여 줄까요? ' + tipBtnHtml("target", "대상자 설명") + '</div>';
     html += '<div class="deck-targets deck-targets-first" id="deckTargets">';
     TARGETS.forEach(function (t) {
       var on = normTarget(S.target) === t.k;
       html += '<button type="button" class="deck-pill' + (on ? " on" : "") + '" data-deck-target="' + t.k + '" aria-pressed="' + (on ? "true" : "false") + '">' + esc(t.nm) + '</button>';
     });
     html += '</div>';
-    html += '<div class="deck-sec-title deck-sec-title-purpose" id="deckPurposeTitle">② 이 필지로 무엇을 하려는 건가요? <small>대상자를 고르면 가능한 목적이 모두 체크됩니다 · 빼고 싶은 것만 해제하세요</small></div>';
+    html += '<div class="deck-sec-title deck-sec-title-purpose" id="deckPurposeTitle">② 이 필지로 무엇을 하려는 건가요? ' + tipBtnHtml("purpose", "목적 선택 설명") + '</div>';
     var typeList = D ? DeckCalc.purposesForTypeTarget(ftype, normTarget(S.target)) : [];
     html += '<div class="deck-purpose-grid deck-purpose-grid-new" id="deckPurposeGrid">';
     typeList.forEach(function (k) {
@@ -2801,10 +2817,10 @@
       { k: "constructionMan", label: "신축비", unit: "만원", sub: "연면적 × 평당 단가", type: "money" },
       { k: "designPct", label: "설계·인허가", unit: "%", sub: "신축비 대비", type: "num", step: 0.1 },
       { k: "contingencyPct", label: "예비비", unit: "%", sub: "신축비 대비", type: "num", step: 0.1 },
-      { k: "landLoanMan", label: "토지대출", unit: "만원", type: "money" },
+      { k: "landLoanLtv", label: "토지대출 비율", unit: "%", sub: "토지 추정시세·반영 토지가 기준", type: "num", step: 1, min: 0, max: 100 },
       { k: "landLoanRate", label: "토지대출 금리", unit: "연 %", type: "num", step: 0.01 },
-      { k: "bldLoanMan", label: "건축대출", unit: "만원", type: "money" },
-      { k: "bldLoanRate", label: "건축대출 금리", unit: "연 %", type: "num", step: 0.01 },
+      { k: "bldLoanRatio", label: "건축대출 비율", unit: "%", sub: "신축비 기준", type: "num", step: 1, min: 0, max: 100 },
+      { k: "bldLoanRate", label: "건축대출 금리", unit: "연 %", type: "num", step: 0.01 }, 
       { k: "saleValueMan", label: "예상 매각가", unit: "만원", sub: "완공 후 통매매", type: "money" },
       { k: "monthlyRentMan", label: "예상 월세", unit: "만원/월", sub: "완공 후 임대", type: "money" },
       { k: "depositMan", label: "예상 보증금", unit: "만원", type: "money" },
@@ -2933,7 +2949,7 @@
   }
   function calcRows(items) {
     return '<div class="deck-calc-out">' + items.map(function (r) {
-      return '<div class="deck-calc-row ' + (r.cls || "") + '"><span>' + r.k + '</span><b>' + r.v + '</b></div>' +
+      return '<div class="deck-calc-row ' + (r.cls || "") + '"><span>' + r.k + (r.tip ? ' ' + tipBtnHtml(r.tip, "산정 근거 보기") : '') + '</span><b class="v">' + r.v + '</b></div>' +
         (r.basis ? '<div class="deck-calc-basis"' + (r.basisId ? ' id="' + r.basisId + '"' : '') + '>' + r.basis + '</div>' : "");
     }).join("") + '</div>';
   }
@@ -2968,16 +2984,16 @@
       ? '<div class="deck-note blue" id="deckSellNowCompare">참고 비교: <b>지금 그냥 매도(토지가) ' + fmtMan(r.sellNowMan) + '원</b> vs <b>직접 신축 후 매각 순이익 ' + (r.profitMan != null ? fmtMan(r.profitMan) + '원' : "매각가 입력 필요") + '</b>' + (r.compareDiffMan != null ? ' (차이 ' + (r.compareDiffMan >= 0 ? '+' : '') + fmtMan(r.compareDiffMan) + '원)' : '') + '</div>'
       : '';
     var rentKpis = [
-      { k: "예상 보증금", v: r.depositMan > 0 ? fmtMan(r.depositMan) + '<span style="font-size:11px">원</span>' : "-", s: "완공 후 임대", cls: "" },
-      { k: "예상 월세", v: r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + '<span style="font-size:11px">원</span>' : "-", s: "월세 수입", cls: "gold" },
-      { k: "연 임대수익", v: fmtMan(r.annualRentMan) + '<span style="font-size:11px">원</span>', s: "월세 × 12", cls: "acc" },
+      { k: "예상 보증금", v: r.depositMan > 0 ? fmtMan(r.depositMan) + '<span class="deck-kpi-unit">원</span>' : "-", s: "완공 후 임대", cls: "" },
+      { k: "예상 월세", v: r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + '<span class="deck-kpi-unit">원</span>' : "-", s: "월세 수입", cls: "gold" },
+      { k: "연 임대수익", v: fmtMan(r.annualRentMan) + '<span class="deck-kpi-unit">원</span>', s: "월세 × 12", cls: "acc" },
       { k: "수익률 (Yield on Cost)", v: r.yieldOnCostPct != null ? r.yieldOnCostPct + "%" : "-", s: "연 임대수익 ÷ 총사업비", cls: "acc" },
       { k: "회수기간", v: r.paybackYears != null ? r.paybackYears + "년" : "-", s: "총사업비 ÷ 연 임대수익", cls: "" },
     ];
     var saleKpis = [
-      { k: "예상 매각가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + '<span style="font-size:11px">원</span>' : "표본 부족", s: "연면적 " + comma(r.gfaM2) + "㎡ · " + r.gfaPyeong + "평", cls: "gold" },
-      { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + '<span style="font-size:11px">원</span>', s: "토지가 " + (r.includeLand ? "포함" : "제외") + " · " + (hasBld ? "철거+신축+이자" : "신축+이자"), cls: "" },
-      { k: "개발이익", v: r.profitMan != null ? fmtMan(r.profitMan) + '<span style="font-size:11px">원</span>' : "-", s: r.roePct != null ? "ROE " + r.roePct + "% · 이익률 " + r.marginPct + "%" : "매각가 입력 시 산출", cls: (r.profitMan != null && r.profitMan < 0) ? "neg" : "acc" },
+      { k: "예상 매각가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + '<span class="deck-kpi-unit">원</span>' : "표본 부족", s: "연면적 " + comma(r.gfaM2) + "㎡ · " + r.gfaPyeong + "평", cls: "gold" },
+      { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + '<span class="deck-kpi-unit">원</span>', s: "토지가 " + (r.includeLand ? "포함" : "제외") + " · " + (hasBld ? "철거+신축+이자" : "신축+이자"), cls: "" },
+      { k: "개발이익", v: r.profitMan != null ? fmtMan(r.profitMan) + '<span class="deck-kpi-unit">원</span>' : "-", s: r.roePct != null ? "ROE " + r.roePct + "% · 이익률 " + r.marginPct + "%" : "매각가 입력 시 산출", cls: (r.profitMan != null && r.profitMan < 0) ? "neg" : "acc" },
       { k: "ROE (자기자본 수익률)", v: r.roePct != null ? r.roePct + "%" : "-", s: "개발이익 ÷ 자기자본", cls: "acc" },
     ];
     var kpi;
@@ -2993,10 +3009,10 @@
       kpi = kpiHtml(view === "sale" ? saleKpis : rentKpis);
     } else {
       kpi = kpiHtml([
-        { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + '<span style="font-size:11px">원</span>', s: "토지 " + (r.includeLand ? "포함" : "제외") + " · " + costSub, cls: "" },
-        { k: "예상 매각가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + '<span style="font-size:11px">원</span>' : "표본 부족", s: "연면적 " + comma(r.gfaM2) + "㎡ · " + r.gfaPyeong + "평", cls: "gold" },
-        { k: "예상 월세", v: r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + '<span style="font-size:11px">원</span>' : "-", s: r.yieldOnCostPct != null ? "수익률(사업비) " + r.yieldOnCostPct + "%" : "임대 표본 부족", cls: "acc" },
-        { k: "개발이익", v: r.profitMan != null ? fmtMan(r.profitMan) + '<span style="font-size:11px">원</span>' : "-", s: r.roePct != null ? "ROE " + r.roePct + "% · 이익률 " + r.marginPct + "%" : "매각가 입력 시 산출", cls: (r.profitMan != null && r.profitMan < 0) ? "neg" : "acc" },
+        { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + '<span class="deck-kpi-unit">원</span>', s: "토지 " + (r.includeLand ? "포함" : "제외") + " · " + costSub, cls: "" },
+        { k: "예상 매각가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + '<span class="deck-kpi-unit">원</span>' : "표본 부족", s: "연면적 " + comma(r.gfaM2) + "㎡ · " + r.gfaPyeong + "평", cls: "gold" },
+        { k: "예상 월세", v: r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + '<span class="deck-kpi-unit">원</span>' : "-", s: r.yieldOnCostPct != null ? "수익률(사업비) " + r.yieldOnCostPct + "%" : "임대 표본 부족", cls: "acc" },
+        { k: "개발이익", v: r.profitMan != null ? fmtMan(r.profitMan) + '<span class="deck-kpi-unit">원</span>' : "-", s: r.roePct != null ? "ROE " + r.roePct + "% · 이익률 " + r.marginPct + "%" : "매각가 입력 시 산출", cls: (r.profitMan != null && r.profitMan < 0) ? "neg" : "acc" },
       ]);
     }
     /* [2026.12.29.7] 사업비 행 — 나대지(기존 건물 없음)면 철거비 행 제외, 번호 재정렬 */
@@ -3004,29 +3020,55 @@
     var costRows = [];
     var ci = 0;
     var cn = function () { var t = circN[ci] + " "; ci += 1; return t; };
-    costRows.push({ k: (r.includeLand ? (r.landAskApplied ? cn() + "토지가 — 주인 호가" : cn() + "토지 추정시세") : cn() + "토지가 — 제외 (기존 소유)"), v: r.includeLand ? fmtMan(r.landEstMan) + "원" : "제외", basis: r.landAskApplied ? "주인 호가 " + fmtMan(S.askMan) + "원 — 입력값으로 즉시 반영" : "" });
-    if (hasBld) costRows.push({ k: cn() + "철거비", v: fmtMan(r.demolitionMan) + "원", basis: esc(r.basisDemolition), basisId: "deckBasisDemolition" });
-    costRows.push({ k: cn() + "신축비 (" + r.floors + "층 · " + r.gfaPyeong + "평)", v: fmtMan(r.constructionMan) + "원", basis: esc(r.basisConstruction), basisId: "deckBasisConstruction" });
-    costRows.push({ k: cn() + "설계·인허가 + 예비비", v: fmtMan(r.designMan + r.contingencyMan) + "원" });
-    costRows.push({ k: cn() + "건설기간 이자 (" + r.months + "개월)", v: fmtMan(r.interestMan) + "원" });
-    costRows.push({ k: cn() + "주차 — " + r.parking.modeLabel + " (법정 " + r.parking.parking.count + "대)", v: fmtMan(r.parkingCostMan) + "원", cls: r.parkingCostMan > 0 ? "" : "" });
+    /* [2026.12.30.6] .41 — 긴 산정 근거 문구는 표 아래 나열 대신 항목별 ? 툴팁과 [ⓘ 자동 산정 근거 보기] 표로 옮겼다 */
+    costRows.push({ k: (r.includeLand ? (r.landAskApplied ? cn() + "토지가 — 주인 호가" : cn() + "토지 추정시세") : cn() + "토지가 — 제외 (기존 소유)"), v: r.includeLand ? fmtMan(r.landEstMan) + "원" : "제외", tip: "land" });
+    if (hasBld) costRows.push({ k: cn() + "철거비", v: fmtMan(r.demolitionMan) + "원", tip: "demolition" });
+    costRows.push({ k: cn() + "신축비 (" + r.floors + "층 · " + r.gfaPyeong + "평)", v: fmtMan(r.constructionMan) + "원", tip: "construction" });
+    costRows.push({ k: cn() + "설계·인허가 + 예비비", v: fmtMan(r.designMan + r.contingencyMan) + "원", tip: "design" });
+    costRows.push({ k: cn() + "건설기간 이자 (" + r.months + "개월)", v: fmtMan(r.interestMan) + "원", tip: "interest" });
+    costRows.push({ k: cn() + "주차 — " + r.parking.modeLabel + " (법정 " + r.parking.parking.count + "대)", v: fmtMan(r.parkingCostMan) + "원", cls: r.parkingCostMan > 0 ? "" : "", tip: "parking" });
     costRows.push({ k: "총 사업비 (" + circN[0] + "~" + circN[ci - 1] + ")", v: fmtMan(r.totalProjectCostMan) + "원", cls: "total" });
-    costRows.push({ k: "대출 합계 (토지 " + fmtMan(r.landLoanEffMan) + " + 건축 " + fmtMan(r.bldLoanMan) + ")", v: fmtMan(r.loanTotalMan) + "원" });
+    costRows.push({ k: "대출 합계 (토지 " + fmtMan(r.landLoanEffMan) + " + 건축 " + fmtMan(r.bldLoanMan) + ")", v: fmtMan(r.loanTotalMan) + "원", tip: "loan" });
     costRows.push({ k: "자기자본 (총사업비 − 대출)", v: fmtMan(r.equityMan) + "원" });
-    costRows.push({ k: "예상 매각가 근거", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족", basis: esc(r.basisSale), basisId: "deckBasisSale" });
-    costRows.push({ k: "완공 후 연 매출/임대료", v: fmtMan(r.annualRentMan) + "원" });
+    costRows.push({ k: "예상 매각가 근거", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족", tip: "sale" });
+    costRows.push({ k: "완공 후 연 매출/임대료", v: fmtMan(r.annualRentMan) + "원", tip: "rent" });
     costRows.push({ k: "회수기간 (총사업비 ÷ 연임대료)", v: r.paybackYears != null ? r.paybackYears + "년" : "-" });
-    var detail = '<div class="deck-panel" style="margin-top:9px;"><h4>🏗️ 사업비 · 자금 구조 <small>금액은 만원</small></h4>' + calcRows(costRows) +
-      '<div class="deck-note" id="deckParkingNote">※ 주차장법 시행령 [별표 1](시행 2026. 8. 28.) — ' + esc(r.parking.parking.label) + " " + esc(r.parking.parking.basis) + ' → 법정 <b>' + r.parking.parking.count + '대</b> (' + esc(r.parking.modeLabel) + ' · ' + esc(r.parking.resolved.reason) + ')' +
-      (r.parking.parking.approx ? " · 주거 유형은 전용률 70% 기준 참고치" : "") + '<br>' + esc(r.parking.parking.local_note) +
-      (r.parking.pilotisNote ? '<br>' + esc(r.parking.pilotisNote) : '') + '</div>' +
-      '</div>';
+    var detail = '<div class="deck-panel" id="deckCostPanel" style="margin-top:9px;"><h4>🏗️ 사업비 · 자금 구조</h4>' +
+      '<div class="deck-cost-actions"><button type="button" class="deck-basis-btn" data-deck-basis-open="1" id="deckBasisBtn">ⓘ 자동 산정 근거 보기</button>' + tipBtnHtml("cost", "사업비·자금 구조 설명") + '</div>' +
+      calcRows(costRows) + '</div>';
     return landToggle + viewTabs + kpi + compareLine + detail;
   }
-  /* ── [2026.12.29.5] 6번 — 대출 입력 별도 패널 + 은행별 금리 선택기(금감원 주담대) ── */
+  /* ══ [2026.12.30.6] .41 — 사업성 분석 간소화: 대출 3줄(비율%) · 금리 팝업 · 자동 산정 근거 · ? 툴팁 ══ */
+  var FINLIFE_SITE_URL = "https://finlife.fss.or.kr/finlife/ldng/houseMrtg/list.do?menuNo=700007";
+  var BANK_BADGES = [
+    [/KB|국민/, "KB", "#FFBC00", "#332600"], [/신한/, "신한", "#0046FF", "#ffffff"], [/하나/, "하나", "#008485", "#ffffff"],
+    [/우리/, "우리", "#0067AC", "#ffffff"], [/NH|농협/, "NH", "#00904B", "#ffffff"], [/IBK|기업/, "IBK", "#0072BC", "#ffffff"],
+    [/카카오/, "카카오", "#FEE500", "#191919"], [/토스/, "토스", "#1B64DA", "#ffffff"], [/케이뱅크|K뱅크/, "K", "#FF5A00", "#ffffff"],
+    [/SC|제일/, "SC", "#0066B3", "#ffffff"], [/씨티|Citi/i, "Citi", "#003B70", "#ffffff"], [/수협/, "수협", "#1A4E9C", "#ffffff"],
+    [/부산/, "BNK", "#0D5CAB", "#ffffff"], [/경남/, "BNK", "#0D5CAB", "#ffffff"], [/대구|iM/i, "iM", "#0067B3", "#ffffff"],
+    [/광주/, "광주", "#0067B3", "#ffffff"], [/전북|JB/i, "JB", "#0067B3", "#ffffff"], [/제주/, "제주", "#0067B3", "#ffffff"],
+    [/우체국/, "우체국", "#E60012", "#ffffff"],
+  ];
+  function bankBadgeInfo(name) {
+    var s = String(name || "은행");
+    for (var i = 0; i < BANK_BADGES.length; i++) if (BANK_BADGES[i][0].test(s)) return { ab: BANK_BADGES[i][1], bg: BANK_BADGES[i][2], fg: BANK_BADGES[i][3] };
+    var pal = [["#2563eb", "#ffffff"], ["#0f766e", "#ffffff"], ["#7c3aed", "#ffffff"], ["#b45309", "#ffffff"], ["#be123c", "#ffffff"], ["#0369a1", "#ffffff"]];
+    var h = 0; for (var k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) % 9973;
+    var p = pal[h % pal.length];
+    var ab = s.replace(/주식회사|저축은행|은행/g, "").trim().slice(0, 2) || "은행";
+    return { ab: ab, bg: p[0], fg: p[1] };
+  }
+  function bankBadgeHtml(name) {
+    var b = bankBadgeInfo(name);
+    return '<span class="deck-bank-badge" aria-hidden="true" style="background:' + b.bg + ';color:' + b.fg + '">' + esc(b.ab) + '</span>';
+  }
+  function rateF2(v) { return (v === null || v === undefined || !isFinite(Number(v))) ? "-" : Number(v).toFixed(2); }
+  function tipBtnHtml(key, aria) {
+    return '<button type="button" class="deck-tip-btn" data-deck-tip="' + esc(key) + '" aria-label="' + esc(aria || "설명 보기") + '" aria-expanded="false">?</button>';
+  }
   function rebuildFieldDefs(kind) {
     var defs = FIELD_DEFS.rebuild || [];
-    var loanKeys = ["months", "landLoanMan", "landLoanRate", "bldLoanMan", "bldLoanRate"];
+    var loanKeys = ["months", "landLoanLtv", "landLoanRate", "bldLoanRatio", "bldLoanRate"];
     var parkKeys = ["parkingMode", "underParkingUnitMan", "mechParkingUnitMan"];
     return defs.filter(function (f) {
       var isLoan = loanKeys.indexOf(f.k) >= 0, isPark = parkKeys.indexOf(f.k) >= 0;
@@ -3035,61 +3077,260 @@
       return !isLoan && !isPark;
     });
   }
-  function mortgageRateChipsHtml(rates) {
-    if (!rates) return '<div class="deck-rate-box" id="deckRateBox"><div class="deck-note">금감원 주담대 금리를 불러오는 중…</div></div>';
-    if (!rates.ok) return '<div class="deck-rate-box" id="deckRateBox"><div class="deck-note warn">금감원 주담대 금리를 불러오지 못했어요 — 금리는 직접 입력하세요.</div></div>';
-    var sm = rates.summary || {};
-    var banks = Array.isArray(rates.banks) ? rates.banks.slice(0, 8) : [];
-    var f2 = function (v) { return (v === null || v === undefined) ? "-" : Number(v).toFixed(2); };
-    var chips = banks.map(function (b) {
-      var r = f2(b.avg);
-      return '<span class="deck-rate-bank"><b>' + esc(b.kor_co_nm) + '</b> ' + r + '%<small> · ' + (Number(b.count) || 0) + '개</small>' +
-        '<button type="button" class="deck-rate-apply" data-deck-rate="' + esc(String(b.avg)) + '" data-deck-ratefield="landLoanRate">토지대출</button>' +
-        '<button type="button" class="deck-rate-apply" data-deck-rate="' + esc(String(b.avg)) + '" data-deck-ratefield="bldLoanRate">건축대출</button></span>';
-    }).join("");
-    var prods = (Array.isArray(rates.products) ? rates.products : []).slice(0, 6).map(function (pr) {
-      return '<button type="button" class="deck-rate-row" data-deck-rate="' + esc(String(pr.lend_rate_avg)) + '" data-deck-ratefield="bldLoanRate">' +
-        '<span class="flr-bank">' + esc(pr.kor_co_nm) + '</span><span class="flr-name">' + esc(pr.fin_prdt_nm || "") + '</span><span class="flr-rate"><b>' + f2(pr.lend_rate_avg) + '%</b></span></button>';
-    }).join("");
-    return '<div class="deck-rate-box" id="deckRateBox">' +
-      '<div class="deck-rate-sum">🏦 금감원 주담대 금리 — 평균 <b>' + f2(sm.avg) + '%</b> · 최저 ' + f2(sm.min) + '% ~ 최고 ' + f2(sm.max) + '% · 상품 ' + (Number(rates.count) || 0) + '개' + (rates.fetched_at ? ' · ' + esc(String(rates.fetched_at).slice(0, 10)) + ' 기준' : '') + '</div>' +
-      '<div class="deck-rate-chips">' + chips + '</div>' +
-      (prods ? '<div class="deck-rate-rows">' + prods + '</div>' : '') +
-      '<div class="deck-note">※ 은행 칩의 [토지대출]·[건축대출]을 누르면 그 금리가 바로 적용됩니다. 상품 행은 건축대출 금리에 적용 · 출처: 금융감독원 금융상품통합비교공시(금융상품한눈에)</div>' +
-      '</div>';
+  function loanLandBaseText(r) {
+    if (!r.includeLand) return "토지비 제외(기존 소유) — 토지대출 미적용";
+    return (r.landAskApplied ? "주인 호가 " : "토지 추정시세 ") + fmtMan(r.landEstMan) + "원 × " + r.landLoanLtv + "%";
   }
-  /* ── [2026.12.29.5] 8번 — 주차 배치 패널(가능한 방식만 선택, 선택한 방식의 단가 입력칸만 표시) ── */
-  function parkingPanelHtml(D, base, inputs) {
-    var pp = DeckCalc.parkingPlan(D, base, inputs || {});
-    var feas = pp.resolved.feas || DeckCalc.parkingFeasibility({ landAreaM2: D.landAreaM2, maxFootprintM2: pp.footprintM2, bcrPct: base.bcrPct }, pp.parking.count);
-    var cur = (inputs && inputs.parkingMode) || "auto";
-    var order = ["outdoor", "pilotis", "mechanical", "underground"];
-    var opts = ["<option value=\"auto\"" + (cur === "auto" ? " selected" : "") + ">자동 추천 — " + esc(DeckCalc.parkingModeLabel(pp.mode)) + "</option>"];
-    order.forEach(function (k) {
-      var f = feas[k];
-      var ok = !!(f && f.ok);
-      opts.push('<option value="' + k + '"' + (cur === k ? " selected" : "") + (ok ? "" : ' disabled data-deck-disabled="1"') + '>' + esc(DeckCalc.parkingModeLabel(k)) + (ok ? "" : " — " + esc((f && f.reason) || "불가")) + "</option>");
-    });
-    var sel = '<select data-deck-field="parkingMode" data-pk="rebuild" data-fkind="select" id="deckParkingSelect">' + opts.join("") + '</select>';
-    var defs = FIELD_DEFS.rebuild;
-    var fUnder = defs.filter(function (f) { return f.k === "underParkingUnitMan"; })[0];
-    var fMech = defs.filter(function (f) { return f.k === "mechParkingUnitMan"; })[0];
-    var showUnder = pp.mode === "underground";
-    var showMech = pp.mode === "mechanical";
-    var okModes = order.filter(function (k) { return feas[k] && feas[k].ok; }).map(function (k) { return DeckCalc.parkingModeLabel(k); });
-    return '<div class="deck-fields">' +
-      '<label class="deck-field full"><span>주차 배치 <small>· 주차장법 별표1 법정 ' + pp.parking.count + '대 · 가능한 방식만 선택 가능</small></span>' + sel + '</label>' +
-      '<div class="deck-cond" data-deck-cond="underground"' + (showUnder ? "" : " hidden") + '>' + fieldHtml("rebuild", fUnder) + '</div>' +
-      '<div class="deck-cond" data-deck-cond="mechanical"' + (showMech ? "" : " hidden") + '>' + fieldHtml("rebuild", fMech) + '</div>' +
-      '</div>' +
-      '<div class="deck-note" id="deckParkingFeasNote">' + esc(pp.resolved.reason) + (pp.resolved.fellBack ? ' <b>→ ' + esc(DeckCalc.parkingModeLabel(pp.mode)) + '로 자동 전환</b>' : '') +
-      '<br>※ 가능 방식: ' + esc(okModes.join(" · ") || "없음") + (feas.noneReason ? ' — <b>' + esc(feas.noneReason) + '</b>' : '') + '</div>';
+  function loanBldBaseText(r) { return "신축비 " + fmtMan(r.constructionMan) + "원 × " + r.bldLoanRatio + "%"; }
+  function loanInterestBaseText(r, ins) {
+    var lr = Math.max(0, num(ins && ins.landLoanRate, 5.9));
+    var br = Math.max(0, num(ins && ins.bldLoanRate, 6.4));
+    return "토지 " + fmtMan(r.landLoanEffMan) + "원 × " + lr + "% + 건축 " + fmtMan(r.bldLoanMan) + "원 × " + br + "%(기성고 50%) · " + r.months + "개월";
   }
   function loanPanelHtml(inputs) {
-    var defs = rebuildFieldDefs("loan");
+    var D = S.D || {};
+    var ins = inputs || {};
+    var r = DeckCalc.calcRebuild(ins, D, S.cases || DeckCalc.recommendCases(D));
+    var landRate = ins.landLoanRate != null ? ins.landLoanRate : "";
+    var bldRate = ins.bldLoanRate != null ? ins.bldLoanRate : "";
+    var monthsV = ins.months != null ? ins.months : r.months;
+    var landHidden = !r.includeLand;
+    return '<div class="deck-loan-list" id="deckLoanList">' +
+      '<span class="deck-badge blue" id="deckLoanBadge" style="align-self:flex-start;">' + (landHidden ? "건축대출 " + r.bldLoanRatio + "%" : "토지대출 " + r.landLoanLtv + "% · 건축대출 " + r.bldLoanRatio + "%") + '</span>' +
+      '<div class="deck-loan-row" id="deckLoanLandRow"' + (landHidden ? ' hidden' : '') + '>' +
+        '<div class="deck-loan-label">토지대출 ' + tipBtnHtml("loanLand", "토지대출 설명") + '</div>' +
+        '<label class="deck-loan-cell"><span>금리 <small>(%)</small></span><input type="number" inputmode="decimal" step="0.01" min="0" data-deck-field="landLoanRate" data-pk="rebuild" data-fkind="num" id="deckLandLoanRate" value="' + esc(String(landRate)) + '"></label>' +
+        '<button type="button" class="deck-rate-open" data-deck-rate-open="landLoanRate" id="deckLandRateBtn">금리 보기</button>' +
+        '<label class="deck-loan-cell"><span>대출비율 <small>(%)</small></span><input type="number" inputmode="decimal" step="1" min="0" max="100" data-deck-field="landLoanLtv" data-pk="rebuild" data-fkind="num" id="deckLandLoanLtv" value="' + esc(String(r.landLoanLtv)) + '"></label>' +
+        '<div class="deck-loan-amount"><span class="lbl">대출금액</span><b id="deckLandLoanAmt">' + fmtMan(r.landLoanMan) + '원</b><span class="sub" id="deckLandLoanBase">' + esc(loanLandBaseText(r)) + '</span></div>' +
+      '</div>' +
+      '<div class="deck-loan-row" id="deckLoanBldRow">' +
+        '<div class="deck-loan-label">건축대출 ' + tipBtnHtml("loanBld", "건축대출 설명") + '</div>' +
+        '<label class="deck-loan-cell"><span>금리 <small>(%)</small></span><input type="number" inputmode="decimal" step="0.01" min="0" data-deck-field="bldLoanRate" data-pk="rebuild" data-fkind="num" id="deckBldLoanRate" value="' + esc(String(bldRate)) + '"></label>' +
+        '<button type="button" class="deck-rate-open" data-deck-rate-open="bldLoanRate" id="deckBldRateBtn">금리 보기</button>' +
+        '<label class="deck-loan-cell"><span>대출비율 <small>(%)</small></span><input type="number" inputmode="decimal" step="1" min="0" max="100" data-deck-field="bldLoanRatio" data-pk="rebuild" data-fkind="num" id="deckBldLoanRatio" value="' + esc(String(r.bldLoanRatio)) + '"></label>' +
+        '<div class="deck-loan-amount"><span class="lbl">대출금액</span><b id="deckBldLoanAmt">' + fmtMan(r.bldLoanMan) + '원</b><span class="sub" id="deckBldLoanBase">' + esc(loanBldBaseText(r)) + '</span></div>' +
+      '</div>' +
+      '<div class="deck-loan-row deck-loan-months" id="deckLoanMonthsRow">' +
+        '<div class="deck-loan-label">공사기간 ' + tipBtnHtml("loanMonths", "공사기간 설명") + '</div>' +
+        '<label class="deck-loan-cell"><span>기간 <small>(개월)</small></span><input type="number" inputmode="numeric" step="1" min="1" max="60" data-deck-field="months" data-pk="rebuild" data-fkind="num" id="deckLoanMonths" value="' + esc(String(monthsV)) + '"></label>' +
+        '<div class="deck-loan-amount deck-loan-interest"><span class="lbl">건설기간 이자</span><b id="deckLoanInterestAmt">' + fmtMan(r.interestMan) + '원</b><span class="sub" id="deckLoanInterestBase">' + esc(loanInterestBaseText(r, ins)) + '</span></div>' +
+      '</div>' +
+    '</div>';
+  }
+  function updateLoanPanelUI() {
+    if (!S.D || S.purpose !== "rebuild") return;
+    var ins = inp("rebuild");
+    var r = DeckCalc.calcRebuild(ins, S.D, S.cases || DeckCalc.recommendCases(S.D));
+    var landRow = document.getElementById("deckLoanLandRow");
+    if (landRow) landRow.hidden = !r.includeLand;
+    var badge = document.getElementById("deckLoanBadge");
+    if (badge) badge.textContent = r.includeLand ? ("토지대출 " + r.landLoanLtv + "% · 건축대출 " + r.bldLoanRatio + "%") : ("건축대출 " + r.bldLoanRatio + "%");
+    var la = document.getElementById("deckLandLoanAmt"); if (la) la.textContent = fmtMan(r.landLoanMan) + "원";
+    var lb = document.getElementById("deckLandLoanBase"); if (lb) lb.textContent = loanLandBaseText(r);
+    var ba = document.getElementById("deckBldLoanAmt"); if (ba) ba.textContent = fmtMan(r.bldLoanMan) + "원";
+    var bb = document.getElementById("deckBldLoanBase"); if (bb) bb.textContent = loanBldBaseText(r);
+    var ia = document.getElementById("deckLoanInterestAmt"); if (ia) ia.textContent = fmtMan(r.interestMan) + "원";
+    var ib = document.getElementById("deckLoanInterestBase"); if (ib) ib.textContent = loanInterestBaseText(r, ins);
+  }
+  function rateProductItemHtml(pr, field) {
+    var avg = Number(pr.lend_rate_avg);
+    if (!isFinite(avg)) return "";
+    var mn = pr.lend_rate_min != null ? rateF2(pr.lend_rate_min) : "";
+    var mx = pr.lend_rate_max != null ? rateF2(pr.lend_rate_max) : "";
+    var range = (mn && mx) ? mn + "~" + mx + "%" : "";
+    var tags = [];
+    if (pr.mrtg_type_nm) tags.push(esc(pr.mrtg_type_nm));
+    if (pr.rpay_type_nm) tags.push(esc(pr.rpay_type_nm));
+    if (pr.lend_rate_type_nm) tags.push(esc(pr.lend_rate_type_nm));
+    return '<button type="button" class="deck-rate-item" data-deck-rate-apply="1" data-deck-rate-field="' + esc(field) + '" data-deck-rate-value="' + esc(String(Math.round(avg * 100) / 100)) + '">' +
+      '<span class="deck-rate-item-bank">' + bankBadgeHtml(pr.kor_co_nm) + '<span class="deck-rate-item-bankname">' + esc(pr.kor_co_nm || "은행명 미상") + '</span></span>' +
+      '<span class="deck-rate-item-main"><span class="deck-rate-prdt">' + esc(pr.fin_prdt_nm || "상품명 없음") + '</span>' + (tags.length ? '<span class="deck-rate-tags">' + tags.join(" · ") + '</span>' : '') + '</span>' +
+      '<span class="deck-rate-val"><b>' + rateF2(avg) + '%</b>' + (range ? '<small>' + range + '</small>' : '') + '</span></button>';
+  }
+  function ratePopBodyHtml(rates, field, sort) {
+    if (!rates) return '<div class="deck-loading">금감원 주담대 금리를 불러오는 중…</div>';
+    if (!rates.ok) return '<div class="deck-loading err">' + esc(rates.error || "금감원 주담대 금리를 불러오지 못했어요. 금리는 직접 입력하세요.") + '</div>';
+    var sm = rates.summary || {};
+    var products = Array.isArray(rates.products) ? rates.products : [];
+    var nProd = Number(rates.count || sm.product_count || products.length) || products.length;
+    var html = '<div class="deck-rate-summary">평균 <b>' + rateF2(sm.avg) + '%</b> · 최저 ' + rateF2(sm.min) + '% ~ 최고 ' + rateF2(sm.max) + '% · 상품 <b>' + nProd + '개</b>' +
+      (rates.fetched_at ? ' · ' + esc(String(rates.fetched_at).slice(0, 10)) + ' 기준' : '') + (rates.stale ? ' · 직전 캐시' : '') + '</div>' +
+      '<div class="deck-rate-modes" role="tablist" aria-label="금리 목록 정렬">' +
+      '<button type="button" role="tab" class="deck-rate-mode' + (sort === "rate" ? " on" : "") + '" data-deck-rate-sort="rate" aria-selected="' + (sort === "rate" ? "true" : "false") + '">낮은 금리순</button>' +
+      '<button type="button" role="tab" class="deck-rate-mode' + (sort === "bank" ? " on" : "") + '" data-deck-rate-sort="bank" aria-selected="' + (sort === "bank" ? "true" : "false") + '">은행별</button></div>';
+    var byAvg = function (a, b) { return (Number(a.lend_rate_avg) || 999) - (Number(b.lend_rate_avg) || 999) || String(a.kor_co_nm || "").localeCompare(String(b.kor_co_nm || "")); };
+    var listHtml = "";
+    if (sort === "bank") {
+      var groups = {}, bankMeta = {};
+      products.forEach(function (pr) { var nm = pr.kor_co_nm || "은행명 미상"; (groups[nm] = groups[nm] || []).push(pr); });
+      (Array.isArray(rates.banks) ? rates.banks : []).forEach(function (b) { bankMeta[b.kor_co_nm] = b; });
+      Object.keys(groups).sort(function (a, b) {
+        var va = (bankMeta[a] && bankMeta[a].avg != null) ? Number(bankMeta[a].avg) : 999;
+        var vb = (bankMeta[b] && bankMeta[b].avg != null) ? Number(bankMeta[b].avg) : 999;
+        return va - vb || a.localeCompare(b);
+      }).forEach(function (nm) {
+        var items = groups[nm].slice().sort(byAvg);
+        var bm = bankMeta[nm];
+        listHtml += '<div class="deck-rate-bank-group" data-deck-rate-bank="' + esc(nm) + '"><div class="deck-rate-bank-head">' + bankBadgeHtml(nm) + '<b>' + esc(nm) + '</b>' +
+          '<span>평균 ' + (bm && bm.avg != null ? rateF2(bm.avg) + '%' : "-") + ' · ' + items.length + '개</span></div>' +
+          items.map(function (pr) { return rateProductItemHtml(pr, field); }).join("") + '</div>';
+      });
+    } else {
+      listHtml = products.slice().sort(byAvg).map(function (pr) { return rateProductItemHtml(pr, field); }).join("");
+    }
+    if (!listHtml) listHtml = '<div class="deck-loading">표시할 금리 상품이 없어요.</div>';
+    html += '<div class="deck-rate-list" id="deckRateList">' + listHtml + '</div>';
+    return html;
+  }
+  function renderRatePop() {
+    var el = document.getElementById("deckRatePop");
+    if (!el || !S.ratePop) return;
+    var field = S.ratePop.field === "landLoanRate" ? "landLoanRate" : "bldLoanRate";
+    var label = field === "landLoanRate" ? "토지대출" : "건축대출";
     var rates = null;
     try { rates = (typeof H.getMortgageRates === "function") ? H.getMortgageRates() : null; } catch (e) { rates = null; }
-    return '<div class="deck-fields">' + defs.map(function (f) { return fieldHtml("rebuild", f); }).join("") + '</div>' + mortgageRateChipsHtml(rates);
+    var title = document.getElementById("deckRatePopTitle");
+    if (title) title.innerHTML = '🏦 금감원 주담대 금리 <small>' + label + ' 금리 선택</small>';
+    var body = document.getElementById("deckRatePopBody");
+    if (body) body.innerHTML = ratePopBodyHtml(rates, field, S.ratePop.sort === "bank" ? "bank" : "rate");
+    var foot = document.getElementById("deckRatePopFoot");
+    if (foot) foot.innerHTML = '<div class="deck-rate-src">출처: 금융감독원 금융상품통합비교공시(금융상품한눈에)' +
+      (rates && rates.fetched_at ? ' · ' + esc(String(rates.fetched_at).slice(0, 10)) + ' 기준' : '') +
+      '<br>상품을 누르면 ' + label + ' 금리에 바로 적용되고 창이 닫힙니다.</div>' +
+      '<a class="deck-rate-site" href="' + FINLIFE_SITE_URL + '" target="_blank" rel="noopener">금감원 금융상품한눈에 원본 사이트 ↗</a>';
+  }
+  function openRatePop(field) {
+    if (field !== "landLoanRate" && field !== "bldLoanRate") field = "bldLoanRate";
+    var prevSort = (S.ratePop && S.ratePop.sort === "bank") ? "bank" : "rate";
+    S.ratePop = { field: field, sort: prevSort };
+    try { if (typeof H.ensureMortgageRates === "function") H.ensureMortgageRates(); } catch (e) {}
+    var el = document.getElementById("deckRatePop");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "deckRatePop";
+      el.className = "deck-pop-overlay";
+      el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
+      el.innerHTML = '<div class="deck-pop-card deck-rate-pop-card">' +
+        '<div class="deck-pop-head"><h3 id="deckRatePopTitle"></h3><button type="button" class="deck-pop-x" data-deck-pop-close="rate" aria-label="닫기">×</button></div>' +
+        '<div class="deck-pop-body" id="deckRatePopBody"></div><div class="deck-pop-foot" id="deckRatePopFoot"></div></div>';
+      document.body.appendChild(el);
+      el.addEventListener("click", function (e) {
+        if (e.target === el) { closeRatePop(); return; }
+        var xb = e.target.closest ? e.target.closest("[data-deck-pop-close]") : null;
+        if (xb) { closeRatePop(); return; }
+        var sb = e.target.closest ? e.target.closest("[data-deck-rate-sort]") : null;
+        if (sb) { if (S.ratePop) { S.ratePop.sort = sb.getAttribute("data-deck-rate-sort") === "bank" ? "bank" : "rate"; renderRatePop(); } return; }
+        var it = e.target.closest ? e.target.closest("[data-deck-rate-apply]") : null;
+        if (it) { applyMortgageRate(it.getAttribute("data-deck-rate-field"), Number(it.getAttribute("data-deck-rate-value"))); }
+      });
+    }
+    renderRatePop();
+    el.classList.add("open");
+    try { document.body.classList.add("deck-pop-open"); } catch (e) {}
+  }
+  function closeRatePop() {
+    S.ratePop = null;
+    var el = document.getElementById("deckRatePop"); if (el) el.classList.remove("open");
+    try { if (!document.querySelector(".deck-pop-overlay.open")) document.body.classList.remove("deck-pop-open"); } catch (e) {}
+  }
+  function applyMortgageRate(field, value) {
+    if (field !== "landLoanRate" && field !== "bldLoanRate") return;
+    if (!isFinite(value)) return;
+    var v = Math.round(Number(value) * 100) / 100;
+    var ins = inp("rebuild");
+    ins[field] = v;
+    if (!ins._touched) ins._touched = {};
+    ins._touched[field] = true;
+    setFieldValue("rebuild", field, v);
+    S._userEdited = true;
+    patchOutputs();
+    closeRatePop();
+    toast((field === "landLoanRate" ? "토지대출" : "건축대출") + " 금리 " + v + "% 적용");
+  }
+  function rentBasisText(D, base, gfaPyeong, kind) {
+    var ry = (D && D.rentYield) || {};
+    var rf = Number(base && base.rentFactor != null ? base.rentFactor : 1);
+    var unit = kind === "deposit" ? Number(ry.unitDepositManPy || 0) : Number(ry.unitRentManPy || 0);
+    if (ry.available && unit > 0) return "주변 임대시세 평당 " + (kind === "deposit" ? "보증금 " : "월세 ") + comma(unit) + "만원 × 연면적 " + gfaPyeong + "평 × 용도 계수 " + rf + "(" + (base ? base.name : "") + ")";
+    return "주변 임대시세 표본 부족 — 자동 0원";
+  }
+  function basisRowsFor(D, ins, cases) {
+    var r = DeckCalc.calcRebuild(ins, D, cases);
+    var base = null;
+    for (var i = 0; i < cases.length; i++) if (cases[i].key === ins.caseKey) base = cases[i];
+    if (!base) base = cases[0] || {};
+    var zone = D.zone || "미확인";
+    var legalBcr = Number(D.bcrPct) || 0, legalFar = Number(D.farPct) || 0;
+    var overB = legalBcr > 0 && Number(base.bcrPct) > legalBcr;
+    var overF = legalFar > 0 && Number(base.farPct) > legalFar;
+    var def = USE_DEFS[base.useKey] || {};
+    var designPct = clamp(num(ins.designPct, 5.5), 0, 30);
+    var contingencyPct = clamp(num(ins.contingencyPct, 3.0), 0, 30);
+    var rows = [];
+    rows.push({ label: "층수", value: r.floors + "층", basis: "용도지역 " + zone + " · 법정 용적률 " + legalFar + "% ÷ 건폐율 " + legalBcr + "% → 최대 약 " + (D.estFloorRound || 0) + "층 · " + (base.name || "") + "(" + (base.tag || "") + ") 기준 " + r.floors + "층" });
+    rows.push({ label: "층고", value: "기준층 " + r.floorHeightM + "m · 1층 " + r.firstFloorH + "m", basis: (base.name || "용도") + " 용도별 층고 자동 적용 — 1층은 용도별 기준층고 + 필로티 +0.6m, 기준층은 용도별 층고 기준" });
+    rows.push({ label: "건폐율·용적률", value: "법정 " + legalBcr + "% · " + legalFar + "% / 적용 " + base.bcrPct + "% · " + base.farPct + "%", basis: zone + " 법정 상한에 " + (base.name || "") + " 용도 계수(건폐율 " + (def.bcrFactor != null ? def.bcrFactor : 1) + " · 용적률 " + (def.farFactor != null ? def.farFactor : 1) + ") 적용" + ((overB || overF) ? " · ⚠ 법정 상한 초과" : "") });
+    rows.push({ label: "철거비", value: fmtMan(r.demolitionMan) + "원", basis: r.basisDemolition });
+    rows.push({ label: "신축비", value: fmtMan(r.constructionMan) + "원", basis: "신축 연면적 " + r.gfaPyeong + "평 × 기본 평당 단가 " + comma(base.baseUnitManPy || 0) + "만원 × 용도 계수 " + (base.costFactor != null ? base.costFactor : 1) + " → 평당 " + comma(r.constructionUnitManPy) + "만원. " + r.basisConstruction });
+    rows.push({ label: "설계·인허가", value: designPct.toFixed(1) + "% · " + fmtMan(r.designMan) + "원", basis: "신축비 " + fmtMan(r.constructionMan) + "원 × " + designPct.toFixed(1) + "% (기본 5.5%)" });
+    rows.push({ label: "예비비", value: contingencyPct.toFixed(1) + "% · " + fmtMan(r.contingencyMan) + "원", basis: "신축비 " + fmtMan(r.constructionMan) + "원 × " + contingencyPct.toFixed(1) + "% (기본 3.0%)" });
+    rows.push({ label: "예상 매각가", value: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족", basis: r.basisSale });
+    rows.push({ label: "예상 보증금", value: r.depositMan > 0 ? fmtMan(r.depositMan) + "원" : "-", basis: rentBasisText(D, base, r.gfaPyeong, "deposit") });
+    rows.push({ label: "예상 월세", value: r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + "원" : "-", basis: rentBasisText(D, base, r.gfaPyeong, "rent") });
+    var landPct = r.landLoanLtv, bldPct = r.bldLoanRatio;
+    var landTxt = r.includeLand ? ((r.landAskApplied ? "주인 호가 " : "토지 추정시세 ") + fmtMan(r.landEstMan) + "원 × " + landPct + "%") : "토지비 제외(기존 소유) — 토지대출 0원";
+    rows.push({ label: "대출 (비율 자동)", value: "토지 " + fmtMan(r.landLoanEffMan) + "원 + 건축 " + fmtMan(r.bldLoanMan) + "원 · 이자 " + fmtMan(r.interestMan) + "원", basis: landTxt + " · 건축 신축비 " + fmtMan(r.constructionMan) + "원 × " + bldPct + "% · 금리 연 " + (ins.landLoanRate != null ? ins.landLoanRate : 5.9) + "% / " + (ins.bldLoanRate != null ? ins.bldLoanRate : 6.4) + "% × " + r.months + "개월(건축대출 기성고 평균 50%)" });
+    var pk = r.parking.parking;
+    rows.push({ label: "주차 대수", value: "법정 " + pk.count + "대", basis: "주차장법 시행령 [별표 1](시행 2026. 8. 28.) — " + pk.label + " " + pk.basis + (pk.approx ? " · 주거 유형은 전용률 70% 기준 참고치" : "") + ". " + pk.local_note });
+    var feas = r.parking.resolved.feas || {};
+    var feasTxt = ["outdoor", "pilotis", "mechanical", "underground"].map(function (k) {
+      var f = feas[k] || {};
+      return DeckCalc.parkingModeLabel(k) + (f.ok ? " 가능" : " 불가") + (f.reason ? "(" + f.reason + ")" : "");
+    }).join(" · ");
+    rows.push({ label: "주차 방식 (자동 선정)", value: r.parking.modeLabel + (r.parkingCostMan > 0 ? " · " + fmtMan(r.parkingCostMan) + "원" : " · 추가 시공비 없음"), basis: "자동 선정 이유 — " + r.parking.resolved.reason + " · " + r.parking.costDetail + "\n가능 방식 — " + feasTxt });
+    return { rows: rows, r: r, base: base, zone: zone, legalBcr: legalBcr, legalFar: legalFar, overB: overB, overF: overF };
+  }
+  function basisTableHtml(info) {
+    return '<div class="deck-basis-hint">아래 값은 공공 자료와 현재 대안·입력값으로 자동 계산되었습니다. 바꾸고 싶은 항목은 각 제목의 ? 도움말이나 [금리 보기]에서 확인하세요.</div>' +
+      '<div class="deck-basis-wrap"><table class="deck-basis-table" id="deckBasisTable"><thead><tr><th>항목</th><th>적용값</th><th>산정 근거</th></tr></thead><tbody>' +
+      info.rows.map(function (rw) {
+        return '<tr><td class="deck-basis-k">' + esc(rw.label) + '</td><td class="deck-basis-v">' + esc(rw.value) + '</td><td class="deck-basis-r">' + esc(rw.basis).replace(/\n/g, "<br>") + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
+  }
+  function renderBasisPop() {
+    if (!S.D || S.purpose !== "rebuild") return;
+    var ins = inp("rebuild");
+    var cases = S.cases || DeckCalc.recommendCases(S.D);
+    var body = document.getElementById("deckBasisPopBody");
+    if (body) body.innerHTML = basisTableHtml(basisRowsFor(S.D, ins, cases));
+  }
+  function openBasisPop() {
+    if (!S.D || S.purpose !== "rebuild") return;
+    var el = document.getElementById("deckBasisPop");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "deckBasisPop"; el.className = "deck-pop-overlay";
+      el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
+      el.innerHTML = '<div class="deck-pop-card deck-basis-pop-card">' +
+        '<div class="deck-pop-head"><h3>ⓘ 자동 산정 근거 <small>층수·층고·건폐율·철거비·신축비·설계·예비비·매각가·임대료·대출·주차</small></h3>' +
+        '<button type="button" class="deck-pop-x" data-deck-pop-close="basis" aria-label="닫기">×</button></div>' +
+        '<div class="deck-pop-body" id="deckBasisPopBody"></div>' +
+        '<div class="deck-pop-foot"><div class="deck-basis-foot">※ 법령·조례·시세는 바뀔 수 있으므로 계약 전 원본 자료를 확인하세요.</div><button type="button" class="deck-btn primary" data-deck-pop-close="basis">닫기</button></div></div>';
+      document.body.appendChild(el);
+      el.addEventListener("click", function (e) {
+        if (e.target === el) { closeBasisPop(); return; }
+        var xb = e.target.closest ? e.target.closest("[data-deck-pop-close]") : null;
+        if (xb) closeBasisPop();
+      });
+    }
+    renderBasisPop();
+    el.classList.add("open");
+    try { document.body.classList.add("deck-pop-open"); } catch (e) {}
+  }
+  function closeBasisPop() {
+    var el = document.getElementById("deckBasisPop"); if (el) el.classList.remove("open");
+    try { if (!document.querySelector(".deck-pop-overlay.open")) document.body.classList.remove("deck-pop-open"); } catch (e) {}
   }
 
   /* [2026.12.30.2] 37번 — 추천안 비교표도 주인 호가(매수인 토지가)를 반영해 다시 계산
@@ -3107,7 +3348,7 @@
     Object.keys(base).forEach(function (k) { ins[k] = base[k]; });
     ins.caseKey = c.key; ins.floors = c.floors; ins.floorHeightM = c.floorHeightM;
     ins.demolitionMan = c.demolitionMan; ins.constructionMan = c.constructionMan; ins.months = c.periodMonths;
-    ins.landLoanMan = c.landLoanMan; ins.bldLoanMan = c.bldLoanMan; ins.saleValueMan = c.saleValueMan;
+    ins.saleValueMan = c.saleValueMan;
     ins.monthlyRentMan = c.monthlyRentMan; ins.depositMan = c.depositMan; ins.floorUses = null;
     ins._touched = {}; ins._askMan = (S.askMan > 0) ? S.askMan : 0; ins._target = normTarget(S.target);
     return DeckCalc.calcRebuild(ins, D, S.cases || DeckCalc.recommendCases(D));
@@ -3136,9 +3377,9 @@
         '<td class="r">' + ((dv > 0 || rv > 0) ? fmtMan(dv) + ' / ' + fmtMan(rv * 12) + '원<br><span style="color:#64748b">보증금 / 연 월세</span>' : '-') + '</td>' +
         '<td class="r">' + (yc != null ? yc + '%' : '-') + '</td></tr>';
     }).join("");
-    return '<div class="deck-panel"><h4>📐 추천안 1안 · 대안 비교 <small>비교 체크한 대안만 · 같은 필지 — 용도·층수·비용·수익 구조</small></h4>' +
+    return '<div class="deck-panel"><h4>📐 추천안 1안 · 대안 비교</h4>' +
       '<div class="deck-table-scroll"><table class="deck-table"><thead><tr><th>안</th><th>규모</th><th class="r">총사업비</th><th class="r">예상 매각가</th><th class="r">개발이익 (매각 기준)</th><th class="r">보증금 / 연 월세</th><th class="r">임대수익률</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="deck-note" id="deckCasesCompareNote">※ 비교할 대안은 위 탭의 [비교 포함] 체크로 고릅니다. ' +
+      '<div class="deck-note" id="deckCasesCompareNote">' + tipBtnHtml("cases", "대안 비교 설명") + ' ※ 비교할 대안은 위 탭의 [비교 포함] 체크로 고릅니다. ' +
         '<button type="button" class="deck-cond-toggle" data-deck-cond="caseReason" aria-expanded="false" aria-controls="deckCasesReasonList"><span class="deck-cond-lb">추천 이유 보기</span> <span class="deck-cond-caret" aria-hidden="true">▸</span></button></div>' +
       '<div class="deck-cond-list" id="deckCasesReasonList" hidden>' + cases.map(function (c) { return '<div class="deck-cond-grp"><div class="deck-cond-grp-h">' + esc(c.tag + " · " + c.name) + '</div><div class="deck-cond-reason">' + esc(c.reason) + '</div></div>'; }).join("") + '</div></div>';
   }
@@ -3179,10 +3420,10 @@
     var ins = inp("remodel");
     var r = DeckCalc.calcRemodel(ins, S.D);
     var kpi = kpiHtml([
-      { k: "총 투자비", v: fmtMan(r.totalInvestMan) + '<span style="font-size:11px">원</span>', s: "수리비 " + fmtMan(r.repairMan) + " + 증축비 " + fmtMan(r.extensionMan) + " + 이자 " + fmtMan(r.interestMan) },
-      { k: "예상 가치 상승", v: "+" + fmtMan(r.valueUpliftMan + r.addedValueMan) + '<span style="font-size:11px">원</span>', s: "추정시세 " + fmtMan(r.estMan) + " → " + fmtMan(r.valueAfterMan) + (r.addFloors > 0 ? " (증축 가치 +" + fmtMan(r.addedValueMan) + " 포함)" : ""), cls: "acc" },
-      { k: "예상 월세", v: fmtMan(r.rentAfterMan) + '<span style="font-size:11px">원/월</span>', s: "현재 " + fmtMan(r.rentBeforeMan) + "원 → " + fmtPct(r.rentUpliftPct, 0) + (r.addFloors > 0 ? " · 증축분 +" + fmtMan(r.addedRentMan) + "원" : "") },
-      { k: "순이익(가치+월세증가−비용)", v: fmtMan(r.netGainMan) + '<span style="font-size:11px">원</span>', s: r.simpleRoiPct != null ? "투자 대비 " + r.simpleRoiPct + "%" : "", cls: r.netGainMan >= 0 ? "acc" : "neg" },
+      { k: "총 투자비", v: fmtMan(r.totalInvestMan) + '<span class="deck-kpi-unit">원</span>', s: "수리비 " + fmtMan(r.repairMan) + " + 증축비 " + fmtMan(r.extensionMan) + " + 이자 " + fmtMan(r.interestMan) },
+      { k: "예상 가치 상승", v: "+" + fmtMan(r.valueUpliftMan + r.addedValueMan) + '<span class="deck-kpi-unit">원</span>', s: "추정시세 " + fmtMan(r.estMan) + " → " + fmtMan(r.valueAfterMan) + (r.addFloors > 0 ? " (증축 가치 +" + fmtMan(r.addedValueMan) + " 포함)" : ""), cls: "acc" },
+      { k: "예상 월세", v: fmtMan(r.rentAfterMan) + '<span class="deck-kpi-unit">원/월</span>', s: "현재 " + fmtMan(r.rentBeforeMan) + "원 → " + fmtPct(r.rentUpliftPct, 0) + (r.addFloors > 0 ? " · 증축분 +" + fmtMan(r.addedRentMan) + "원" : "") },
+      { k: "순이익(가치+월세증가−비용)", v: fmtMan(r.netGainMan) + '<span class="deck-kpi-unit">원</span>', s: r.simpleRoiPct != null ? "투자 대비 " + r.simpleRoiPct + "%" : "", cls: r.netGainMan >= 0 ? "acc" : "neg" },
     ]);
     var detail = '<div class="deck-panel" style="margin-top:9px;"><h4>🧰 리모델링 · 수직증축 수익 구조</h4>' + calcRows([
       { k: "기존 수리비 (" + r.areaPyeong + "평 × " + ins.costPerPyeong + "만원)", v: fmtMan(r.repairMan) + "원", basis: "기존 연면적 " + r.areaPyeong + "평 × 수선 단가 " + ins.costPerPyeong + "만원/평" },
@@ -3201,10 +3442,10 @@
   function outBuyhold() {
     var r = DeckCalc.calcBuyhold(inp("buyhold"), S.D);
     var kpi = kpiHtml([
-      { k: "총 투입 현금", v: fmtMan(r.equityMan) + '<span style="font-size:11px">원</span>', s: "매입가+취득세+중개보수−대출" },
+      { k: "총 투입 현금", v: fmtMan(r.equityMan) + '<span class="deck-kpi-unit">원</span>', s: "매입가+취득세+중개보수−대출" },
       { k: "연 임대수익률 (Cap Rate)", v: r.capRatePct != null ? r.capRatePct + "%" : "-", s: "NOI " + fmtMan(r.noiMan) + "원 ÷ 매입가", cls: "acc" },
       { k: "자기자본 수익률", v: r.cashOnCashPct != null ? r.cashOnCashPct + "%" : "-", s: r.leveragePct != null ? "레버리지 " + fmtPct(r.leveragePct) : "월세 입력 시 산출", cls: r.cashOnCashPct != null && r.cashOnCashPct < 0 ? "neg" : "acc" },
-      { k: "월 현금흐름", v: fmtMan(r.monthlyCashFlowMan) + '<span style="font-size:11px">원/월</span>', s: "NOI/12 − 월 원리금 " + fmtMan(r.monthlyPayMan), cls: r.monthlyCashFlowMan < 0 ? "neg" : "gold" },
+      { k: "월 현금흐름", v: fmtMan(r.monthlyCashFlowMan) + '<span class="deck-kpi-unit">원/월</span>', s: "NOI/12 − 월 원리금 " + fmtMan(r.monthlyPayMan), cls: r.monthlyCashFlowMan < 0 ? "neg" : "gold" },
     ]);
     /* [2026.12.29.7] 주요 항목 근거 1줄 — 취득세율·중개보수 상한·원리금균등·공실/운영비 입력값 */
     var bhIn = inp("buyhold");
@@ -3230,10 +3471,10 @@
   function outFlip() {
     var r = DeckCalc.calcFlip(inp("flip"), S.D);
     var kpi = kpiHtml([
-      { k: "세후 순이익", v: fmtMan(r.netProfitMan) + '<span style="font-size:11px">원</span>', s: "매도가 " + fmtMan(r.sellPriceMan) + " − 매입가 " + fmtMan(r.buyPriceMan) + " − 비용", cls: r.netProfitMan >= 0 ? "acc" : "neg" },
+      { k: "세후 순이익", v: fmtMan(r.netProfitMan) + '<span class="deck-kpi-unit">원</span>', s: "매도가 " + fmtMan(r.sellPriceMan) + " − 매입가 " + fmtMan(r.buyPriceMan) + " − 비용", cls: r.netProfitMan >= 0 ? "acc" : "neg" },
       { k: "투입 현금 수익률", v: r.roiPct != null ? fmtPct(r.roiPct) : "-", s: r.annualRoiPct != null ? "연환산 " + fmtPct(r.annualRoiPct) : "", cls: r.roiPct != null && r.roiPct < 0 ? "neg" : "gold" },
-      { k: "손익분기 매도가", v: r.breakevenSaleMan != null ? fmtMan(r.breakevenSaleMan) + '<span style="font-size:11px">원</span>' : "-", s: "이 가격 이하면 손실", cls: "" },
-      { k: "총 차감 비용", v: fmtMan(r.totalCostsMan) + '<span style="font-size:11px">원</span>', s: "취득세+중개보수+이자+보유+양도세" },
+      { k: "손익분기 매도가", v: r.breakevenSaleMan != null ? fmtMan(r.breakevenSaleMan) + '<span class="deck-kpi-unit">원</span>' : "-", s: "이 가격 이하면 손실", cls: "" },
+      { k: "총 차감 비용", v: fmtMan(r.totalCostsMan) + '<span class="deck-kpi-unit">원</span>', s: "취득세+중개보수+이자+보유+양도세" },
     ]);
     /* [2026.12.29.7] 비용 차감 구조 — 항목별 산식·법령 근거 1줄 */
     var flIn = inp("flip");
@@ -3261,10 +3502,10 @@
   function outLive() {
     var r = DeckCalc.calcLive(inp("live"), S.D);
     var kpi = kpiHtml([
-      { k: "총 필요 현금", v: fmtMan(r.totalCashMan) + '<span style="font-size:11px">원</span>', s: "매입가+취득세+부대비용−대출", cls: "acc" },
-      { k: "대출 한도 (LTV·DSR)", v: fmtMan(r.loanLimitMan) + '<span style="font-size:11px">원</span>', s: "LTV " + fmtMan(r.ltvCapMan) + " · DSR " + (r.dsrCapMan ? fmtMan(r.dsrCapMan) : "-") },
-      { k: "월 원리금", v: fmtMan(r.monthlyPayMan) + '<span style="font-size:11px">원/월</span>', s: "연 " + inp("live").loanRate + "% · " + inp("live").termYears + "년 원리금균등", cls: "gold" },
-      { k: "월 총 주거비", v: fmtMan(r.monthlyHousingMan) + '<span style="font-size:11px">원/월</span>', s: "원리금 + 관리비·재산세 등 " + fmtMan(r.livingMan), cls: "" },
+      { k: "총 필요 현금", v: fmtMan(r.totalCashMan) + '<span class="deck-kpi-unit">원</span>', s: "매입가+취득세+부대비용−대출", cls: "acc" },
+      { k: "대출 한도 (LTV·DSR)", v: fmtMan(r.loanLimitMan) + '<span class="deck-kpi-unit">원</span>', s: "LTV " + fmtMan(r.ltvCapMan) + " · DSR " + (r.dsrCapMan ? fmtMan(r.dsrCapMan) : "-") },
+      { k: "월 원리금", v: fmtMan(r.monthlyPayMan) + '<span class="deck-kpi-unit">원/월</span>', s: "연 " + inp("live").loanRate + "% · " + inp("live").termYears + "년 원리금균등", cls: "gold" },
+      { k: "월 총 주거비", v: fmtMan(r.monthlyHousingMan) + '<span class="deck-kpi-unit">원/월</span>', s: "원리금 + 관리비·재산세 등 " + fmtMan(r.livingMan), cls: "" },
     ]);
     /* [2026.12.29.7] 자금 조달 구조 — 항목별 산식·근거 1줄 */
     var lvIn = inp("live");
@@ -3285,10 +3526,10 @@
   function outStartup() {
     var r = DeckCalc.calcStartup(inp("startup"), S.D);
     var kpi = kpiHtml([
-      { k: "초기 투자금", v: fmtMan(r.initialInvestMan) + '<span style="font-size:11px">원</span>', s: "보증금+권리금+인테리어+시설+예비비" },
-      { k: "월 고정비", v: fmtMan(r.fixedMonthlyMan) + '<span style="font-size:11px">원/월</span>', s: "월세+관리비+인건비+공과금" },
-      { k: "월 손익분기 매출", v: fmtMan(r.breakevenMonthlyMan) + '<span style="font-size:11px">원</span>', s: "공헌이익률 " + r.marginPct + "% · 일 " + fmtMan(r.breakevenDailyMan) + "원 · 하루 " + r.breakevenCustomersDay + "명", cls: "acc" },
-      { k: "목표 매출 시 월 이익", v: fmtMan(r.monthlyProfitMan) + '<span style="font-size:11px">원</span>', s: r.paybackMonths != null ? "회수 " + r.paybackMonths + "개월 · 연 ROI " + r.annualRoiPct + "%" : "목표 매출을 입력하세요", cls: r.monthlyProfitMan >= 0 ? "gold" : "neg" },
+      { k: "초기 투자금", v: fmtMan(r.initialInvestMan) + '<span class="deck-kpi-unit">원</span>', s: "보증금+권리금+인테리어+시설+예비비" },
+      { k: "월 고정비", v: fmtMan(r.fixedMonthlyMan) + '<span class="deck-kpi-unit">원/월</span>', s: "월세+관리비+인건비+공과금" },
+      { k: "월 손익분기 매출", v: fmtMan(r.breakevenMonthlyMan) + '<span class="deck-kpi-unit">원</span>', s: "공헌이익률 " + r.marginPct + "% · 일 " + fmtMan(r.breakevenDailyMan) + "원 · 하루 " + r.breakevenCustomersDay + "명", cls: "acc" },
+      { k: "목표 매출 시 월 이익", v: fmtMan(r.monthlyProfitMan) + '<span class="deck-kpi-unit">원</span>', s: r.paybackMonths != null ? "회수 " + r.paybackMonths + "개월 · 연 ROI " + r.annualRoiPct + "%" : "목표 매출을 입력하세요", cls: r.monthlyProfitMan >= 0 ? "gold" : "neg" },
     ]);
     /* [2026.12.29.7] 창업 손익 구조 — 항목별 산식 1줄 */
     var stIn = inp("startup");
@@ -3315,10 +3556,10 @@
     var txd = r.transferTaxDetail || {};
     var owners = Array.isArray(txd.owners) ? txd.owners : [];
     var kpi = kpiHtml([
-      { k: "실수령 현금", v: fmtMan(r.netCashMan) + '<span style="font-size:11px">원</span>', s: r.takeHomePct != null ? "매도가의 " + r.takeHomePct + "%" : "", cls: "acc" },
-      { k: "매도가", v: fmtMan(r.salePriceMan) + '<span style="font-size:11px">원</span>', s: r.taxApplied ? "세금 팝업 양도가액 반영" : (r.askApplied ? "주인 호가 반영" : (r.acqAssumed ? "취득가 미확인 → 추정시세 70% 가정" : "등기부 취득가 반영")), cls: "gold" },
-      { k: "양도소득세" + taxCalcBtnHtml("transfer") + (r.taxApplied ? '<span class="deck-tax-applied">상세 반영</span>' : ""), v: fmtMan(r.transferTaxMan) + '<span style="font-size:11px">원</span>', s: r.taxApplied ? ("세금 팝업 · 세율 " + (txd.marginalRatePct || 0) + "%" + (txd.ltcgRatePct ? " · 장특공 " + txd.ltcgRatePct + "%" : "") + " · 지분 " + (owners.length || 1) + "명") : ("보유 " + (txd.months || 0) + "개월 · 세율 " + (txd.marginalRatePct || 0) + "%"), cls: "" },
-      { k: "중개보수 (VAT 포함)", v: fmtMan(r.brokerFeeMan) + '<span style="font-size:11px">원</span>', s: "공인중개사법 상한 기준", cls: "" },
+      { k: "실수령 현금", v: fmtMan(r.netCashMan) + '<span class="deck-kpi-unit">원</span>', s: r.takeHomePct != null ? "매도가의 " + r.takeHomePct + "%" : "", cls: "acc" },
+      { k: "매도가", v: fmtMan(r.salePriceMan) + '<span class="deck-kpi-unit">원</span>', s: r.taxApplied ? "세금 팝업 양도가액 반영" : (r.askApplied ? "주인 호가 반영" : (r.acqAssumed ? "취득가 미확인 → 추정시세 70% 가정" : "등기부 취득가 반영")), cls: "gold" },
+      { k: "양도소득세" + taxCalcBtnHtml("transfer") + (r.taxApplied ? '<span class="deck-tax-applied">상세 반영</span>' : ""), v: fmtMan(r.transferTaxMan) + '<span class="deck-kpi-unit">원</span>', s: r.taxApplied ? ("세금 팝업 · 세율 " + (txd.marginalRatePct || 0) + "%" + (txd.ltcgRatePct ? " · 장특공 " + txd.ltcgRatePct + "%" : "") + " · 지분 " + (owners.length || 1) + "명") : ("보유 " + (txd.months || 0) + "개월 · 세율 " + (txd.marginalRatePct || 0) + "%"), cls: "" },
+      { k: "중개보수 (VAT 포함)", v: fmtMan(r.brokerFeeMan) + '<span class="deck-kpi-unit">원</span>', s: "공인중개사법 상한 기준", cls: "" },
     ]);
     var rows = [
       { k: "매도가", v: fmtMan(r.salePriceMan) + "원" + (r.taxApplied ? ' <span class="deck-tax-applied">세금 팝업 반영</span>' : "") },
@@ -3502,6 +3743,130 @@
     var items = condItemsOf(c);
     return esc(c.reason || "") + (items.length ? ' <span class="deck-cond-sep" aria-hidden="true">·</span> ' + condToggleHtml("3dCond", items.length, "deck3dCondList") : "");
   }
+  /* ══ [2026.12.30.6] .41 — ? 도움말 버튼 + 호버 유지 툴팁(마우스를 툴팁으로 옮겨도 유지, 텍스트 선택·복사 가능) ══ */
+  var TIP_STATE = { el: null, target: null, hideTimer: 0, pinned: false };
+  function tipContentFor(key) {
+    var D = S.D || {};
+    var ins = null, r = null, cases = null, base = null;
+    if (S.purpose === "rebuild" && D) {
+      ins = (S.inputs && S.inputs.rebuild) ? S.inputs.rebuild : null;
+      if (ins) {
+        cases = S.cases || DeckCalc.recommendCases(D);
+        r = DeckCalc.calcRebuild(ins, D, cases);
+        base = cases.filter(function (c) { return c.key === ins.caseKey; })[0] || cases[0] || {};
+      }
+    }
+    if (key === "target") return { title: "누구에게 보여 줄까요?", html: "주인 — 현재 소유자 관점(토지 매입비 제외 · 매도 비교) / 매수인 — 매입·투자 관점(토지가 포함).<br>대상자를 바꾸면 가능한 목적이 자동으로 다시 선택됩니다." };
+    if (key === "purpose") return { title: "② 무엇을 하려는 건가요?", html: "대상자를 고르면 이 필지에 가능한 목적이 모두 선택됩니다. 빼고 싶은 목적만 눌러 해제하세요." };
+    if (key === "zone") {
+      var zone = D.zone || "미확인";
+      var lb = Number(D.bcrPct) || 0, lf = Number(D.farPct) || 0;
+      var ab = base ? Number(base.bcrPct) || 0 : 0, af = base ? Number(base.farPct) || 0 : 0;
+      var overTxt = (base && ((lb > 0 && ab > lb) || (lf > 0 && af > lf))) ? "<br><b>⚠ 적용 건폐율·용적률이 법정 상한을 초과했습니다.</b>" : "";
+      return { title: "용도지역 · 건폐율 · 용적률", html: "용도지역: <b>" + esc(zone) + "</b><br>법정 상한: 건폐율 <b>" + (lb > 0 ? lb + "%" : "미확인") + "</b> · 용적률 <b>" + (lf > 0 ? lf + "%" : "미확인") + "</b> (토지이음·지자체 건축조례 기준)" +
+        (base ? "<br>적용 (" + esc(base.name || "대안") + "): 건폐율 <b>" + ab + "%</b> · 용적률 <b>" + af + "%</b> — 용도 계수 반영 값" : "") + overTxt };
+    }
+    if (!r || !base) return { title: "도움말", html: "분석 값이 준비되면 해당 항목의 산정 근거를 보여 드립니다." };
+    if (key === "loanLand") return { title: "토지대출", html: r.includeLand ? ("대출금액 = " + esc(loanLandBaseText(r)) + " → <b>" + fmtMan(r.landLoanMan) + "원</b><br>토지 추정시세(매수인은 주인 호가 반영) × 대출비율(기본 50%)로 자동 계산합니다.") : "주인(토지비 제외)에는 토지대출이 적용되지 않습니다." };
+    if (key === "loanBld") return { title: "건축대출", html: "대출금액 = " + esc(loanBldBaseText(r)) + " → <b>" + fmtMan(r.bldLoanMan) + "원</b><br>신축비 × 대출비율(기본 80%)로 자동 계산하고, 건설기간 이자는 기성고 평균 50%를 적용합니다." };
+    if (key === "loanMonths") return { title: "공사기간", html: "현재 <b>" + r.months + "개월</b> 기준으로 건설기간 이자를 계산합니다. 공사기간이 바뀌면 이자·총사업비·자기자본이 바로 다시 계산됩니다." };
+    if (key === "land") return { title: "토지가", html: (r.includeLand ? ((r.landAskApplied ? "주인 호가 " : "토지 추정시세 ") + fmtMan(r.landEstMan) + "원이 반영됐습니다.") : "토지가 — 제외(기존 소유): 토지 매입비를 계산에서 뺍니다.") + "<br>매수인은 토지가(매입가)가 총사업비에 포함되고, 주인은 토지 매입비를 제외합니다." };
+    if (key === "demolition") return { title: "철거비", html: esc(r.basisDemolition) };
+    if (key === "construction") return { title: "신축비", html: esc(r.basisConstruction) };
+    if (key === "design") return { title: "설계·인허가 · 예비비", html: "신축비 " + fmtMan(r.constructionMan) + "원 × 설계·인허가 " + clamp(num(ins.designPct, 5.5), 0, 30) + "%(기본 5.5%) + 예비비 " + clamp(num(ins.contingencyPct, 3.0), 0, 30) + "%(기본 3.0%)로 자동 계산합니다." };
+    if (key === "interest") return { title: "건설기간 이자", html: "토지 " + fmtMan(r.landLoanEffMan) + "원 × 연 " + (ins.landLoanRate != null ? ins.landLoanRate : 5.9) + "% + 건축 " + fmtMan(r.bldLoanMan) + "원 × 연 " + (ins.bldLoanRate != null ? ins.bldLoanRate : 6.4) + "%(기성고 50%) × " + r.months + "개월 ÷ 12 = <b>" + fmtMan(r.interestMan) + "원</b>" };
+    if (key === "parking") {
+      var pk = r.parking.parking;
+      var htmlP = "주차장법 시행령 [별표 1](시행 2026. 8. 28.) — " + esc(pk.label) + " " + esc(pk.basis) + " → 법정 <b>" + pk.count + "대</b>" +
+        (pk.approx ? " · 주거 유형은 전용률 70% 기준 참고치" : "") +
+        "<br>자동 선정: <b>" + esc(r.parking.modeLabel) + "</b> — " + esc(r.parking.resolved.reason) +
+        "<br>" + esc(r.parking.costDetail) + (r.parking.pilotisNote ? "<br>" + esc(r.parking.pilotisNote) : "") +
+        "<br>" + esc(pk.local_note);
+      return { title: "주차 대수 · 자동 배치", html: htmlP };
+    }
+    if (key === "loan") return { title: "대출 합계 · 자기자본", html: "토지대출 " + fmtMan(r.landLoanEffMan) + "원(비율 " + r.landLoanLtv + "%) + 건축대출 " + fmtMan(r.bldLoanMan) + "원(비율 " + r.bldLoanRatio + "%) = <b>" + fmtMan(r.loanTotalMan) + "원</b><br>자기자본 = 총사업비 " + fmtMan(r.totalProjectCostMan) + "원 − 대출 " + fmtMan(r.loanTotalMan) + "원 = <b>" + fmtMan(r.equityMan) + "원</b>" };
+    if (key === "sale") return { title: "예상 매각가", html: esc(r.basisSale) };
+    if (key === "rent") return { title: "완공 후 보증금·월세", html: "예상 보증금 " + (r.depositMan > 0 ? fmtMan(r.depositMan) + "원" : "-") + " — " + esc(rentBasisText(D, base, r.gfaPyeong, "deposit")) + "<br>예상 월세 " + (r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + "원" : "-") + " — " + esc(rentBasisText(D, base, r.gfaPyeong, "rent")) };
+    if (key === "cost") return { title: "사업비 · 자금 구조", html: "각 항목의 산정 근거는 [ⓘ 자동 산정 근거 보기]에서 표로 한눈에 볼 수 있고, 항목 옆 ? 버튼으로도 확인할 수 있습니다. 표기 금액은 억·만원 단위의 원(₩)입니다." };
+    if (key === "cases") return { title: "추천안 · 대안 비교", html: "위 탭에서 [비교 포함] 체크한 대안만 표에 표시합니다. 같은 필지에서 용도·층수·비용·수익 구조를 비교합니다." };
+    if (key === "inputs") return { title: "입력값", html: "공공 자료·시세로 자동 채운 초기값입니다. 값을 바꾸면 즉시 다시 계산됩니다." };
+    return { title: "", html: "" };
+  }
+  function ensureTipEl() {
+    if (TIP_STATE.el && document.body && document.body.contains(TIP_STATE.el)) return TIP_STATE.el;
+    var el = document.getElementById("deckTipBox");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "deckTipBox"; el.className = "deck-tip-box"; el.setAttribute("role", "tooltip");
+      el.addEventListener("mouseenter", function () { if (TIP_STATE.hideTimer) { clearTimeout(TIP_STATE.hideTimer); TIP_STATE.hideTimer = 0; } });
+      el.addEventListener("mouseleave", function () { if (!TIP_STATE.pinned) scheduleHideTip(200); });
+      document.body.appendChild(el);
+    }
+    TIP_STATE.el = el;
+    return el;
+  }
+  function showTip(btn, pinned) {
+    if (!btn) return;
+    var c = tipContentFor(btn.getAttribute("data-deck-tip") || "");
+    if (!c || (!c.title && !c.html)) return;
+    var el = ensureTipEl();
+    el.innerHTML = (c.title ? '<div class="deck-tip-title">' + esc(c.title) + '</div>' : '') + '<div class="deck-tip-body">' + c.html + '</div>';
+    el.classList.add("open");
+    TIP_STATE.target = btn; TIP_STATE.pinned = !!pinned;
+    if (TIP_STATE.hideTimer) { clearTimeout(TIP_STATE.hideTimer); TIP_STATE.hideTimer = 0; }
+    try { btn.setAttribute("aria-expanded", "true"); } catch (e) {}
+    el.style.left = "0px"; el.style.top = "0px";
+    var rect = btn.getBoundingClientRect();
+    var vw = global.innerWidth || document.documentElement.clientWidth || 360;
+    var vh = global.innerHeight || document.documentElement.clientHeight || 640;
+    var tw = el.offsetWidth, th = el.offsetHeight, m = 8;
+    var left = rect.left + rect.width / 2 - tw / 2;
+    left = Math.max(m, Math.min(left, vw - tw - m));
+    var top = rect.bottom + 8;
+    if (top + th > vh - m) {
+      var above = rect.top - th - 8;
+      top = (above >= m) ? above : Math.max(m, vh - th - m);
+    }
+    el.style.left = Math.round(left) + "px";
+    el.style.top = Math.round(top) + "px";
+  }
+  function scheduleHideTip(delay) {
+    if (TIP_STATE.hideTimer) clearTimeout(TIP_STATE.hideTimer);
+    TIP_STATE.hideTimer = setTimeout(function () {
+      TIP_STATE.hideTimer = 0;
+      if (!TIP_STATE.pinned) hideTipNow();
+    }, delay == null ? 200 : delay);
+  }
+  function hideTipNow() {
+    if (TIP_STATE.hideTimer) { clearTimeout(TIP_STATE.hideTimer); TIP_STATE.hideTimer = 0; }
+    if (TIP_STATE.target) { try { TIP_STATE.target.setAttribute("aria-expanded", "false"); } catch (e) {} }
+    if (TIP_STATE.el) TIP_STATE.el.classList.remove("open");
+    TIP_STATE.target = null; TIP_STATE.pinned = false;
+  }
+
+  /* [2026.12.30.6] .41 — 2단계 신축·개발/철거·신축 상단: 용도지역 · 법정 건폐율/용적률 + 현재 대안 적용 건폐율/용적률 상시 표시 */
+  function zoneSummaryHtml(D, baseCase) {
+    D = D || {}; baseCase = baseCase || {};
+    var zone = String(D.zone || "미확인");
+    var legalBcr = Number(D.bcrPct) || 0, legalFar = Number(D.farPct) || 0;
+    var appBcr = Number(baseCase.bcrPct) || 0, appFar = Number(baseCase.farPct) || 0;
+    var overB = legalBcr > 0 && appBcr > legalBcr;
+    var overF = legalFar > 0 && appFar > legalFar;
+    var warn = "";
+    if (overB || overF) {
+      var bitsW = [];
+      if (overB) bitsW.push("건폐율 " + appBcr + "% > 법정 " + legalBcr + "%");
+      if (overF) bitsW.push("용적률 " + appFar + "% > 법정 " + legalFar + "%");
+      warn = '<div class="deck-zone-warn" id="deckZoneWarn" role="alert">⚠ 법정 상한 초과 — ' + esc(bitsW.join(" · ")) + '</div>';
+    }
+    return '<div class="deck-zone-summary' + ((overB || overF) ? " is-over" : "") + '" id="deckZoneSummary">' +
+      '<div class="deck-zone-item"><span class="lbl">용도지역</span><b id="deckZoneName">' + esc(zone) + '</b></div>' +
+      '<div class="deck-zone-item"><span class="lbl">법정 건폐율</span><b id="deckZoneLegalBcr">' + (legalBcr > 0 ? legalBcr + "%" : "미확인") + '</b>' +
+        '<span class="lbl">용적률</span><b id="deckZoneLegalFar">' + (legalFar > 0 ? legalFar + "%" : "미확인") + '</b>' + tipBtnHtml("zone", "용도지역·건폐율·용적률 설명") + '</div>' +
+      '<div class="deck-zone-item applied"><span class="lbl">적용 (' + esc(baseCase.name || "대안") + ')</span>' +
+        '<span class="lbl">건폐율</span><b id="deckZoneApplyBcr"' + (overB ? ' class="over"' : '') + '>' + appBcr + '%</b>' +
+        '<span class="lbl">용적률</span><b id="deckZoneApplyFar"' + (overF ? ' class="over"' : '') + '>' + appFar + '%</b></div>' + warn + '</div>';
+  }
   function renderStep2() {
     var purpose = S.purpose;
     var D = S.D;
@@ -3520,7 +3885,7 @@
       if (D.tradeCount > 0) bits.push("실거래 " + D.tradeCount + "건");
       return '<div class="deck-step" data-deck-step="2">' + parcelTopline() + stepbarHtml(2) + step2CommonHtml() +
         '<div class="deck-panel" id="deckPlanLoadingCard"><h4>⏳ 토지이용계획 불러오는 중… <span class="deck-badge blue" id="deckPlanLoadingBadge">용도지역 · 건폐율 · 용적률 확인 중</span></h4>' +
-        '<div class="deck-note" style="font-size:11.5px;">' + (bits.length ? esc(bits.join(" · ")) : "필지 정보를 불러오는 중입니다") + '</div>' +
+        '<div class="deck-note deck-plan-loading-note">' + (bits.length ? esc(bits.join(" · ")) : "필지 정보를 불러오는 중입니다") + '</div>' +
         '<div class="deck-note">토지이용계획(용도지역·조례 상한)이 도착하면 추천 층수·건폐율·용적률·사업비를 실제 값으로 다시 계산합니다.</div></div></div>';
     }
     var defs = FIELD_DEFS[purpose] || [];
@@ -3542,6 +3907,7 @@
       ensureFloorUses(D, cases, S.inputs.rebuild);
       var curKey = S.inputs.rebuild.caseKey;
       var baseCase = cases.filter(function (c) { return c.key === curKey; })[0] || cases[0];
+      html += zoneSummaryHtml(D, baseCase);
       var tabs = '<div class="deck-case-tabs" id="deckCaseTabs" role="tablist" aria-label="신축 추천안">' + cases.map(function (c) {
         var pickedC = (S.selectedCases || []).indexOf(c.key) >= 0;
         return '<div class="deck-case-cell' + (c.key === curKey ? " on" : "") + (pickedC ? " picked" : "") + '">' +
@@ -3554,7 +3920,8 @@
         tabs += '<div class="deck-note warn deck-cond-note" id="deckCaseCondNote">' + condToggleHtml("caseCond", ccG.total, "deckCaseCondList") + '</div>' +
           '<div class="deck-cond-list" id="deckCaseCondList" hidden>' + condListInner(ccG.groups) + '</div>';
       }
-      var baseDefs = rebuildFieldDefs("base");
+      /* [2026.12.30.6] .41 — 기본 입력 패널·주차 배치 수동 선택 패널 제거: 모든 기본값 자동 산정,
+         근거는 사업비·자금 구조의 [ⓘ 자동 산정 근거 보기]와 ? 툴팁으로 확인 */
       html += '<div class="deck-p2-grid rebuild"><div class="deck-col-left">' + tabs +
         '<div id="deck3dHost"></div>' +
         '<div class="deck-note" id="deck3dCaseNote">' + deck3dCaseNoteInner(baseCase) + '</div>' +
@@ -3562,9 +3929,7 @@
         '<div id="deckFloorHost"></div>' +
         '</div><div class="deck-col-right">' +
         '<div data-deck-out="rebuild">' + outHtml("rebuild") + '</div>' +
-        '<div class="deck-panel" style="margin-top:9px;"><h4>✏️ 기본 입력 <small>바꾸면 3D·수익이 바로 다시 계산됩니다</small></h4>' + fieldsHtml("rebuild", baseDefs) + '</div>' +
-        '<div class="deck-panel" id="deckLoanPanel" style="margin-top:9px;"><h4>🏦 대출 · 금리 설정 <small>토지대출 · 건축대출 · 공사기간 · 금감원 공시 금리</small></h4><div id="deckLoanPanelBody">' + loanPanelHtml(S.inputs.rebuild) + '</div></div>' +
-        '<div class="deck-panel" id="deckParkingPanel" style="margin-top:9px;"><h4>🅿 주차 배치 <small>가능한 방식만 · 선택 방식 단가만 반영</small></h4><div id="deckParkingPanelBody">' + parkingPanelHtml(D, baseCase, S.inputs.rebuild) + '</div></div>' +
+        '<div class="deck-panel" id="deckLoanPanel" style="margin-top:9px;"><h4>🏦 대출 · 금리 설정</h4><div id="deckLoanPanelBody">' + loanPanelHtml(S.inputs.rebuild) + '</div></div>' +
         '</div></div>' +
         '<div data-deck-out="rebuildCases" style="margin-top:10px;">' + rebuildCasesTable() + '</div>';
     } else if (purpose === "remodel") {
@@ -3577,7 +3942,7 @@
         '</div><div class="deck-col-right">' +
         '<div data-deck-out="remodel">' + outHtml("remodel") + '</div>' +
         remodelInputsPanelHtml(D, insRm, rRmNow) +
-        '<div class="deck-panel" id="deckRemodelBasePanel" style="margin-top:9px;"><h4>✏️ 기본 입력 <small>바꾸면 3D·층별 표·수익이 바로 다시 계산됩니다</small></h4>' + fieldsHtml("remodel", defs) + '</div>' +
+        '<div class="deck-panel" id="deckRemodelBasePanel" style="margin-top:9px;"><h4>✏️ 리모델링 조건 <small>바꾸면 3D·층별 표·수익이 바로 다시 계산됩니다</small></h4>' + fieldsHtml("remodel", defs) + '</div>' +
         '</div></div>';
     } else {
       html += '<div class="deck-p2-grid"><div class="deck-col-left"><div class="deck-panel"><h4>✏️ 입력값 <small>실데이터 자동 초기값 · 바꾸면 즉시 재계산</small></h4>' + fieldsHtml(purpose, defs) + '</div>' +
@@ -3620,16 +3985,11 @@
     if (purpose === "rebuild") {
       var host2 = document.querySelector('[data-deck-out="rebuildCases"]');
       if (host2) { host2.innerHTML = rebuildCasesTable(); try { applyDeckAccordions(host2); } catch (e) {} }
-      /* [2026.12.29.5] 8·9·11번 — 주차·층별 용도·단가 변경 즉시 3D 매스·층별 표·컷어웨이 재반영 */
+      /* [2026.12.30.6] .41 — 주차 배치 수동 패널 제거(항상 자동 선정), 대출 금액·이자 표시는 비율 기준으로 즉시 갱신 */
       ensureFloorUses(S.D, S.cases, inp("rebuild"));
+      updateLoanPanelUI();
       var snap = rebuildSnapshot();
       if (snap) {
-        if (opts.parking) {
-          var pb = document.getElementById("deckParkingPanelBody");
-          if (pb) pb.innerHTML = parkingPanelHtml(S.D, snap.base, snap.ins);
-        } else {
-          updateParkingCondUI(snap);
-        }
         if (S.viewer && typeof S.viewer.updateProps === "function") S.viewer.updateProps();
         if (S.floorViewer && typeof S.floorViewer.update === "function") S.floorViewer.update(snap);
       }
@@ -3642,21 +4002,6 @@
           if (cl) { cl.innerHTML = condListInner([{ name: c.name, items: condItemsOf(c) }]); cl.hidden = true; }
         }
       }
-    }
-  }
-  function updateParkingCondUI(snap) {
-    if (!snap) return;
-    var pp = snap.r.parking;
-    var u = document.querySelector('#deckParkingPanel [data-deck-cond="underground"]');
-    if (u) u.hidden = pp.mode !== "underground";
-    var m = document.querySelector('#deckParkingPanel [data-deck-cond="mechanical"]');
-    if (m) m.hidden = pp.mode !== "mechanical";
-    var note = document.getElementById("deckParkingFeasNote");
-    if (note) {
-      var feas = pp.resolved.feas || {};
-      var okModes = ["outdoor", "pilotis", "mechanical", "underground"].filter(function (k) { return feas[k] && feas[k].ok; }).map(function (k) { return DeckCalc.parkingModeLabel(k); });
-      note.innerHTML = esc(pp.resolved.reason) + (pp.resolved.fellBack ? ' <b>→ ' + esc(DeckCalc.parkingModeLabel(pp.mode)) + '로 자동 전환</b>' : '') +
-        '<br>※ 가능 방식: ' + esc(okModes.join(" · ") || "없음") + (feas.noneReason ? ' — <b>' + esc(feas.noneReason) + '</b>' : '');
     }
   }
 
@@ -3710,6 +4055,7 @@
     /* [2026.12.30.3] 38번 — 리포트 DOM 을 바꿀 때(다시 그리기·단계 이동) 기존 로드뷰 인스턴스·감시·타이머 정리 */
     if (S.step === 3 || S._prevStep === 3) { try { teardownDeckPreview(); } catch (eTd) {} }
     root.innerHTML = '<div class="deck-scroll" id="deckScroll">' + inner + '</div><div class="deck-bar no-print" id="deckBar">' + renderBarHtml() + '</div>';
+    try { hideTipNow(); } catch (eTip) {}
     /* 후처리 — 1단계 보관함, 3D 뷰어, 3단계 미리보기 */
     if (S.step === 1 && S.tab === "vault") {
       if (!S.vault.loaded && !S.vault.loading) loadVault(); else renderVaultArea();
@@ -3746,10 +4092,56 @@
         if (S.open && S.fs) { try { closeDeckFullscreen(); } catch (e) {} }
       });
     } catch (e) {}
+    /* [2026.12.30.6] .41 — ? 툴팁 호버 유지: 버튼/툴팁 어디에 있든 mouseenter 시 닫힘 타이머 취소, 벗어나면 200ms 뒤 닫힘 */
+    root.addEventListener("mouseover", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-deck-tip]") : null;
+      if (b) {
+        if (TIP_STATE.hideTimer) { clearTimeout(TIP_STATE.hideTimer); TIP_STATE.hideTimer = 0; }
+        if (TIP_STATE.target !== b || TIP_STATE.pinned) showTip(b, false);
+        return;
+      }
+      if (TIP_STATE.el && e.target && TIP_STATE.el.contains(e.target) && TIP_STATE.hideTimer) { clearTimeout(TIP_STATE.hideTimer); TIP_STATE.hideTimer = 0; }
+    });
+    root.addEventListener("mouseout", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-deck-tip]") : null;
+      if (!b) return;
+      var rel = e.relatedTarget;
+      if (rel && TIP_STATE.el && TIP_STATE.el.contains(rel)) return;
+      if (rel && b.contains && b.contains(rel)) return;
+      if (!TIP_STATE.pinned) scheduleHideTip(200);
+    });
+    /* 바깥 클릭·Esc 로 항상 닫히는 보조 리스너(툴팁 고정·금리/근거 팝업) */
+    document.addEventListener("click", function (e) {
+      if (TIP_STATE.target && TIP_STATE.pinned) {
+        var tt = e.target;
+        var onBtn = tt && tt.closest ? tt.closest("[data-deck-tip]") : null;
+        var inBox = TIP_STATE.el && tt && TIP_STATE.el.contains(tt);
+        if (!onBtn && !inBox) hideTipNow();
+      }
+    });
+    document.addEventListener("keydown", function (e) {
+      var k = e.key || e.keyCode;
+      if (k === "Escape" || k === "Esc" || k === 27) {
+        if (TIP_STATE.target) hideTipNow();
+        if (S.ratePop) closeRatePop();
+        var bp = document.getElementById("deckBasisPop"); if (bp && bp.classList.contains("open")) closeBasisPop();
+      }
+    });
     root.addEventListener("click", function (e) {
       if (!S.open) return;
       var t = e.target && e.target.closest ? e.target : null;
       if (!t) return;
+      /* [2026.12.30.6] .41 — ? 툴팁 버튼: 탭/클릭으로 열기(고정), 이미 열린 버튼을 다시 누르면 닫기 */
+      var tipB = t.closest("[data-deck-tip]");
+      if (tipB) {
+        if (TIP_STATE.target === tipB && TIP_STATE.pinned) hideTipNow(); else showTip(tipB, true);
+        return;
+      }
+      /* [2026.12.30.6] .41 — [금리 보기] 팝업(전체 금감원 주담대 상품) */
+      var rateOpenB = t.closest("[data-deck-rate-open]");
+      if (rateOpenB && S.purpose === "rebuild") { openRatePop(rateOpenB.getAttribute("data-deck-rate-open")); return; }
+      /* [2026.12.30.6] .41 — [ⓘ 자동 산정 근거 보기] 팝업 */
+      if (t.closest("[data-deck-basis-open]") && S.purpose === "rebuild") { openBasisPop(); return; }
       /* [2026.12.29.6] 8번 — 아코디언 제목 클릭 접기/펼치기 */
       var accBtn = t.closest("[data-deck-acc]");
       if (accBtn) { toggleDeckAcc(accBtn); return; }
@@ -4051,10 +4443,6 @@
             ins.constructionMan = Math.round(gfaPy * c.costUnitManPy);
             setFieldValue("rebuild", "constructionMan", ins.constructionMan);
           }
-          if (!touched.bldLoanMan) {
-            ins.bldLoanMan = Math.round(ins.constructionMan * 0.8);
-            setFieldValue("rebuild", "bldLoanMan", ins.bldLoanMan);
-          }
           if (!touched.saleValueMan && S.D.rsrc && S.D.rsrc.saleTotalMan > 0 && S.D.rentYield && S.D.rentYield.gfaPyeong > 0) {
             ins.saleValueMan = Math.round(S.D.rsrc.saleTotalMan * (gfaPy / S.D.rentYield.gfaPyeong));
             setFieldValue("rebuild", "saleValueMan", ins.saleValueMan);
@@ -4137,11 +4525,11 @@
       def = DeckCalc.rebuildDefaults(S.D, cases, { target: S.target });
       def.caseKey = caseKey; def.floors = c.floors;
       def.demolitionMan = c.demolitionMan; def.constructionMan = c.constructionMan;
-      def.months = c.periodMonths; def.landLoanMan = c.landLoanMan; def.bldLoanMan = c.bldLoanMan;
+      def.months = c.periodMonths;
       def.saleValueMan = c.saleValueMan; def.monthlyRentMan = c.monthlyRentMan; def.depositMan = c.depositMan;
       def.floorHeightM = c.floorHeightM;
-      /* 대안 공통 설정(토지비 포함·주차·대출금리 등)은 앞 대안에서 고른 값을 이어받는다 */
-      ["includeLand", "parkingMode", "underParkingUnitMan", "mechParkingUnitMan", "setbackOn", "landLoanRate", "bldLoanRate", "designPct", "contingencyPct"].forEach(function (k) {
+      /* 대안 공통 설정(토지비 포함·대출비율·금리 등)은 앞 대안에서 고른 값을 이어받는다(주차는 항상 자동 선정) */
+      ["includeLand", "setbackOn", "landLoanLtv", "bldLoanRatio", "landLoanRate", "bldLoanRate", "designPct", "contingencyPct"].forEach(function (k) {
         if (prev[k] != null) def[k] = prev[k];
       });
       def.floorUses = null;
@@ -4227,7 +4615,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2026.12.30.5";
+      s.src = "/vendor/three.min.js?v=2026.12.30.6";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
