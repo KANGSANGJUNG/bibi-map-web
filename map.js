@@ -9938,8 +9938,11 @@ function setupKakaoMap() {
   const qLat = Number(qParams.get("lat"));
   const qLng = Number(qParams.get("lng"));
   const hasQLatLng = qAddr && Number.isFinite(qLat) && Number.isFinite(qLng) && qLat > 30 && qLng > 120;
-  const lat = hasQLatLng ? qLat : Number(p && p.lat);
-  const lng = hasQLatLng ? qLng : Number(p && p.lng);
+  /* [2026.12.30.5] .40 — 주소 파라미터 없이 첫 진입하면 98-8 대신 부산광역시청에서 시작(곧 사무소·접속 위치로 이동) */
+  const hasSelParam0 = !!(qAddr || String(qParams.get("q") || "").trim() || String(qParams.get("pnu") || "").trim());
+  const cp0 = appState.customParcel || null;
+  const lat = hasQLatLng ? qLat : (hasSelParam0 ? Number(p && p.lat) : (cp0 && Number.isFinite(Number(cp0.lat)) ? Number(cp0.lat) : MAP_CITY_HALL.lat));
+  const lng = hasQLatLng ? qLng : (hasSelParam0 ? Number(p && p.lng) : (cp0 && Number.isFinite(Number(cp0.lng)) ? Number(cp0.lng) : MAP_CITY_HALL.lng));
   const center = new kakao.maps.LatLng(
     Number.isFinite(lat) ? lat : MAP_DEFAULT_CENTER.lat,
     Number.isFinite(lng) ? lng : MAP_DEFAULT_CENTER.lng
@@ -10013,8 +10016,11 @@ function setupKakaoMap() {
   });
 
   try { map.relayout(); } catch (e) {}
-  if (!_initAddrParam) syncKakaoParcel(activeParcel(), true, true);
-  renderKakaoMarkers(activeParcel(), true);
+  /* [2026.12.30.5] .40 — SDK가 조회 결과보다 늦게 준비된 경우: 이미 도착한 필지(appState.customParcel) 위치로 지도·경계·마커를 다시 맞춘다.
+     주소 파라미터 없는 첫 진입은 조회 결과가 도착하기 전에는 98-8 기본 표시를 그리지 않는다. */
+  if (appState.customParcel) {
+    try { syncKakaoParcel(appState.customParcel, true, true); renderKakaoMarkers(appState.customParcel, true); } catch (e) {}
+  }
   // [2026.12.26.6] 지도가 늦게 준비됐을 때(예: ?addr=... 즉시 조회) 비교사례·유사거래 핀을 다시 그린다
   try {
     if (kakaoSimPending && Array.isArray(kakaoSimPending.items) && kakaoSimPending.items.length && !kakaoSimItems.length) {
@@ -11160,7 +11166,7 @@ function renderKakaoMarkers(active, force) {
   const key = items.map(it => it.id).join(",") + "|" + (activeId || "") + "|" + (appState.jibunOn ? "1" : "0");
   if (!force && kakaoState.markerKey === key) return;
   clearKakaoMarkers();
-  if (_initAddrParam) return;
+  if (_initHasParam) return;
   items.forEach(it => {
     if (it.id === activeId) return;
     const pos = kakaoParcelPos(it);
@@ -12114,16 +12120,19 @@ bindKakaoEvents();
 })();
 
 syncUnitToggle();
-/* [2026.12.26.6] ?addr=... 진입 시 기본 사직동 98-8을 먼저 그리지 않고 로딩만 표시한 뒤 실제 지번 결과를 렌더 */
+/* [2026.12.26.6] ?addr=... 진입 시 기본 사직동 98-8을 먼저 그리지 않고 로딩만 표시한 뒤 실제 지번 결과를 렌더
+   [2026.12.30.5] .40 — 주소 선택 파라미터(?addr=·?q=·?pnu=)가 없이 처음 들어와도 사직동 98-8 을 기본 조회하지 않는다.
+   우선순위(사무소 등록 좌표 → 접속 위치 → 부산광역시청)로 대상을 고를 때까지 로딩만 표시한다. */
 (function initFirstRender() {
   let hasAddrParam = false;
-  try { hasAddrParam = !!(new URLSearchParams(window.location.search).get("addr") || "").trim(); } catch (e) {}
-  if (hasAddrParam) {
-    const sb = document.getElementById("sidebarBody");
-    if (sb) sb.innerHTML = `<div class="lp-note init-addr-loading" id="initAddrLoading" style="margin:18px 12px;text-align:center;font-size:13px;font-weight:700;">⏳ 불러오는 중…</div>`;
-  } else {
-    renderAll();
-  }
+  try {
+    const q0 = new URLSearchParams(window.location.search);
+    hasAddrParam = !!(String(q0.get("addr") || "").trim() || String(q0.get("q") || "").trim() || String(q0.get("pnu") || "").trim());
+  } catch (e) {}
+  const sb = document.getElementById("sidebarBody");
+  if (sb) sb.innerHTML = `<div class="lp-note init-addr-loading" id="initAddrLoading" style="margin:18px 12px;text-align:center;font-size:13px;font-weight:700;">⏳ 불러오는 중…</div>`;
+  if (hasAddrParam) return;
+  const mb0 = document.getElementById("mapBadgeAddr"); if (mb0) mb0.textContent = "위치 확인 중…";
 })();
 // 사업성 분석 · 추정시세 산정 기준 등 모달 팝업 마우스/터치 드래그 이동 지원
 (function initDraggableIndexModals() {
@@ -12237,26 +12246,110 @@ function applyViewMode(mode, save = true) {
   });
 })();
 
-const _initAddrParam = (new URLSearchParams(window.location.search).get("addr") || "").trim();
-const _initAddr = _initAddrParam || "부산광역시 동래구 사직동 98-8";
-document.getElementById("searchInput").value = _initAddr;
-if (_initAddrParam) {
+const _initQS = new URLSearchParams(window.location.search);
+const _initAddrParam = (_initQS.get("addr") || "").trim();
+const _initQParam = (_initQS.get("q") || "").trim();
+const _initPnuParam = (_initQS.get("pnu") || "").trim();
+/* [2026.12.30.5] .40 — ?addr= · ?q= · ?pnu= 중 하나라도 있으면 '주소 선택 후 진입'으로 본다 */
+const _initHasParam = !!(_initAddrParam || _initQParam || _initPnuParam);
+const _initAddr = _initAddrParam || _initQParam;
+if (_initHasParam) {
+  document.getElementById("searchInput").value = _initAddr || _initPnuParam;
   const _pt = document.getElementById("pTitle");
   const _pr = document.getElementById("pRoad");
   const _mb = document.getElementById("mapBadgeAddr");
-  if (_pt) _pt.textContent = _initAddrParam;
+  if (_pt) _pt.textContent = _initAddr || _initPnuParam;
   if (_pr) _pr.textContent = "선택한 필지 정보를 불러오는 중…";
-  if (_mb) _mb.textContent = _initAddrParam;
+  if (_mb) _mb.textContent = _initAddr || _initPnuParam;
 }
+
+/* ══ [2026.12.30.5] .40 — 매물분석 첫 진입(주소 선택 없음) 기본 위치 우선순위 ══════════════
+ *  매물관리 0건 분기와 동일: ① 사무소 등록 좌표 → ② 접속 위치(geolocation 허용 시) → ③ 부산광역시청
+ *  (35.1799421, 129.0752054) — 기본 사직동 98-8 조회는 제거한다. */
+const MAP_CITY_HALL = { lat: 35.1799421, lng: 129.0752054, addr: "부산광역시 연제구 중앙대로 1001", label: "부산광역시청" };
+let _mapInitTier = "";
+function mapCurrentPosition(maxWaitMs) {
+  return new Promise(resolve => {
+    try {
+      if (!navigator || !navigator.geolocation) { resolve(null); return; }
+      let done = false;
+      const finish = v => { if (!done) { done = true; resolve(v); } };
+      const timer = setTimeout(() => finish(null), Math.max(1500, Number(maxWaitMs) || 6000));
+      navigator.geolocation.getCurrentPosition(
+        pos => { clearTimeout(timer); finish({ lat: Number(pos.coords.latitude), lng: Number(pos.coords.longitude) }); },
+        () => { clearTimeout(timer); finish(null); },
+        { enableHighAccuracy: false, timeout: Math.max(1500, Number(maxWaitMs) || 6000), maximumAge: 300000 }
+      );
+    } catch (e) { resolve(null); }
+  });
+}
+async function mapGeocodeAddress(addr) {
+  const q = String(addr || "").trim();
+  if (!q) return null;
+  try {
+    const d = await fetch(`api/manager/geocode?q=${encodeURIComponent(q)}`).then(r => r.json());
+    if (d && d.ok && Number.isFinite(Number(d.lat)) && Number.isFinite(Number(d.lng))) {
+      return { lat: Number(d.lat), lng: Number(d.lng), address: d.address || q };
+    }
+  } catch (e) {}
+  return null;
+}
+async function resolveInitialMapTarget() {
+  /* ① 사무소 등록 좌표 */
+  try { await ensureMapOfficeSettings(); } catch (e) {}
+  const s = appState.officeSettings || {};
+  const officeAddr = String(s.office_addr || "").trim();
+  if (officeAddr) {
+    const g = await mapGeocodeAddress(officeAddr);
+    if (g) return { tier: "office", addr: officeAddr, lat: g.lat, lng: g.lng };
+  }
+  /* ② 접속 위치(geolocation 허용 시) — 좌표를 지번·주소로 되돌려 조회 */
+  const geo = await mapCurrentPosition(6000);
+  if (geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lng)) {
+    try {
+      const d = await fetch(`api/quick_parcel?lat=${encodeURIComponent(geo.lat)}&lng=${encodeURIComponent(geo.lng)}`).then(r => r.json());
+      const addr = (d && d.ok) ? String(d.address || d.jibun || "").trim() : "";
+      if (addr) return { tier: "geolocation", addr: addr, lat: Number(d.lat) || geo.lat, lng: Number(d.lng) || geo.lng };
+    } catch (e) {}
+  }
+  /* ③ 부산광역시청 */
+  return { tier: "cityhall", addr: MAP_CITY_HALL.addr, lat: MAP_CITY_HALL.lat, lng: MAP_CITY_HALL.lng };
+}
+async function runInitialMapLookup() {
+  const t = await resolveInitialMapTarget();
+  _mapInitTier = t.tier;
+  try { window.__mapInitTier = t.tier; appState.initTier = t.tier; appState.initAddr = t.addr; appState.initCenter = { lat: t.lat, lng: t.lng }; } catch (e) {}
+  const inp = document.getElementById("searchInput"); if (inp) inp.value = t.addr;
+  const mb = document.getElementById("mapBadgeAddr"); if (mb) mb.textContent = t.addr;
+  const pt = document.getElementById("pTitle"); if (pt) pt.textContent = t.addr;
+  const pr = document.getElementById("pRoad"); if (pr) pr.textContent = "선택한 필지 정보를 불러오는 중…";
+  runAddressLookup(t.addr, false, { lat: t.lat, lng: t.lng });
+}
+async function resolvePnuInitialTarget(pnu) {
+  try {
+    const d = await fetch(`api/parcel_polygon?pnu=${encodeURIComponent(pnu)}`).then(r => r.json());
+    if (d && d.ok) {
+      const addr = String(d.addr || d.jibun || "").trim();
+      if (addr) {
+        const inp = document.getElementById("searchInput"); if (inp) inp.value = addr;
+        runAddressLookup(addr, false);
+        return;
+      }
+    }
+  } catch (e) {}
+  runInitialMapLookup();
+}
+
 initKakaoMap();
 let _keepMaxZoomOnce = false;
-if (_initAddrParam) {
+if (_initHasParam) {
   // 매물관리 등 외부에서 특정 주소로 들어온 경우 최대 확대(level 1)로 바로 전체 조회
   _keepMaxZoomOnce = true;
-  runAddressLookup(_initAddr, false);
+  if (_initAddr) runAddressLookup(_initAddr, false);
+  else resolvePnuInitialTarget(_initPnuParam);
 } else {
-  // 최초 오픈 시에는 전체 조회 없이 기본 주소 필지 영역만 먼저 표시
-  previewQuickParcel(_initAddr);
+  // [2026.12.30.5] .40 — 주소 선택 없는 첫 진입: 98-8 대신 사무소 → 접속 위치 → 부산광역시청 순으로 이동·조회
+  runInitialMapLookup();
 }
 
 // 로그아웃 동기화: 매물관리에서 로그아웃하면 열려 있는 매물분석 탭은 즉시 닫고,
