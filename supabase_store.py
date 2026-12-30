@@ -4,6 +4,7 @@ Activates automatically when SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY env vars
 Falls back to local SQLite otherwise.
 """
 
+import json
 import os
 import secrets
 import time
@@ -58,6 +59,15 @@ def _headers(prefer: str = ""):
     return h
 
 
+class SupabaseError(RuntimeError):
+    """(2026.12.31.1) PostgREST 오류를 상태 코드·본문과 함께 나른다(테이블 미존재 감지용)."""
+
+    def __init__(self, message, status=None, body=""):
+        super().__init__(message)
+        self.status = status
+        self.body = body
+
+
 def _req(method: str, table: str, params=None, json_body=None, prefer: str = ""):
     url, _ = _cfg()
     resp = requests.request(
@@ -69,7 +79,11 @@ def _req(method: str, table: str, params=None, json_body=None, prefer: str = "")
         timeout=12,
     )
     if not resp.ok:
-        raise RuntimeError(f"Supabase {method} {table} failed ({resp.status_code}): {resp.text[:240]}")
+        raise SupabaseError(
+            f"Supabase {method} {table} failed ({resp.status_code}): {resp.text[:240]}",
+            resp.status_code,
+            resp.text[:400],
+        )
     if resp.text.strip():
         return resp.json()
     return []
@@ -219,6 +233,26 @@ def diagnose() -> dict:
     except Exception as e:
         info["ok"] = False
         info["error"] = f"{type(e).__name__}: {str(e).replace(key, '[REDACTED]')[:180]}"
+    # [2026.12.31.1] user_identities 테이블 준비 여부(없으면 app_settings 폴백 저장) — 비밀값 없음
+    try:
+        r2 = requests.request(
+            "GET",
+            f"{url}/rest/v1/{IDENTITIES_TABLE}",
+            headers=_headers(),
+            params={"select": "id", "limit": "1"},
+            timeout=10,
+        )
+        info["user_identities_table"] = bool(r2.ok)
+        if r2.ok:
+            info["identities_storage"] = "table"
+        else:
+            body = (r2.text or "").replace(key, "[REDACTED]")[:160]
+            info["identities_storage"] = "app_settings_fallback" if _is_missing_table_error(body) else "unknown"
+            info["user_identities_error"] = f"{r2.status_code}: {body}"
+    except Exception as e:
+        info["user_identities_table"] = None
+        info["identities_storage"] = "unknown"
+        info["user_identities_error"] = type(e).__name__
     return info
 
 
@@ -239,6 +273,258 @@ def find_user_by_provider(provider: str, provider_id: str):
         params={"provider": f"eq.{provider}", "provider_id": f"eq.{provider_id}", "limit": "1"},
     )
     return rows[0] if rows else None
+
+
+# ── [2026.12.31.1] .47 — 연결된 로그인 수단(user_identities) ─────────────────────
+#   운영 Supabase에 user_identities 테이블이 아직 없어도(PGRST205/404) 로그인·가입이 절대 깨지지 않도록,
+#   테이블이 없으면 이미 있는 app_settings 테이블(k="user_identities_<user_id>", v=JSON 배열)에 임시 저장한다.
+#   supabase_schema.sql 의 user_identities DDL 을 실행해 테이블이 생기면 다음 조회·저장 때 자동으로 옮긴다.
+IDENTITIES_TABLE = "user_identities"
+_IDENTITIES_FALLBACK_PREFIX = "user_identities_"
+_IDENTITIES_RETRY_SEC = 600
+_identities_missing_until = 0.0
+
+
+def _provider_norm(provider) -> str:
+    return str(provider or "").strip().lower()
+
+
+def _identities_table_ok() -> bool:
+    return time.time() >= _identities_missing_until
+
+
+def _mark_identities_missing():
+    global _identities_missing_until
+    _identities_missing_until = time.time() + _IDENTITIES_RETRY_SEC
+
+
+def _is_missing_table_error(exc) -> bool:
+    msg = str(exc or "").lower()
+    return (
+        "pgrst205" in msg
+        or "42p01" in msg
+        or "could not find the table" in msg
+        or "does not exist" in msg
+        or "failed (404)" in msg
+    )
+
+
+def _fallback_key(user_id) -> str:
+    # PostgREST 필터에서 예약문자( : . , )가 없는 키를 쓴다
+    return f"{_IDENTITIES_FALLBACK_PREFIX}{int(user_id)}"
+
+
+def _fallback_clean_items(raw_items) -> list:
+    out = []
+    if isinstance(raw_items, list):
+        for it in raw_items:
+            if isinstance(it, dict) and it.get("provider") and it.get("provider_id") is not None:
+                p = _provider_norm(it.get("provider"))
+                pid = str(it.get("provider_id") or "").strip()
+                if p and pid:
+                    out.append({
+                        "provider": p,
+                        "provider_id": pid,
+                        "email": str(it.get("email") or ""),
+                        "created_at": str(it.get("created_at") or ""),
+                    })
+    return out
+
+
+def _fallback_read_identities(user_id) -> list:
+    try:
+        rows = _req(
+            "GET", "app_settings",
+            params={"k": f"eq.{_fallback_key(user_id)}", "select": "v", "limit": "1"},
+        )
+    except Exception:
+        return []
+    if not rows:
+        return []
+    try:
+        return _fallback_clean_items(json.loads((rows[0] or {}).get("v") or "[]"))
+    except Exception:
+        return []
+
+
+def _fallback_write_identities(user_id, items) -> bool:
+    try:
+        _req(
+            "POST", "app_settings",
+            params={"on_conflict": "k"},
+            json_body={"k": _fallback_key(user_id), "v": json.dumps(items, ensure_ascii=False)},
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+        return True
+    except Exception:
+        return False
+
+
+def _fallback_delete_identities(user_id):
+    try:
+        _req("DELETE", "app_settings", params={"k": f"eq.{_fallback_key(user_id)}"}, prefer="return=minimal")
+    except Exception:
+        pass
+
+
+def _fallback_merge_identity(user_id, provider, provider_id, email, created_at) -> bool:
+    items = _fallback_read_identities(user_id)
+    p = _provider_norm(provider)
+    pid = str(provider_id or "").strip()
+    for it in items:
+        if it["provider"] == p and it["provider_id"] == pid:
+            if (email or "").strip():
+                it["email"] = (email or "").strip().lower()
+            break
+    else:
+        items.append({
+            "provider": p,
+            "provider_id": pid,
+            "email": (email or "").strip().lower(),
+            "created_at": created_at or now_iso(),
+        })
+    return _fallback_write_identities(user_id, items)
+
+
+def _identities_insert_table(user_id, provider, provider_id, email, created_at):
+    _req(
+        "POST", IDENTITIES_TABLE,
+        params={"on_conflict": "provider,provider_id"},
+        json_body={
+            "user_id": int(user_id),
+            "provider": _provider_norm(provider),
+            "provider_id": str(provider_id),
+            "email": (email or "").strip().lower(),
+            "created_at": created_at or now_iso(),
+        },
+        prefer="resolution=merge-duplicates,return=minimal",
+    )
+
+
+def _identities_rows_table(user_id) -> list:
+    rows = _req(
+        "GET", IDENTITIES_TABLE,
+        params={
+            "user_id": f"eq.{int(user_id)}",
+            "select": "provider,provider_id,email,created_at",
+            "order": "id.asc",
+        },
+    )
+    return [dict(r) for r in (rows or [])]
+
+
+def _migrate_fallback_to_table(user_id) -> list:
+    """app_settings 폴백에 쌓인 연결 기록을 user_identities 테이블로 옮긴다(테이블이 있을 때만)."""
+    items = _fallback_read_identities(user_id)
+    if not items:
+        return []
+    moved = []
+    for it in items:
+        try:
+            _identities_insert_table(user_id, it["provider"], it["provider_id"], it.get("email", ""), it.get("created_at", ""))
+            moved.append(it)
+        except Exception as e:
+            if _is_missing_table_error(e):
+                _mark_identities_missing()
+                raise
+    if moved and len(moved) == len(items):
+        _fallback_delete_identities(user_id)
+    return moved
+
+
+def list_user_identities(user_id) -> list:
+    """[2026.12.31.1] 사용자에 연결된 (provider, provider_id) 목록. 어떤 실패도 로그인을 막지 않는다."""
+    try:
+        uid = int(user_id)
+    except Exception:
+        return []
+    if not uid:
+        return []
+    if _identities_table_ok():
+        try:
+            rows = _identities_rows_table(uid)
+            if rows:
+                return rows
+            # 테이블은 있으나 비어 있으면 예전 폴백 기록을 옮겨 온다
+            moved = _migrate_fallback_to_table(uid)
+            return moved if moved else []
+        except Exception as e:
+            if _is_missing_table_error(e):
+                _mark_identities_missing()
+            # 그 밖의 오류(네트워크 등)도 아래 폴백 읽기로 이어 간다
+    return _fallback_read_identities(uid)
+
+
+def add_user_identity(user_id, provider, provider_id, email="") -> bool:
+    """[2026.12.31.1] OAuth 로그인한 (provider, provider_id)를 회원에 연결 저장. 실패해도 예외를 던지지 않는다."""
+    try:
+        uid = int(user_id)
+    except Exception:
+        return False
+    p = _provider_norm(provider)
+    pid = str(provider_id or "").strip()
+    if not uid or not p or not pid:
+        return False
+    ts = now_iso()
+    if _identities_table_ok():
+        try:
+            _migrate_fallback_to_table(uid)
+            _identities_insert_table(uid, p, pid, email, ts)
+            return True
+        except Exception as e:
+            if _is_missing_table_error(e):
+                _mark_identities_missing()
+    return _fallback_merge_identity(uid, p, pid, email, ts)
+
+
+def find_user_by_identity(provider: str, provider_id: str):
+    """[2026.12.31.1] (provider, provider_id)로 이미 연결된 회원을 찾는다(이메일이 바뀌거나 비어 있어도 매칭)."""
+    p = _provider_norm(provider)
+    pid = str(provider_id or "").strip()
+    if not p or not pid:
+        return None
+    if _identities_table_ok():
+        try:
+            rows = _req(
+                "GET", IDENTITIES_TABLE,
+                params={"provider": f"eq.{p}", "provider_id": f"eq.{pid}", "select": "user_id", "limit": "1"},
+            )
+            if rows:
+                uid = rows[0].get("user_id")
+                if uid:
+                    return get_user(uid)
+        except Exception as e:
+            if _is_missing_table_error(e):
+                _mark_identities_missing()
+    # app_settings 폴백 저장소에서도 찾는다(테이블이 없거나, 테이블 생성 직후 아직 옮기지 않은 기록)
+    try:
+        rows = _req("GET", "app_settings", params={"select": "k,v"})
+    except Exception:
+        return None
+    for r in rows or []:
+        k = str((r or {}).get("k") or "")
+        if not k.startswith(_IDENTITIES_FALLBACK_PREFIX):
+            continue
+        try:
+            uid = int(k[len(_IDENTITIES_FALLBACK_PREFIX):])
+            items = _fallback_clean_items(json.loads((r or {}).get("v") or "[]"))
+        except Exception:
+            continue
+        for it in items:
+            if it["provider"] == p and it["provider_id"] == pid:
+                try:
+                    return get_user(uid)
+                except Exception:
+                    return None
+    return None
+
+
+def delete_user_identities(user_id):
+    try:
+        _req("DELETE", IDENTITIES_TABLE, params={"user_id": f"eq.{int(user_id)}"}, prefer="return=minimal")
+    except Exception:
+        pass
+    _fallback_delete_identities(user_id)
 
 
 def create_session(user_id: int) -> str:
@@ -357,6 +643,13 @@ def verify_email_login(email: str, password: str):
 
 
 def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, avatar_url: str = "", phone: str = ""):
+    """[2026.12.31.1] .47 — 로그인한 소셜 계정을 회원에 연결하고 user_identities 에 저장한다.
+
+    찾는 순서: ① users(provider, provider_id) → ② user_identities(provider, provider_id)
+    → ③ LOWER(email) 기존 회원 → ④ 신규 가입. ③의 경우 기존 users.provider(기본 로그인 수단)는 덮어쓰지 않는다.
+    user_identities 저장이 실패해도(테이블 미존재 포함) 로그인은 그대로 진행한다.
+    """
+    prov = _provider_norm(provider)
     pid = str(provider_id or "").strip()
     if not pid:
         raise ValueError("Missing provider_id")
@@ -365,18 +658,29 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
     # PostgREST 가 PGRST204 "Could not find the 'phone' column" 로 거부하므로 phone 인자는
     # 호출부 시그니처 호환을 위해 받기만 하고 PATCH/POST 본문에는 절대 넣지 않는다.
     phone_norm = (phone or "").strip()  # noqa: F841 — Supabase로 전송하지 않음
-    row = find_user_by_provider(provider, pid)
+    name_norm = (name or "").strip()
+    avatar_norm = (avatar_url or "").strip()
     ts = now_iso()
+
+    def _record_identity(uid):
+        if uid is None:
+            return
+        try:
+            add_user_identity(uid, prov, pid, email_norm)
+        except Exception:
+            pass
+
+    row = find_user_by_provider(prov, pid)
     if row:
         patch = {"last_login_at": ts}
         if email_norm and not row.get("email"):
             patch["email"] = email_norm
-        if (name or "").strip():
-            patch["name"] = name.strip()
-        if (name or "").strip() and not row.get("broker_name"):
-            patch["broker_name"] = name.strip()
-        if (avatar_url or "").strip() and not row.get("profile_img"):
-            patch["profile_img"] = avatar_url.strip()
+        if name_norm:
+            patch["name"] = name_norm
+        if name_norm and not row.get("broker_name"):
+            patch["broker_name"] = name_norm
+        if avatar_norm and not row.get("profile_img"):
+            patch["profile_img"] = avatar_norm
         rows = _req(
             "PATCH",
             "users",
@@ -384,20 +688,44 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
             json_body=patch,
             prefer="return=representation",
         )
-        return rows[0] if rows else row
+        out = rows[0] if rows else row
+        _record_identity(out.get("id") or row.get("id"))
+        return out
 
-    # Link to existing user when the same email already exists (e.g., email signup -> Kakao login)
+    # ② 이전에 같은 소셜 계정으로 다른(이메일) 회원에 연결해 둔 기록이 있으면 그 회원으로 돌아간다
+    linked = None
+    try:
+        linked = find_user_by_identity(prov, pid)
+    except Exception:
+        linked = None
+    if linked:
+        patch = {"last_login_at": ts}
+        if email_norm and not linked.get("email"):
+            patch["email"] = email_norm
+        if name_norm and not linked.get("name"):
+            patch["name"] = name_norm
+        if name_norm and not linked.get("broker_name"):
+            patch["broker_name"] = name_norm
+        if avatar_norm and not linked.get("profile_img"):
+            patch["profile_img"] = avatar_norm
+        out = update_user_fields(linked["id"], patch) or linked
+        _record_identity(out.get("id") or linked.get("id"))
+        return out
+
+    # ③ 같은 이메일의 기존 회원(예: 이메일 가입 → 네이버·카카오 로그인)에 연결 — users.provider 는 그대로 둔다
     if email_norm:
         by_email = find_user_by_email(email_norm)
         if by_email:
             patch = {"last_login_at": ts}
-            if not by_email.get("name") and (name or "").strip():
-                patch["name"] = name.strip()
-            if not by_email.get("broker_name") and (name or "").strip():
-                patch["broker_name"] = name.strip()
-            if not by_email.get("profile_img") and (avatar_url or "").strip():
-                patch["profile_img"] = avatar_url.strip()
-            return update_user_fields(by_email["id"], patch)
+            if not by_email.get("name") and name_norm:
+                patch["name"] = name_norm
+            if not by_email.get("broker_name") and name_norm:
+                patch["broker_name"] = name_norm
+            if not by_email.get("profile_img") and avatar_norm:
+                patch["profile_img"] = avatar_norm
+            out = update_user_fields(by_email["id"], patch) or by_email
+            _record_identity(out.get("id") or by_email.get("id"))
+            return out
 
     is_admin = (not has_any_admin()) or (bool(email_norm) and email_norm in ADMIN_EMAILS)
     role = "admin" if is_admin else "broker"
@@ -406,20 +734,23 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
         "POST",
         "users",
         json_body={
-            "provider": provider,
+            "provider": prov,
             "provider_id": pid,
             "email": email_norm,
-            "name": (name or "").strip() or f"{provider} 사용자",
+            "name": name_norm or f"{prov} 사용자",
             "role": role,
             "status": status,
-            "broker_name": (name or "").strip(),
-            "profile_img": (avatar_url or "").strip(),
+            "broker_name": name_norm,
+            "profile_img": avatar_norm,
             "created_at": ts,
             "last_login_at": ts,
         },
         prefer="return=representation",
     )
-    return rows[0]
+    new_user = rows[0] if rows else None
+    if new_user:
+        _record_identity(new_user.get("id"))
+    return new_user
 
 
 def make_oauth_state(provider: str) -> str:
@@ -563,6 +894,7 @@ def delete_user(uid: int):
         _req("DELETE", "analysis_reports", params={"user_id": f"eq.{int(uid)}"}, prefer="return=minimal")
     except Exception:
         pass
+    delete_user_identities(uid)
     _req("DELETE", "users", params={"id": f"eq.{int(uid)}"}, prefer="return=minimal")
 
 

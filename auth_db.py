@@ -77,6 +77,11 @@ def get_db() -> sqlite3.Connection:
         ON users(provider, provider_id)
         """
     )
+    # [2026.12.31.1] .47 — 소셜 로그인(upsert_oauth_user)이 쓰는 phone 컬럼이 오래된 SQLite DB에 없으면 추가한다.
+    #   (운영 Supabase users 에는 phone 컬럼이 없고, SQLite 로컬 모드에서만 쓰인다)
+    _ucols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+    if "phone" not in _ucols:
+        conn.execute("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS sessions (
@@ -94,6 +99,28 @@ def get_db() -> sqlite3.Connection:
             provider TEXT NOT NULL,
             created_at REAL NOT NULL
         )
+        """
+    )
+    # [2026.12.31.1] .47 — 연결된 로그인 수단(소셜 계정 다중 연결).
+    #   이메일 가입 회원에 네이버·카카오·구글 로그인을 연결해도 users.provider(기본 로그인 수단)는
+    #   그대로 두고, 로그인한 소셜 계정 (provider, provider_id)를 여기에 모두 기록한다.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_identities (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            provider TEXT NOT NULL DEFAULT '',
+            provider_id TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT '',
+            UNIQUE(provider, provider_id)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_user_identities_user
+        ON user_identities(user_id)
         """
     )
     conn.execute(
@@ -177,14 +204,147 @@ def get_db() -> sqlite3.Connection:
     return conn
 
 
-def public_user(row) -> dict:
+# [2026.12.31.1] .47 — 연결된 로그인 수단 표시 순서(이메일 → 카카오 → 네이버 → 구글, 그 밖은 이름순)
+KNOWN_PROVIDERS = ("email", "kakao", "naver", "google")
+
+
+def normalize_provider(provider) -> str:
+    return str(provider or "").strip().lower()
+
+
+def _row_val(row, key):
+    """sqlite3.Row / dict 어느 쪽이든 안전하게 값 하나를 읽는다."""
+    if row is None:
+        return ""
+    try:
+        if hasattr(row, "keys"):
+            if key in row.keys():
+                return row[key]
+            return ""
+        if isinstance(row, dict):
+            return row.get(key, "")
+    except Exception:
+        pass
+    return ""
+
+
+def compute_linked_providers(user_row, identities=None) -> list:
+    """사용자에게 연결된 로그인 수단 목록(중복 제거 · 이메일→카카오→네이버→구글 순).
+
+    · has_password 가 참이면 'email'
+    · users.provider 가 유효한 로그인 수단(email·kakao·naver·google)이면 포함
+    · user_identities 의 provider 를 모두 포함
+    provider_id 같은 내부 식별자는 돌려주지 않는다.
+    """
+    keys = set()
+    if user_row is not None:
+        if _row_val(user_row, "password_hash"):
+            keys.add("email")
+        up = normalize_provider(_row_val(user_row, "provider"))
+        if up in KNOWN_PROVIDERS:
+            keys.add(up)
+    for it in identities or []:
+        try:
+            if hasattr(it, "keys") and "provider" in it.keys():
+                p = normalize_provider(it["provider"])
+            elif isinstance(it, dict):
+                p = normalize_provider(it.get("provider"))
+            else:
+                p = normalize_provider(str(it))
+        except Exception:
+            p = ""
+        if p:
+            keys.add(p)
+    out = [p for p in KNOWN_PROVIDERS if p in keys]
+    out += sorted(keys - set(KNOWN_PROVIDERS))
+    return out
+
+
+def public_user(row, linked_providers=None) -> dict:
     if not row:
         return None
     keys = row.keys() if hasattr(row, "keys") else list(row.keys())
     has_pw = bool(row["password_hash"]) if "password_hash" in keys else False
     d = {k: row[k] for k in keys if k != "password_hash"}
     d["has_password"] = has_pw
+    # [2026.12.31.1] 설정 화면의 '연결된 로그인 수단' 배지용 — identities 없이 부르면 users 행만으로 계산한다.
+    if linked_providers is None:
+        linked_providers = compute_linked_providers(row, None)
+    d["linked_providers"] = list(linked_providers)
     return d
+
+
+# ── [2026.12.31.1] .47 — user_identities (SQLite) ────────────────────────────
+def list_user_identities(conn, user_id) -> list:
+    if conn is None or not user_id:
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT provider, provider_id, email, created_at FROM user_identities WHERE user_id = ? ORDER BY id ASC",
+            (int(user_id),),
+        ).fetchall()
+    except Exception:
+        return []
+    return [
+        {"provider": r["provider"], "provider_id": r["provider_id"], "email": r["email"], "created_at": r["created_at"]}
+        for r in rows
+    ]
+
+
+def add_user_identity(conn, user_id, provider, provider_id, email="") -> bool:
+    """(user_id, provider, provider_id) 연결을 저장(있으면 갱신). 실패해도 로그인을 막지 않는다."""
+    p = normalize_provider(provider)
+    pid = str(provider_id or "").strip()
+    if conn is None or not user_id or not p or not pid:
+        return False
+    email_norm = (email or "").strip().lower()
+    try:
+        existing = conn.execute(
+            "SELECT id FROM user_identities WHERE provider = ? AND provider_id = ?",
+            (p, pid),
+        ).fetchone()
+        if existing:
+            conn.execute(
+                "UPDATE user_identities SET user_id = ?, email = CASE WHEN ? != '' THEN ? ELSE email END WHERE id = ?",
+                (int(user_id), email_norm, email_norm, existing["id"]),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO user_identities (user_id, provider, provider_id, email, created_at) VALUES (?, ?, ?, ?, ?)",
+                (int(user_id), p, pid, email_norm, now_iso()),
+            )
+        conn.commit()
+        return True
+    except Exception:
+        return False
+
+
+def find_user_by_identity(conn, provider, provider_id):
+    """(provider, provider_id)로 이미 연결된 회원을 찾는다(이메일이 바뀌거나 비어 있어도 같은 소셜 계정이면 매칭)."""
+    p = normalize_provider(provider)
+    pid = str(provider_id or "").strip()
+    if conn is None or not p or not pid:
+        return None
+    try:
+        ident = conn.execute(
+            "SELECT user_id FROM user_identities WHERE provider = ? AND provider_id = ? LIMIT 1",
+            (p, pid),
+        ).fetchone()
+    except Exception:
+        return None
+    if not ident:
+        return None
+    return conn.execute("SELECT * FROM users WHERE id = ?", (ident["user_id"],)).fetchone()
+
+
+def delete_user_identities(conn, user_id):
+    if conn is None or not user_id:
+        return
+    try:
+        conn.execute("DELETE FROM user_identities WHERE user_id = ?", (int(user_id),))
+        conn.commit()
+    except Exception:
+        pass
 
 
 def user_office_settings(user_row) -> dict:
@@ -329,16 +489,29 @@ def verify_email_login(conn, email: str, password: str):
 
 
 def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: str, avatar_url: str = "", phone: str = ""):
+    """[2026.12.31.1] .47 — 로그인한 소셜 계정을 회원에 연결하고 user_identities 에 저장한다.
+
+    찾는 순서: ① users(provider, provider_id) → ② user_identities(provider, provider_id)
+    → ③ LOWER(email) 기존 회원 → ④ 신규 가입. ③의 경우 기존 users.provider(기본 로그인 수단)는 덮어쓰지 않는다.
+    """
     pid = str(provider_id or "").strip()
     if not pid:
         raise ValueError("Missing provider_id")
+    prov = normalize_provider(provider)
     email_norm = (email or "").strip().lower()
     phone_norm = (phone or "").strip()
+    name_norm = (name or "").strip()
+    avatar_norm = (avatar_url or "").strip()
+    ts = now_iso()
+
+    def _finish(uid):
+        add_user_identity(conn, uid, prov, pid, email_norm)
+        return conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+
     row = conn.execute(
         "SELECT * FROM users WHERE provider = ? AND provider_id = ?",
-        (provider, pid),
+        (prov, pid),
     ).fetchone()
-    ts = now_iso()
     if row:
         conn.execute(
             """
@@ -351,12 +524,31 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
                 phone = COALESCE(NULLIF(phone, ''), ?)
             WHERE id = ?
             """,
-            (ts, email_norm, (name or "").strip(), (name or "").strip(), (avatar_url or "").strip(), phone_norm, row["id"]),
+            (ts, email_norm, name_norm, name_norm, avatar_norm, phone_norm, row["id"]),
         )
         conn.commit()
-        return conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
+        return _finish(row["id"])
 
-    # Link to existing user when the same email already exists (e.g., email signup -> Kakao login)
+    # ② 이전에 같은 소셜 계정으로 다른(이메일) 회원에 연결해 둔 기록이 있으면 그 회원으로 돌아간다
+    linked = find_user_by_identity(conn, prov, pid)
+    if linked:
+        conn.execute(
+            """
+            UPDATE users
+            SET last_login_at = ?,
+                email = COALESCE(NULLIF(email, ''), ?),
+                name = COALESCE(NULLIF(name, ''), ?),
+                broker_name = COALESCE(NULLIF(broker_name, ''), ?),
+                profile_img = COALESCE(NULLIF(profile_img, ''), ?),
+                phone = COALESCE(NULLIF(phone, ''), ?)
+            WHERE id = ?
+            """,
+            (ts, email_norm, name_norm, name_norm, avatar_norm, phone_norm, linked["id"]),
+        )
+        conn.commit()
+        return _finish(linked["id"])
+
+    # ③ 같은 이메일의 기존 회원(예: 이메일 가입 → 네이버·카카오 로그인)에 연결 — users.provider 는 그대로 둔다
     if email_norm:
         by_email = conn.execute(
             "SELECT * FROM users WHERE LOWER(email) = ? ORDER BY id ASC LIMIT 1",
@@ -373,12 +565,12 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
                     phone = COALESCE(NULLIF(phone, ''), ?)
                 WHERE id = ?
                 """,
-                (ts, (name or "").strip(), (name or "").strip(), (avatar_url or "").strip(), phone_norm, by_email["id"]),
+                (ts, name_norm, name_norm, avatar_norm, phone_norm, by_email["id"]),
             )
             conn.commit()
-            return conn.execute("SELECT * FROM users WHERE id = ?", (by_email["id"],)).fetchone()
+            return _finish(by_email["id"])
 
-    is_admin = (not has_any_admin(conn)) or (email_norm and email_norm in ADMIN_EMAILS)
+    is_admin = (not has_any_admin(conn)) or (bool(email_norm) and email_norm in ADMIN_EMAILS)
     role = "admin" if is_admin else "broker"
     status = "active" if (is_admin or AUTO_APPROVE) else "pending"
     cur = conn.execute(
@@ -389,21 +581,21 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
-            provider,
+            prov,
             pid,
             email_norm,
-            (name or "").strip() or f"{provider} 사용자",
+            name_norm or f"{prov} 사용자",
             role,
             status,
-            (name or "").strip(),
+            name_norm,
             phone_norm,
-            (avatar_url or "").strip(),
+            avatar_norm,
             ts,
             ts,
         ),
     )
     conn.commit()
-    return conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return _finish(cur.lastrowid)
 
 
 def process_image_to_data_url(raw_bytes: bytes, max_side: int = 800) -> str:

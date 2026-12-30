@@ -3338,6 +3338,13 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.31.1", date: "2026-12-31", title: ".47 — 연결된 로그인 수단 다중 저장·표시 (이메일 가입 계정에 네이버·카카오·구글 연결도 모두 표시)", items: [
+    "이메일로 가입한 계정에 네이버·카카오·구글 로그인을 연결하면 그 연결을 user_identities에 저장하고, 설정 → 내 계정의 '연결된 로그인 수단'에 연결된 모든 로그인 방식을 브랜드 아이콘 배지로 나란히(줄바꿈 허용) 표시합니다 — 예: ✉️ 이메일 · 비밀번호 + N 네이버 로그인",
+    "같은 이메일로 소셜 로그인할 때 기존 회원(users.provider)은 그대로 두고 연결만 추가하며, 이후에는 이메일이 달라지거나 비어 있어도 같은 소셜 계정(provider + 회원번호)으로 재로그인하면 같은 회원으로 매칭됩니다",
+    "신규 소셜 가입도 user_identities에 기록하고, /api/auth/me 등 사용자 응답에 linked_providers(이메일·카카오·네이버·구글 순)를 내려줍니다(소셜 회원번호 등 내부 식별자는 노출하지 않음)",
+    "운영 Supabase에 user_identities 테이블이 아직 없어도 로그인·가입은 그대로 동작합니다 — 테이블이 없으면 기존 app_settings 테이블에 안전하게 임시 저장하고, supabase_schema.sql의 user_identities DDL을 실행해 테이블이 생기면 자동으로 옮겨 저장합니다",
+    "자산 버전을 2026.12.31.1로 일괄 갱신했습니다"
+  ] },
   { ver: "2026.12.30.11", date: "2026-12-30", title: ".46 — 전 화면 긴 안내·경고·출처·노트 문구 전수 의미 단위 줄바꿈 정비", items: [
     "매물분석(map.js) · 사업성 분석(deck_ui.js) · 매물관리(manager.js) · 관리자(admin.html)의 긴 한 줄 안내·경고·출처·노트 문구를 의미 단위 2~3줄로 줄바꿈 정비했습니다 — .lp-note·.floor-source·.apt-room-est-note·.vi-note·.deck-note·.check-warn, 호실별 출처·층별 현황 출처, 산정 기준(추정시세·건물 원가·비교사례 필터) 안내, 신축 가능 규모·주차대수·한도 안내, 유사거래·매물 출처와 주의사항, 토지이용계획·행위제한·토지소유 안내, 사업성 분석·리포트 참고 문구와 ? 툴팁 본문",
     "등기부 드롭존·분석 완료 힌트처럼 textContent/esc 로 출력되는 문구는 줄바꿈(\\n) + CSS white-space: pre-line 로 표시해 줄바꿈이 실제로 보이게 했습니다",
@@ -4022,9 +4029,22 @@ function renderAccountTab() {
     return `<span class="prov-ico" style="background:#334155;color:#fcd34d;">✉️</span>`;
   };
   const provMap = { kakao: "카카오 로그인", naver: "네이버 로그인", google: "구글 로그인", email: "이메일 · 비밀번호" };
-  const effectiveKey = provMap[provKey] ? provKey : (u.has_password ? "email" : "kakao");
-  const provLabel = provMap[effectiveKey] || "소셜 로그인";
-  const provFull = (u.has_password && provKey && provKey !== "email") ? `${provLabel} + 비밀번호 통합` : provLabel;
+  const provOrder = ["email", "kakao", "naver", "google"];
+  /* [2026.12.31.1] .47 — 연결된 로그인 수단 다중 표시(이메일 가입 후 네이버·카카오·구글 연결도 모두 표시).
+     서버의 linked_providers(중복 제거·정렬)를 우선 쓰고, 없으면(하위호출) 예전처럼 users.provider + has_password 로 추정한다. */
+  let linkedKeys = [];
+  if (Array.isArray(u.linked_providers)) {
+    linkedKeys = u.linked_providers
+      .map(k => String(k || "").toLowerCase())
+      .filter((k, i, arr) => provMap[k] && arr.indexOf(k) === i);
+  }
+  if (!linkedKeys.length) {
+    if (u.has_password) linkedKeys.push("email");
+    if (provMap[provKey] && linkedKeys.indexOf(provKey) < 0) linkedKeys.push(provKey);
+    if (!linkedKeys.length) linkedKeys.push(provMap[provKey] ? provKey : "kakao");
+  }
+  linkedKeys.sort((a, b) => provOrder.indexOf(a) - provOrder.indexOf(b));
+  const provBadgesHtml = `<div class="prov-badges">` + linkedKeys.map(k => `<span class="prov-badge">${provIconHtml(k)}<span>${esc(provMap[k])}</span></span>`).join("") + `</div>`;
   const roleLabel = u.role === "admin" ? "🛡️ 최고 관리자" : "중개사";
   const stMap = { active: "✅ 승인됨", pending: "⏳ 승인 대기", suspended: "⛔ 정지" };
   const stLabel = stMap[u.status] || (u.status || "-");
@@ -4047,7 +4067,7 @@ function renderAccountTab() {
   };
   if (box) {
     box.innerHTML = [
-      ["로그인 방식", `<span class="prov-badge">${provIconHtml(effectiveKey)}<span>${esc(provFull)}</span></span>`, true],
+      ["연결된 로그인 수단", provBadgesHtml, true],
       ["이름", u.name || "-", false],
       ["이메일(아이디)", u.email || "-", false],
       ["권한 / 상태", `${roleLabel} · ${stLabel}`, false],

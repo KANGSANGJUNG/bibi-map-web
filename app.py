@@ -2005,7 +2005,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.30.11"
+APP_VERSION = "2026.12.31.1"
 
 
 @app.get("/healthz")
@@ -11076,6 +11076,36 @@ def _require_admin(conn):
     return u, None
 
 
+# ── [2026.12.31.1] .47 — 연결된 로그인 수단(linked_providers) 직렬화 ────────────────
+#   · users.provider + has_password + user_identities(소셜 계정 연결 기록)를 합쳐
+#     ["email", "naver"] 같은 배열로 내려준다(중복 제거 · 이메일→카카오→네이버→구글 순).
+#   · provider_id 같은 내부 식별자는 내려주지 않는다.
+#   · user_identities 조회가 실패해도 users 행만으로 계산해 로그인·프로필 응답을 막지 않는다.
+def _user_linked_providers(conn, u):
+    if not u:
+        return []
+    identities = []
+    try:
+        uid = u["id"]
+        if supabase_store.is_enabled():
+            identities = supabase_store.list_user_identities(uid)
+        elif conn is not None:
+            identities = auth_db.list_user_identities(conn, uid)
+    except Exception:
+        identities = []
+    return auth_db.compute_linked_providers(u, identities)
+
+
+def _public_user(conn, u):
+    """public_user + linked_providers — /api/auth/me 등 사용자 응답 공통 직렬화."""
+    if not u:
+        return None
+    try:
+        return auth_db.public_user(u, linked_providers=_user_linked_providers(conn, u))
+    except Exception:
+        return auth_db.public_user(u)
+
+
 # ── [2026.12.28.1] 매물분석(/map)·조회/분석 API 로그인 필수 잠금 ─────────────────────
 #   · 로그인 화면·헬스체크·정적 자산·인증 API 는 공개 유지하고, 조회·분석·외부 API 쿼터를 쓰는
 #     엔드포인트만 로그인 세션(활성 계정)을 요구한다. 미인증은 401 {"ok":false,"error":"login_required"}.
@@ -11765,7 +11795,7 @@ def auth_me():
         return jsonify(
             ok=True,
             logged_in=True,
-            user=auth_db.public_user(u),
+            user=_public_user(conn, u),
             has_admin=has_admin,
         )
     finally:
@@ -11809,7 +11839,7 @@ def auth_register():
             if err:
                 return jsonify(ok=False, error=err), 400
             token = auth_db.create_session(conn, user["id"])
-        resp = make_response(jsonify(ok=True, user=auth_db.public_user(user)), 201)
+        resp = make_response(jsonify(ok=True, user=_public_user(conn, user)), 201)
         return _set_session_cookie(resp, token)
     finally:
         _close_db(conn)
@@ -11834,7 +11864,7 @@ def auth_login():
             if err:
                 return jsonify(ok=False, error=err), 401
             token = auth_db.create_session(conn, user["id"])
-        resp = make_response(jsonify(ok=True, user=auth_db.public_user(user)))
+        resp = make_response(jsonify(ok=True, user=_public_user(conn, user)))
         return _set_session_cookie(resp, token)
     finally:
         _close_db(conn)
@@ -11981,7 +12011,7 @@ def manager_update_profile():
             )
             conn.commit()
             row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
-        return jsonify(ok=True, user=auth_db.public_user(row), settings=auth_db.user_office_settings(row))
+        return jsonify(ok=True, user=_public_user(conn, row), settings=auth_db.user_office_settings(row))
     finally:
         _close_db(conn)
 
@@ -12015,7 +12045,7 @@ def manager_upload_profile_image():
             conn.execute(f"UPDATE users SET {col} = ? WHERE id = ?", (data_url, u["id"]))
             conn.commit()
             row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
-        return jsonify(ok=True, kind=kind, url=data_url, user=auth_db.public_user(row))
+        return jsonify(ok=True, kind=kind, url=data_url, user=_public_user(conn, row))
     finally:
         _close_db(conn)
 
@@ -12037,7 +12067,7 @@ def manager_delete_profile_image(kind: str):
             conn.execute(f"UPDATE users SET {col} = '' WHERE id = ?", (u["id"],))
             conn.commit()
             row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
-        return jsonify(ok=True, user=auth_db.public_user(row))
+        return jsonify(ok=True, user=_public_user(conn, row))
     finally:
         _close_db(conn)
 
@@ -12149,7 +12179,7 @@ def admin_update_user(uid: int):
             if new_status == "suspended":
                 auth_db.revoke_user_sessions(conn, uid)
             updated = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
-        return jsonify(ok=True, user=auth_db.public_user(updated))
+        return jsonify(ok=True, user=_public_user(conn, updated))
     finally:
         _close_db(conn)
 
@@ -12177,6 +12207,7 @@ def admin_delete_user(uid: int):
             if cnt > 0:
                 return jsonify(ok=False, error=f"등록된 매물이 {cnt}건 있어 삭제할 수 없습니다. 정지 처리를 이용해 주세요."), 400
             auth_db.revoke_user_sessions(conn, uid)
+            auth_db.delete_user_identities(conn, uid)
             conn.execute("DELETE FROM users WHERE id = ?", (uid,))
             conn.commit()
         return jsonify(ok=True, deleted_id=uid)
@@ -12743,7 +12774,7 @@ def manager_list_listings():
                 ok=True,
                 listings=items,
                 settings=_read_office_settings(conn, u),
-                user=auth_db.public_user(u),
+                user=_public_user(conn, u),
                 db_mode="supabase",
                 db_path="Supabase Postgres (Seoul)",
             )
@@ -12758,7 +12789,7 @@ def manager_list_listings():
             ok=True,
             listings=[_row_to_listing(r) for r in rows],
             settings=_read_office_settings(conn, u),
-            user=auth_db.public_user(u),
+            user=_public_user(conn, u),
             db_mode="sqlite_backup",
             db_path=os.path.basename(auth_db.LISTINGS_DB_PATH),
         )
