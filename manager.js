@@ -278,6 +278,141 @@ function esc(s) {
   ));
 }
 
+/* [2026.12.31.3] .49 — 1번: 화면 본문의 출처·※·설명 줄을 ? 풍선도움말(📌 핀 고정)로 옮기기 위한 공용 헬퍼.
+   initBibiHelpTip 이 .val-help > .val-help-bubble 내용을 #bibiHelpTipBox 로 띄운다(매물분석과 동일 컴포넌트). */
+function helpTipHtml(innerHtml, aria) {
+  return `<span class="val-help"><button type="button" class="val-help-btn" aria-label="${esc(aria || "자료 출처·안내 보기")}" aria-expanded="false">?</button><span class="val-help-bubble">${innerHtml}</span></span>`;
+}
+
+/* ══ [2026.12.31.3] .49 — 1번: 전 화면 ? 풍선도움말 통일 컴포넌트(매물분석 initBibiHelpTip 과 동일) ══
+   · 호버 = 열림(버튼을 벗어나면 200ms 후 닫힘) / 클릭 = 고정 / 📌 핀 = 고정 토글
+   · 다시 핀 클릭 · 바깥 클릭 · Esc · 다른 ? 열기 → 닫힘 · 스크롤·리사이즈 시 ? 버튼 추적 */
+(function initBibiHelpTip() {
+  const ST = { box: null, target: null, hideTimer: 0, pinned: false };
+  function ensureBox() {
+    if (ST.box && document.body && document.body.contains(ST.box)) return ST.box;
+    let el = document.getElementById("bibiHelpTipBox");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "bibiHelpTipBox";
+      el.className = "bibi-tip-box";
+      el.setAttribute("role", "tooltip");
+      el.addEventListener("mouseenter", () => { if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; } });
+      el.addEventListener("mouseleave", () => { if (!ST.pinned) scheduleHide(200); });
+      el.addEventListener("click", ev => {
+        const pb = ev.target && ev.target.closest ? ev.target.closest("[data-bibi-tip-pin]") : null;
+        if (!pb) return;
+        try { ev.stopPropagation(); } catch (e0) {}
+        if (ST.pinned) { hideNow(); return; }
+        ST.pinned = true;
+        el.classList.add("pinned");
+        pb.setAttribute("aria-pressed", "true");
+        if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+      });
+      document.body.appendChild(el);
+    }
+    ST.box = el;
+    return el;
+  }
+  function bubbleHtmlOf(btn) {
+    const wrap = btn && btn.closest ? btn.closest(".val-help") : null;
+    const bub = wrap ? wrap.querySelector(".val-help-bubble") : null;
+    return bub ? bub.innerHTML : "";
+  }
+  function place(btn) {
+    const el = ensureBox();
+    el.style.left = "0px"; el.style.top = "0px";
+    const rect = btn.getBoundingClientRect();
+    const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    const tw = el.offsetWidth, th = el.offsetHeight, m = 8;
+    let left = rect.left + rect.width / 2 - tw / 2;
+    left = Math.max(m, Math.min(left, vw - tw - m));
+    let top = rect.bottom + 8;
+    if (top + th > vh - m) {
+      const above = rect.top - th - 8;
+      top = (above >= m) ? above : Math.max(m, vh - th - m);
+    }
+    el.style.left = Math.round(left) + "px";
+    el.style.top = Math.round(top) + "px";
+  }
+  function followTarget() {
+    if (!ST.target || !ST.box || !ST.box.classList.contains("open")) return;
+    if (!document.body.contains(ST.target)) { hideNow(); return; }
+    const rect = ST.target.getBoundingClientRect();
+    const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    if (rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw) { hideNow(); return; }
+    place(ST.target);
+  }
+  function show(btn, pinned) {
+    if (!btn) return;
+    const html = bubbleHtmlOf(btn);
+    if (!html) return;
+    const el = ensureBox();
+    el.innerHTML = '<button type="button" class="bibi-tip-pin" data-bibi-tip-pin="1" aria-pressed="' + (pinned ? "true" : "false") + '" aria-label="도움말 고정" title="고정(핀)">📌</button>' +
+      '<div class="bibi-tip-body">' + html + '</div>';
+    el.classList.add("open");
+    el.classList.toggle("pinned", !!pinned);
+    ST.target = btn; ST.pinned = !!pinned;
+    if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+    try { btn.setAttribute("aria-expanded", "true"); } catch (e) {}
+    place(btn);
+  }
+  function scheduleHide(delay) {
+    if (ST.hideTimer) clearTimeout(ST.hideTimer);
+    ST.hideTimer = setTimeout(() => { ST.hideTimer = 0; if (!ST.pinned) hideNow(); }, delay == null ? 200 : delay);
+  }
+  function hideNow() {
+    if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+    if (ST.target) { try { ST.target.setAttribute("aria-expanded", "false"); } catch (e) {} }
+    if (ST.box) { ST.box.classList.remove("open"); ST.box.classList.remove("pinned"); }
+    ST.target = null; ST.pinned = false;
+  }
+  document.addEventListener("mouseover", e => {
+    const b = e.target && e.target.closest ? e.target.closest(".val-help-btn") : null;
+    if (b) {
+      if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+      if (ST.target === b) return;
+      if (ST.pinned) hideNow();
+      show(b, false);
+      return;
+    }
+    if (ST.box && e.target && ST.box.contains(e.target) && ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+  });
+  document.addEventListener("mouseout", e => {
+    const b = e.target && e.target.closest ? e.target.closest(".val-help-btn") : null;
+    if (!b) return;
+    const rel = e.relatedTarget;
+    if (rel && ST.box && ST.box.contains(rel)) return;
+    if (rel && b.contains && b.contains(rel)) return;
+    if (!ST.pinned) scheduleHide(200);
+  });
+  document.addEventListener("click", e => {
+    const t = e.target;
+    const b = t && t.closest ? t.closest(".val-help-btn") : null;
+    if (b) {
+      try { e.stopPropagation(); e.preventDefault(); } catch (e0) {}
+      if (ST.target === b && ST.pinned) hideNow(); else show(b, true);
+      return;
+    }
+    if (ST.target && ST.pinned) {
+      const inBox = ST.box && t && ST.box.contains(t);
+      if (!inBox) hideNow();
+    }
+  });
+  document.addEventListener("keydown", e => {
+    const k = e.key || e.keyCode;
+    if (k === "Escape" || k === "Esc" || k === 27) { if (ST.target) hideNow(); }
+  });
+  window.addEventListener("resize", () => { if (ST.target && ST.box && ST.box.classList.contains("open")) show(ST.target, ST.pinned); });
+  window.addEventListener("scroll", () => { followTarget(); }, { capture: true, passive: true });
+  window.__bibiHelpTip = {
+    hide: hideNow,
+    state: () => ({ open: !!(ST.box && ST.box.classList.contains("open")), pinned: ST.pinned, hasTarget: !!ST.target }),
+  };
+})();
+
 function toast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
@@ -764,11 +899,16 @@ function showMarkerInfo(it, pos) {
       closeParcelOverlay();
     };
     cb.addEventListener("mousedown", ev => { ev.stopPropagation(); _suppressMapClickUntil = Date.now() + 400; });
-    cb.addEventListener("touchstart", ev => { ev.stopPropagation(); _suppressMapClickUntil = Date.now() + 400; }, { passive: true });
+    cb.addEventListener("touchstart", ev => { ev.stopPropagation(); _suppressMapClickUntil = Date.now() + 800; }, { passive: true });
+    cb.addEventListener("touchend", ev => { ev.stopPropagation(); _suppressMapClickUntil = Date.now() + 800; }, { passive: true });
     cb.addEventListener("click", stopAll);
   }
   wrap.addEventListener("mousedown", ev => ev.stopPropagation());
   wrap.addEventListener("click", ev => ev.stopPropagation());
+  /* [2026.12.31.3] .49 — 4번: 말풍선 내부 터치도 지도 클릭으로 관통되지 않게 막는다 */
+  const wrapStopTouch = ev => { try { ev.stopPropagation(); } catch (e0) {} _suppressMapClickUntil = Date.now() + 800; };
+  wrap.addEventListener("touchstart", wrapStopTouch, { passive: true });
+  wrap.addEventListener("touchend", wrapStopTouch, { passive: true });
   STATE.parcelOverlay = new kakao.maps.CustomOverlay({
     position: pos,
     content: wrap,
@@ -875,7 +1015,8 @@ function openParcelOverlay(qp, pos) {
   const closeBtn = wrap.querySelector("[data-close-ov]");
   if (closeBtn) {
     closeBtn.addEventListener("mousedown", ev => { ev.stopPropagation(); _suppressMapClickUntil = Date.now() + 400; });
-    closeBtn.addEventListener("touchstart", ev => { ev.stopPropagation(); _suppressMapClickUntil = Date.now() + 400; }, { passive: true });
+    closeBtn.addEventListener("touchstart", ev => { ev.stopPropagation(); _suppressMapClickUntil = Date.now() + 800; }, { passive: true });
+    closeBtn.addEventListener("touchend", ev => { ev.stopPropagation(); _suppressMapClickUntil = Date.now() + 800; }, { passive: true });
     closeBtn.addEventListener("click", ev => {
       ev.stopPropagation();
       ev.preventDefault();
@@ -885,6 +1026,10 @@ function openParcelOverlay(qp, pos) {
   }
   wrap.addEventListener("mousedown", ev => ev.stopPropagation());
   wrap.addEventListener("click", ev => ev.stopPropagation());
+  /* [2026.12.31.3] .49 — 4번: 필지 말풍선 내부 터치도 지도 클릭으로 관통되지 않게 막는다 */
+  const wrapStopTouch = ev => { try { ev.stopPropagation(); } catch (e0) {} _suppressMapClickUntil = Date.now() + 800; };
+  wrap.addEventListener("touchstart", wrapStopTouch, { passive: true });
+  wrap.addEventListener("touchend", wrapStopTouch, { passive: true });
   STATE.parcelOverlay = new kakao.maps.CustomOverlay({
     position: pos,
     content: wrap,
@@ -1013,10 +1158,14 @@ function renderMapMarkers(list) {
     el.textContent = items.length > 1
       ? `${first.prop_type} · ${items.length}건`
       : (fmtPriceMan(first.price_man) || first.deal_type);
-    el.addEventListener("mousedown", ev => { ev.stopPropagation(); _suppressMapClickUntil = Date.now() + 250; });
+    el.addEventListener("mousedown", ev => { ev.stopPropagation(); _suppressMapClickUntil = Date.now() + 800; });
+    /* [2026.12.31.3] .49 — 4번: 모바일 터치 관통 방지 — 마커 el 에서 touchstart·touchend 전파를 막고 지도 클릭 억제 시간을 800ms 이상 유지 */
+    const elStopTouch = ev => { try { ev.stopPropagation(); } catch (e0) {} _suppressMapClickUntil = Date.now() + 800; };
+    el.addEventListener("touchstart", elStopTouch, { passive: true });
+    el.addEventListener("touchend", elStopTouch, { passive: true });
     el.addEventListener("click", async ev => {
       ev.stopPropagation();
-      _suppressMapClickUntil = Date.now() + 300;
+      _suppressMapClickUntil = Date.now() + 900;
       STATE.activeId = first.id;
       renderList();
       const card = document.querySelector(`.card[data-id="${first.id}"]`);
@@ -3338,6 +3487,15 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.31.3", date: "2026-12-31", title: ".49 — 6건 (전 화면 출처·※·설명 줄 ? 풍선도움말 이전 · 폰 다크모드 지도 타일 · 매물관리 폰 범례 복구 · 폰 핀 터치 관통 수정 · 양도세 소유자 표 폭 · 나대지 토지/건물 분리 추정 통일)", items: [
+    "전 화면의 출처·※·설명·유의사항 줄을 ? 풍선도움말(📌 핀 고정·스크롤 추적)로 옮겼습니다 — 건물 탭 ① 건축물 대장 요약(자료 출처·위반건축물 API 미제공 안내) ② 건축 이력·리모델링(건축HUB 건축인허가 기준·등재 누락 가능, 0건은 '조회된 이력 없음' 1줄) ③ 층별현황·입점 업체(하단 4줄 출처)를 각 아코디언 제목 옆 ? 로 옮기고, '사직동·평산동' 고정 문구를 제거했습니다. 토지·시세·실거래·유사거래·매물·사업성 분석·매물관리·관리자 화면의 출처·참고·유의 안내도 같은 ? 풍선으로 옮겼고, 오류·빈 상태·법정 서식 원문·계산식은 본문에 그대로 둡니다",
+    "폰 다크모드에서 카카오 지도 일반(로드맵) 타일이 밝게 보이던 문제를 고쳤습니다 — 모바일 고해상도(DPR 1.5·2·3)는 SDK가 PNG02 타일을 요청하므로 PNGSD02 와 함께 PNG02 에만 다크 필터를 적용하고, 위성·지적도·로드뷰 타일은 제외합니다(매물분석·매물관리 공통)",
+    "폰 매물관리 지도 상태 범례(.map-legend)를 복구했습니다 — 검색창 바로 아래 슬림 한 줄(가로 스크롤, 스크롤바 숨김)로 표시하고 빠진 '가계약' 색 점(#14b8a6)을 추가했습니다",
+    "폰 매물 핀 터치 관통을 막았습니다 — 마커와 말풍선·필지 팝업 안에 touchstart·touchend 전파 차단을 추가하고 지도 클릭 억제 시간을 800ms 이상으로 늘렸습니다",
+    "양도소득세 소유자별 취득정보 표 — 7번째 삭제(×) 열을 36px 고정하고 1~6열 폭을 줄여 PC 모달에서 스크롤·잘림 없이 7열이 모두 보이게 했습니다",
+    "나대지(토지)의 토지/건물 분리 추정 카드를 건물 있을 때와 같은 구조(.val-split-bar·.val-split-grid·하단 근거 줄)로 통일했습니다 — 토지 100% / 건물 0% 막대, 토지 추정가·평당가·공시지가 참고치, 건물 0원 · 건물 없음",
+    "자산 버전을 2026.12.31.3으로 일괄 갱신했습니다",
+  ] },
   { ver: "2026.12.31.2", date: "2026-12-31", title: ".48 — 6건 통합 (조회 속도 최적화 · 주차 전국 조례 · 3D 필로티 · 수치 통일 · 소셜 버튼 hover · 자동완성 고속화)", items: [
     "매물분석 /api/lookup 조회 속도를 실측 병목 기준으로 개선했습니다 — 토지이음·핀테이트를 병렬로 출발시키고 실거래 보강을 유형 확정 즉시 미리 출발, 실패한 핀테이트 상세는 90초간 재시도하지 않으며 데이터 보류 시 불필요한 추정가 계산을 생략합니다. 시세 탭 첫 표시(lazy=1)는 병렬 경로로 먼저 응답하고 응답에 timings_ms 진단 필드를 남깁니다(부분 실패 시 기존 보류 원칙 유지)",
     "주차 대수 계산에 지자체 「주차장 설치 및 관리 조례」 별표 기준을 적용했습니다 — 법제처 원본 별표(.hwp)에서 직접 추출한 data/parking_ordinances.json을 PNU 지역코드로 찾아 적용하고(현재 부산광역시 별표 7, 시행 2026.4.8.), 파일에 없는 지역은 '미확인 지역 — 주차장법 시행령 별표 1 기본 기준 적용'으로 정확히 표시합니다. 부동소수 오차로 3.4가 3.3으로 내려가던 반올림 버그를 보정하고 주차 도움말을 6~7줄로 간결하게 정리했습니다",

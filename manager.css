@@ -798,13 +798,23 @@
     .form-grid, .form-section-card { grid-template-columns: 1fr; }
     .topbar { padding: 8px 10px; gap: 6px; flex-wrap: wrap; }
     .brand-sub { display: none; }
-    .map-ctrl-top { top: 8px; left: 8px; right: 50px; }
-    .map-search-wrap { max-width: none; }
+    .map-ctrl-top { top: 8px; left: 8px; right: 50px; flex-wrap: wrap; align-items: stretch; row-gap: 4px; }
+    .map-search-wrap { max-width: none; flex: 1 1 100%; }
     .map-zoom-col { top: 8px; right: 8px; gap: 4px; }
     .map-zoom-btn { width: 32px; height: 32px; font-size: 16px; }
     .map-ctrl-bottom { left: 8px; right: 8px; bottom: max(18px, env(safe-area-inset-bottom, 14px)); gap: 6px; flex-direction: column; align-items: stretch; }
     .map-ctrl-bl { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; }
-    .map-legend { display: none; }
+    /* [2026.12.31.3] .49 — 3번: 폰 매물관리 지도 상태 범례 복구 — 검색창 바로 아래 슬림 한 줄(가로 스크롤, 스크롤바 숨김) */
+    .map-legend {
+      display: flex; flex: 1 1 100%; width: 100%; max-width: 100%; min-width: 0;
+      flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+      -webkit-overflow-scrolling: touch; touch-action: pan-x;
+      height: 28px; padding: 0 9px; gap: 10px; border-radius: 8px; font-size: 11.5px;
+      white-space: nowrap; justify-content: flex-start;
+    }
+    .map-legend::-webkit-scrollbar { display: none; }
+    .map-legend > span { flex: 0 0 auto; display: inline-flex; align-items: center; }
+    .legend-dot { width: 8px; height: 8px; margin-right: 3px; }
     .map-seg button { padding: 6px 9px; font-size: 12.5px; }
     .map-ext-btns { justify-content: flex-end; width: 100%; }
     .map-ext-btns a { padding: 5px 9px; font-size: 12.5px; }
@@ -937,13 +947,63 @@ html[data-theme="light"] .imp-ok-note { color: #047857; }
 .modal-card p, .modal-card li, .modal-card .field-hint, .modal-card .note, .modal-card .card-meta { word-break: keep-all; overflow-wrap: anywhere; }
 
 /* ══ [2026.12.30.8] .43 — 5번: 매물관리 카카오 지도 다크모드 ══
-   ROADMAP 베이스 타일(PNGSD02)에만 CSS 필터. 위성(HYBRID: map_skyview·PNGSD_SKYH02) ·
-   지적도(PNGSD_CAD02) · 로드뷰(PNGSD_RV02) 타일과 핀·필지 경계·배지·오버레이에는 걸리지 않는다.
+   ROADMAP 베이스 타일에만 CSS 필터. 데스크톱(DPR 1)은 PNGSD02, 모바일 고해상도(DPR 1.5·2·3)는
+   카카오 SDK가 PNG02 를 요청한다(실측 확인). 위성(HYBRID: map_skyview·PNGSD_SKYH02·PNG_SKYH02) ·
+   지적도(PNGSD_CAD02·PNG_CAD02) · 로드뷰(PNGSD_RV02·PNG_RV02) 타일과 핀·필지 경계·배지·오버레이에는 걸리지 않는다.
    위성·로드뷰 모드에서는 manager.js 가 #kakaoMap 의 kakao-dark-tiles 클래스를 뺀다. */
-#kakaoMap.kakao-dark-tiles img[src*="/tile/PNGSD02/"] {
+#kakaoMap.kakao-dark-tiles img[src*="/tile/PNGSD02/"],
+#kakaoMap.kakao-dark-tiles img[src*="/tile/PNG02/"] {
   filter: invert(90%) hue-rotate(180deg) brightness(92%) contrast(92%);
 }
 
 /* [2026.12.30.11] .46 — 긴 안내 문구 의미 단위 줄바꿈: \n 로 전달되는 등기부 드롭존·힌트 텍스트를 줄 단위로 표시 */
 .regui-box .regui-drop, .regui-box .regui-hint, .regui-host .regui-drop, .regui-host .regui-hint { white-space: pre-line; }
 .regui-box .regui-label small, .regui-host .regui-label small { white-space: pre-line; }
+
+/* ══ [2026.12.31.3] .49 — 1번: 매물관리 전 화면 ? 풍선도움말(📌 핀 고정) — 매물분석(map.css) 통합 풍선과 동일 디자인 ══ */
+.val-help { position: relative; display: inline-flex; vertical-align: middle; margin-left: 4px; }
+.val-help-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; min-width: 16px; min-height: 16px; padding: 0; margin: 0 0 0 4px;
+  border: 1px solid #64748b; border-radius: 50%;
+  background: var(--card, #fff); color: #334155;
+  font-family: inherit; font-size: 10.5px; font-weight: 700; line-height: 1;
+  cursor: help; vertical-align: middle; -webkit-tap-highlight-color: transparent;
+}
+.val-help-btn::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+.val-help-btn:hover, .val-help-btn:focus-visible, .val-help-btn[aria-expanded="true"] {
+  border-color: #2563eb; color: #1d4ed8; background: rgba(37, 99, 235, .10); outline: none;
+}
+html[data-theme="dark"] .val-help-btn { background: #1e293b; border-color: #94a3b8; color: #f1f5f9; }
+html[data-theme="dark"] .val-help-btn:hover, html[data-theme="dark"] .val-help-btn:focus-visible, html[data-theme="dark"] .val-help-btn[aria-expanded="true"] {
+  border-color: #60a5fa; color: #bfdbfe; background: rgba(59, 130, 246, .24);
+}
+.val-help-bubble { display: none !important; }
+.bibi-tip-box {
+  position: fixed; left: 0; top: 0; z-index: 30000; display: none;
+  max-width: min(340px, calc(100vw - 24px)); width: max-content;
+  max-height: min(60vh, 420px); overflow-y: auto;
+  padding: 12px 14px 11px; border-radius: 10px; border: 1px solid #475569;
+  background: #0b1220; color: #f8fafc;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  font-size: 13.5px; line-height: 1.6; text-align: left;
+  white-space: normal; word-break: keep-all; overflow-wrap: anywhere;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .38);
+  user-select: text; -webkit-user-select: text; pointer-events: auto;
+}
+.bibi-tip-box.open { display: block; }
+.bibi-tip-body { font-size: 13.5px; line-height: 1.6; color: #f8fafc; }
+.bibi-tip-body .vh-title { display: block; font-weight: 900; font-size: 14px; line-height: 1.4; margin-bottom: 5px; color: #ffffff; padding-right: 28px; }
+.bibi-tip-body .vh-row { display: block; margin-top: 5px; }
+.bibi-tip-body .vh-k { font-weight: 800; color: #fde68a; margin-right: 4px; }
+.bibi-tip-pin {
+  position: absolute; top: 6px; right: 6px; z-index: 2;
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(148, 163, 184, .55); border-radius: 8px;
+  background: rgba(30, 41, 59, .85); color: #cbd5e1;
+  font-size: 14px; line-height: 1; cursor: pointer; padding: 0;
+  filter: grayscale(1) brightness(1.4); opacity: .8;
+}
+.bibi-tip-pin:hover { opacity: 1; border-color: #60a5fa; }
+.bibi-tip-box.pinned { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96, 165, 250, .35), 0 12px 32px rgba(15, 23, 42, .38); }
+.bibi-tip-box.pinned .bibi-tip-pin { filter: none; opacity: 1; background: #2563eb; border-color: #93c5fd; color: #fff; }

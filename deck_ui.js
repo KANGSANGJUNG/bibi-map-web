@@ -3263,7 +3263,7 @@
     html += '</div>';
     if (D && (S.purposes || []).length === 0) html += '<div class="deck-note warn" id="deckPurposeMinNote">⚠ 최소 1개 이상 목적을 선택해 주세요.</div>';
     if (D) {
-      html += '<div class="deck-note" id="deckPurposeFilterNote">※ ' + esc(D.propKind || "-") + ' · ' + (ftype === "A" ? "A 토지" : "B 통건물") + ' — ' + esc(targetName(S.target)) + '에게 가능한 목적 ' + typeList.length + '개를 모두 체크했습니다.<br>빼고 싶은 것만 해제하세요.</div>';
+      html += '<div class="deck-note" id="deckPurposeFilterNote">가능한 목적 안내 ' + tipBtnHtml("purposeFilterNote", "가능한 목적 안내 보기") + '</div>';
     }
     html += '</div>';
     return html;
@@ -3299,9 +3299,8 @@
         '<rect x="' + padL + '" y="' + y + '" width="' + w + '" height="' + barH + '" rx="4" fill="' + col + '"/>' +
         '<text x="' + (padL + w + 6) + '" y="' + (y + 14) + '" font-size="11" font-weight="900" fill="#132a44">' + esc(fmtMan(v)) + '원</text>';
     });
-    html += '<div class="deck-cmp-chart"><div class="t">한눈에 비교 — 실수령 현금 · 순이익 · 개발이익 (만원 기준 자동 계산)</div>' +
+    html += '<div class="deck-cmp-chart"><div class="t">한눈에 비교 — 실수령 현금 · 순이익 · 개발이익 (만원 기준 자동 계산) ' + tipBtnHtml("compareNote", "한눈에 비교 안내 보기") + '</div>' +
       '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="매도·리모델링·신축 3칸 비교 막대 차트">' + rows + '</svg></div>';
-    html += '<div class="deck-note">※ 위 3가지는 이 필지의 추정시세·공시지가·용적률·주변 시세로 자동 계산한 초기값 비교입니다.<br>각 칸의 ‘이 안 자세히 보기 →’에서 금액을 직접 바꿔 다시 계산할 수 있습니다.</div>';
     return html;
   }
   function renderStep1Patch() {
@@ -3742,13 +3741,11 @@
     var rates = null;
     try { rates = (typeof H.getMortgageRates === "function") ? H.getMortgageRates() : null; } catch (e) { rates = null; }
     var title = document.getElementById("deckRatePopTitle");
-    if (title) title.innerHTML = '🏦 금감원 주담대 금리 <small>' + label + ' 금리 선택</small>';
+    if (title) title.innerHTML = '🏦 금감원 주담대 금리 <small>' + label + ' 금리 선택</small> ' + tipBtnHtml("rateSource", "금리 출처 안내 보기");
     var body = document.getElementById("deckRatePopBody");
     if (body) body.innerHTML = ratePopBodyHtml(rates, field, S.ratePop.sort === "bank" ? "bank" : "rate");
     var foot = document.getElementById("deckRatePopFoot");
-    if (foot) foot.innerHTML = '<div class="deck-rate-src">출처: 금융감독원 금융상품통합비교공시(금융상품한눈에)' +
-      (rates && rates.fetched_at ? ' · ' + esc(String(rates.fetched_at).slice(0, 10)) + ' 기준' : '') +
-      '<br>상품을 누르면 ' + label + ' 금리에 바로 적용되고 창이 닫힙니다.</div>' +
+    if (foot) foot.innerHTML = (rates && rates.fetched_at ? '<div class="deck-rate-src">기준 ' + esc(String(rates.fetched_at).slice(0, 10)) + ' ' + tipBtnHtml("rateSource", "금리 출처 안내 보기") + '</div>' : '') +
       '<a class="deck-rate-site" href="' + FINLIFE_SITE_URL + '" target="_blank" rel="noopener">금감원 금융상품한눈에 원본 사이트 ↗</a>';
   }
   function openRatePop(field) {
@@ -3912,10 +3909,10 @@
       el.id = "deckBasisPop"; el.className = "deck-pop-overlay";
       el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
       el.innerHTML = '<div class="deck-pop-card deck-basis-pop-card">' +
-        '<div class="deck-pop-head"><h3 id="deckBasisPopTitle">ⓘ 자동 산정 근거</h3>' +
+        '<div class="deck-pop-head"><h3 id="deckBasisPopTitle">ⓘ 자동 산정 근거 ' + tipBtnHtml("basisFoot", "자동 산정 근거 안내 보기") + '</h3>' +
         '<button type="button" class="deck-pop-x" data-deck-pop-close="basis" aria-label="닫기">×</button></div>' +
         '<div class="deck-pop-body" id="deckBasisPopBody"></div>' +
-        '<div class="deck-pop-foot"><div class="deck-basis-foot">※ 법령·조례·시세는 바뀔 수 있으므로 계약 전 원본 자료를 확인하세요.</div><button type="button" class="deck-btn primary" data-deck-pop-close="basis">닫기</button></div></div>';
+        '<div class="deck-pop-foot"><button type="button" class="deck-btn primary" data-deck-pop-close="basis">닫기</button></div></div>';
       document.body.appendChild(el);
       el.addEventListener("click", function (e) {
         if (e.target === el) { closeBasisPop(); return; }
@@ -3978,8 +3975,8 @@
     }).join("");
     return '<div class="deck-panel"><h4>📐 추천안 1안 · 대안 비교</h4>' +
       '<div class="deck-table-scroll"><table class="deck-table"><thead><tr><th>안</th><th>규모</th><th class="r">총사업비</th><th class="r">예상 매각가</th><th class="r">개발이익 (매각 기준)</th><th class="r">보증금 / 연 월세</th><th class="r">임대수익률</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="deck-note" id="deckCasesCompareNote">' + tipBtnHtml("cases", "대안 비교 설명") + ' ※ 비교할 대안은 위 탭의 [비교 포함] 체크로 고릅니다. ' +
-        '<button type="button" class="deck-cond-toggle" data-deck-cond="caseReason" aria-expanded="false" aria-controls="deckCasesReasonList"><span class="deck-cond-lb">추천 이유 보기</span> <span class="deck-cond-caret" aria-hidden="true">▸</span></button></div>' +
+      '<div class="deck-note" id="deckCasesCompareNote">대안 비교 안내 ' + tipBtnHtml("cases", "대안 비교 설명") +
+        ' <button type="button" class="deck-cond-toggle" data-deck-cond="caseReason" aria-expanded="false" aria-controls="deckCasesReasonList"><span class="deck-cond-lb">추천 이유 보기</span> <span class="deck-cond-caret" aria-hidden="true">▸</span></button></div>' +
       '<div class="deck-cond-list" id="deckCasesReasonList" hidden>' + cases.map(function (c) { return '<div class="deck-cond-grp"><div class="deck-cond-grp-h">' + esc(c.tag + " · " + c.name) + '</div><div class="deck-cond-reason">' + esc(c.reason) + '</div></div>'; }).join("") + '</div></div>';
   }
   function outRemodel() {
@@ -4424,7 +4421,7 @@
     if (key === "sale") return { title: "예상 매각가", html: esc(r.basisSale) };
     if (key === "rent") return { title: "완공 후 보증금·월세", html: "예상 보증금 " + (r.depositMan > 0 ? fmtMan(r.depositMan) + "원" : "-") + " — " + esc(rentBasisText(D, base, r.gfaPyeong, "deposit")) + "<br>예상 월세 " + (r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + "원" : "-") + " — " + esc(basisRentFor(D, base, r)) };
     if (key === "cost") return { title: "사업비 · 자금 구조 · 수익", html: "각 항목의 산정 근거는 [ⓘ 자동 산정 근거 보기]에서 표로 한눈에 볼 수 있고, 항목 옆 ? 버튼으로도 확인할 수 있습니다.<br>· 1) 사업비 — 토지가 ~ 주차 → 총 사업비<br>· 2) 자금 구조 — 대출 합계 · 자기자본<br>· 3) 수익 — 매각 시(예상 매각가·개발이익) / 임대 시(연 임대료·수익률·회수기간)" };
-    if (key === "cases") return { title: "추천안 · 대안 비교", html: "각 안 버튼 안쪽 원형 ✓ 체크를 누르면 비교·리포트 포함이 토글되고,<br>버튼 나머지를 누르면 그 안으로 탭이 바뀝니다.<br>✓ 표시된 대안만 비교표에 표시합니다." };
+    if (key === "cases") return { title: "추천안 · 대안 비교", html: "각 안 버튼 안쪽 원형 ✓ 체크를 누르면 비교·리포트 포함이 토글되고,<br>버튼 나머지를 누르면 그 안으로 탭이 바뀝니다.<br>✓ 표시된 대안만 비교표에 표시합니다.<br>※ 비교할 대안은 위 탭의 [비교 포함] 체크로 고릅니다." };
     if (key === "inputs") return { title: "입력값", html: "공공 자료·시세로 자동 채운 초기값입니다. 값을 바꾸면 즉시 다시 계산됩니다." };
     /* [2026.12.30.9] .44 — 4번: 합계 아래 .deck-note 줄글을 합계 옆 ? 툴팁으로 이동 */
     if (key === "floorSummary") {
@@ -4457,6 +4454,13 @@
       }
       return { title: "합계 · 층별 단면도 안내", html: linesF.join("<br>") };
     }
+    /* [2026.12.31.3] .49 — 1번: 사업성 분석(deck_ui.js) 출처·※·설명 줄을 ? 풍선도움말로 옮긴 내용 */
+    if (key === "compareNote") return { title: "한눈에 비교 안내", html: "※ 위 3가지는 이 필지의 추정시세·공시지가·용적률·주변 시세로 자동 계산한 초기값 비교입니다.<br>각 칸의 ‘이 안 자세히 보기 →’에서 금액을 직접 바꿔 다시 계산할 수 있습니다." };
+    if (key === "basisFoot") return { title: "자동 산정 근거 안내", html: "※ 법령·조례·시세는 바뀔 수 있으므로 계약 전 원본 자료를 확인하세요." };
+    if (key === "rateSource") return { title: "금감원 주담대 금리 출처", html: "출처: 금융감독원 금융상품통합비교공시(금융상품한눈에)<br>상품을 누르면 해당 금리에 바로 적용되고 창이 닫힙니다." };
+    if (key === "floor3dNote") return { title: "3D 배치도 안내", html: "※ 건축사 정식 설계 전 참고용 개략 3D 배치도<br>· 코어·칸막이·주차칸은 건물 긴 변 각도에 맞춰 정렬됩니다" };
+    if (key === "purposeFilterNote") return { title: "가능한 목적 안내", html: "※ " + esc((D && D.propKind) || "-") + " · " + ((D && D.ftype === "A") ? "A 토지" : "B 통건물") + " — " + esc(targetName(S.target)) + "에게 가능한 목적을 모두 체크했습니다.<br>빼고 싶은 것만 해제하세요." };
+    if (key === "previewNote") return { title: "리포트 미리보기 · 인쇄 안내", html: "※ 미리보기는 화면용입니다.<br>인쇄/PDF 저장을 누르면 A4 가로(297×210mm, 여백 0)로 정확히 1장씩 출력되며, 인쇄가 끝나면 원래 화면으로 돌아옵니다." };
     return { title: "", html: "" };
   }
   function basisRentFor(D, base, r) {
@@ -5422,7 +5426,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2026.12.31.2";
+      s.src = "/vendor/three.min.js?v=2026.12.31.3";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
@@ -7410,7 +7414,7 @@
             '<span class="deck-3d-hint">드래그 회전 · 휠/핀치 줌 · Shift(우클릭) 드래그 이동</span>' +
           '</div>' +
           '<div class="deck-floor-park-info" id="deckFloorParkInfo" hidden></div>' +
-          '<div class="deck-note">※ 건축사 정식 설계 전 참고용 개략 3D 배치도<br>· 코어·칸막이·주차칸은 건물 긴 변 각도에 맞춰 정렬됩니다</div>' +
+          '<div class="deck-note">3D 배치도 안내 ' + tipBtnHtml("floor3dNote", "3D 배치도 안내 보기") + '</div>' +
         '</div>' +
       '</div></div>';
   }
@@ -8846,7 +8850,7 @@
       '<div class="deck-topline no-print"><div class="deck-parcel-line" id="deckParcelLine">' + parcelLineHtml() + '</div></div>' +
       stepbarHtml(3) +
       '<div class="deck-preview-tools no-print">' +
-        '<span class="deck-p2-title"><span class="ico">📊</span><div><h3>사업성 분석 통합 리포트 미리보기</h3><div class="sub" id="deckPreviewSub">A4 가로 297×210mm · 총 ' + S.preview.pages + '장 · 자동 페이지 분할(넘침 0) · ' + esc(targetName(S.target)) + (S.askMan > 0 ? ' · 주인 호가 ' + fmtMan(S.askMan) + '원' : '') + '</div></div></span>' +
+        '<span class="deck-p2-title"><span class="ico">📊</span><div><h3>사업성 분석 통합 리포트 미리보기 ' + tipBtnHtml("previewNote", "미리보기·인쇄 안내 보기") + '</h3><div class="sub" id="deckPreviewSub">A4 가로 297×210mm · 총 ' + S.preview.pages + '장 · 자동 페이지 분할(넘침 0) · ' + esc(targetName(S.target)) + (S.askMan > 0 ? ' · 주인 호가 ' + fmtMan(S.askMan) + '원' : '') + '</div></div></span>' +
         '<span class="sp" style="margin-left:auto;"></span>' +
         '<span class="deck-badge blue">' + esc(names) + '</span>' +
         '<span class="deck-badge blue">Pretendard · 딥 네이비 컨설팅 덱</span>' +
@@ -8858,7 +8862,6 @@
         '<span class="deck-ask-diff" id="deckAskDiff">' + askDiffHtml() + '</span>' +
       '</div>' +
       '<div class="deck-slides-scroll" id="deckSlidesScroll"><div class="deck-slides" id="deckSlides">' + S.preview.slidesHtml + '</div></div>' +
-      '<div class="deck-note" style="margin-top:8px;">※ 미리보기는 화면용입니다.<br>인쇄/PDF 저장을 누르면 A4 가로(297×210mm, 여백 0)로 정확히 1장씩 출력되며, 인쇄가 끝나면 원래 화면으로 돌아옵니다.</div>' +
       '</div>';
   }
 

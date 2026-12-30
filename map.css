@@ -3044,15 +3044,19 @@ html[data-view-mode="pc"] .modal-card,
 .tax-owner-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0 4px; }
 .tax-owner-note { font-size: 12.5px; color:var(--ink-muted); font-weight:600; }
 .tax-owner-scroll { overflow-x:auto; border:1px solid var(--border); border-radius:8px; }
-.tax-owner-table { border-collapse:collapse; width:100%; min-width:720px; font-size: 12.5px; }
+/* [2026.12.31.3] .49 — 5번: 양도소득세 소유자별 취득정보 표 — 7번째 삭제(×) 열 36px 고정 + 1~6열 슬림 재조정(PC 모달에서 스크롤·잘림 없이 7열 표시) */
+.tax-owner-table { border-collapse:collapse; width:100%; min-width:620px; table-layout:fixed; font-size: 12.5px; }
 .tax-owner-table th { background:var(--surface-alt); color:var(--ink-muted); font-size: 12.5px; font-weight:800; padding:5px 6px; text-align:left; white-space:nowrap; }
 .tax-owner-table td { padding:4px 5px; border-top:1px solid var(--border); }
 .tax-owner-table input, .tax-owner-table select { width:100%; min-width:0; box-sizing:border-box; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--ink); padding:4px 6px; font-size: 12.5px; font-weight:700; }
-.tax-owner-table td:nth-child(1) { min-width:74px; }
-.tax-owner-table td:nth-child(2) { min-width:58px; }
-.tax-owner-table td:nth-child(3) { min-width:72px; }
-.tax-owner-table td:nth-child(4) { min-width:124px; }
-.tax-owner-table td:nth-child(5), .tax-owner-table td:nth-child(6) { min-width:86px; }
+.tax-owner-table th:nth-child(1), .tax-owner-table td:nth-child(1) { width:calc((100% - 36px) * 0.22); min-width:0; }
+.tax-owner-table th:nth-child(2), .tax-owner-table td:nth-child(2) { width:calc((100% - 36px) * 0.09); min-width:0; }
+.tax-owner-table th:nth-child(3), .tax-owner-table td:nth-child(3) { width:calc((100% - 36px) * 0.19); min-width:0; }
+.tax-owner-table th:nth-child(4), .tax-owner-table td:nth-child(4) { width:calc((100% - 36px) * 0.21); min-width:0; }
+.tax-owner-table th:nth-child(5), .tax-owner-table td:nth-child(5) { width:calc((100% - 36px) * 0.16); min-width:0; }
+.tax-owner-table th:nth-child(6), .tax-owner-table td:nth-child(6) { width:calc((100% - 36px) * 0.13); min-width:0; }
+.tax-owner-table th:nth-child(7), .tax-owner-table td:nth-child(7) { width:36px; min-width:36px; padding-left:2px; padding-right:2px; text-align:center; }
+.tax-owner-table td:nth-child(7) .tax-row-del { margin:0 auto; display:block; }
 .tax-row-del { border:1px solid rgba(239,68,68,.45); background:rgba(239,68,68,.10); color:#ef4444; border-radius:6px; width:24px; height:24px; font-weight:800; cursor:pointer; }
 .tax-owner-add { margin:6px 0 4px; min-height:30px; font-size: 12.5px; padding:0 10px; }
 #taxResult { margin-top:10px; }
@@ -3518,9 +3522,11 @@ input[type="date"] { color-scheme: light; font-variant-numeric: tabular-nums; }
 .map-box.kakao-active .map-loading-hint { display: none; }
 #localMap { display: none; }
 
-/* 5번: 카카오 지도 다크모드 — ROADMAP 베이스 타일(PNGSD02)에만 CSS 필터.
-   핀·필지 경계·배지·오버레이·로드뷰(PNGSD_RV02)·위성(map_skyview, PNGSD_SKYH02)·지적도(PNGSD_CAD02)에는 적용되지 않는다. */
-#kakaoMapContainer.kakao-dark-tiles img[src*="/tile/PNGSD02/"] {
+/* 5번: 카카오 지도 다크모드 — ROADMAP 베이스 타일에만 CSS 필터.
+   · 데스크톱(DPR 1)은 PNGSD02, 모바일 고해상도(DPR 1.5·2·3)는 카카오 SDK가 PNG02 를 요청한다(실측 확인).
+   · 핀·필지 경계·배지·오버레이·로드뷰(PNGSD_RV02·PNG_RV02)·위성(map_skyview, PNGSD_SKYH02·PNG_SKYH02)·지적도(PNGSD_CAD02·PNG_CAD02)에는 적용되지 않는다. */
+#kakaoMapContainer.kakao-dark-tiles img[src*="/tile/PNGSD02/"],
+#kakaoMapContainer.kakao-dark-tiles img[src*="/tile/PNG02/"] {
   filter: invert(90%) hue-rotate(180deg) brightness(92%) contrast(92%);
 }
 

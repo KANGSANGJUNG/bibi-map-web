@@ -966,6 +966,28 @@ function collapseFloorRows(rows, sigOf, minRun) {
   }
   return out;
 }
+/* [2026.12.31.3] .49 — 1번: 건물 탭 층별현황 계열 아코디언 제목 옆 ? 풍선도움말 내용 */
+function dongFloorSourceBubble(p) {
+  const dd = (p && p.dongData) || {};
+  const src = dd.source || "국토교통부 건축HUB 건축물대장 표제부·층별개요";
+  return `<span class="vh-title">동별 현황 · 층별 단면도 자료 출처</span>`
+    + `<span class="vh-row"><span class="vh-k">출처</span> ${escapeHtml(src)} · 건축물대장 전유공용면적(호실)</span>`
+    + `<span class="vh-row">· 같은 구조가 반복되는 중간 층은 생략(⋯)했습니다.</span>`;
+}
+function cohousingFloorSourceBubble(p) {
+  const ep = (p && p.exclusiveParts) || null;
+  const mode = appState.bldRentTab || "sale";
+  const modeTxt = mode === "sale" ? "매매 추정시세" : (mode === "jeonse" ? "전세" : "월세");
+  return `<span class="vh-title">층별 현황 · 호실별 시세 자료 출처</span>`
+    + `<span class="vh-row"><span class="vh-k">출처</span> ${escapeHtml((ep && ep.source) || "국토교통부 건축HUB 건축물대장 전유공용면적")}</span>`
+    + `<span class="vh-row">· 호실 면적은 전용·주거공용(공급면적)이고, 금액은 ${escapeHtml(modeTxt)} 전용평당 시세 × 전용면적 기준의 참고 추정치입니다.</span>`
+    + (ep && ep.note ? `<span class="vh-row">· ${escapeHtml(ep.note)}</span>` : "");
+}
+function aptShopSourceBubble() {
+  return `<span class="vh-title">단지 내 상가 자료 출처</span>`
+    + `<span class="vh-row"><span class="vh-k">출처</span> 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황·전유부</span>`
+    + `<span class="vh-row">· 조회 시점에 따라 달라집니다.</span>`;
+}
 function renderCoHouseFloorsHtml(p) {
   const ep = p.exclusiveParts || null;
   const mode = appState.bldRentTab || "sale";
@@ -1012,11 +1034,9 @@ function renderCoHouseFloorsHtml(p) {
   });
   floors.sort((a, b) => floorSortRank(String(b.floor || "")) - floorSortRank(String(a.floor || "")));
   const totEx = rooms.reduce((s, r) => s + (Number(r.exclusive_m2) || 0), 0);
-  const note = `<div class="floor-source">출처: ${escapeHtml((ep && ep.source) || "국토교통부 건축HUB 건축물대장 전유공용면적")}<br>· 호실 면적은 전용·주거공용(공급면적)이고, 금액은 ${escapeHtml(mode === "sale" ? "매매 추정시세" : (mode === "jeonse" ? "전세" : "월세"))} 전용평당 시세 × 전용면적 기준의 참고 추정치입니다.${ep && ep.note ? `<br>※ ${escapeHtml(ep.note)}` : ""}</div>`;
   return `${tabsHtml}
     <div class="floor-summary"><span>층별 현황 <strong>${floors.length}개 층 · ${rooms.length}호</strong></span><span>전유 합계 <span class="floor-sum-area">${fmtSqm(totEx)}</span></span></div>
-    ${buildingFrameHtml(collapseFloorRows(floors))}
-    ${note}`;
+    ${buildingFrameHtml(collapseFloorRows(floors))}`;
 }
 function renderDongFloorsHtml(p, dongName) {
   const dd = p.dongData || {};
@@ -1040,7 +1060,7 @@ function renderDongFloorsHtml(p, dongName) {
     });
     const total = rooms.reduce((s, r) => s + (Number(r.exclusive_m2) || 0), 0);
     const summary = `<div class="floor-summary"><span>${metaTxt} <strong>${fls.length}개 층 · ${rooms.length}호</strong></span><span>전유 합계 <span class="floor-sum-area">${fmtSqm(total)}</span></span></div>`;
-    return `${summary}${buildingFrameHtml(collapseFloorRows(fls))}<div class="floor-source">출처: 국토교통부 건축HUB 건축물대장 전유공용면적(호실)<br>· 같은 구조가 반복되는 중간 층은 생략(⋯)했습니다.</div>`;
+    return `${summary}${buildingFrameHtml(collapseFloorRows(fls))}`;
   }
   if (!rows.length) return `<div class="lp-note">${escapeHtml(rr.errMsg || `${dongName} 층별개요 정보가 없습니다.`)}</div>`;
   // 호실 전유부를 아직 못 불러온 경우: 기존 층별개요(용도·면적) 표시
@@ -1062,7 +1082,7 @@ function renderDongFloorsHtml(p, dongName) {
   });
   const total = fls.reduce((s, r) => s + (byFloor[r.floor] || []).reduce((a, b) => a + (Number(b.area) || 0), 0), 0);
   const summary = `<div class="floor-summary"><span>${metaTxt} <strong>${fls.length}개 층</strong></span><span>층별 면적 합계 <span class="floor-sum-area">${fmtSqm(total)}</span></span></div>`;
-  return `${summary}${rr.errMsg ? `<div class="lp-note" style="margin-top:0;">${escapeHtml(rr.errMsg)}</div>` : ""}${buildingFrameHtml(collapseFloorRows(fls))}<div class="floor-source">출처: ${escapeHtml(dd.source || "국토교통부 건축HUB 건축물대장 표제부·층별개요")}<br>· 같은 구조가 반복되는 중간 층은 생략(⋯)했습니다.</div>`;
+  return `${summary}${rr.errMsg ? `<div class="lp-note" style="margin-top:0;">${escapeHtml(rr.errMsg)}</div>` : ""}${buildingFrameHtml(collapseFloorRows(fls))}`;
 }
 
 /* [2026.12.26.5] 상가동 전유부(호실) 지연 조회 — 대형 단지 전체 전유부(7천 행)는 건너뛰고 상가동만 dongNm 필터로 따로 불러온다 */
@@ -1170,9 +1190,8 @@ function renderShopRoomEstHtml(p, dongName, selRoom) {
   }
   const supTxt = [fmtSupplyMain(p, selRoom), excl > 0 ? `전용 ${fmtSqm(excl)}` : ""].filter(Boolean).join(" · ") || areaBits.join(" · ");
   return `<div class="apt-room-est" id="shopRoomEst">
-    <div class="apt-room-est-head">🏪 ${escapeHtml(dongName)} ${escapeHtml(hoLabel(selRoom.ho))} <small>· ${escapeHtml(String(selRoom.floor || ""))}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · ${escapeHtml(supTxt)}</small></div>
+    <div class="apt-room-est-head">🏪 ${escapeHtml(dongName)} ${escapeHtml(hoLabel(selRoom.ho))} <small>· ${escapeHtml(String(selRoom.floor || ""))}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · ${escapeHtml(supTxt)}</small>${helpTipHtml(`<span class="vh-title">상가 호실 임대 시세 안내</span><span class="vh-row">· 선택한 호실의 면적은 건축물대장 전유부 기준</span><span class="vh-row">· 임대 시세는 인근 상가 호가 중앙값을 해당 층·면적에 적용한 참고치입니다.</span>`, "상가 호실 임대 시세 안내 보기")}</div>
     <div class="apt-room-est-grid"><div class="apt-room-est-row"><span class="are-k">층별 임대 시세</span><span class="are-v">${rentHtml}<span class="are-s">같은 층 인근 상가 임대 호가 참고치 (보증금·월세·권리금)</span></span></div></div>
-    <div class="apt-room-est-note">※ 선택한 호실의 면적은 건축물대장 전유부 기준<br>· 임대 시세는 인근 상가 호가 중앙값을 해당 층·면적에 적용한 참고치입니다.</div>
   </div>`;
 }
 function renderShopDongRoomsHtml(p) {
@@ -1184,7 +1203,7 @@ function renderShopDongRoomsHtml(p) {
     const key = shopExclCacheKey(p, dongName);
     const data = SHOP_EXCL.data[key] || ensureShopExcl(p, dongName);
     const rooms = (data && Array.isArray(data.rooms)) ? data.rooms : [];
-    const head = `<div style="margin-top:10px;"><div style="font-size: 12.5px;font-weight:800;">🏪 상가동 호실 <span style="color:var(--ink-muted);font-weight:600;">${escapeHtml(dongName)}${rooms.length ? ` · ${rooms.length}호` : ""} · 건축물대장 전유부</span></div>`;
+    const head = `<div style="margin-top:10px;"><div style="font-size: 12.5px;font-weight:800;">🏪 상가동 호실 <span style="color:var(--ink-muted);font-weight:600;">${escapeHtml(dongName)}${rooms.length ? ` · ${rooms.length}호` : ""} · 건축물대장 전유부</span>${helpTipHtml(`<span class="vh-title">상가동 호실 자료 안내</span><span class="vh-row">· ${escapeHtml((data && data.note) || "건축물대장 전유부 기준 호실별 전용·공용면적입니다.")}</span>`, "상가동 호실 자료 안내 보기")}</div>`;
     if (!rooms.length) {
       const msg = SHOP_EXCL.tried[key]
         ? (SHOP_EXCL.err[key] || "상가동 호실 정보가 없습니다.")
@@ -1215,7 +1234,7 @@ function renderShopDongRoomsHtml(p) {
         ${rs.map(r => `<div class="room-line" style="padding:3px 0;border-top:1px dashed var(--border);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span><strong>${escapeHtml(String(r.ho))}호</strong> <span style="color:var(--ink-muted);">전용 ${fmtSqm(r.exclusive_m2)}${Number(r.common_m2) > 0 ? ` · 공용 ${fmtSqm(r.common_m2)}` : ""}${Number(r.supply_m2) > 0 ? ` · 공급 ${fmtSqm(r.supply_m2)}` : ""}</span></span>${r.use ? `<span style="font-weight:700;color:var(--ink-muted);font-size: 12.5px;">${escapeHtml(r.use)}</span>` : ""}</div>`).join("")}
       </div>`;
     }).join("");
-    return `${head}${pickerHtml}${floorHtml}<div class="vi-note" style="margin-top:4px;">※ ${escapeHtml((data && data.note) || "건축물대장 전유부 기준 호실별 전용·공용면적입니다.")}</div></div>`;
+    return `${head}${pickerHtml}${floorHtml}</div>`;
   }).join("");
 }
 function renderAptShopTabHtml(p) {
@@ -1232,9 +1251,35 @@ function renderAptShopTabHtml(p) {
   const shopRoomsHtml = renderShopDongRoomsHtml(p);
   return `<div class="floor-summary"><span>🏪 단지 내 상가 <strong>연면적 ${escapeHtml(fmtArea(ac.shop_area_m2))}</strong>${shopFloors.length ? ` · 건축물대장 ${shopFloors.length}개 층` : ""}</span><span>입점 <strong>${stores.length}곳</strong></span></div>
     ${section}${shopRoomsHtml}${storeList}
-    <div class="floor-source">출처: 소상공인시장진흥공단 상가(상권)정보<br>· 건축물대장 층별현황·전유부<br>· 조회 시점에 따라 달라집니다.</div>`;
+`;
 }
 
+/* [2026.12.31.3] .49 — 1번: 건물 탭 3개 아코디언 제목 옆 ? 풍선도움말 내용 (기존 본문 출처·※ 줄을 그대로 옮김) */
+function floorStoreSourceBubble(p) {
+  const meta = (p && p.storeMeta) || {};
+  const ym = String(meta.stdrYm || "");
+  const ymText = ym.length === 6 ? ` ${ym.slice(0, 4)}.${ym.slice(4, 6)} 기준` : "";
+  const src = (p && p.buildingSource) || "국토교통부 건축HUB 건축물대장";
+  return `<span class="vh-title">층별현황 · 입점 업체 자료 출처</span>`
+    + `<span class="vh-row"><span class="vh-k">건축물대장</span> ${escapeHtml(src)}</span>`
+    + `<span class="vh-row"><span class="vh-k">상가정보</span> 소상공인시장진흥공단${escapeHtml(ymText)}</span>`
+    + `<span class="vh-row">· 갱신 시차로 실제와 다를 수 있음</span>`
+    + ((p && p.buildingSourceNote) ? `<span class="vh-row">· ${escapeHtml(p.buildingSourceNote)}</span>` : "");
+}
+function ledgerSourceBubble(p) {
+  const src = p && p.buildingSource ? p.buildingSource : "";
+  const note = p && p.buildingSourceNote ? p.buildingSourceNote : "";
+  return `<span class="vh-title">건축물 대장 요약 자료 출처 · 유의사항</span>`
+    + (src ? `<span class="vh-row"><span class="vh-k">자료 출처</span> ${escapeHtml(src)}</span>` : "")
+    + (note ? `<span class="vh-row">· ${escapeHtml(note)}</span>` : "")
+    + `<span class="vh-row">· 건축HUB 건축물대장 API에는 위반건축물 여부 항목이 없어, 지자체 공개자료 연동 전까지는 '확인 불가'로 표시합니다.</span>`;
+}
+function historySourceBubble(p) {
+  const h = (p && p.buildingHistory) || {};
+  return `<span class="vh-title">건축 이력 · 리모델링 기준</span>`
+    + `<span class="vh-row"><span class="vh-k">기준</span> ${escapeHtml(h.source || "건축HUB 건축인허가")} · 대수선·증축·개축·용도변경 이력</span>`
+    + `<span class="vh-row">· ${escapeHtml(h.note || "건축HUB 인허가·철거멸실·가설건축물 대장 기준 — 등재 지연·누락 가능. 건축물대장 열람으로 대조해 확정하세요.")}</span>`;
+}
 function renderFloorStoreHtml(p) {
   if (p.floorRows === undefined || p.stores === undefined) {
     ensureFloors(p);
@@ -1244,12 +1289,8 @@ function renderFloorStoreHtml(p) {
   const floors = p.floorRows || [];
   const stores = p.stores || [];
   const meta = p.storeMeta || {};
-  const ym = String(meta.stdrYm || "");
-  const ymText = ym.length === 6 ? ` ${ym.slice(0, 4)}.${ym.slice(4, 6)} 기준` : "";
-  const note = `<div class="floor-source">출처: ${escapeHtml(p.buildingSource || "건축물대장(국토교통부 건축HUB)")}<br>· 상가정보(소상공인시장진흥공단${ymText})<br>· 갱신 시차로 실제와 다를 수 있음<br>${escapeHtml(p.buildingSourceNote || "사직동·평산동 일대 건축물대장·상가업소 색인")}</div>`;
-
   if (!floors.length && !stores.length) {
-    return `<div style="padding:14px 8px;text-align:center;color:var(--ink-muted);font-size:13px;">건축물대장 층별현황과 상가정보가 없습니다</div>${note}`;
+    return `<div style="padding:14px 8px;text-align:center;color:var(--ink-muted);font-size:13px;">건축물대장 층별현황과 상가정보가 없습니다</div>`;
   }
 
   // 건축물대장 층별현황이 없는 필지: 상가정보만 층별로 묶어 표시 (업체 누락 없음)
@@ -1271,7 +1312,7 @@ function renderFloorStoreHtml(p) {
     });
     return `
       <div class="floor-summary"><span>건축물대장 층별현황 정보 없음 · 상가정보 <strong>${stores.length}곳</strong></span></div>
-      ${buildingFrameHtml(rows)}${note}
+      ${buildingFrameHtml(rows)}
     `;
   }
 
@@ -1333,7 +1374,7 @@ function renderFloorStoreHtml(p) {
     </div>
   ` : "";
 
-  return summary + buildingFrameHtml(rows) + extra + note;
+  return summary + buildingFrameHtml(rows) + extra;
 }
 
 function frFmtMan(v) {
@@ -1373,7 +1414,7 @@ function renderRentMarketBodyHtml(p) {
       ${cell("적정 월세", escapeHtml(mTxt), m ? `범위 월 ${m.rent_low_man}~${m.rent_high_man}만원 · ${m.n}건` : "월세 표본 없음")}
       ${cell("전세가율", escapeHtml(ratioTxt), "적정 전세 ÷ 매매 추정시세")}
     </div>
-    <div style="font-size: 12.5px;color:var(--ink-muted);line-height:1.55;margin-top:6px;word-break:keep-all;">${meta}<br>※ ${escapeHtml(rm.note || "")}</div>`;
+    <div style="font-size: 12.5px;color:var(--ink-muted);line-height:1.55;margin-top:6px;word-break:keep-all;">${meta}${rm.note ? ` ${helpTipHtml(`<span class="vh-title">적정 매매·전세·월세 시세 안내</span><span class="vh-row"><span class="vh-k">출처</span> ${escapeHtml(rm.source || "")}${rm.basisTime ? ` · 기준 ${escapeHtml(rm.basisTime)}` : ""}</span><span class="vh-row">· ${escapeHtml(rm.note)}</span>`, "적정 시세 출처·안내 보기")}` : ""}</div>`;
 }
 function renderRentMarketHtml(p) {
   const pk = p.propKind || "";
@@ -1547,14 +1588,13 @@ function renderAptRoomEstHtml(p, dongName, selRoom) {
       ? `${areaTxt} × 월 ${fmtManCommaNum(monthlyP.monthRent)}만원/평 · 보증금 ${fmtManCommaNum(monthlyP.monthDep)}만원/평`
       : `${areaTxt} × 월 ${fmtManCommaNum(monthlyP.monthRent / PYEONG_SQM)}만원/㎡ · 보증금 ${fmtManCommaNum(monthlyP.monthDep / PYEONG_SQM)}만원/㎡`;
   }
-  const head = `<div class="apt-room-est-head">📍 ${escapeHtml(dongName)} ${escapeHtml(hoLabel(selRoom.ho))} <small>· ${escapeHtml(String(selRoom.floor || ""))}${supLbl ? ` · <b>${escapeHtml(supLbl)}</b>` : ""} · 전용 ${fmtSqm(excl)}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · 1호실 기준</small></div>`;
+  const head = `<div class="apt-room-est-head">📍 ${escapeHtml(dongName)} ${escapeHtml(hoLabel(selRoom.ho))} <small>· ${escapeHtml(String(selRoom.floor || ""))}${supLbl ? ` · <b>${escapeHtml(supLbl)}</b>` : ""} · 전용 ${fmtSqm(excl)}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · 1호실 기준</small>${helpTipHtml(`<span class="vh-title">호실별 추정시세 안내</span><span class="vh-row">· 선택한 1호실의 전용면적 × ${escapeHtml(dongName || "이 건물")} 전용 ${pyMode ? "평당" : "㎡당"} 시세(보는 탭 강조)</span><span class="vh-row">· 실제 거래가·호가 아님 · 참고용</span>`, "호실별 추정시세 안내 보기")}</div>`;
   return `<div class="apt-room-est" id="aptRoomEst">${head}
     <div class="apt-room-est-grid">
       ${row("sale", "💰 매매(추정시세)", saleVal, saleSub)}
       ${row("jeonse", "🔑 전세보증금", jeonseVal, jeonseSub)}
       ${row("monthly", "🔑 월세", monthlyVal, monthlySub)}
     </div>
-    <div class="apt-room-est-note">※ 선택한 1호실의 전용면적 × ${escapeHtml(dongName || "이 건물")} 전용 ${pyMode ? "평당" : "㎡당"} 시세(보는 탭 강조)<br>· 실제 거래가·호가 아님 · 참고용</div>
   </div>`;
 }
 /* [2026.12.27.12] 전유부(호실) 자료가 없을 때 공급평형 선택 폴백 — 평형별 전용면적 × 전용 시세로 적정 시세를 보여 준다 */
@@ -1584,14 +1624,13 @@ function renderAptPyeongEstHtml(p, pt, rm, mode) {
     monthlySub = pyMode ? `${areaTxt} × 월 ${fmtManCommaNum(rentPy)}만원/평` : `${areaTxt} × 월 ${fmtManCommaNum(rentPy / PYEONG_SQM)}만원/㎡`;
   }
   const row = (k, label, valHtml, subHtml) => `<div class="apt-room-est-row${curMode === k ? " on" : ""}"><span class="are-k">${label}</span><span class="are-v">${valHtml}${subHtml ? `<span class="are-s">${subHtml}</span>` : ""}</span></div>`;
-  const head = `<div class="apt-room-est-head">🏠 ${escapeHtml(pyeongSupplyLabel(pt))} <small>· 전용 ${fmtSqm(areaM2)} · 1세대 기준</small></div>`;
+  const head = `<div class="apt-room-est-head">🏠 ${escapeHtml(pyeongSupplyLabel(pt))} <small>· 전용 ${fmtSqm(areaM2)} · 1세대 기준</small>${helpTipHtml(`<span class="vh-title">평형별 추정시세 안내</span><span class="vh-row">· 호실(전유부) 자료가 없어</span><span class="vh-row">· 공급평형별 전용면적 × 전용 시세로 계산한 참고치입니다.</span>`, "평형별 추정시세 안내 보기")}</div>`;
   return `<div class="apt-room-est" id="aptPyeongEst">${head}
     <div class="apt-room-est-grid">
       ${row("sale", "💰 매매(추정시세)", saleVal, saleSub)}
       ${row("jeonse", "🔑 전세보증금", jeonseVal, jeonseSub)}
       ${row("monthly", "🔑 월세", monthlyVal, monthlySub)}
     </div>
-    <div class="apt-room-est-note">※ 호실(전유부) 자료가 없어<br>공급평형별 전용면적 × 전용 시세로 계산한 참고치입니다.</div>
   </div>`;
 }
 function renderAptRentCrossHtml(p) {
@@ -1684,9 +1723,8 @@ function renderAptRentCrossHtml(p) {
     ${tabsHtml}
     ${pickerHtml}
     ${pyeongFallbackHtml}
-    <div class="floor-summary"><span>🏢 ${escapeHtml(dongName || "이 건물")} 호실별 단면도 <strong>${rp.rooms.length ? `${rp.rooms.length}호` : `${fls.length}개 층`}</strong></span><span>${escapeHtml(unitTxt)}</span></div>
+    <div class="floor-summary"><span>🏢 ${escapeHtml(dongName || "이 건물")} 호실별 단면도 <strong>${rp.rooms.length ? `${rp.rooms.length}호` : `${fls.length}개 층`}</strong></span><span>${escapeHtml(unitTxt)}${helpTipHtml(`<span class="vh-title">호실별 단면도 자료 출처</span><span class="vh-row"><span class="vh-k">출처</span> ${escapeHtml(prices.source || "추정시세·전·월세 실거래")}</span><span class="vh-row">· 호실 전용면적(건축물대장 전유부) × 전용 단가 = 호실별 참고 추정치입니다.</span>`, "호실별 단면도 자료 출처 보기")}</span></div>
     ${section}
-    <div class="floor-source">출처: ${escapeHtml(prices.source || "추정시세·전·월세 실거래")}<br>· 호실 전용면적(건축물대장 전유부) × 전용 단가 = 호실별 참고 추정치입니다.</div>
   </div>`;
 }
 
@@ -1841,17 +1879,11 @@ function fmtValYm(ym) {
 function renderValuationSplit(use) {
   const sp = use && use.split;
   if (!sp || !sp.ok) return "";
-  if (sp.mode === "pure_land") {
-    const unitWon = isPyeongUnit() ? sp.land_unit_py : sp.land_unit_sqm;
-    const unitTxt = unitWon > 0 ? `${unitWord()} ${Math.round(unitWon / 10000).toLocaleString()}만원` : "";
-    return `
-      <div class="val-split-box">
-        <div class="val-split-head"><span>토지 / 건물 분리 추정 <span style="font-weight:600;color:var(--ink-muted);">(참고)</span></span><span style="color:var(--accent);font-weight:700;">토지 100%</span></div>
-        <div class="val-split-sub">${escapeHtml(sp.note || "나대지 물건으로 전체가 토지 추정치입니다.")}${unitTxt ? ` · ${escapeHtml(unitTxt)}` : ""}</div>
-      </div>`;
-  }
-  const landPct = Number(sp.land_share_pct) || 0;
-  const bldPct = Number(sp.bld_share_pct) || 0;
+  /* [2026.12.31.3] .49 — 6번: 나대지(pure_land)도 건물 있을 때와 같은 구조(.val-split-bar·.val-split-grid·하단 근거 줄)로 통일 —
+     토지 100% / 건물 0% 막대 + 토지 추정가·평당가·공시지가 참고치 / 건물 0원 · 건물 없음 */
+  const isPureLand = sp.mode === "pure_land";
+  const landPct = isPureLand ? 100 : (Number(sp.land_share_pct) || 0);
+  const bldPct = isPureLand ? 0 : (Number(sp.bld_share_pct) || 0);
   const landUnitWon = isPyeongUnit() ? Number(sp.land_unit_py || 0) : Number(sp.land_unit_sqm || 0);
   const bldUnitWon = isPyeongUnit() ? Number(sp.bld_unit_py || 0) : Number(sp.bld_unit_sqm || 0);
   const landUnitTxt = landUnitWon > 0 ? `${unitWord()} ${Math.round(landUnitWon / 10000).toLocaleString()}만원` : "-";
@@ -1860,14 +1892,19 @@ function renderValuationSplit(use) {
   const unitCostRef = isPyeongUnit()
     ? `${Number(sp.bld_unit_man_py || 635).toLocaleString()}만원/평`
     : `${Number(sp.bld_unit_won_m2 || 1920997).toLocaleString()}원/㎡`;
-  const modeLabel = sp.mode === "summation" ? "적산법 (독립 합산)" : "원가법 감가 역산";
+  const modeLabel = isPureLand ? "나대지 · 토지 100%" : (sp.mode === "summation" ? "적산법 (독립 합산)" : "원가법 감가 역산");
   const landCompLine = sp.mode === "summation"
     ? `· 토지: 공시지가 합계 약 ${escapeHtml(fmtEokShort(sp.jiga_total))} × 순수 토지 배수 ${Number(sp.land_jiga_ratio || 0).toFixed(2)}배 (비교사례 ${Number(sp.land_comp_count || 0)}건 건물가 제외 중앙값 · 범위 ${Number(sp.land_ratio_low || 0).toFixed(2)}~${Number(sp.land_ratio_high || 0).toFixed(2)}배)<br>`
     : `· 공시지가 합계(참고): 약 ${escapeHtml(fmtEokShort(sp.jiga_total))}<br>`;
+  const bldAmtTxt = isPureLand ? "0원" : `약 ${escapeHtml(fmtEokShort(sp.bld_est))}`;
+  const bldSubTxt = isPureLand ? "건물 없음" : `${escapeHtml(bldUnitTxt)} · 잔가 ${Number(sp.bld_remain_pct || 0).toFixed(1)}%`;
+  const pureLandFoot = isPureLand
+    ? `<div class="val-split-sub" style="margin-top:5px;">${escapeHtml(sp.note || "나대지(토지) 물건으로 총 추정시세 전체가 토지 추정치입니다.")}${Number(sp.jiga_total) > 0 ? ` · 공시지가 합계(참고) 약 ${escapeHtml(fmtEokShort(sp.jiga_total))}` : ""}</div>`
+    : "";
   return `
     <div class="val-split-box">
       <div class="val-split-head">
-        <span>토지 / 건물 분리 추정 <span style="font-weight:600;color:var(--ink-muted);">(참고용)</span></span>
+        <span>토지 / 건물 분리 추정 <span style="font-weight:600;color:var(--ink-muted);">(참고용)</span>${sp.bld_cost_split ? helpTipHtml(`<span class="vh-title">층별 용도 면적 분리 적용</span><span class="vh-row">· 상가 ${escapeHtml(fmtArea(sp.bld_cost_split.commercial_area_m2))} × ${Number(sp.bld_cost_split.commercial_unit_man_py || 635).toLocaleString()}만원/평</span><span class="vh-row">· 주택 ${escapeHtml(fmtArea(sp.bld_cost_split.residential_area_m2))} × ${Number(sp.bld_cost_split.residential_unit_man_py || 687.6).toLocaleString()}만원/평</span>`, "층별 용도 면적 분리 안내 보기") : ""}</span>
         <span style="font-size: 12.5px;color:var(--ink-muted);font-weight:600;">${escapeHtml(modeLabel)}</span>
       </div>
       <div class="val-split-bar" aria-hidden="true">
@@ -1882,12 +1919,12 @@ function renderValuationSplit(use) {
         </div>
         <div class="val-split-item">
           <div class="val-split-lbl"><span><span class="val-split-dot" style="background:var(--amber);"></span>건물 추정</span><span>${bldPct.toFixed(1)}%</span></div>
-          <div class="val-split-amt">약 ${escapeHtml(fmtEokShort(sp.bld_est))}</div>
-          <div class="val-split-sub">${escapeHtml(bldUnitTxt)} · 잔가 ${Number(sp.bld_remain_pct || 0).toFixed(1)}%</div>
+          <div class="val-split-amt">${bldAmtTxt}</div>
+          <div class="val-split-sub">${bldSubTxt}</div>
         </div>
       </div>
+      ${pureLandFoot}
       ${sp.bld_exceeds_total ? `<div class="val-split-sub" style="color:var(--red);font-weight:700;margin-top:5px;">⚠ ${escapeHtml(sp.note)}</div>` : ""}
-      ${sp.bld_cost_split ? `<div class="val-split-sub" style="margin-top:5px;">※ 층별 용도 면적 분리 적용 — 상가 ${escapeHtml(fmtArea(sp.bld_cost_split.commercial_area_m2))} × ${Number(sp.bld_cost_split.commercial_unit_man_py || 635).toLocaleString()}만원/평 + 주택 ${escapeHtml(fmtArea(sp.bld_cost_split.residential_area_m2))} × ${Number(sp.bld_cost_split.residential_unit_man_py || 687.6).toLocaleString()}만원/평</div>` : ""}
       ${Number(sp.bld_age_years || 0) >= 30 ? `<div class="val-old-badge"><div>⚠ 노후 건물 ${Number(sp.bld_age_years)}년${sp.bld_approval_year ? ` (${sp.bld_approval_year}년 사용승인)` : ""}</div><div>· ${escapeHtml(sp.bld_remain_rule || "노후(30년+) 지수감가 (반감기 25년 · 최소 5%)")} 적용</div><div>· 건물 상태·리모델링에 따라 실제 가치 차이가 클 수 있어요</div></div>` : ""}
     </div>`;
 }
@@ -2115,7 +2152,7 @@ function renderValuationHero(p) {
       }).join("")}</tbody>
     </table>
     ${missTxt ? `<div class="vi-note" id="pyeongMissingNote" style="margin-top:4px;color:var(--amber-ink);">표본 없음: ${escapeHtml(missTxt)}</div>` : ""}
-    <div class="vi-note" style="margin-top:4px;">※ 기간 = 해당 평형 실거래 전체 기간<br>· 표본 = 비교사례(추정시세에 반영된 최근 거래) 건수</div>` : "";
+    <div class="vi-note" style="margin-top:4px;">기간·표본 기준 ${helpTipHtml(`<span class="vh-title">평형별 표 — 기간 · 표본</span><span class="vh-row">· 기간 = 해당 평형 실거래 전체 기간</span><span class="vh-row">· 표본 = 비교사례(추정시세에 반영된 최근 거래) 건수</span>`, "기간·표본 기준 보기")}</div>` : "";
   // [2026.12.28.3] 메인 추정시세 카드 초깔끔화 — 단일 추정시세 숫자 + ! 버튼만.
   //   범위(신뢰구간) · 계산 방식(적산법 등) · 경고 배지/사유는 모두 `산정 기준`(!) 팝업 안에서 상세히 보여 준다.
   // [2026.12.28.8] 토지/건물 비율 막대(renderValuationSplit)는 .val-hero-sub 바로 아래에 복구한다(범위·경고 박스는 넣지 않음).
@@ -2241,7 +2278,7 @@ function repPriceCardHtml(p) {
     <div class="rep-sub">${escapeHtml(subParts.join(" · "))}${unitWarn ? ` <span class="rep-tag" title="건물 일부(호실·지분) 거래라 필지 전체 추정시세와 직접 비교할 수 없습니다">호실·지분 거래</span>` : ""}${isWholeTrade ? ` <span class="rep-tag whole" title="건물 전체(통매매) 또는 추정시세(호실·1세대)와 맞지 않는 거래라 비교하지 않았습니다">${escapeHtml(picked.badge)}</span>` : ""}${it.prevBuilding ? ` <span class="prev-bldg-badge">참고 · 이전 건물</span>` : ""}</div>
     ${cmp ? `<div class="rep-compare" id="repCompareLine">${escapeHtml(cmp.text)}${cmp.areaDiff ? ` <span class="rep-compare-note">면적 상이(참고)</span>` : ""}</div>` : ""}
     <div class="rep-foot">
-      <span class="rep-src">${escapeHtml(it.source ? `출처 ${it.source}` : "")}</span>
+      <span class="rep-src">${it.source ? helpTipHtml(`<span class="vh-title">최근 실거래 자료 출처</span><span class="vh-row">${escapeHtml(it.source)}</span>`, "최근 실거래 자료 출처 보기") : ""}</span>
       <button type="button" class="rep-deals-link" data-open-deals="1">실거래 탭 보기 →</button>
     </div>
   </div>`;
@@ -2725,13 +2762,13 @@ function renderBuildingHistoryCard(p) {
   if (!h.ok) return `<div id="bldHistoryCard"><div class="lp-note">건축 인허가 이력을 불러오지 못했습니다.<br>잠시 후 다시 조회해 주세요.</div></div>`;
   const ev = Array.isArray(h.events) ? h.events : [];
   const rows = ev.map(e => `<div style="display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size: 12.5px;line-height:1.5;word-break:keep-all;"><span style="font-weight:800;color:var(--accent);flex-shrink:0;">${escapeHtml(e.date || "")}</span><div style="min-width:0;"><span style="font-weight:800;">${escapeHtml(e.kind || "")}${e.gubun ? ` · ${escapeHtml(e.gubun)}` : ""}</span>${e.use ? ` <span style="color:var(--ink-muted);">${escapeHtml(e.use)}</span>` : ""}${e.area_text ? ` · ${escapeHtml(e.area_text)}` : ""}${e.name ? ` — ${escapeHtml(e.name)}` : ""}${e.progress ? `<div style="font-size: 12.5px;color:var(--ink-muted);">${escapeHtml(e.progress)}</div>` : ""}</div></div>`).join("");
-  return `<div id="bldHistoryCard"><div class="lp-note" style="margin-top:0;">${escapeHtml(h.source || "건축HUB 건축인허가")} 기준 · 대수선·증축·개축·용도변경 이력</div>${rows || (!h.note ? `<div class="lp-note" style="margin-top:6px;">건축HUB 건축인허가 대장에서 이 필지의 인허가 이력을 찾지 못했습니다<br>(등재 누락 가능).</div>` : "")}${h.note ? `<div class="lp-note">${escapeHtml(h.note)}</div>` : ""}</div>`;
+  return `<div id="bldHistoryCard">${rows || `<div class="lp-note" style="margin-top:0;">조회된 이력 없음</div>`}</div>`;
 }
 function buildingHistoryAccTitle(p) {
   const h = p && p.buildingHistory;
   if (!h) return "";
   const badge = (h.ok && h.remodel) ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">🏗 ${escapeHtml(h.badge || "리모델링 이력")}</span>` : "";
-  return `건축 이력 · 리모델링${badge}`;
+  return `건축 이력 · 리모델링${badge}${h.ok ? helpTipHtml(historySourceBubble(p), "건축 이력 기준·등재 누락 안내 보기") : ""}`;
 }
 
 function syncExternalMapLinks(p) {
@@ -3499,9 +3536,8 @@ function renderSidebar() {
         <div class="land-acc-body">
           <div class="kv-grid">
             <div><div class="kv-label">개별공시지가${p.officialYm ? ` (${escapeHtml(p.officialYm)})` : ""}</div><div class="kv-val">${fmtOfficial(p.officialPrice, p.officialWon)}</div></div>
-            <div><div class="kv-label">공시지가 기준 땅값 <small>대지면적 × ㎡당 공시지가</small></div><div class="kv-val">${escapeHtml(jigaTotalTxt)}</div></div>
+            <div><div class="kv-label">공시지가 기준 땅값 <small>대지면적 × ㎡당 공시지가</small>${isUnitHouseLand ? helpTipHtml(`<span class="vh-title">공시지가 기준 땅값 안내</span><span class="vh-row">· ${escapeHtml(p.propKind || "")}은(는) 전용면적 실거래로 매매가를 추정합니다.</span><span class="vh-row">· 위 금액은 대지 전체 땅값 참고치입니다.</span>`, "공시지가 기준 땅값 안내 보기") : ""}</div><div class="kv-val">${escapeHtml(jigaTotalTxt)}</div></div>
           </div>
-          ${isUnitHouseLand ? `<div class="lp-note" style="margin-top:6px;">※ ${escapeHtml(p.propKind || "")}은(는) 전용면적 실거래로 매매가를 추정합니다.<br>위 금액은 대지 전체 땅값 참고치입니다.</div>` : ""}
           <div class="jiga-chart-head">
             <h3>연도별 공시지가</h3>
             ${(p.trend && p.trend.length) ? `<div class="jiga-chart-readout"><span class="jcr-year" id="jigaReadoutYear">${escapeHtml((p.trendLabels && p.trendLabels.length === p.trend.length ? p.trendLabels[p.trend.length - 1] : "2026"))}년</span><span class="jcr-val" id="jigaReadoutVal">${escapeHtml(fmtJigaTick(p.trend[p.trend.length - 1]))}</span></div>` : ""}
@@ -3514,7 +3550,7 @@ function renderSidebar() {
         <div class="land-acc-body">
           ${renderLandPlanSection(p)}
           <div class="land-acc-act">
-            <span class="lp-note" style="margin:0;">행위제한(건축 가능 시설)은 행위제한 탭에서 자세히 확인할 수 있습니다.</span>
+            <span class="lp-note" style="margin:0;">행위제한 안내 ${helpTipHtml(`<span class="vh-title">행위제한 안내</span><span class="vh-row">· 행위제한(건축 가능 시설)은 행위제한 탭에서 자세히 확인할 수 있습니다.</span>`, "행위제한 안내 보기")}</span>
             <button type="button" class="ord-link ext-link-btn" id="landOpenActTab" style="min-height:30px;">행위제한 보기 →</button>
           </div>
         </div>
@@ -3567,16 +3603,16 @@ function renderSidebar() {
         `<button type="button" class="bld-dong-nav" id="bldDongNext" aria-label="다음 동" title="다음 동" style="display:none;" disabled>${chevR}</button>` +
         `</div>`;
       floorAccHtml = bldgAccWrap(p, "floors",
-        `동별 현황 · 층별 단면도 ${cur === "__shop__" ? "· 🏪 상가" : `· ${escapeHtml(cur)}`}`,
+        `동별 현황 · 층별 단면도 ${cur === "__shop__" ? "· 🏪 상가" : `· ${escapeHtml(cur)}`}${cur === "__shop__" ? helpTipHtml(aptShopSourceBubble(p), "단지 내 상가 자료 출처 보기") : helpTipHtml(dongFloorSourceBubble(p, cur), "동별 현황 자료 출처 보기")}`,
         `<div id="floorStoreCard">${tabsHtml}\n        ${cur === "__shop__" ? renderAptShopTabHtml(p) : renderDongFloorsHtml(p, cur)}</div>`);
     } else if (isCoHouse) {
       const ep = p.exclusiveParts || null;
       floorAccHtml = bldgAccWrap(p, "floors",
-        `층별 현황 · 호실별 시세${(ep && ep.room_count) ? ` <span style="font-weight:700;color:var(--accent);">${ep.room_count}호</span>` : ""}${(ac && ac.available) ? ` <span class="val-badge" style="margin-left:4px;">🏪 상가 연면적 ${fmtArea(ac.shop_area_m2)}</span>` : ""}`,
+        `층별 현황 · 호실별 시세${(ep && ep.room_count) ? ` <span style="font-weight:700;color:var(--accent);">${ep.room_count}호</span>` : ""}${(ac && ac.available) ? ` <span class="val-badge" style="margin-left:4px;">🏪 상가 연면적 ${fmtArea(ac.shop_area_m2)}</span>` : ""}${helpTipHtml(cohousingFloorSourceBubble(p), "호실별 시세 자료 출처 보기")}`,
         `<div id="floorStoreCard">${renderCoHouseFloorsHtml(p)}</div>`);
-      if (p.stores && p.stores.length) storesAccHtml = bldgAccWrap(p, "stores", legacyStoreTitle, legacyStoreBody);
+      if (p.stores && p.stores.length) storesAccHtml = bldgAccWrap(p, "stores", legacyStoreTitle + helpTipHtml(floorStoreSourceBubble(p), "층별현황·입점 업체 자료 출처 보기"), legacyStoreBody);
     } else {
-      floorAccHtml = bldgAccWrap(p, "floors", legacyStoreTitle, legacyStoreBody);
+      floorAccHtml = bldgAccWrap(p, "floors", legacyStoreTitle + helpTipHtml(floorStoreSourceBubble(p), "층별현황·입점 업체 자료 출처 보기"), legacyStoreBody);
     }
     /* [2026.12.27.1] 건물 탭 배치 순서 전 유형 통일: 건물 현황(동·층·호실) → 적정 시세(매매·전세·월세) → 등기부등본 */
     const showRentCross = isCoHouse && appState.bldDong !== "__shop__";
@@ -3592,8 +3628,6 @@ function renderSidebar() {
           <div style="grid-column:1 / -1;"><div class="kv-label">위반건축물 여부</div><div class="kv-val">${renderViolationBadge(p)}</div></div>
           <div style="grid-column:1 / -1;"><div class="kv-label">건축 이력 · 리모델링</div><div class="kv-val">${renderRemodelBadge(p)}</div></div>
         </div>
-        ${p.buildingSource ? `<div class="lp-note" style="margin-top:6px;"><strong style="color:var(--ink);">자료 출처</strong> ${escapeHtml(p.buildingSource)}${p.buildingSourceNote ? `<br>· ${escapeHtml(p.buildingSourceNote)}` : ""}</div>` : ""}
-        <div style="font-size: 12.5px;color:var(--ink-muted);line-height:1.5;margin-top:6px;word-break:keep-all;">※ 건축HUB 건축물대장 API에는 위반건축물 여부 항목이 없어,<br>지자체 공개자료 연동 전까지는 '확인 불가'로 표시합니다.</div>
         ${ledgerActionsHtml("building", p)}`;
     const floorRentAccHtml = (!isCoHouse && p.propKind !== "토지" && !isUnknownKindParcel(p) && p.floorRent && !isVacantLandParcel(p))
       ? bldgAccWrap(p, "floorRent", `층별 적정 보증금·월세·권리금 추정 <span class="val-badge" style="margin-left:4px;">실시간 호가</span>`,
@@ -3607,7 +3641,7 @@ function renderSidebar() {
       ? `<div class="lp-note" id="bldgNoBuildingReg"><b>건물이 없는 토지(나대지)입니다.</b><br>등기부등본은 토지 탭에서 확인하세요.<div style="margin-top:8px;"><button type="button" class="ord-link" data-bldg-to-land="1">토지 탭으로 →</button></div></div>`
       : registryQuickBarHtml(p);
     body.innerHTML = `
-      ${bldgAccWrap(p, "ledger", `건축물 대장 요약${shopHouseBadgeHtml(p)}`, bldgLedgerBodyHtml)}
+      ${bldgAccWrap(p, "ledger", `건축물 대장 요약${shopHouseBadgeHtml(p)}${helpTipHtml(ledgerSourceBubble(p), "건축물 대장 요약 자료 출처·유의사항 보기")}`, bldgLedgerBodyHtml)}
       ${bldgAccWrap(p, "history", buildingHistoryAccTitle(p), renderBuildingHistoryCard(p))}
       ${floorAccHtml}
       ${storesAccHtml}
@@ -3892,15 +3926,12 @@ function renderSidebar() {
             <span style="font-size: 12.5px;color:var(--ink-muted);line-height:1.5;">${aptView === "shop" ? (tradeExactBase.length ? escapeHtml((shopDirectMeta && shopDirectMeta.label) || "") : "") : escapeHtml(metaLine)}</span>
           </div>
           ${tradeFilterBase.length ? typeFilterHtml(tradeFilterBase, dtOfTrade) : ""}
-          <div style="font-size: 12.5px;font-weight:800;color:var(--ink);">${escapeHtml(tradeHeadTxt)} <span style="color:var(--accent);">${tradeExactBase.length}건</span>${appState.dealsTypeFilter !== "전체" && tradeExactBase.length ? ` <span style="color:var(--ink-muted);font-weight:600;">· ${escapeHtml(appState.dealsTypeFilter)} ${exactShown.length}건</span>` : ""}</div>
+          <div style="font-size: 12.5px;font-weight:800;color:var(--ink);">${escapeHtml(tradeHeadTxt)} <span style="color:var(--accent);">${tradeExactBase.length}건</span>${appState.dealsTypeFilter !== "전체" && tradeExactBase.length ? ` <span style="color:var(--ink-muted);font-weight:600;">· ${escapeHtml(appState.dealsTypeFilter)} ${exactShown.length}건</span>` : ""}${tradeNote ? helpTipHtml(`<span class="vh-title">실거래 자료 출처</span><span class="vh-row">${tradeNote}</span>`, "실거래 자료 출처 보기") : ""}</div>
           ${tradeExactBase.length ? (exactShown.length ? exactShown.map((it, i) => tradeCard(it, i, false)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 거래가 없습니다.</div>`) : `
             <div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">
               ${escapeHtml((aptView === "shop") ? ((shopDirectMeta && shopDirectMeta.empty_note) || "이 필지의 상가 실거래 내역이 없습니다.") : ((meta && meta.empty_note) || "이 필지의 실거래 내역이 없습니다."))}
             </div>
           `}
-          ${tradeNote ? `<div style="margin-top:8px;font-size: 12.5px;color:var(--ink-muted);line-height:1.6;">
-            ${tradeNote}
-          </div>` : ""}
         </div>
       `;
     } else {
@@ -3929,7 +3960,7 @@ function renderSidebar() {
         subHtml = `
           <div class="info-card" style="padding:10px 12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-              <div style="font-size: 12.5px;font-weight:800;color:var(--ink);line-height:1.5;">🏪 단지 내 상가</div>
+              <div style="font-size: 12.5px;font-weight:800;color:var(--ink);line-height:1.5;">🏪 단지 내 상가${helpTipHtml(`<span class="vh-title">단지 내 상가 · 매물 자료 출처</span><span class="vh-row">· 출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황 · 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.</span><span class="vh-row">· 직방 상가 매물의 면적은 직방 원본에 전용·공급(계약) 구분이 없어 ‘면적’으로 표시합니다.</span>`, "단지 내 상가·매물 자료 출처 보기")}</div>
             </div>
             ${shopFloors.length ? `<div style="margin-top:6px;font-size: 12.5px;color:var(--ink);line-height:1.6;"><b>단지 내 상가 연면적</b> <span style="color:var(--ink-muted);font-weight:600;">· 건축물대장 층별현황 — 총 ${escapeHtml(fmtArea(aptCom.shop_area_m2))}</span>${shopFloors.map(f => `<div style="color:var(--ink-muted);">· ${escapeHtml(String(f.floor))} ${escapeHtml(f.use || "")} <span style="font-weight:600;">층 면적 ${escapeHtml(fmtArea(f.area))}</span></div>`).join("")}</div>` : ""}
             ${stores.length ? `<div style="margin-top:8px;"><div style="font-size: 12.5px;font-weight:800;color:var(--ink);">입점 업체 <span style="color:var(--ink-muted);font-weight:600;">${stores.length}곳 · 소상공인 상가정보</span></div>${stores.map(s => `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size: 12.5px;"><span style="font-weight:700;color:var(--ink);word-break:keep-all;">${escapeHtml(s.name)}</span><span style="color:var(--ink-muted);flex-shrink:0;">${escapeHtml([s.category, s.floor ? `${s.floor}층` : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>` : ""}
@@ -3939,7 +3970,6 @@ function renderSidebar() {
             <div style="font-size: 12.5px;color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(smeta.note || "")}${smeta.total ? ` · 총 ${smeta.total}건 중 ${viewListings.length}건 표시` : ""}</div>
             ${viewListings.length ? typeFilterHtml(viewListings, dtOfListing) : ""}
             ${shown.length ? shown.map((it, i) => listingCard(it, i, true)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.7;">${viewListings.length ? `${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.` : escapeHtml(smeta.note || "등록된 상가 매물이 없습니다.")}</div>`}
-            <div style="margin-top:8px;font-size: 12.5px;color:var(--ink-muted);line-height:1.6;">※ 출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황 · 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.<br>※ 직방 상가 매물의 면적은 직방 원본에 전용·공급(계약) 구분이 없어 ‘면적’으로 표시합니다.</div>
           </div>`;
       } else {
         const listingMeta = p.listingMeta || null;
@@ -3950,13 +3980,12 @@ function renderSidebar() {
           <div class="info-card" style="padding:10px 12px;">
             ${listingItems.length ? `
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                <div style="font-size: 12.5px;font-weight:800;color:var(--ink);line-height:1.5;">${escapeHtml((listingMeta && listingMeta.label) || "매물")}</div>
+                <div style="font-size: 12.5px;font-weight:800;color:var(--ink);line-height:1.5;">${escapeHtml((listingMeta && listingMeta.label) || "매물")}${helpTipHtml(`<span class="vh-title">매물 자료 출처</span><span class="vh-row">· 출처: 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.</span>${(shown.some(x => String((x && x.kind) || "") === "상가 매물" || (x && x.badge) === "상가")) ? `<span class="vh-row">· 직방 상가 매물의 면적은 직방 원본에 전용·공급(계약) 구분이 없어 ‘면적’으로 표시합니다.</span>` : ""}`, "매물 자료 출처 보기")}</div>
               </div>
               <div style="font-size: 12.5px;color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(listingNote)}${listingTotalSuffix}${lCounts ? ` · 매매 ${Number(lCounts["매매"] || 0)} · 전세 ${Number(lCounts["전세"] || 0)} · 월세 ${Number(lCounts["월세"] || 0)}` : ""}</div>
               ${typeFilterHtml(listingItems, dtOfListing)}
               ${dongHtml}
               ${shown.length ? shown.map((it, i) => listingCard(it, i, true)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.${appState.listingDong !== "전체" ? ` (${escapeHtml(appState.listingDong)})` : ""}</div>`}
-              <div style="margin-top:8px;font-size: 12.5px;color:var(--ink-muted);line-height:1.6;">※ 출처: 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.${(shown.some(x => String((x && x.kind) || "") === "상가 매물" || (x && x.badge) === "상가")) ? "<br>※ 직방 상가 매물의 면적은 직방 원본에 전용·공급(계약) 구분이 없어<br>‘면적’으로 표시합니다." : ""}</div>
             ` : `
               <div style="padding:16px 6px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.7;">
                 ${escapeHtml(listingNote)}
@@ -4057,9 +4086,8 @@ function renderSidebar() {
         ${simSwitchHtml ? `<div class="deal-sticky-head" id="dealStickyHead">${simSwitchHtml}</div>` : ""}
         <div class="info-card" style="padding:10px 12px;">
           <div style="font-size: 12.5px;color:var(--ink-muted);line-height:1.5;margin-bottom:4px;">${escapeHtml((shopTrMeta && shopTrMeta.label) || "단지 인근 상가 실거래 참고 (반경 500m)")}</div>
-          <div style="font-size: 12.5px;font-weight:800;color:var(--ink);">단지 인근 상가 실거래 <span style="color:var(--accent);">${shopShown.length}건</span></div>
+          <div style="font-size: 12.5px;font-weight:800;color:var(--ink);">단지 인근 상가 실거래 <span style="color:var(--accent);">${shopShown.length}건</span>${(shopShown.length && shopTrMeta && (shopTrMeta.note || shopTrMeta.source)) ? helpTipHtml(`<span class="vh-title">단지 인근 상가 실거래 자료 출처</span><span class="vh-row">· ${escapeHtml(shopTrMeta.note || "")}</span><span class="vh-row"><span class="vh-k">출처</span> ${escapeHtml(shopTrMeta.source || "핀테이트 · 국토교통부 상업·업무 실거래")}</span>`, "상가 실거래 자료 출처 보기") : ""}</div>
           ${shopShown.length ? shopCards : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml((shopTrMeta && shopTrMeta.note) || "반경 500m 안에 확인된 상가 실거래가 없습니다.")}</div>`}
-          ${(shopShown.length && shopTrMeta && (shopTrMeta.note || shopTrMeta.source)) ? `<div style="margin-top:8px;font-size: 12.5px;color:var(--ink-muted);line-height:1.6;">※ ${escapeHtml(shopTrMeta.note || "")} 출처: ${escapeHtml(shopTrMeta.source || "핀테이트 · 국토교통부 상업·업무 실거래")}</div>` : ""}
         </div>`;
       body.querySelectorAll("[data-aptview]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -4246,6 +4274,12 @@ function escapeHtml(s) {
     .replace(/'/g, "&#39;");
 }
 
+/* [2026.12.31.3] .49 — 1번: 화면 본문의 출처·※·설명 줄을 ? 풍선도움말(📌 핀 고정)로 옮기기 위한 공용 헬퍼.
+   initBibiHelpTip 이 .val-help > .val-help-bubble 내용을 #bibiHelpTipBox 로 띄운다. */
+function helpTipHtml(innerHtml, aria) {
+  return `<span class="val-help"><button type="button" class="val-help-btn" aria-label="${escapeHtml(aria || "자료 출처·안내 보기")}" aria-expanded="false">?</button><span class="val-help-bubble">${innerHtml}</span></span>`;
+}
+
 const LAND_ACT = { cache: {}, loading: {}, error: {} };
 const ACT_STATUS_LABEL = { allowed: "가능", blocked: "불가", conditional: "조건부" };
 /* [2026.12.28.7] 행위제한 콤팩트 칩 앞 글자 — O 가능(초록) · △ 조건부(노랑) · X 불가(빨강) */
@@ -4369,14 +4403,12 @@ function renderBuildFeasibilityHtml(p, d) {
       : fmtAreaFrom(b.max_gfa_m2, b.max_gfa_pyeong);
     const parkingHtml = (pk && near) ? `
       <div class="lp-block">
-        <div class="lp-block-title">예상 법정 주차대수 <span class="lp-src">주차장법 시행령 제6조·별표1 · 시행 ${fmtYmd(rule.effective_date)}</span></div>
+        <div class="lp-block-title">예상 법정 주차대수 <span class="lp-src">주차장법 시행령 제6조·별표1 · 시행 ${fmtYmd(rule.effective_date)}</span>${helpTipHtml(`<span class="vh-title">예상 법정 주차대수 안내</span><span class="vh-row">· ※ 용도(근린생활시설·업무시설·단독·다가구·공동주택 등)와 지자체 조례에 따라 달라집니다.</span><span class="vh-row">· 지자체 주차장 조례 별표의 설치기준 본문은 위 법제처 원문 페이지에서 확인하세요.</span>${rule.local_note ? `<span class="vh-row">· ${escapeHtml(rule.local_note)}</span>` : ""}`, "주차대수 안내 보기")}</div>
         <div style="font-size:15px;font-weight:800;color:var(--ink);">근린생활시설(제1·2종) 약 ${near.count}대</div>
         <div class="lp-note">최대 지상 연면적 ${fmtAreaFrom(b.max_gfa_m2, b.max_gfa_pyeong)} ÷ ${fmtArea(near.divisor_m2)}/대 = ${near.raw.toFixed(2)}대 → ${escapeHtml(rule.rounding || "소수점 0.5 이상 올림")}</div>
         ${others.length ? `<div class="lp-note">다른 용도: ${others.join(" · ")}</div>` : ""}
-        <div class="lp-note">${escapeHtml(rule.local_note || "")}</div>
         ${rule.url ? `<div class="lp-note"><button type="button" class="ord-link ext-link-btn" data-ext-url="${escapeHtml(rule.url)}" data-ext-label="주차장법 시행령 별표1 원문" style="min-height:30px;">주차장법 시행령 별표1 원문 ↗</button></div>` : ""}
         ${localOrds.length ? `<div class="lp-note">${localOrds.map(o => `<button type="button" class="ord-link ext-link-btn" data-ext-url="${escapeHtml(o.url)}" data-ext-label="${escapeHtml(o.law_name)}" style="min-height:30px;margin:4px 4px 0 0;white-space:normal;text-align:left;">${escapeHtml(o.law_name)}${o.effective_date ? ` (시행 ${fmtYmd(o.effective_date)})` : ""} ↗</button>`).join("")}<br>지자체 주차장 조례 별표의 설치기준 본문은<br>위 법제처 원문 페이지에서 확인하세요.</div>` : ""}
-        <div class="lp-note">※ 용도(근린생활시설·업무시설·단독·다가구·공동주택 등)와<br>지자체 조례에 따라 달라집니다.</div>
       </div>` : `
       <div class="lp-block">
         <div class="lp-block-title">예상 법정 주차대수</div>
@@ -4385,29 +4417,26 @@ function renderBuildFeasibilityHtml(p, d) {
       </div>`;
     const costHtml = bc.total_low_man ? `
       <div class="lp-block">
-        <div class="lp-block-title">현재 ${unitWord()} 건축비 <span class="lp-src">근린생활시설 · RC조 · ${escapeHtml(bc.as_of || "")}</span></div>
+        <div class="lp-block-title">현재 ${unitWord()} 건축비 <span class="lp-src">근린생활시설 · RC조 · ${escapeHtml(bc.as_of || "")}</span>${helpTipHtml(`<span class="vh-title">건축비 단가 출처 · 안내</span><span class="vh-row"><span class="vh-k">공식 단가표</span> ${escapeHtml(official.label || "")}${officialTxt ? ` — ${officialTxt}` : ""}${official.note ? ` (${escapeHtml(official.note)})` : ""}</span>${bc.note ? `<span class="vh-row">· ${escapeHtml(bc.note)}</span>` : ""}`, "건축비 단가 출처·안내 보기")}</div>
         <div style="font-size:15px;font-weight:800;color:var(--ink);">${costLow}~${costHigh}${costUnit}</div>
-        <div class="lp-note">공식 단가표: ${escapeHtml(official.label || "")}${officialTxt ? ` — ${officialTxt}` : ""}${official.note ? ` (${escapeHtml(official.note)})` : ""}</div>
         <div class="lp-block-title" style="margin-top:10px;">예상 지상 건축비 <span class="lp-src">최대 지상 연면적 ${gfaCostTxt} × ${costLow}~${costHigh}${costUnit}</span></div>
         <div style="font-size:15px;font-weight:800;color:var(--ink);">약 ${fmtKoreanWonMan(bc.total_low_man)} ~ ${fmtKoreanWonMan(bc.total_high_man)}</div>
-        <div class="lp-note">※ ${escapeHtml(bc.note || "")}</div>
         ${sources.length ? `<ul class="lp-src-list">${sources.map(s => `<li><button type="button" class="ext-link-btn" data-ext-url="${escapeHtml(s.url)}" data-ext-label="${escapeHtml(s.name)}" style="color:var(--accent);text-decoration:underline;">${escapeHtml(s.name)}</button></li>`).join("")}</ul>` : ""}
       </div>` : "";
     const ry = b.rent_yield || null;
     const ryHtml = (ry && ry.available) ? `
       <div class="lp-block" id="landRentYield">
-        <div class="lp-block-title">예상 임대수익 · 수익률 <span class="lp-src">${escapeHtml(ry.basis || ry.market || "")}</span></div>
+        <div class="lp-block-title">예상 임대수익 · 수익률 <span class="lp-src">${escapeHtml(ry.basis || ry.market || "")}</span>${ry.note ? helpTipHtml(`<span class="vh-title">예상 임대수익 · 수익률 안내</span><span class="vh-row">· ${escapeHtml(ry.note)}</span>`, "임대수익 안내 보기") : ""}</div>
         <div class="kv-grid">
           <div><div class="kv-label">월 임대수익 <small>최대 연면적 ${Number(ry.gfa_pyeong).toLocaleString()}평 × 월 ${ry.unit_rent_man_py}만원/평</small></div><div class="kv-val" style="color:var(--accent);">약 ${Number(ry.est_monthly_man).toLocaleString()}만원</div></div>
           <div><div class="kv-label">연 임대수익</div><div class="kv-val">약 ${fmtKoreanWonMan(ry.est_annual_man)}</div></div>
           <div><div class="kv-label">수익률 <small>연 임대수익 ÷ 예상 건축비 중간값 ${ry.cost_mid_man ? fmtKoreanWonMan(ry.cost_mid_man) : "-"}</small></div><div class="kv-val" style="color:var(--accent);">${ry.yield_pct !== null && ry.yield_pct !== undefined ? `${ry.yield_pct}%` : "-"}</div></div>
           <div><div class="kv-label">평당 평균 보증금 <small>${escapeHtml(ry.market || "")}</small></div><div class="kv-val">${ry.unit_deposit_man_py ? `${ry.unit_deposit_man_py}만원/평` : "-"}</div></div>
         </div>
-        <div class="lp-note">※ ${escapeHtml(ry.note || "")}</div>
       </div>` : (ry && ry.note ? `<div class="lp-note">${escapeHtml(ry.note)}</div>` : "");
     return `
       <div class="info-card" id="landBuildCard" style="margin-top:10px;">
-        <h3>신축 가능 규모 · 예상 건축비 <span class="val-badge" style="margin-left:4px;">참고</span></h3>
+        <h3>신축 가능 규모 · 예상 건축비 <span class="val-badge" style="margin-left:4px;">참고</span>${helpTipHtml(`<span class="vh-title">신축 가능 규모 안내</span>${b.est_floor_down !== null && b.est_floor_down !== undefined ? `<span class="vh-row">· 내림 ${b.est_floor_down}층 · 반올림 ${b.est_floor_round}층</span>` : ""}${b.floor_caveat ? `<span class="vh-row">· ${escapeHtml(b.floor_caveat)}</span>` : ""}${p.propKind === "아파트" ? `<span class="vh-row">· ※ 아파트 단지 필지의 신축 규모는 재건축·정비계획·지구단위계획 등 별도 기준에 따라 달라집니다.</span>` : ""}`, "신축 가능 규모 안내 보기")}</h3>
         ${lim.fallback ? `<div class="lp-warn" style="margin-bottom:8px;">${escapeHtml(lim.fallback_note || "※ 토지이음 장애로 법령 기준 참고 상한 표시 (지자체 조례 별도 확인)")}</div>` : ""}
         <div class="kv-grid">
           <div><div class="kv-label">대지면적</div><div class="kv-val">${fmtAreaFrom(b.land_area_m2, b.land_area_pyeong)}</div></div>
@@ -4415,8 +4444,6 @@ function renderBuildFeasibilityHtml(p, d) {
           <div><div class="kv-label">최대 지상 연면적 <small>대지면적 × 용적률 ${b.far_pct}%</small></div><div class="kv-val" style="color:var(--accent);">${fmtAreaFrom(b.max_gfa_m2, b.max_gfa_pyeong)}</div></div>
           <div><div class="kv-label">단순 예상 층수 <small>용적률 ${b.far_pct}% ÷ 건폐율 ${b.bcr_pct}%</small></div><div class="kv-val">약 ${b.floor_ratio}층</div></div>
         </div>
-        <div class="lp-note">${b.est_floor_down !== null && b.est_floor_down !== undefined ? `내림 ${b.est_floor_down}층 · 반올림 ${b.est_floor_round}층 — ` : ""}${escapeHtml(b.floor_caveat || "")}</div>
-        ${p.propKind === "아파트" ? `<div class="lp-note">※ 아파트 단지 필지의 신축 규모는<br>재건축·정비계획·지구단위계획 등 별도 기준에 따라 달라집니다.</div>` : ""}
         ${bh ? `<div class="lp-hl-row">다른 법령 제한: <strong>최고높이 ${bh.meters}m</strong> <span>(${escapeHtml(bh.text)})</span></div>` : ""}
         ${parkingHtml}
         ${costHtml}
@@ -4464,9 +4491,6 @@ function renderLandPlanCards(p, d) {
         </div>
       </div>
       ${renderLedgerCompare(p, lim)}
-      <div class="lp-note" style="margin-top:8px;">
-        ${lim.bcr.note ? `건폐율 · ${escapeHtml(lim.bcr.note)}<br>` : ""}${lim.far.note ? `용적률 · ${escapeHtml(lim.far.note)}<br>` : ""}${escapeHtml(lim.note || "")}
-      </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;">
         <span class="ord-meta" style="margin-top:0;">${lim.fallback ? escapeHtml((lim.law && lim.law.law_name) || "국토의 계획 및 이용에 관한 법률 시행령") + " 제84조 · 제85조" : ordLine}</span>${lim.fallback ? `<button type="button" class="ord-link ext-link-btn" data-ext-url="${escapeHtml((lim.law && lim.law.url) || "https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령")}" data-ext-label="국토계획법 시행령 원문">법제처 원문 ↗</button>` : ordLink}
       </div>
@@ -4503,14 +4527,14 @@ function renderLandPlanCards(p, d) {
 
   return `
     <div class="info-card" id="landLimitCard">
-      <h3>용도지역 · 건폐율 · 용적률</h3>
+      <h3>용도지역 · 건폐율 · 용적률${((lim.bcr && lim.bcr.note) || (lim.far && lim.far.note) || lim.note) ? helpTipHtml(`<span class="vh-title">건폐율 · 용적률 기준 안내</span>${lim.bcr && lim.bcr.note ? `<span class="vh-row">· 건폐율 · ${escapeHtml(lim.bcr.note)}</span>` : ""}${lim.far && lim.far.note ? `<span class="vh-row">· 용적률 · ${escapeHtml(lim.far.note)}</span>` : ""}${lim.note ? `<span class="vh-row">· ${escapeHtml(lim.note)}</span>` : ""}`, "건폐율·용적률 기준 안내 보기") : ""}</h3>
       <div class="lp-note" style="margin-top:0;">용도지역: <strong style="color:var(--ink);">${escapeHtml(lim.zone || d.zone || p.zone || "확인 안 됨")}</strong></div>
       ${limitInner}
     </div>
     ${marksHtml}
     <div class="lp-foot">
       <button type="button" class="ord-link ext-link-btn" data-ext-url="${escapeHtml(d.eum_url || p.eumUrl || "https://www.eum.go.kr/web/ar/lu/luLandDet.jsp")}" data-ext-label="토지이음 토지이용계획 원문">토지이음 토지이용계획 원문 ↗</button>
-      <div class="lp-note">※ 참고 자료입니다. 최종 내용은 토지이용계획확인서(정부24) 또는 관할 구청에서 확인하세요.<br>출처: 토지이음 · 법제처</div>
+      <div class="lp-note">참고 자료 안내 ${helpTipHtml(`<span class="vh-title">토지이용계획 참고 안내</span><span class="vh-row">· ※ 참고 자료입니다. 최종 내용은 토지이용계획확인서(정부24) 또는 관할 구청에서 확인하세요.</span><span class="vh-row"><span class="vh-k">출처</span> 토지이음 · 법제처</span>`, "토지이용계획 참고 안내 보기")}</div>
     </div>`;
 }
 
@@ -5338,7 +5362,8 @@ function renderLandOwnershipCard(p) {
   const o = p && p.landOwnership;
   const ro = p && p.roadOwnership;
   const roadTxt = (ro && ro.text) ? `<div class="lp-owner-road">${escapeHtml(ro.text)}</div>` : "";
-  const footNote = `<div class="lp-note">※ 참고용이며 실제 소유권은 등기부로 확인하세요.</div>`;
+  /* [2026.12.31.3] .49 — 1번: 소유 정보 하단 ※ 참고용 안내를 제목 옆 ? 풍선도움말로 옮김 */
+  const footTip = helpTipHtml(`<span class="vh-title">소유 정보 안내</span><span class="vh-row">· ※ 참고용이며 실제 소유권은 등기부로 확인하세요.</span>`, "소유 정보 안내 보기");
   if (!o || !o.available) {
     /* [2026.12.28.3] 서버·API 용어를 빼고 쉬운 안내만 남겼다 */
     const reasonMap = {
@@ -5350,10 +5375,9 @@ function renderLandOwnershipCard(p) {
     const reason = (o && o.reason) || "";
     const msg = reasonMap[reason] || "토지소유정보를 불러오지 못했습니다.";
     return `<div class="info-card" id="landOwnCard">
-      <h3>소유 정보</h3>
+      <h3>소유 정보 ${footTip}</h3>
       <div class="lp-owner-empty">${escapeHtml(msg)}</div>
       ${roadTxt}
-      ${footNote}
     </div>`;
   }
   const ownerKind = String(o["소유구분"] || "").trim() || "확인 안 됨";
@@ -5366,7 +5390,7 @@ function renderLandOwnershipCard(p) {
   const resdnc = o["거주지구분"] || "-";
   const etc = [o["대장구분"], o["지목"]].filter(Boolean).join(" · ");
   return `<div class="info-card" id="landOwnCard">
-    <h3>소유 정보</h3>
+    <h3>소유 정보 ${footTip}</h3>
     <div class="kv-grid">
       <div><div class="kv-label">소유구분</div><div class="kv-val">${escapeHtml(ownerKind)} <span class="owner-badge ${cls}">${badge}</span></div></div>
       <div><div class="kv-label">소유권 변동일자</div><div class="kv-val">${escapeHtml(chgDate)}</div></div>
@@ -5376,7 +5400,6 @@ function renderLandOwnershipCard(p) {
       ${etc ? `<div><div class="kv-label">대장구분 · 지목</div><div class="kv-val">${escapeHtml(etc)}</div></div>` : ""}
     </div>
     ${roadTxt}
-    ${footNote}
   </div>`;
 }
 
@@ -5767,8 +5790,7 @@ function renderOrdinanceCard(data) {
   }
   return `
     <div class="info-card" id="ordCard">
-      <h3 style="margin:0;">적용 지자체 도시계획 조례 <span style="font-weight:700;color:var(--accent);">법제처 연동</span></h3>
-      <div class="ord-note">※ 아래 표는 국토계획법·건축법 별표 기준 요약(참고용)이며,<br>실제 세부 예외는 지자체 조례 원문을 확인하세요.</div>
+      <h3 style="margin:0;">적용 지자체 도시계획 조례 <span style="font-weight:700;color:var(--accent);">법제처 연동</span>${helpTipHtml(`<span class="vh-title">조례 요약 안내</span><span class="vh-row">· ※ 아래 표는 국토계획법·건축법 별표 기준 요약(참고용)이며, 실제 세부 예외는 지자체 조례 원문을 확인하세요.</span>`, "조례 요약 안내 보기")}</h3>
       ${groupsHtml}
       <div id="ordDetailBox">${renderOrdDetailBoxHtml()}</div>
       <div class="ord-sec">
@@ -6055,7 +6077,7 @@ function renderActTab(body, p) {
     </div>
 
     <div style="padding:2px 4px 8px;font-size: 12.5px;color:var(--ink-muted);line-height:1.6;">
-      ※ 토지이음 「국토의 계획 및 이용에 관한 법률」 행위제한 기준입니다.<br>최종 인허가·용도변경 가능 여부는 다른 법령(건축법·소방·지자체 조례), 유해업소·주차 기준 등에 따라 달라질 수 있으니<br>구청 건축과와 토지이음에서 확인하세요.
+      행위제한 기준 안내 ${helpTipHtml(`<span class="vh-title">행위제한 기준 안내</span><span class="vh-row">· 토지이음 「국토의 계획 및 이용에 관한 법률」 행위제한 기준입니다.</span><span class="vh-row">· 최종 인허가·용도변경 가능 여부는 다른 법령(건축법·소방·지자체 조례), 유해업소·주차 기준 등에 따라 달라질 수 있으니 구청 건축과와 토지이음에서 확인하세요.</span>`, "행위제한 기준 안내 보기")}
     </div>
   `;
 
@@ -7583,7 +7605,7 @@ function renderFeasibilityModeHtml(p, d, tab) {
       <div class="vi-card"><div class="vi-card-head">🏢 공동(구분) ${rm === "sale" ? "층별 예상 매매가(분양가)" : "층별 예상 보증금·월세"} <span class="vi-note" style="font-weight:600;margin-left:4px;">${escapeHtml(dv.model || "")}</span></div><div class="vi-card-body" style="padding:6px 8px;">
         ${buildingFrameHtml(rows)}
       </div></div>
-      <div class="vi-card"><div class="vi-card-head">합계</div><div class="vi-card-body">${totalLine}<div class="vi-note" style="margin-top:6px;">※ ${escapeHtml(dv.note || "")}</div></div></div>`;
+      <div class="vi-card"><div class="vi-card-head">합계${dv.note ? helpTipHtml(`<span class="vh-title">공동(구분) 분양·임대 추정 안내</span><span class="vh-row">· ${escapeHtml(dv.note)}</span>`, "분양·임대 추정 안내 보기") : ""}</div><div class="vi-card-body">${totalLine}</div></div>`;
   }
   // 🏠 단독(통건물)
   const s = fp.biz && fp.biz.single;
@@ -7591,7 +7613,7 @@ function renderFeasibilityModeHtml(p, d, tab) {
   const saleMan = s ? Number(s.sale_total_man || 0) : 0;
   const profit = (saleMan > 0 && totalCost > 0) ? saleMan - totalCost : null;
   const margin = (profit !== null && totalCost > 0) ? Math.round(profit * 1000 / totalCost) / 10 : null;
-  const saleCard = `<div class="vi-card"><div class="vi-card-head">🏠 단독(통건물) 예상 통 매매가 — 토지+건축비 vs 매각가·개발이익</div><div class="vi-card-body">
+  const saleCard = `<div class="vi-card"><div class="vi-card-head">🏠 단독(통건물) 예상 통 매매가 — 토지+건축비 vs 매각가·개발이익${helpTipHtml(`<span class="vh-title">예상 매매가 · 개발이익 안내</span><span class="vh-row">· ※ 참고 추정입니다. 실제 분양·매각가는 협상·시장 상황에 따라 달라지며, 취득세·금융비용·공사기간·분양 리스크는 반영하지 않았습니다.</span>`, "예상 매매가·개발이익 안내 보기")}</div><div class="vi-card-body">
     ${row("대지면적 · 최대 연면적", `${fmtArea(b.land_area_m2)} · ${fmtArea(b.max_gfa_m2)} (약 ${Number(b.est_floor_round || 0)}층)`)}
     ${row("① 토지 추정시세 <span class='vi-note'>(공시지가 배수)</span>", fp.landMan > 0 ? `약 ${fmtKoreanWonMan(fp.landMan)}` : `<span style="color:var(--ink-muted);">추정시세 산정 전</span>`)}
     ${row(`② 예상 건축비 <span class='vi-note'>(${escapeHtml(fp.bc.as_of || "")})</span>`, fp.costMid > 0 ? `약 ${fmtKoreanWonMan(fp.costMid)} <span class="vi-note">(범위 ${fmtKoreanWonMan(fp.costLow)} ~ ${fmtKoreanWonMan(fp.costHigh)})</span>` : "-")}
@@ -7599,15 +7621,13 @@ function renderFeasibilityModeHtml(p, d, tab) {
     ${row("③ 신축 후 예상 매각가", saleMan > 0 ? `<strong style="color:var(--accent);">약 ${fmtKoreanWonMan(saleMan)}</strong>` : `<span style="color:var(--ink-muted);">${escapeHtml((s && s.sale_note) || "표본 부족")}</span>`)}
     ${(s && s.sale_basis) ? `<div class="vi-note" style="margin-top:2px;">매각가 산출: ${escapeHtml(s.sale_basis)}${s.sale_note ? ` · ${escapeHtml(s.sale_note)}` : ""}</div>` : ""}
     ${profit !== null ? row("④ 예상 개발이익 (③ − 원가 합계)", `<strong style="color:${profit >= 0 ? "var(--accent)" : "var(--red)"};">${profit >= 0 ? "+" : ""}약 ${fmtKoreanWonMan(Math.abs(profit))}${margin !== null ? ` (${margin}%)` : ""}</strong>`) : row("④ 예상 개발이익", `<span style="color:var(--ink-muted);">계산하려면 토지 추정시세·매각가가 필요합니다</span>`)}
-    <div class="vi-note" style="margin-top:6px;">※ 참고 추정입니다. 실제 분양·매각가는 협상·시장 상황에 따라 달라지며,<br>취득세·금융비용·공사기간·분양 리스크는 반영하지 않았습니다.</div>
   </div></div>`;
   const ry = fp.ry;
-  const rentCard = (ry && ry.available) ? `<div class="vi-card"><div class="vi-card-head">전체 임대수익 <span class="vi-note" style="font-weight:600;margin-left:4px;">${escapeHtml(ry.basis || ry.market || "")}</span></div><div class="vi-card-body">
+  const rentCard = (ry && ry.available) ? `<div class="vi-card"><div class="vi-card-head">전체 임대수익 <span class="vi-note" style="font-weight:600;margin-left:4px;">${escapeHtml(ry.basis || ry.market || "")}</span>${ry.note ? helpTipHtml(`<span class="vh-title">전체 임대수익 안내</span><span class="vh-row">· ${escapeHtml(ry.note)}</span>`, "전체 임대수익 안내 보기") : ""}</div><div class="vi-card-body">
     ${row("총 월세 (예상)", `약 ${Number(ry.est_monthly_man).toLocaleString()}만원 <span class="vi-note">(최대 연면적 ${Number(ry.gfa_pyeong).toLocaleString()}평 × 월 ${ry.unit_rent_man_py}만원/평)</span>`)}
     ${row("연 수익", `약 ${fmtKoreanWonMan(ry.est_annual_man)}`)}
     ${row("건축비 대비 수익률", `${ry.yield_pct !== null && ry.yield_pct !== undefined ? `${ry.yield_pct}%` : "-"} <span class="vi-note">(연 수익 ÷ 예상 건축비 중간값 ${ry.cost_mid_man ? fmtKoreanWonMan(ry.cost_mid_man) : "-"})</span>`)}
     ${row("평당 평균 보증금", ry.unit_deposit_man_py ? `${ry.unit_deposit_man_py}만원/평` : "-")}
-    <div class="vi-note" style="margin-top:6px;">※ ${escapeHtml(ry.note || "")}</div>
   </div></div>` : `<div class="vi-card"><div class="vi-card-head">전체 임대수익</div><div class="vi-card-body"><div class="vi-note">${escapeHtml((ry && ry.note) || "주변 임대 표본이 부족해 임대수익을 추정하지 않았습니다.")}</div></div></div>`;
   return saleCard + rentCard;
 }
@@ -7742,10 +7762,9 @@ function renderFeasBankListHtml() {
     </button>`).join("");
   const asOf = r.as_of ? `${String(r.as_of).slice(0, 4)}.${String(r.as_of).slice(4, 6)}` : "";
   return `<div class="fl-bank-list" id="feasBankList">
-      <div class="fl-bank-sum">평균 <b>${f2(sm.avg)}%</b> · 최저 ${f2(sm.min)}% ~ 최고 ${f2(sm.max)}% · 상품 ${Number(r.count) || 0}개 · 금리옵션 ${Number(r.option_count) || 0}개${asOf ? ` · 공시 ${escapeHtml(asOf)}` : ""}</div>
+      <div class="fl-bank-sum">평균 <b>${f2(sm.avg)}%</b> · 최저 ${f2(sm.min)}% ~ 최고 ${f2(sm.max)}% · 상품 ${Number(r.count) || 0}개 · 금리옵션 ${Number(r.option_count) || 0}개${asOf ? ` · 공시 ${escapeHtml(asOf)}` : ""}${helpTipHtml(`<span class="vh-title">금감원 주담대 금리 안내</span><span class="vh-row">· ※ 항목을 누르면 그 상품의 평균 금리가 위 주담대 금리 입력란에 바로 적용됩니다.</span><span class="vh-row"><span class="vh-k">출처</span> 금융감독원 금융상품통합비교공시(금융상품한눈에) — 금융감독원 이용약관 제9조 제4항에 따라 출처를 표시합니다.</span>`, "금감원 주담대 금리 안내 보기")}</div>
       <div class="fl-bank-chips">${bankChips}</div>
       <div class="fl-rate-rows">${rows || `<div class="fl-bank-empty">공시된 주담대 금리가 없습니다.</div>`}</div>
-      <div class="fl-note">※ 항목을 누르면 그 상품의 평균 금리가 위 주담대 금리 입력란에 바로 적용됩니다.<br>출처: 금융감독원 금융상품통합비교공시(금융상품한눈에) — 금융감독원 이용약관 제9조 제4항에 따라 출처를 표시합니다.</div>
     </div>`;
 }
 function renderFeasLoanSectionHtml(p, fp, feasTab) {
@@ -7763,7 +7782,7 @@ function renderFeasLoanSectionHtml(p, fp, feasTab) {
     ? `출처: 금융감독원 금융상품통합비교공시(금융상품한눈에) · 평균 ${f2(rates.summary && rates.summary.avg)}% (상품 ${Number(rates.count) || 0}개) · ${escapeHtml(rates.fetched_at || "")} 기준${rates.stale ? " (직전 캐시)" : ""}`
     : (FeasLoans.ratesLoading ? "금감원 주담대 금리를 불러오는 중…" : escapeHtml((rates && rates.error) || "금감원 주담대 금리를 불러오지 못했습니다."));
   const regRefHtml = mortgages.length
-    ? `<div class="fl-reg-ref"><b>📄 등기부 을구 근저당권 참고</b> — 채권최고액 합계 <b>${escapeHtml(fmtRegWon(maxClaim))}</b> (${mortgages.length}건: ${mortgages.map(m => `${m.rank ? escapeHtml(String(m.rank)) + "순위 " : ""}${escapeHtml(m.creditor || "채권자 미상")} ${escapeHtml(fmtRegWon(m.max_claim))}`).join(" / ")})<br><span class="fl-note">※ 채권최고액은 등기부상 한도액(대출 원금의 약 110~120% 수준)이라<br>실제 대출금과 다릅니다.</span></div>`
+    ? `<div class="fl-reg-ref"><b>📄 등기부 을구 근저당권 참고</b> — 채권최고액 합계 <b>${escapeHtml(fmtRegWon(maxClaim))}</b> (${mortgages.length}건: ${mortgages.map(m => `${m.rank ? escapeHtml(String(m.rank)) + "순위 " : ""}${escapeHtml(m.creditor || "채권자 미상")} ${escapeHtml(fmtRegWon(m.max_claim))}`).join(" / ")}) ${helpTipHtml(`<span class="vh-title">근저당권 채권최고액 참고</span><span class="vh-row">· ※ 채권최고액은 등기부상 한도액(대출 원금의 약 110~120% 수준)이라 실제 대출금과 다릅니다.</span>`, "채권최고액 안내 보기")}</div>`
     : `<div class="fl-reg-ref off">📄 등기부 을구가 분석돼 있으면 <b>근저당권 채권최고액</b>을 여기 참고로 표시합니다.</div>`;
   const banksOpen = !!FeasLoans.showBanks;
   /* [2026.12.27.14] 금액 입력칸(대출금액)은 type=text + inputmode=numeric + 천 단위 콤마 실시간 포맷 */
@@ -7788,7 +7807,7 @@ function renderFeasLoanSectionHtml(p, fp, feasTab) {
     </div>
     <div class="fl-section" id="feasLoanBuild">
       <div class="fl-title">🏗️ 신축 사업 대출 — 토지대출 + 건축대출</div>
-      <div class="fl-src">금감원 금융상품통합비교공시에는 일반 주택담보대출만 있고 토지대출·건축대출은 없습니다.<br>아래 비율·금리·기간은 실무 기본값(토지 LTV 50% · 건축대출 공사비 80% · 24개월 · 기성고 평균 50% 이자)이니 직접 수정하세요.</div>
+      <div class="fl-src">금감원 금융상품통합비교공시에는 일반 주택담보대출만 있고 토지대출·건축대출은 없습니다. ${helpTipHtml(`<span class="vh-title">신축 사업 대출 기본값 안내</span><span class="vh-row">· 아래 비율·금리·기간은 실무 기본값(토지 LTV 50% · 건축대출 공사비 80% · 24개월 · 기성고 평균 50% 이자)이니 직접 수정하세요.</span>`, "신축 사업 대출 기본값 안내 보기")}</div>
       <div class="fl-sub">토지대출</div>
       <div class="fl-grid">
         ${field("LTV", "토지 추정시세 대비 %", "landLtv", st.landLtv, "1")}
@@ -9168,7 +9187,7 @@ function taxTransferResultHtmlSafe() {
   /* [2026.12.29.6] 토지·건물 2슬롯 분리 계산 — 각 부분의 합계와 「소득세법」 제100조 제2항 참고 안내 1줄 */
   const splitLine = res.split
     ? `<div class="tax-ratio-line" id="taxSplitLine">${res.parts.map(pt => `${escapeHtml(pt.label)}분 ${escapeHtml(String(Number(pt.pct).toFixed(1).replace(/\.?0+$/, "")))}% (양도 ${escapeHtml(TaxCalc.fmtWon(pt.sale))}) — 총 납부예상세액 <b>${escapeHtml(TaxCalc.fmtWon(pt.totalTax))}</b>`).join(" · ")} · 합계 <b>${escapeHtml(TaxCalc.fmtWon(res.totals.totalTax))}</b></div>` +
-      `<div class="tax-reg-note" id="taxSplitNote"><b>※ 토지·건물 분리 계산</b> — 「소득세법」 제100조 제2항<br>• 토지와 건물의 양도차익은 각각의 취득가액·기준시가 비율로 안분해 계산합니다.<br>• 위 금액은 토지분·건물분을 각자의 보유기간(장기보유특별공제·세율)과 취득가액으로 나눠 계산해 합산한 참고용 금액입니다.</div>`
+      helpTipHtml(`<span class="vh-title">토지·건물 분리 계산</span><span class="vh-row">· 「소득세법」 제100조 제2항</span><span class="vh-row">· 토지와 건물의 양도차익은 각각의 취득가액·기준시가 비율로 안분해 계산합니다.</span><span class="vh-row">· 위 금액은 토지분·건물분을 각자의 보유기간(장기보유특별공제·세율)과 취득가액으로 나눠 계산해 합산한 참고용 금액입니다.</span>`, "토지·건물 분리 계산 안내 보기")
     : (taxState.regSame ? `<div class="tax-reg-note" id="taxSameNote">※ 토지·건물 등기부의 취득일·거래가액이 같아 일괄 1건으로 계산했어요.</div>` : "");
   if (!(res.salePrice > 0)) {
     return `<div class="tax-empty">양도가액을 입력하면 산출표가 표시됩니다. (예: 26억)</div>`;
@@ -9273,7 +9292,7 @@ function taxModalBodyHtml(p) {
       <button type="button" role="tab" aria-selected="${tab === "transfer"}" class="ul-tab${tab === "transfer" ? " active" : ""}" data-taxtab="transfer">양도소득세</button>
       <button type="button" role="tab" aria-selected="${tab === "acq"}" class="ul-tab${tab === "acq" ? " active" : ""}" data-taxtab="acq">취득세</button>
     </div>
-    <div class="tax-disclaimer">※ 참고용 추정치 · 최종 세무사 확인 필요<br>— 실제 세액은 개별 사정(감면·중과·비사업용 토지 등)에 따라 달라집니다.</div>
+    <div class="tax-disclaimer">세금 계산 참고 안내 ${helpTipHtml(`<span class="vh-title">세금 계산 참고 안내</span><span class="vh-row">· ※ 참고용 추정치 · 최종 세무사 확인 필요</span><span class="vh-row">· 실제 세액은 개별 사정(감면·중과·비사업용 토지 등)에 따라 달라집니다.</span>`, "세금 계산 참고 안내 보기")}</div>
     ${registryQuickBarHtml(p, "taxReg", { label: "📄 등기부등본", sub: "갑구(소유자·지분·원인·접수일·거래가액) 자동 입력 · 토지·건물 최대 2개 · 서버 미저장" })}
     ${tab === "transfer" ? taxTransferFormHtml(p) : taxAcqFormHtml(p)}
   </div>`;
@@ -9385,7 +9404,7 @@ function openDeckTaxModal(opts) {
     pop.innerHTML = '<div class="deck-tax-card" role="dialog" aria-modal="true" aria-label="세금 상세 계산">' +
       '<div class="deck-tax-head"><h3>🧮 세금 상세 계산 · <span id="deckTaxSub"></span></h3><button type="button" class="deck-tax-x" id="deckTaxClose" aria-label="닫기">✕</button></div>' +
       '<div class="deck-tax-body" id="deckTaxBody"></div>' +
-      '<div class="deck-tax-foot"><span class="deck-tax-note">※ 팝업에서 계산한 결과(총액·세율·공제·필요경비·지분별 합산)가<br>분석 창 KPI·표·리포트에 그대로 반영됩니다.</span>' +
+      '<div class="deck-tax-foot"><span class="deck-tax-note">팝업 계산 결과가 분석 창에 반영됩니다 ' + helpTipHtml(`<span class="vh-title">세금 상세 계산 안내</span><span class="vh-row">· ※ 팝업에서 계산한 결과(총액·세율·공제·필요경비·지분별 합산)가 분석 창 KPI·표·리포트에 그대로 반영됩니다.</span>`, "세금 상세 계산 안내 보기") + '</span>' +
       '<button type="button" class="deck-btn" id="deckTaxCancel">취소</button>' +
       '<button type="button" class="deck-btn primary" id="deckTaxApply">이 결과 분석에 반영</button></div></div>';
     document.body.appendChild(pop);
@@ -10274,7 +10293,7 @@ function openKakaoRoadviewModal(lat, lng) {
   openModal("🛣️ 로드뷰",
     `<div id="rvBox" style="width:100%;height:320px;min-height:220px;border-radius:10px;overflow:hidden;background:#0f172a;"></div>` +
     `<div id="rvMsg" style="font-size: 12.5px;color:var(--ink-muted);margin-top:8px;min-height:18px;">가장 가까운 로드뷰를 불러오는 중…</div>` +
-    `<div style="font-size: 12.5px;color:var(--ink-muted);margin-top:4px;">※ 카카오 실시간 로드뷰 · 화면 캡처·저장 없음</div>`
+    `<div style="font-size: 12.5px;color:var(--ink-muted);margin-top:4px;">로드뷰 안내 ${helpTipHtml(`<span class="vh-title">로드뷰 안내</span><span class="vh-row">· ※ 카카오 실시간 로드뷰 · 화면 캡처·저장 없음</span>`, "로드뷰 안내 보기")}</div>`
   );
   const card = document.querySelector("#infoModal .modal-card");
   if (card) { card.classList.add("rv-modal"); card.classList.remove("rv-max"); card.style.width = ""; card.style.height = ""; card.style.position = ""; }
@@ -12853,6 +12872,8 @@ function syncKakaoMapDark() {
     const t = e.target;
     const b = t && t.closest ? t.closest(".val-help-btn") : null;
     if (b) {
+      /* [2026.12.31.3] .49 — 1번: <summary> 아코디언 제목 안의 ? 를 눌러도 아코디언이 열리고 닫히지 않게 전파·기본 동작을 막는다 */
+      try { e.stopPropagation(); e.preventDefault(); } catch (e0) {}
       if (ST.target === b && ST.pinned) hideNow(); else show(b, true);
       return;
     }

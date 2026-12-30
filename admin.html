@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>비비 매물관리 · 관리자 콘솔</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.31.2">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.31.2">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.31.2">
-<link rel="manifest" href="/manifest.json?v=2026.12.31.2">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.31.3">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.31.3">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.31.3">
+<link rel="manifest" href="/manifest.json?v=2026.12.31.3">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -22,7 +22,7 @@
   } catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
 })();
 </script>
-<link rel="stylesheet" href="/common_modal.css?v=2026.12.31.2">
+<link rel="stylesheet" href="/common_modal.css?v=2026.12.31.3">
 <style>
   :root {
     --bg: #0b1120; --panel: #111827; --card: #172033; --border: #263248;
@@ -156,12 +156,29 @@
   input[type="number"], input[inputmode="numeric"] { text-align:right; font-variant-numeric:tabular-nums; }
   input[type="date"] { color-scheme: light; font-variant-numeric: tabular-nums; }
   html[data-theme="dark"] input[type="date"] { color-scheme: dark; }
+/* [2026.12.31.3] .49 — 1번: 관리자 화면 ? 풍선도움말(📌 핀 고정) — 매물분석 통합 풍선과 동일 디자인 */
+  .val-help { position: relative; display: inline-flex; vertical-align: middle; margin-left: 4px; }
+  .val-help-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; min-width: 16px; min-height: 16px; padding: 0; margin: 0 0 0 4px; border: 1px solid #64748b; border-radius: 50%; background: var(--card, #fff); color: #334155; font-family: inherit; font-size: 10.5px; font-weight: 700; line-height: 1; cursor: help; vertical-align: middle; -webkit-tap-highlight-color: transparent; }
+  .val-help-btn::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+  .val-help-btn:hover, .val-help-btn:focus-visible, .val-help-btn[aria-expanded="true"] { border-color: #2563eb; color: #1d4ed8; background: rgba(37, 99, 235, .10); outline: none; }
+  html[data-theme="dark"] .val-help-btn { background: #1e293b; border-color: #94a3b8; color: #f1f5f9; }
+  .val-help-bubble { display: none !important; }
+  .bibi-tip-box { position: fixed; left: 0; top: 0; z-index: 30000; display: none; max-width: min(340px, calc(100vw - 24px)); width: max-content; max-height: min(60vh, 420px); overflow-y: auto; padding: 12px 14px 11px; border-radius: 10px; border: 1px solid #475569; background: #0b1220; color: #f8fafc; font-family: 'Pretendard Variable', Pretendard, -apple-system, 'Noto Sans KR', 'Malgun Gothic', sans-serif; font-size: 13.5px; line-height: 1.6; text-align: left; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; box-shadow: 0 12px 32px rgba(15, 23, 42, .38); user-select: text; -webkit-user-select: text; pointer-events: auto; }
+  .bibi-tip-box.open { display: block; }
+  .bibi-tip-body { font-size: 13.5px; line-height: 1.6; color: #f8fafc; }
+  .bibi-tip-body .vh-title { display: block; font-weight: 900; font-size: 14px; line-height: 1.4; margin-bottom: 5px; color: #ffffff; padding-right: 28px; }
+  .bibi-tip-body .vh-row { display: block; margin-top: 5px; }
+  .bibi-tip-body .vh-k { font-weight: 800; color: #fde68a; margin-right: 4px; }
+  .bibi-tip-pin { position: absolute; top: 6px; right: 6px; z-index: 2; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(148, 163, 184, .55); border-radius: 8px; background: rgba(30, 41, 59, .85); color: #cbd5e1; font-size: 14px; line-height: 1; cursor: pointer; padding: 0; filter: grayscale(1) brightness(1.4); opacity: .8; }
+  .bibi-tip-pin:hover { opacity: 1; border-color: #60a5fa; }
+  .bibi-tip-box.pinned { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96, 165, 250, .35), 0 12px 32px rgba(15, 23, 42, .38); }
+  .bibi-tip-box.pinned .bibi-tip-pin { filter: none; opacity: 1; background: #2563eb; border-color: #93c5fd; color: #fff; }
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
-    <img class="brand-logo" src="/icons/logo.png?v=2026.12.31.2" alt="비비맵" width="28" height="28">
+    <img class="brand-logo" src="/icons/logo.png?v=2026.12.31.3" alt="비비맵" width="28" height="28">
     <span>비비 매물관리</span>
     <span class="badge-admin">관리자</span>
   </div>
@@ -182,7 +199,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/bibi_config.js?v=2026.12.31.2"></script>
+<script src="/bibi_config.js?v=2026.12.31.3"></script>
 <script>
 /* [2026.12.28.3] 이미지 미리보기는 배경 클릭 · Esc 로 닫지 않는다 — 우측 상단 × 버튼으로만 닫힘 */
 (function () {
@@ -520,7 +537,7 @@ function renderSettingsPanel() {
     <div class="set-row">
       <div>
         <div class="set-title">▶ 따라하기(BibiTour) 사용자 노출</div>
-        <div class="set-desc">켜면 매물분석·매물관리의 모든 <b>▶ 따라하기</b> 버튼(헤더 · 모달 · 설정창 · 도움말 안쪽)과 첫 방문 자동 투어가 일반 사용자에게 보입니다.<br>끄면(기본값) 완전히 숨겨집니다.</div>
+        <div class="set-desc">켜면 매물분석·매물관리의 모든 <b>▶ 따라하기</b> 버튼(헤더 · 모달 · 설정창 · 도움말 안쪽)과 첫 방문 자동 투어가 일반 사용자에게 보입니다. <span class="val-help"><button type="button" class="val-help-btn" aria-label="따라하기 노출 안내 보기" aria-expanded="false">?</button><span class="val-help-bubble"><span class="vh-title">따라하기 노출 안내</span><span class="vh-row">· 끄면(기본값) 완전히 숨겨집니다.</span><span class="vh-row">· ※ 기본값은 OFF(숨김) 입니다. 변경하면 즉시 저장되며, 사용자 화면(매물분석·매물관리)을 새로 열거나 새로고침하면 반영됩니다.</span></span></span></div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
         <span class="set-state ${on ? "on" : "off"}" id="tourEnabledState">${on ? "ON · 사용자에게 보임" : "OFF · 숨김"}</span>
@@ -531,7 +548,6 @@ function renderSettingsPanel() {
         </label>
       </div>
     </div>
-    <div style="padding:0 18px 14px;font-size: 12.5px;color:var(--muted);line-height:1.6;">※ 기본값은 <b>OFF(숨김)</b> 입니다. 변경하면 즉시 저장되며,<br>사용자 화면(매물분석·매물관리)을 새로 열거나 새로고침하면 반영됩니다.</div>
   `;
 }
 
@@ -666,6 +682,79 @@ try {
     }
   });
 } catch (e) {}
+
+/* [2026.12.31.3] .49 — 1번: 관리자 화면 ? 풍선도움말 통일 컴포넌트(매물분석 initBibiHelpTip 과 동일 동작) */
+(function initBibiHelpTip() {
+  const ST = { box: null, target: null, hideTimer: 0, pinned: false };
+  function ensureBox() {
+    if (ST.box && document.body && document.body.contains(ST.box)) return ST.box;
+    let el = document.getElementById("bibiHelpTipBox");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "bibiHelpTipBox"; el.className = "bibi-tip-box"; el.setAttribute("role", "tooltip");
+      el.addEventListener("mouseenter", () => { if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; } });
+      el.addEventListener("mouseleave", () => { if (!ST.pinned) scheduleHide(200); });
+      el.addEventListener("click", ev => {
+        const pb = ev.target && ev.target.closest ? ev.target.closest("[data-bibi-tip-pin]") : null;
+        if (!pb) return;
+        try { ev.stopPropagation(); } catch (e0) {}
+        if (ST.pinned) { hideNow(); return; }
+        ST.pinned = true; el.classList.add("pinned"); pb.setAttribute("aria-pressed", "true");
+        if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+      });
+      document.body.appendChild(el);
+    }
+    ST.box = el; return el;
+  }
+  function bubbleHtmlOf(btn) {
+    const wrap = btn && btn.closest ? btn.closest(".val-help") : null;
+    const bub = wrap ? wrap.querySelector(".val-help-bubble") : null;
+    return bub ? bub.innerHTML : "";
+  }
+  function place(btn) {
+    const el = ensureBox(); el.style.left = "0px"; el.style.top = "0px";
+    const rect = btn.getBoundingClientRect();
+    const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    const tw = el.offsetWidth, th = el.offsetHeight, m = 8;
+    let left = Math.max(m, Math.min(rect.left + rect.width / 2 - tw / 2, vw - tw - m));
+    let top = rect.bottom + 8;
+    if (top + th > vh - m) { const above = rect.top - th - 8; top = (above >= m) ? above : Math.max(m, vh - th - m); }
+    el.style.left = Math.round(left) + "px"; el.style.top = Math.round(top) + "px";
+  }
+  function follow() {
+    if (!ST.target || !ST.box || !ST.box.classList.contains("open")) return;
+    if (!document.body.contains(ST.target)) { hideNow(); return; }
+    const r = ST.target.getBoundingClientRect();
+    const vw = window.innerWidth || 360, vh = window.innerHeight || 640;
+    if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) { hideNow(); return; }
+    place(ST.target);
+  }
+  function show(btn, pinned) {
+    const html = bubbleHtmlOf(btn); if (!html) return;
+    const el = ensureBox();
+    el.innerHTML = '<button type="button" class="bibi-tip-pin" data-bibi-tip-pin="1" aria-pressed="' + (pinned ? "true" : "false") + '" aria-label="도움말 고정" title="고정(핀)">📌</button><div class="bibi-tip-body">' + html + '</div>';
+    el.classList.add("open"); el.classList.toggle("pinned", !!pinned);
+    ST.target = btn; ST.pinned = !!pinned;
+    if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+    place(btn);
+  }
+  function scheduleHide(delay) { if (ST.hideTimer) clearTimeout(ST.hideTimer); ST.hideTimer = setTimeout(() => { ST.hideTimer = 0; if (!ST.pinned) hideNow(); }, delay == null ? 200 : delay); }
+  function hideNow() { if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; } if (ST.box) { ST.box.classList.remove("open"); ST.box.classList.remove("pinned"); } ST.target = null; ST.pinned = false; }
+  document.addEventListener("click", e => {
+    const b = e.target && e.target.closest ? e.target.closest(".val-help-btn") : null;
+    if (b) { try { e.stopPropagation(); e.preventDefault(); } catch (e0) {} if (ST.target === b && ST.pinned) hideNow(); else show(b, true); return; }
+    if (ST.target && ST.pinned && !(ST.box && ST.box.contains(e.target))) hideNow();
+  });
+  document.addEventListener("mouseover", e => {
+    const b = e.target && e.target.closest ? e.target.closest(".val-help-btn") : null;
+    if (b && ST.target !== b) { if (ST.pinned) hideNow(); show(b, false); }
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27) hideNow(); });
+  window.addEventListener("scroll", follow, { capture: true, passive: true });
+  window.__bibiHelpTip = { hide: hideNow, state: () => ({ open: !!(ST.box && ST.box.classList.contains("open")), pinned: ST.pinned }) };
+})();
+
 loadOverview();
 </script>
 </body>
