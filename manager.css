@@ -936,3 +936,7 @@ html[data-theme="light"] .imp-ok-note { color: #047857; }
 #kakaoMap.kakao-dark-tiles img[src*="/tile/PNGSD02/"] {
   filter: invert(90%) hue-rotate(180deg) brightness(92%) contrast(92%);
 }
+
+/* [2026.12.30.11] .46 — 긴 안내 문구 의미 단위 줄바꿈: \n 로 전달되는 등기부 드롭존·힌트 텍스트를 줄 단위로 표시 */
+.regui-box .regui-drop, .regui-box .regui-hint, .regui-host .regui-drop, .regui-host .regui-hint { white-space: pre-line; }
+.regui-box .regui-label small, .regui-host .regui-label small { white-space: pre-line; }

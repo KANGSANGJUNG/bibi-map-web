@@ -3178,7 +3178,7 @@
     html += '</div>';
     if (D && (S.purposes || []).length === 0) html += '<div class="deck-note warn" id="deckPurposeMinNote">⚠ 최소 1개 이상 목적을 선택해 주세요.</div>';
     if (D) {
-      html += '<div class="deck-note" id="deckPurposeFilterNote">※ ' + esc(D.propKind || "-") + ' · ' + (ftype === "A" ? "A 토지" : "B 통건물") + ' — ' + esc(targetName(S.target)) + '에게 가능한 목적 ' + typeList.length + '개를 모두 체크했습니다. 빼고 싶은 것만 해제하세요.</div>';
+      html += '<div class="deck-note" id="deckPurposeFilterNote">※ ' + esc(D.propKind || "-") + ' · ' + (ftype === "A" ? "A 토지" : "B 통건물") + ' — ' + esc(targetName(S.target)) + '에게 가능한 목적 ' + typeList.length + '개를 모두 체크했습니다.<br>빼고 싶은 것만 해제하세요.</div>';
     }
     html += '</div>';
     return html;
@@ -3216,7 +3216,7 @@
     });
     html += '<div class="deck-cmp-chart"><div class="t">한눈에 비교 — 실수령 현금 · 순이익 · 개발이익 (만원 기준 자동 계산)</div>' +
       '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="매도·리모델링·신축 3칸 비교 막대 차트">' + rows + '</svg></div>';
-    html += '<div class="deck-note">※ 위 3가지는 이 필지의 추정시세·공시지가·용적률·주변 시세로 자동 계산한 초기값 비교입니다. 각 칸의 ‘이 안 자세히 보기 →’에서 금액을 직접 바꿔 다시 계산할 수 있습니다.</div>';
+    html += '<div class="deck-note">※ 위 3가지는 이 필지의 추정시세·공시지가·용적률·주변 시세로 자동 계산한 초기값 비교입니다.<br>각 칸의 ‘이 안 자세히 보기 →’에서 금액을 직접 바꿔 다시 계산할 수 있습니다.</div>';
     return html;
   }
   function renderStep1Patch() {
@@ -3402,7 +3402,7 @@
     /* [2026.12.30.7] .42 — 2번: 토지비 포함/제외 토글 통째로 제거 — 주인은 항상 제외, 매수인은 항상 포함 */
     var landToggle = '';
     var compareLine = !r.includeLand
-      ? '<div class="deck-note blue" id="deckSellNowCompare">참고 비교: <b>지금 그냥 매도(토지가) ' + fmtMan(r.sellNowMan) + '원</b> vs <b>직접 신축 후 매각 순이익 ' + (r.profitMan != null ? fmtMan(r.profitMan) + '원' : "매각가 입력 필요") + '</b>' + (r.compareDiffMan != null ? ' (차이 ' + (r.compareDiffMan >= 0 ? '+' : '') + fmtMan(r.compareDiffMan) + '원)' : '') + '</div>'
+      ? '<div class="deck-note blue" id="deckSellNowCompare">참고 비교: <b>지금 그냥 매도(토지가) ' + fmtMan(r.sellNowMan) + '원</b><br>vs <b>직접 신축 후 매각 순이익 ' + (r.profitMan != null ? fmtMan(r.profitMan) + '원' : "매각가 입력 필요") + '</b>' + (r.compareDiffMan != null ? ' (차이 ' + (r.compareDiffMan >= 0 ? '+' : '') + fmtMan(r.compareDiffMan) + '원)' : '') + '</div>'
       : '';
     /* [2026.12.30.10] .45 — 6번: 신축/철거·신축 KPI 카드 4개 순서·내용 변경
        총사업비 → 예상 매각가 → 개발이익 → 예상 보증금 / 월세 (예상 월세·개발이익 위치 교체 + 보증금/월세 함께 표시) */
@@ -4063,11 +4063,11 @@
     ];
     var ownerNote = "";
     if (r.taxApplied && owners.length) {
-      ownerNote = '<div class="deck-note blue" id="deckSellTaxPopupNote">※ 세금 상세 계산 팝업 결과 반영 — 양도가액 ' + fmtMan(r.taxPopup && r.taxPopup.saleMan || r.salePriceMan) + '원 · 양도차익 ' + fmtMan(r.gainMan) + '원 · 필요경비 ' + fmtMan(r.expenseMan) + '원' + (txd.split ? ' · 토지·건물 분리 합산' : '') + ' · ' + owners.length + '명 지분별 합산: ' + owners.map(function (o) { return esc((o.name || "소유자") + " " + (o.sharePct != null ? o.sharePct + "% " : "") + "세 " + fmtMan(o.totalTaxMan || 0) + "원"); }).join(" / ") + (txd.nonTaxableNote ? ' · ' + esc(txd.nonTaxableNote) : '') + '</div>';
+      ownerNote = '<div class="deck-note blue" id="deckSellTaxPopupNote">※ 세금 상세 계산 팝업 결과 반영 — 양도가액 ' + fmtMan(r.taxPopup && r.taxPopup.saleMan || r.salePriceMan) + '원 · 양도차익 ' + fmtMan(r.gainMan) + '원 · 필요경비 ' + fmtMan(r.expenseMan) + '원' + (txd.split ? ' · 토지·건물 분리 합산' : '') + ' · ' + owners.length + '명 지분별 합산:<br>' + owners.map(function (o) { return esc((o.name || "소유자") + " " + (o.sharePct != null ? o.sharePct + "% " : "") + "세 " + fmtMan(o.totalTaxMan || 0) + "원"); }).join(" / ") + (txd.nonTaxableNote ? ' · ' + esc(txd.nonTaxableNote) : '') + '</div>';
     }
     var detail = '<div class="deck-panel" style="margin-top:9px;"><h4>🏷️ 정산 명세 <small>양도세는 ' + (r.taxApplied ? '세금 상세 계산 팝업 결과' : '소득세법 제95·104조 기준 추정 — [상세 계산]으로 정확히 반영') + '</small></h4>' + calcRows(rows) +
       ownerNote +
-      (!r.taxApplied && r.askApplied ? '<div class="deck-note blue" id="deckSellAskNote">※ 주인 호가 ' + fmtMan(r.askMan) + '원이 예상 양도가에 반영되어 양도세·중개보수·실수령 현금이 즉시 다시 계산되었습니다.</div>' : '') +
+      (!r.taxApplied && r.askApplied ? '<div class="deck-note blue" id="deckSellAskNote">※ 주인 호가 ' + fmtMan(r.askMan) + '원이 예상 양도가에 반영되어<br>양도세·중개보수·실수령 현금이 즉시 다시 계산되었습니다.</div>' : '') +
       '<ul class="deck-bullets">' +
         '<li><b>[🧮 상세 계산]</b>을 누르면 지도 화면의 세금 계산 팝업이 열립니다.</li>' +
         '<li>팝업에서 등기부 갑구 자동 입력 · 1세대 1주택 비과세 · 지분별 합산 · 토지·건물 분리 · 취득세 탭을 다룹니다.</li>' +
@@ -4264,11 +4264,11 @@
       var overTxt = ((lb > 0 && ab > lb + 0.05) || (lf > 0 && af > lf + 0.05)) ? "<br><b>⚠ 적용 건폐율·용적률이 법정 상한을 초과했습니다.</b>" : "";
       return { title: "용도지역 · 건폐율 · 용적률", html: "용도지역: <b>" + esc(zone) + "</b><br>조례(법정) 상한: 건폐율 <b>" + (lb > 0 ? lb + "%" : "미확인") + "</b> · 용적률 <b>" + (lf > 0 ? lf + "%" : "미확인") + "</b> (토지이음·지자체 건축조례 기준)" +
         (nmZ ? "<br>현재 적용 (" + esc(nmZ) + "): 건폐율 <b>" + ab + "%</b>" + (rb0 != null ? " (달성 " + rb0 + "%)" : "") + " · 용적률 <b>" + af + "%</b>" + (rf0 != null ? " (달성 " + rf0 + "%)" : "") : "") +
-        (S.purpose === "rebuild" ? "<br><b>계산 방식</b> — 최대 바닥면적 = 대지면적 × 법정 건폐율, 총 지상 연면적 = min(대지면적 × 법정 용적률, 층수 × 최대 바닥면적), 층당 바닥면적 = 총 지상 연면적 ÷ 층수. 기본 추천 층수는 ceil(법정 용적률 ÷ 법정 건폐율)이며, 층수를 올리면 층당 바닥면적이 줄고 내리면 최대 바닥면적까지 늘어납니다. 일조권 사선제한(「건축법 시행령」 제86조 제1항)으로 후퇴하는 상층부는 그만큼 바닥면적을 줄여 합계·적용 비율에 반영합니다." : "") + overTxt };
+        (S.purpose === "rebuild" ? "<br><b>계산 방식</b> — 최대 바닥면적 = 대지면적 × 법정 건폐율, 총 지상 연면적 = min(대지면적 × 법정 용적률, 층수 × 최대 바닥면적), 층당 바닥면적 = 총 지상 연면적 ÷ 층수.<br>· 기본 추천 층수는 ceil(법정 용적률 ÷ 법정 건폐율)이며, 층수를 올리면 층당 바닥면적이 줄고 내리면 최대 바닥면적까지 늘어납니다.<br>· 일조권 사선제한(「건축법 시행령」 제86조 제1항)으로 후퇴하는 상층부는 그만큼 바닥면적을 줄여 합계·적용 비율에 반영합니다." : "") + overTxt };
     }
     if (key === "basement") {
       return { title: "지하1층 상가·근생 (조건부 추천)", html:
-        "<b>· 「건축법」 제53조 제2항</b> — 단독·공동주택 지하층 거실(반지하) 원칙 금지 → 다가구·다세대 지하 주거는 추천에서 뺍니다.<br>" +
+        "<b>· 「건축법」 제53조 제2항</b> — 단독·공동주택 지하층 거실(반지하) 원칙 금지<br>→ 다가구·다세대 지하 주거는 추천에서 뺍니다.<br>" +
         "<b>· 「건축법 시행령」 제119조 제1항 제4호·제9호</b> — 지하층은 용적률·층수 산입 제외(지상 연면적에 미포함).<br>" +
         "<b>· 「건축법 시행령」 제34조 제2항 제5호</b> — 지하 거실 바닥면적 200㎡ 이상이면 직통계단 2개소 이상 의무(공사비 반영).<br>" +
         "<b>· 「건축법 시행령」 제35조</b> — 지하 2층 이하는 피난·특별피난계단 → <b>지하 2층 이상은 기본 추천 제외</b>(지하1층만).<br>" +
@@ -4278,20 +4278,20 @@
       var lgR = rmR.legal || {};
       if (key === "rmLegal") return { title: "법적 증축 한도", html: "📜 최대 <b>" + (lgR.maxAdd || 0) + "개층</b> (" + (lgR.common ? "공동주택 · 「주택법 시행령」 제13조" : "일반건물 · 「건축법」 잔여 용적률·높이·일조권") + ")<br>" +
         (lgR.basis || []).map(function (t) { return "· " + esc(t); }).join("<br>") + "<br>· 구조안전진단 통과 및 관할 구청 건축심의·허가가 필요합니다." };
-      if (key === "rmCost") return { title: "투자비 자동 산정", html: "· 기존 수리비 = 연면적 <b>" + rmR.areaPyeong + "평</b> × 수선 단가 <b>" + rmR.costPerPyeong + "만원/평</b><br>· 증축비 = 층당 " + rmR.floorAreaPyeong + "평 × " + rmR.addFloors + "개층 × <b>" + comma(rmR.addCostPerPyeong) + "만원/평</b>(신축 참고 단가)<br>· 가치 상승률 <b>" + rmR.valueUpliftPct + "%</b> · 월세 인상률 <b>" + rmR.rentUpliftPct + "%</b> 모두 자동 적용 — 값은 [ⓘ 자동 산정 근거 보기] 표에서 확인하세요." };
+      if (key === "rmCost") return { title: "투자비 자동 산정", html: "· 기존 수리비 = 연면적 <b>" + rmR.areaPyeong + "평</b> × 수선 단가 <b>" + rmR.costPerPyeong + "만원/평</b><br>· 증축비 = 층당 " + rmR.floorAreaPyeong + "평 × " + rmR.addFloors + "개층 × <b>" + comma(rmR.addCostPerPyeong) + "만원/평</b>(신축 참고 단가)<br>· 가치 상승률 <b>" + rmR.valueUpliftPct + "%</b> · 월세 인상률 <b>" + rmR.rentUpliftPct + "%</b> 모두 자동 적용<br>— 값은 [ⓘ 자동 산정 근거 보기] 표에서 확인하세요." };
       if (key === "rmLoan") return { title: "리모델링 대출", html: "대출금액 = (수리비 <b>" + fmtMan(rmR.repairMan) + "원</b> + 증축비 <b>" + fmtMan(rmR.extensionMan) + "원</b>) × 대출비율 <b>" + rmR.loanRatio + "%</b> = <b>" + fmtMan(rmR.loanMan) + "원</b><br>금리를 바꾸면 [금리 보기]에서 금감원 주담대 금리를 골라 바로 적용할 수 있습니다." };
       if (key === "rmMonths") return { title: "공사기간", html: "현재 <b>" + rmR.months + "개월</b> 기준으로 공사기간 이자 <b>" + fmtMan(rmR.interestMan) + "원</b>을 계산합니다.<br>기간이 바뀌면 이자·총 투자비·자기자본이 바로 다시 계산됩니다." };
-      if (key === "rmRent") return { title: "수익 · 가치 상승", html: "· 가치 상승분 = 추정시세 " + fmtMan(rmR.estMan) + "원 × " + rmR.valueUpliftPct + "% + 증축 면적 가치 <b>+" + fmtMan(rmR.addedValueMan) + "원</b><br>· 연 임대료 <b>" + fmtMan(rmR.annualBeforeMan) + " → " + fmtMan(rmR.annualAfterMan) + "원</b> — 층별 용도·세부 시설·층고에 따라 층별 배분(직방 층별 실호가 우선)<br>· 수익률 = 연 임대료 ÷ 총 투자비, 회수기간 = 총 투자비 ÷ 월세 증가분" };
+      if (key === "rmRent") return { title: "수익 · 가치 상승", html: "· 가치 상승분 = 추정시세 " + fmtMan(rmR.estMan) + "원 × " + rmR.valueUpliftPct + "% + 증축 면적 가치 <b>+" + fmtMan(rmR.addedValueMan) + "원</b><br>· 연 임대료 <b>" + fmtMan(rmR.annualBeforeMan) + " → " + fmtMan(rmR.annualAfterMan) + "원</b><br>— 층별 용도·세부 시설·층고에 따라 층별 배분(직방 층별 실호가 우선)<br>· 수익률 = 연 임대료 ÷ 총 투자비, 회수기간 = 총 투자비 ÷ 월세 증가분" };
     }
     if (key === "rmLegal" && rmR) return { title: "법적 증축 한도", html: esc((rmR.legal && rmR.legal.shortBasis) || "") };
     /* [2026.12.30.9] .44 — 4번: floorSummary 툴팁은 신축·리모델링 둘 다라서 아래 조기 반환(!r || !base)을 건너뛴다 */
     if ((!r || !base) && key !== "floorSummary" && key !== "parkingBadge") return { title: "도움말", html: "분석 값이 준비되면 해당 항목의 산정 근거를 보여 드립니다." };
     if (key === "loanLand") return { title: "토지대출", html: r.includeLand
       ? ("대출금액 = " + esc(loanLandBaseText(r)) + " → <b>" + fmtMan(r.landLoanMan) + "원</b><br>토지 추정시세 × 대출비율(기본 50%)로 자동 계산합니다.")
-      : ("주인(토지 취득비 제외)도 보유 토지를 담보로 토지대출을 일으킵니다 — " + esc(loanLandBaseText(r)) + " → <b>" + fmtMan(r.landLoanMan) + "원</b><br>토지 취득비 자체는 총사업비에서 빼지만, 이 대출금은 건축자금 조달·대출 합계·건설기간 이자·자기자본에 매수인과 똑같이 반영합니다. 조달 필요액(총사업비 − 건축대출)을 넘으면 그 필요액까지만 적용합니다.") };
-    if (key === "loanBld") return { title: "건축대출", html: "대출금액 = " + esc(loanBldBaseText(r)) + " → <b>" + fmtMan(r.bldLoanMan) + "원</b><br>신축비 × 대출비율(기본 80%)로 자동 계산하고, 건설기간 이자는 기성고 평균 50%를 적용합니다." };
+      : ("주인(토지 취득비 제외)도 보유 토지를 담보로 토지대출을 일으킵니다 — " + esc(loanLandBaseText(r)) + " → <b>" + fmtMan(r.landLoanMan) + "원</b><br>토지 취득비 자체는 총사업비에서 빼지만, 이 대출금은 건축자금 조달·대출 합계·건설기간 이자·자기자본에 매수인과 똑같이 반영합니다.<br>조달 필요액(총사업비 − 건축대출)을 넘으면 그 필요액까지만 적용합니다.") };
+    if (key === "loanBld") return { title: "건축대출", html: "대출금액 = " + esc(loanBldBaseText(r)) + " → <b>" + fmtMan(r.bldLoanMan) + "원</b><br>신축비 × 대출비율(기본 80%)로 자동 계산하고,<br>건설기간 이자는 기성고 평균 50%를 적용합니다." };
     if (key === "loanMonths") return { title: "공사기간", html: "현재 <b>" + r.months + "개월</b> 기준으로 건설기간 이자를 계산합니다.<br>공사기간이 바뀌면 이자·총사업비·자기자본이 바로 다시 계산됩니다." };
-    if (key === "land") return { title: "토지가", html: (r.includeLand ? ("토지 추정시세 " + fmtMan(r.landEstMan) + "원이 반영됐습니다.") : "토지가 — 제외(기존 소유): 토지 매입비를 계산에서 뺍니다.") + "<br>매수인은 토지가(매입가)가 총사업비에 포함되고, 주인은 토지 매입비를 제외합니다." };
+    if (key === "land") return { title: "토지가", html: (r.includeLand ? ("토지 추정시세 " + fmtMan(r.landEstMan) + "원이 반영됐습니다.") : "토지가 — 제외(기존 소유): 토지 매입비를 계산에서 뺍니다.") + "<br>매수인은 토지가(매입가)가 총사업비에 포함되고,<br>주인은 토지 매입비를 제외합니다." };
     if (key === "demolition") return { title: "철거비", html: esc(r.basisDemolition) };
     if (key === "construction") return { title: "신축비", html: esc(r.basisConstruction) };
     if (key === "design") return { title: "설계·인허가 · 예비비", html: "신축비 " + fmtMan(r.constructionMan) + "원 × 설계·인허가 " + clamp(num(ins.designPct, 5.5), 0, 30) + "%(기본 5.5%) + 예비비 " + clamp(num(ins.contingencyPct, 3.0), 0, 30) + "%(기본 3.0%)로 자동 계산합니다." };
@@ -4303,10 +4303,10 @@
         var fpB = DeckCalc.remodelFloorProgram(D, rmIns, rmR);
         var pkB = fpB.parking || {};
         linesB.push("법정 주차 <b>" + (pkB.count || 0) + "대</b> — " + esc(pkB.label || "") + " " + esc(pkB.basis || ""));
-        linesB.push("리모델링은 기존 건물의 주차를 그대로 활용합니다 — 신규 배치(옥외 → 필로티 → 기계식 → 지하)는 철거·신축에서 자동 선정합니다.");
+        linesB.push("리모델링은 기존 건물의 주차를 그대로 활용합니다<br>— 신규 배치(옥외 → 필로티 → 기계식 → 지하)는 철거·신축에서 자동 선정합니다.");
         linesB.push("<b>법령 기준</b> — 「주차장법 시행령」 제6조·별표 1(시행 2026. 8. 28.) — 용도별 소수 첫째자리 합산 후 최종 반올림(비고 4·6호).");
         linesB.push(esc(pkB.local_note || ""));
-        linesB.push("<b>부산광역시 주차장 설치 및 관리 조례</b>(공포 제7913호, 시행 2026. 4. 8.) 제14조 → 별표 7에서 부설주차장 설치기준을 정하고 있습니다(별표 7 본문은 법제처 미리보기 미제공으로 수치 확인 불가 — 관할 구청·조례 원문 확인 필요).");
+        linesB.push("<b>부산광역시 주차장 설치 및 관리 조례</b>(공포 제7913호, 시행 2026. 4. 8.) 제14조 → 별표 7에서 부설주차장 설치기준을 정하고 있습니다<br>(별표 7 본문은 법제처 미리보기 미제공으로 수치 확인 불가 — 관할 구청·조례 원문 확인 필요).");
         return { title: "🅿 법정 주차 · 리모델링", html: linesB.join("<br>") };
       }
       if (!r || !r.parking) return { title: "", html: "" };
@@ -4319,9 +4319,9 @@
       feasLines.push("기계식 — " + (fe2.mechanical && fe2.mechanical.ok ? "가능 (" + (fe2.mechanical.reason || "") + ")" : "불가 (" + ((fe2.mechanical && fe2.mechanical.reason) || "-") + ")"));
       feasLines.push("지하주차장 — " + (fe2.underground && fe2.underground.ok ? "가능 (" + (fe2.underground.reason || "") + ")" : "불가 (" + ((fe2.underground && fe2.underground.reason) || "-") + ")"));
       linesB.push("<b>가능한 배치 방식</b><br>· " + feasLines.map(function (x) { return esc(x); }).join("<br>· "));
-      linesB.push("<b>법령 기준</b> — 「주차장법 시행령」 제6조·별표 1(시행 2026. 8. 28.) — 용도별 소수 첫째자리 합산 후 최종 반올림(비고 4·6호), 1층 필로티 주차면적은 시설면적 제외(비고 2호). 법정 M대는 M대 전부를 수용할 수 있는 방식(옥외 → 필로티 → 기계식 → 지하)을 자동 선정해 M/M로 배치합니다.");
+      linesB.push("<b>법령 기준</b> — 「주차장법 시행령」 제6조·별표 1(시행 2026. 8. 28.) — 용도별 소수 첫째자리 합산 후 최종 반올림(비고 4·6호), 1층 필로티 주차면적은 시설면적 제외(비고 2호).<br>법정 M대는 M대 전부를 수용할 수 있는 방식(옥외 → 필로티 → 기계식 → 지하)을 자동 선정해 M/M로 배치합니다.");
       linesB.push("<b>지자체 조례</b> — " + esc(pk2.local_note || ""));
-      linesB.push("<b>부산광역시 주차장 설치 및 관리 조례</b>(공포 제7913호, 시행 2026. 4. 8.) 제14조 → 별표 7에서 부설주차장 설치기준을 정하고 있습니다(별표 7 본문은 법제처 미리보기 미제공으로 수치 확인 불가 — 관할 구청·조례 원문 확인 필요).");
+      linesB.push("<b>부산광역시 주차장 설치 및 관리 조례</b>(공포 제7913호, 시행 2026. 4. 8.) 제14조 → 별표 7에서 부설주차장 설치기준을 정하고 있습니다<br>(별표 7 본문은 법제처 미리보기 미제공으로 수치 확인 불가 — 관할 구청·조례 원문 확인 필요).");
       linesB.push(esc(r.parking.costDetail || "") + (r.parking.pilotisNote ? "<br>" + esc(r.parking.pilotisNote) : ""));
       return { title: "🅿 법정 주차 " + pk2.count + "대 · " + r.parking.modeLabel + "(자동)", html: linesB.join("<br>") };
     }
@@ -4338,7 +4338,7 @@
     if (key === "sale") return { title: "예상 매각가", html: esc(r.basisSale) };
     if (key === "rent") return { title: "완공 후 보증금·월세", html: "예상 보증금 " + (r.depositMan > 0 ? fmtMan(r.depositMan) + "원" : "-") + " — " + esc(rentBasisText(D, base, r.gfaPyeong, "deposit")) + "<br>예상 월세 " + (r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + "원" : "-") + " — " + esc(basisRentFor(D, base, r)) };
     if (key === "cost") return { title: "사업비 · 자금 구조 · 수익", html: "각 항목의 산정 근거는 [ⓘ 자동 산정 근거 보기]에서 표로 한눈에 볼 수 있고, 항목 옆 ? 버튼으로도 확인할 수 있습니다.<br>· 1) 사업비 — 토지가 ~ 주차 → 총 사업비<br>· 2) 자금 구조 — 대출 합계 · 자기자본<br>· 3) 수익 — 매각 시(예상 매각가·개발이익) / 임대 시(연 임대료·수익률·회수기간)" };
-    if (key === "cases") return { title: "추천안 · 대안 비교", html: "각 안 버튼 안쪽 원형 ✓ 체크를 누르면 비교·리포트 포함이 토글되고, 버튼 나머지를 누르면 그 안으로 탭이 바뀝니다.<br>✓ 표시된 대안만 비교표에 표시합니다." };
+    if (key === "cases") return { title: "추천안 · 대안 비교", html: "각 안 버튼 안쪽 원형 ✓ 체크를 누르면 비교·리포트 포함이 토글되고,<br>버튼 나머지를 누르면 그 안으로 탭이 바뀝니다.<br>✓ 표시된 대안만 비교표에 표시합니다." };
     if (key === "inputs") return { title: "입력값", html: "공공 자료·시세로 자동 채운 초기값입니다. 값을 바꾸면 즉시 다시 계산됩니다." };
     /* [2026.12.30.9] .44 — 4번: 합계 아래 .deck-note 줄글을 합계 옆 ? 툴팁으로 이동 */
     if (key === "floorSummary") {
@@ -4358,15 +4358,15 @@
         if (isRmF) {
           linesF.push("<b>월세(후) 층별 배분 근거</b> — " + esc(fpF.rentBasis || ""));
           if (fpF.parking) linesF.push("<b>법정 주차 " + fpF.parking.count + "대</b> — " + esc(fpF.parking.basis || ""));
-          linesF.push("<b>층별 용도·세부 시설</b> — 층별 용도(상가/주택/오피스텔)와 상가 층 세부 시설을 바꾸면 월세(후)·층고·주차·3D 색상이 즉시 다시 계산됩니다.");
+          linesF.push("<b>층별 용도·세부 시설</b> — 층별 용도(상가/주택/오피스텔)와 상가 층 세부 시설을 바꾸면<br>월세(후)·층고·주차·3D 색상이 즉시 다시 계산됩니다.");
         } else {
           var colNoteF = hideSaleF ? (useKeyF === "dahouse" ? " · 다가구주택 — 분양가 열 제외(임대·보증금만)" : " · 통건물(임대만)") : (hideRentF ? " · 다세대주택 — 보증금/월세 열 제외(분양가만)" : "");
           linesF.push("<b>보증금·월세 층별 배분 근거</b> — " + esc(fpF.rentBasis || "") + esc(colNoteF));
-          if (hasShopF) linesF.push("<b>상가 층 [세부 시설]</b> — 바꾸면 주차장법 시행령 별표1 주차대수가 자동 재계산됩니다: 1·2종근생·숙박 200㎡당 1대 / 의원·판매·업무시설 150㎡당 1대 / 학원·교육연구시설 300㎡당 1대. 불가(✕) 시설은 목록에서 뺐습니다.");
+          if (hasShopF) linesF.push("<b>상가 층 [세부 시설]</b> — 바꾸면 주차장법 시행령 별표1 주차대수가 자동 재계산됩니다:<br>1·2종근생·숙박 200㎡당 1대 / 의원·판매·업무시설 150㎡당 1대 / 학원·교육연구시설 300㎡당 1대.<br>불가(✕) 시설은 목록에서 뺐습니다.");
           if (fpF.isShophouse) linesF.push("<b>층별 용도 기본값</b> — " + esc(fpF.useBasis || "") + " · 용도를 바꾸면 층고·주차·신축비·임대수익이 즉시 다시 계산됩니다.");
-          if (fpF.basementShop) linesF.push("<b>지하1층 상가·근생</b> — 「건축법 시행령」 제119조 제1항 제4호·제9호로 용적률·층수 산정에서 제외(지상 연면적에 미포함) · 「건축법」 제53조 제2항에 따라 지하 주거는 추천하지 않습니다.");
+          if (fpF.basementShop) linesF.push("<b>지하1층 상가·근생</b> — 「건축법 시행령」 제119조 제1항 제4호·제9호로 용적률·층수 산정에서 제외(지상 연면적에 미포함)<br>· 「건축법」 제53조 제2항에 따라 지하 주거는 추천하지 않습니다.");
           var rrF = snapF.r || {};
-          linesF.push("<b>면적·비율 계산</b> — 층당 바닥면적 = min(대지면적 × 법정 용적률 " + (rrF.legalFarPct != null ? rrF.legalFarPct : "-") + "%, 층수 × 대지면적 × 법정 건폐율 " + (rrF.legalBcrPct != null ? rrF.legalBcrPct : "-") + "%) ÷ 층수 · 합계 연면적은 일조권 후퇴(「건축법 시행령」 제86조)를 반영한 층별 면적의 합입니다 — 현재 적용 건폐율 " + rrF.bcrPct + "%(" + (rrF.bcrRatioPct != null ? rrF.bcrRatioPct : "-") + "%) · 용적률 " + rrF.farPct + "%(" + (rrF.farRatioPct != null ? rrF.farRatioPct : "-") + "%)");
+          linesF.push("<b>면적·비율 계산</b> — 층당 바닥면적 = min(대지면적 × 법정 용적률 " + (rrF.legalFarPct != null ? rrF.legalFarPct : "-") + "%, 층수 × 대지면적 × 법정 건폐율 " + (rrF.legalBcrPct != null ? rrF.legalBcrPct : "-") + "%) ÷ 층수<br>· 합계 연면적은 일조권 후퇴(「건축법 시행령」 제86조)를 반영한 층별 면적의 합입니다<br>— 현재 적용 건폐율 " + rrF.bcrPct + "%(" + (rrF.bcrRatioPct != null ? rrF.bcrRatioPct : "-") + "%) · 용적률 " + rrF.farPct + "%(" + (rrF.farRatioPct != null ? rrF.farRatioPct : "-") + "%)");
         }
       }
       return { title: "합계 · 층별 단면도 안내", html: linesF.join("<br>") };
@@ -4513,7 +4513,7 @@
       return '<div class="deck-step" data-deck-step="2">' + parcelTopline() + stepbarHtml(2) + step2CommonHtml() +
         '<div class="deck-panel" id="deckPlanLoadingCard"><h4>⏳ 토지이용계획 불러오는 중… <span class="deck-badge blue" id="deckPlanLoadingBadge">용도지역 · 건폐율 · 용적률 확인 중</span></h4>' +
         '<div class="deck-note deck-plan-loading-note">' + (bits.length ? esc(bits.join(" · ")) : "필지 정보를 불러오는 중입니다") + '</div>' +
-        '<div class="deck-note">토지이용계획(용도지역·조례 상한)이 도착하면 추천 층수·건폐율·용적률·사업비를 실제 값으로 다시 계산합니다.</div></div></div>';
+        '<div class="deck-note">토지이용계획(용도지역·조례 상한)이 도착하면<br>추천 층수·건폐율·용적률·사업비를 실제 값으로 다시 계산합니다.</div></div></div>';
     }
     var defs = FIELD_DEFS[purpose] || [];
     var P = PURPOSE_MAP[purpose] || { icon: "📊", nm: purpose };
@@ -4525,7 +4525,7 @@
       '<div class="deck-p2-badges"><span class="deck-badge blue">👥 ' + esc(targetName(S.target)) + '</span>' +
       '<span class="deck-badge green">✓ 실데이터 자동 채움</span></div></div>';
     var planFallbackNote = (!D.hasPlan && D.planError)
-      ? '<div class="deck-note warn" id="deckPlanFallbackNote">※ 토지이용계획 상세를 불러오지 못했어요: ' + esc(D.planError) + ' — 용도지역 ' + esc(D.zone || "미확인") + ' 기본 상한(건폐율 ' + (D.bcrPct || 50) + '% · 용적률 ' + (D.farPct || 200) + '%)으로 계산합니다. 입력값을 직접 수정해 계속 진행할 수 있습니다.</div>'
+      ? '<div class="deck-note warn" id="deckPlanFallbackNote">※ 토지이용계획 상세를 불러오지 못했어요: ' + esc(D.planError) + ' — 용도지역 ' + esc(D.zone || "미확인") + ' 기본 상한(건폐율 ' + (D.bcrPct || 50) + '% · 용적률 ' + (D.farPct || 200) + '%)으로 계산합니다.<br>입력값을 직접 수정해 계속 진행할 수 있습니다.</div>'
       : ((!D.hasPlan && !pnuOf()) ? '<div class="deck-note warn" id="deckPlanFallbackNote">※ 필지번호(PNU)가 없어 토지이용계획 없이 용도지역 기본 상한으로 계산합니다.</div>' : '');
     var html = '<div class="deck-step" data-deck-step="2">' + head + planFallbackNote;
     if (purpose === "rebuild") {
@@ -4570,7 +4570,7 @@
       html += zoneSummaryHtml(D, remodelZoneCase(D, rRmNow));
       html += '<div class="deck-p2-grid rebuild"><div class="deck-col-left">' +
         '<div id="deck3dHost"></div>' +
-        '<div class="deck-note" id="deck3dCaseNote">' + esc(rRmNow.legal.shortBasis) + ' · 기존 ' + rRmNow.existingFloors + '층 → 리모델링 후 ' + (rRmNow.existingFloors + rRmNow.addFloors) + '층(증축 ' + rRmNow.addFloors + '개층)' + ' ' + tipBtnHtml("rmLegal", "법적 증축 한도 설명") + '</div>' +
+        '<div class="deck-note" id="deck3dCaseNote">' + esc(rRmNow.legal.shortBasis) + '<br>· 기존 ' + rRmNow.existingFloors + '층 → 리모델링 후 ' + (rRmNow.existingFloors + rRmNow.addFloors) + '층(증축 ' + rRmNow.addFloors + '개층)' + ' ' + tipBtnHtml("rmLegal", "법적 증축 한도 설명") + '</div>' +
         '<div id="deckFloorHost"></div>' +
         '</div><div class="deck-col-right">' +
         '<div data-deck-out="remodel">' + outHtml("remodel") + '</div>' +
@@ -5322,7 +5322,7 @@
         '<input type="range" id="deckSolarHour" min="9" max="15" step="0.5" value="12" aria-label="태양 시간대">' +
         '<span id="deckSolarReadout">12:00</span>' +
       '</div>' +
-      '<div class="deck-3d-foot" id="deck3dNote">' + (isRm ? '무료 3D 매스 뷰어 — 기존 층(회색)과 수직증축 층(앰버)을 입체로 보여 줍니다. [리모델링 전]·[리모델링 후]로 비교할 수 있습니다.' : '무료 3D 매스 뷰어 — 주변 건물 윤곽·높이와 신축 건물의 층별 슬래브를 입체로 보여 줍니다.') + '</div>' +
+      '<div class="deck-3d-foot" id="deck3dNote">' + (isRm ? '무료 3D 매스 뷰어 — 기존 층(회색)과 수직증축 층(앰버)을 입체로 보여 줍니다.<br>[리모델링 전]·[리모델링 후]로 비교할 수 있습니다.' : '무료 3D 매스 뷰어 — 주변 건물 윤곽·높이와 신축 건물의 층별 슬래브를 입체로 보여 줍니다.') + '</div>' +
     '</div>';
   }
 
@@ -5331,7 +5331,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2026.12.30.10";
+      s.src = "/vendor/three.min.js?v=2026.12.30.11";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
@@ -7292,7 +7292,7 @@
             '<span class="deck-3d-hint">드래그 회전 · 휠/핀치 줌 · Shift(우클릭) 드래그 이동</span>' +
           '</div>' +
           '<div class="deck-floor-park-info" id="deckFloorParkInfo" hidden></div>' +
-          '<div class="deck-note">※ 건축사 정식 설계 전 참고용 개략 3D 배치도 · 코어·칸막이·주차칸은 건물 긴 변 각도에 맞춰 정렬됩니다</div>' +
+          '<div class="deck-note">※ 건축사 정식 설계 전 참고용 개략 3D 배치도<br>· 코어·칸막이·주차칸은 건물 긴 변 각도에 맞춰 정렬됩니다</div>' +
         '</div>' +
       '</div></div>';
   }
@@ -8183,9 +8183,9 @@
         sbText = '<b>일조권 사선제한</b> — 용도지역(' + esc(D.zone || "미확인") + ')이 전용·일반주거지역이 아니어서 「건축법 시행령」 제86조 제1항을 적용하지 않습니다.';
       } else {
         var topH = r.heightM || (r.floors * r.floorHeightM);
-        sbText = '<b>일조권 사선제한(건축법 시행령 제86조 제1항)</b> — ' + esc(D.zone) + ' 적용 · 높이 10m 이하 부분은 정북 경계에서 1.5m 이상, 10m 초과 부분은 높이의 1/2 이상 이격. 본 ' + r.floors + '층(' + topH.toFixed(1) + 'm)은 최상부 ' + DeckCalc.setbackRequired(topH, D.zone).required_m + 'm 이격이 필요합니다' + (inp("rebuild").setbackOn ? ' (3D에 반영).' : ' (3D 토글 OFF 상태).');
+        sbText = '<b>일조권 사선제한(건축법 시행령 제86조 제1항)</b> — ' + esc(D.zone) + ' 적용<br>· 높이 10m 이하 부분은 정북 경계에서 1.5m 이상, 10m 초과 부분은 높이의 1/2 이상 이격.<br>· 본 ' + r.floors + '층(' + topH.toFixed(1) + 'm)은 최상부 ' + DeckCalc.setbackRequired(topH, D.zone).required_m + 'm 이격이 필요합니다' + (inp("rebuild").setbackOn ? ' (3D에 반영).' : ' (3D 토글 OFF 상태).');
       }
-      blocks.push(blkText('<div class="deck-b-box gold">' + sbText + '<br>※ 부지 경계·도로·대지 형태에 따라 실제 인허가 기준과 달라질 수 있어 건축사·관할 구청 확인이 필요합니다.</div>'));
+      blocks.push(blkText('<div class="deck-b-box gold">' + sbText + '<br>※ 부지 경계·도로·대지 형태에 따라 실제 인허가 기준과 달라질 수 있어<br>건축사·관할 구청 확인이 필요합니다.</div>'));
       if (r.parking) {
         blocks.push(blkText('<div class="deck-b-box tint"><b>주차 설계 — 주차장법 시행령 별표1(시행 2026. 8. 28.)</b> — ' + esc(r.parking.parking.label) + ' ' + esc(r.parking.parking.basis) + ' → 법정 <b>' + r.parking.parking.count + '대</b> · 배치 <b>' + esc(r.parking.modeLabel) + '</b> (' + esc(r.parking.resolved.reason) + ')' + (r.parkingCostMan > 0 ? ' · 설치비 ' + fmtMan(r.parkingCostMan) + '원 반영' : ' · 추가 설치비 없음') + '<br>' + esc(r.parking.parking.local_note) + (r.parking.pilotisNote ? '<br>' + esc(r.parking.pilotisNote) : '') + '</div>'));
       }
@@ -8456,7 +8456,7 @@
               '<td class="r">' + ((dvC > 0 || rvC > 0) ? (fmtMan(dvC) + ' / ' + fmtMan(rvC * 12) + '원<br><span style="color:#64748b">환산 ' + fmtMan(hwanC) + '원</span>') : '-') + '</td>' +
               '<td class="r">' + (ycC != null ? ycC + '%' : '-') + '</td></tr>';
           }),
-          { note: "개발이익 = 예상 매각가 − 총사업비(매각 기준) · 임대 기준은 보증금/연 월세·임대수익률 참고 · 환산보증금 = 보증금 + 연월세 ÷ 5%" + (S.askMan > 0 && inputs.includeLand !== false ? " · 토지가에 주인 호가 " + fmtMan(S.askMan) + "원 반영" : "") }));
+          { note: "개발이익 = 예상 매각가 − 총사업비(매각 기준) · 임대 기준은 보증금/연 월세·임대수익률 참고<br>· 환산보증금 = 보증금 + 연월세 ÷ 5%" + (S.askMan > 0 && inputs.includeLand !== false ? " · 토지가에 주인 호가 " + fmtMan(S.askMan) + "원 반영" : "") }));
       }
       if (fp && fp.isShophouse) simBlocks.push(blkText('<div class="deck-b-box"><b>상가/상가주택 층별 용도 구성</b> — ' + esc(fp.rows.map(function (x) { return x.label + " " + x.use; }).join(" · ")) + '<br><span style="color:#64748b;font-size:10px;">' + esc(fp.useBasis || "") + '</span></div>'));
       var hasBldC = !!(D.bld.exists && Number(D.bld.totArea) > 0);
@@ -8472,8 +8472,8 @@
       rebuildCostBlocks.push(blkTable("사업비 · 수익 요약 — " + (curCaseTxt || (r.name + " " + r.floors + "층")), '<tr><th>구분</th><th class="r">금액</th><th>비고</th></tr>', rcRows, { note: "단위: 원 · " + (curCaseTxt || "") + (r.conditional ? " · ⚠ 조건부 승인(△) 대안" : "") }));
       rebuildCostBlocks.push(blkText(deckBasisBoxHtml(purpose, r, D, inputs)));
       rebuildCostBlocks.push(blkText('<div class="deck-b-box gold">' + (r.includeLand
-        ? '<b>토지비 포함(매수인·투자자)</b> — 토지 추정시세 ' + fmtMan(r.landEstMan) + '원과 토지대출 이자를 총사업비에 포함했습니다. 대상자를 주인으로 바꾸면 토지가를 빼고 보유 토지 담보대출만 반영해 비교합니다.'
-        : '<b>토지비 제외(주인·기존 소유)</b> — 기존 소유 토지가 ' + fmtMan(r.landEstMan) + '원은 총사업비에서 제외하되, 보유 토지를 담보로 한 토지대출 ' + fmtMan(r.landLoanEffMan) + '원(추정시세 × ' + r.landLoanLtv + '%)은 건축자금 조달·이자에 반영했습니다. 참고 비교: 지금 그냥 매도 ' + fmtMan(r.sellNowMan) + '원 vs 직접 신축 후 매각 순이익 ' + (r.profitMan != null ? fmtMan(r.profitMan) + '원' : '매각가 입력 필요') + '.</div>')))
+        ? '<b>토지비 포함(매수인·투자자)</b> — 토지 추정시세 ' + fmtMan(r.landEstMan) + '원과 토지대출 이자를 총사업비에 포함했습니다.<br>대상자를 주인으로 바꾸면 토지가를 빼고 보유 토지 담보대출만 반영해 비교합니다.'
+        : '<b>토지비 제외(주인·기존 소유)</b> — 기존 소유 토지가 ' + fmtMan(r.landEstMan) + '원은 총사업비에서 제외하되, 보유 토지를 담보로 한 토지대출 ' + fmtMan(r.landLoanEffMan) + '원(추정시세 × ' + r.landLoanLtv + '%)은 건축자금 조달·이자에 반영했습니다.<br>참고 비교: 지금 그냥 매도 ' + fmtMan(r.sellNowMan) + '원 vs 직접 신축 후 매각 순이익 ' + (r.profitMan != null ? fmtMan(r.profitMan) + '원' : '매각가 입력 필요') + '.</div>')))
     } else {
       var pd = purposeDetailBlocks(purpose, r, ctx);
       for (var pi = 1; pi < pd.length; pi++) simBlocks.push(pd[pi]);
@@ -8593,7 +8593,7 @@
       '<div class="deck-b-kpi"><div class="k">주인 호가</div><div class="v">' + (opts.askMan > 0 ? esc(fmtMan(opts.askMan)) + "원" : "미입력") + '</div><div class="s">' + (opts.askMan > 0 ? "입력값으로 즉시 재계산" : "비비맵 추정시세 기준") + '</div></div>' +
       '<div class="deck-b-kpi"><div class="k">선택 목적</div><div class="v" style="font-size:13px;">' + esc(list.map(function (k) { return purposeLabel(k, D); }).join(" · ")) + '</div><div class="s">' + list.length + '개 목적 통합 분석</div></div>' +
       '</div>'));
-    blocks.push(blkText('<div class="deck-b-box tint">※ 이 결론은 공개 자료와 입력값으로 계산한 참고용 분석입니다. 계약·세무 결정 전 최신 원본 서류 확인이 필요합니다.</div>'));
+    blocks.push(blkText('<div class="deck-b-box tint">※ 이 결론은 공개 자료와 입력값으로 계산한 참고용 분석입니다.<br>계약·세무 결정 전 최신 원본 서류 확인이 필요합니다.</div>'));
     return { kicker: "FINAL · 임팩트 결론", title: "핵심 결론", sub: reportTargetTone() + (opts.askMan > 0 ? " · 주인 호가 " + fmtMan(opts.askMan) + "원" : ""), blocks: blocks };
   }
 
@@ -8729,7 +8729,7 @@
         '<span class="deck-ask-diff" id="deckAskDiff">' + askDiffHtml() + '</span>' +
       '</div>' +
       '<div class="deck-slides-scroll" id="deckSlidesScroll"><div class="deck-slides" id="deckSlides">' + S.preview.slidesHtml + '</div></div>' +
-      '<div class="deck-note" style="margin-top:8px;">※ 미리보기는 화면용입니다. 인쇄/PDF 저장을 누르면 A4 가로(297×210mm, 여백 0)로 정확히 1장씩 출력되며, 인쇄가 끝나면 원래 화면으로 돌아옵니다.</div>' +
+      '<div class="deck-note" style="margin-top:8px;">※ 미리보기는 화면용입니다.<br>인쇄/PDF 저장을 누르면 A4 가로(297×210mm, 여백 0)로 정확히 1장씩 출력되며, 인쇄가 끝나면 원래 화면으로 돌아옵니다.</div>' +
       '</div>';
   }
 

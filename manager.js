@@ -1699,13 +1699,13 @@ function renderRegistrySection(it, locked) {
   });
   const resultHtml = hasAny
     ? RegistryUI.slotsHtml(slots, { slotOpts, actionsHtml })
-    : `<div class="regui-card"><div class="regui-empty">올려 둔 등기부등본이 없습니다. 인터넷등기소에서 받은 PDF를 올리면 소유자·근저당·주의 권리를 자동으로 정리해 드려요.</div></div>`;
+    : `<div class="regui-card"><div class="regui-empty">올려 둔 등기부등본이 없습니다.<br>인터넷등기소에서 받은 PDF를 올리면 소유자·근저당·주의 권리를 자동으로 정리해 드려요.</div></div>`;
   host.innerHTML = RegistryUI.boxHtml("mgrReg", {
     label: "📄 등기부등본",
-    sub: "인터넷등기소 열람 · PDF 자동 분석 · 토지·건물 최대 2개 · 서버 저장(Supabase)",
+    sub: "인터넷등기소 열람 · PDF 자동 분석\n· 토지·건물 최대 2개 · 서버 저장(Supabase)",
     uploadLabel: hasAny ? "다른 등기부 PDF 올리기" : "등기부 PDF 올리기",
     openLabel: "등기부 열람 ↗",
-    dropText: locked ? "계약진행·거래완료 매물은 등기부를 바꿀 수 없어요." : "등기부 PDF(토지·건물)를 여기로 끌어다 놓아도 돼요 — 한 번에 최대 2개 · 10MB 이하 · 올리면 순서대로 자동 분석",
+    dropText: locked ? "계약진행·거래완료 매물은 등기부를 바꿀 수 없어요." : "등기부 PDF(토지·건물)를 여기로 끌어다 놓아도 돼요\n· 한 번에 최대 2개 · 10MB 이하 · 올리면 순서대로 자동 분석",
     resultHtml,
   });
   const boxEl = host.querySelector(".regui-box");
@@ -3310,7 +3310,7 @@ function renderAdModal() {
   if (!tp.isLand && !it.floor) missing.push("층수");
 
   document.getElementById("adCheckBox").innerHTML = missing.length
-    ? `<span class="check-warn">⚠️ 공인중개사법 표시·광고 체크:</span> 아래 항목을 채워 두면 더 안전해요 → <b>${esc(missing.join(", "))}</b>`
+    ? `<span class="check-warn">⚠️ 공인중개사법 표시·광고 체크:</span><br>아래 항목을 채워 두면 더 안전해요 → <b>${esc(missing.join(", "))}</b>`
     : `<span class="check-ok">✅ 공인중개사법 표시·광고 주요 필수 항목이 모두 들어가 있어요!</span>`;
 
   document.getElementById("adText").value = buildAdContent(it, STATE.adTab);
@@ -3338,6 +3338,12 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.30.11", date: "2026-12-30", title: ".46 — 전 화면 긴 안내·경고·출처·노트 문구 전수 의미 단위 줄바꿈 정비", items: [
+    "매물분석(map.js) · 사업성 분석(deck_ui.js) · 매물관리(manager.js) · 관리자(admin.html)의 긴 한 줄 안내·경고·출처·노트 문구를 의미 단위 2~3줄로 줄바꿈 정비했습니다 — .lp-note·.floor-source·.apt-room-est-note·.vi-note·.deck-note·.check-warn, 호실별 출처·층별 현황 출처, 산정 기준(추정시세·건물 원가·비교사례 필터) 안내, 신축 가능 규모·주차대수·한도 안내, 유사거래·매물 출처와 주의사항, 토지이용계획·행위제한·토지소유 안내, 사업성 분석·리포트 참고 문구와 ? 툴팁 본문",
+    "등기부 드롭존·분석 완료 힌트처럼 textContent/esc 로 출력되는 문구는 줄바꿈(\\n) + CSS white-space: pre-line 로 표시해 줄바꿈이 실제로 보이게 했습니다",
+    "매물관리 말풍선·배너 안내(등기부 빈 상태, 표시·광고 체크, 중복 매물 안내, 엑셀·CSV 불러오기 헤더 매핑·좌표 미확인 안내, 가입 승인 대기, 광고 문구 비공개 메모 안내)와 관리자 따라하기 설정 안내도 함께 정비",
+    "내용·수치·법령 근거·변수 바인딩은 그대로 유지했습니다(문구 왜곡 없음). 노후 건물 배지 3줄(.45)도 그대로 유지",
+  ] },
   { ver: "2026.12.30.10", date: "2026-12-30", title: ".45 — 비비맵 12건+추가 1건 수정 (법정서식 원문 일치 · 주차 정합성 · ? 핀 스크롤 추적 · 매도 정산 개편 등)", items: [
     "매물 등록 '공적 자료 → 총 층수'에 지하층을 함께 반영합니다 — 지하층이 있으면 '지하 1층 / 지상 3층' 형식으로 자동 입력하고, 기존 매물을 재조회할 때 지하층이 빠진 구형 자동값('지상 ○층')은 최신 공적 자료 값으로 자동 덮어씁니다. 공적 자료 조회 성공 시 조회일시를 extra_json.official_fetched_at에 저장하고 헤더 옆에 '최근 조회: YYYY-MM-DD HH:mm'을 작게 표시합니다(DB 스키마 변경 없음)",
     "[?] 풍선도움말을 📌 핀으로 고정한 뒤 페이지·모달을 스크롤하거나 창 크기를 바꿔도 열려 있는 풍선이 ? 버튼을 따라 이동합니다 — 매물분석(map.js)와 사업성 분석(deck_ui.js) 모두 적용, 대상 ? 버튼이 화면 밖으로 완전히 빠지면 풍선을 자동으로 닫습니다",
@@ -4377,7 +4383,7 @@ document.getElementById("fFloorSelect").addEventListener("change", e => {
     .find(m => String(m.floor || "").trim() === label && m.deal_type === deal && String(m.id) !== String(document.getElementById("fId").value || ""));
   const hint = document.getElementById("floorSelectHint");
   if (dup) {
-    hint.innerHTML = `<span style="color:#f87171;font-weight:700;">⚠️ 이미 '${esc(label)} · ${esc(deal)}' 매물이 등록돼 있어요. 기존 매물을 수정하거나 그대로 새로 추가할 수 있습니다.</span>`;
+    hint.innerHTML = `<span style="color:#f87171;font-weight:700;">⚠️ 이미 '${esc(label)} · ${esc(deal)}' 매물이 등록돼 있어요.<br>기존 매물을 수정하거나 그대로 새로 추가할 수 있습니다.</span>`;
   } else {
     hint.textContent = `✅ '${label}' 선택됨${area ? ` · 층 바닥면적 ${fmtAreaByUnit(area)} 자동 반영` : ""}`;
   }
@@ -7595,7 +7601,7 @@ function maybeOpenAddFromQuery() {
     return `<div class="imp-drop" id="impDropZone">
         <div class="imp-drop-ico">📥</div>
         <div class="imp-drop-title">엑셀(.xlsx) 또는 CSV 파일을 여기로 끌어다 놓거나 아래 버튼으로 선택하세요</div>
-        <div class="imp-drop-sub">CSV는 UTF-8 · UTF-8-BOM · EUC-KR/CP949 자동 감지 · 최대 ${MAX_ROWS}건 · 어느 부동산 프로그램의 양식이든 헤더를 자동으로 맞춥니다</div>
+        <div class="imp-drop-sub">CSV는 UTF-8 · UTF-8-BOM · EUC-KR/CP949 자동 감지 · 최대 ${MAX_ROWS}건<br>어느 부동산 프로그램의 양식이든 헤더를 자동으로 맞춥니다</div>
         <label class="btn btn-primary" id="impFilePickLabel" style="cursor:pointer;margin-top:8px;">📂 파일 선택<input type="file" id="impFileInput" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;"></label>
         <div class="imp-err" id="impErr">${esc(ST.error || "")}</div>
       </div>`;
@@ -7627,7 +7633,7 @@ function maybeOpenAddFromQuery() {
       return `<div class="imp-map-row"><div class="imp-map-head" title="${esc(h)}"><b>${esc(h || `(열 ${i + 1})`)}</b><span>${esc(sample.slice(0, 24))}${sample.length > 24 ? "…" : ""}</span></div><select class="imp-map-sel" data-import-col="${i}" aria-label="${esc(h)} 열 매핑">${opts(ST.mapping[i] || "")}</select></div>`;
     }).join("");
     return `<div class="imp-sec">
-        <div class="imp-sec-head"><b>① 헤더 매핑</b><span>자동으로 맞춘 열을 확인하고, 다른 열만 드롭다운으로 고치세요(기억됩니다). · ${st.mappedCols}개 열 매핑 · 총 <b>${ST.total}건</b></span></div>
+        <div class="imp-sec-head"><b>① 헤더 매핑</b><span>자동으로 맞춘 열을 확인하고, 다른 열만 드롭다운으로 고치세요(기억됩니다).<br>${st.mappedCols}개 열 매핑 · 총 <b>${ST.total}건</b></span></div>
         <div class="imp-map-grid" id="impMapGrid">${rows}</div>
       </div>
       <div class="imp-sec">
@@ -7709,7 +7715,7 @@ function maybeOpenAddFromQuery() {
           <div><span>좌표 미확인</span><b id="impResGeocodeFailed">${geoFail}건</b></div>
           <div><span>좌표 이미 있음</span><b id="impResGeocodeSkipped">${geoSkip}건</b></div>
         </div>
-        ${geoFail > 0 ? `<div class="imp-warn imp-unconfirmed" id="impUnconfirmed">⚠ 좌표를 찾지 못한 주소 ${geoFail}건 — 주소를 보완해 덮어쓰기로 다시 불러오면 지도 핀이 표시됩니다${failAddrs.length ? `<div class="imp-unconf-list">${failAddrs.slice(0, 10).map(esc).join(" · ")}${failAddrs.length > 10 ? ` 외 ${failAddrs.length - 10}곳` : ""}</div>` : ""}</div>` : ""}
+        ${geoFail > 0 ? `<div class="imp-warn imp-unconfirmed" id="impUnconfirmed">⚠ 좌표를 찾지 못한 주소 ${geoFail}건<br>주소를 보완해 덮어쓰기로 다시 불러오면 지도 핀이 표시됩니다${failAddrs.length ? `<div class="imp-unconf-list">${failAddrs.slice(0, 10).map(esc).join(" · ")}${failAddrs.length > 10 ? ` 외 ${failAddrs.length - 10}곳` : ""}</div>` : ""}</div>` : ""}
         ${(r.errors && r.errors.length) ? `<div class="imp-warn">${r.errors.slice(0, 5).map(e => `행 ${e.row}: ${esc(e.error)}`).join("<br>")}</div>` : ""}
         <div class="imp-res-total">전체 ${Number(r.total) || 0}건 · 중복 옵션: ${r.mode === "overwrite" ? "덮어쓰기" : (r.mode === "append" ? "그대로 추가" : "중복 건너뛰기")}</div>
       </div>`;

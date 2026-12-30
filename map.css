@@ -3580,3 +3580,7 @@ html[data-theme="dark"] .val-help-btn:hover, html[data-theme="dark"] .val-help-b
 .bibi-tip-pin:hover { opacity: 1; border-color: #60a5fa; }
 .bibi-tip-box.pinned { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96, 165, 250, .35), 0 12px 32px rgba(15, 23, 42, .38); }
 .bibi-tip-box.pinned .bibi-tip-pin { filter: none; opacity: 1; background: #2563eb; border-color: #93c5fd; color: #fff; }
+
+/* [2026.12.30.11] .46 — 긴 안내 문구 의미 단위 줄바꿈: \n 로 전달되는 등기부 드롭존·힌트 텍스트를 줄 단위로 표시 */
+.regui-box .regui-drop, .regui-box .regui-hint, .regui-host .regui-drop, .regui-host .regui-hint { white-space: pre-line; }
+.regui-box .regui-label small, .regui-host .regui-label small { white-space: pre-line; }
