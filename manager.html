@@ -20,25 +20,25 @@
 })();
 </script>
 <title>비비맵 - 매물관리</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.30.7">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.30.7">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.30.7">
-<link rel="manifest" href="/manifest.json?v=2026.12.30.7">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.30.8">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.30.8">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.30.8">
+<link rel="manifest" href="/manifest.json?v=2026.12.30.8">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/common_modal.css?v=2026.12.30.7">
-<link rel="stylesheet" href="/manager.css?v=2026.12.30.7">
-<link rel="stylesheet" href="/registry_ui.css?v=2026.12.30.7">
-<link rel="stylesheet" href="/report_ui.css?v=2026.12.30.7">
-<link rel="stylesheet" href="/help_bot.css?v=2026.12.30.7">
+<link rel="stylesheet" href="/common_modal.css?v=2026.12.30.8">
+<link rel="stylesheet" href="/manager.css?v=2026.12.30.8">
+<link rel="stylesheet" href="/registry_ui.css?v=2026.12.30.8">
+<link rel="stylesheet" href="/report_ui.css?v=2026.12.30.8">
+<link rel="stylesheet" href="/help_bot.css?v=2026.12.30.8">
 </head>
 <body>
 <div class="app" id="app" data-mtab="list">
   <header class="topbar">
     <a class="brand" href="manager">
-      <img class="brand-logo" src="/icons/logo.png?v=2026.12.30.7" alt="비비맵" width="28" height="28">
+      <img class="brand-logo" src="/icons/logo.png?v=2026.12.30.8" alt="비비맵" width="28" height="28">
       <span>비비맵 - 매물관리</span>
     </a>
     <div class="top-actions">
@@ -293,7 +293,7 @@
           </div>
           <div class="field" id="areaExField">
             <label id="lblAreaEx">전용면적 (㎡)</label>
-            <input id="fAreaEx" type="number" min="0" step="0.01" placeholder="예: 84.5">
+            <input id="fAreaEx" type="number" min="0" step="0.01" placeholder="예: 25.6">
             <div class="field-hint" id="hintAreaEx"></div>
           </div>
           <div class="field">
@@ -328,11 +328,39 @@
           </div>
           <div class="field" id="directionField">
             <label id="lblDirection">방향 (및 기준)</label>
-            <input id="fDirection" placeholder="예: 남동향 (주실 기준 / 출입구 기준)">
+            <select id="fDirection">
+              <option value="">선택 안 함 / 미확인</option>
+              <option value="남향">남향</option>
+              <option value="남동향">남동향</option>
+              <option value="남서향">남서향</option>
+              <option value="동향">동향</option>
+              <option value="서향">서향</option>
+              <option value="북동향">북동향</option>
+              <option value="북서향">북서향</option>
+              <option value="북향">북향</option>
+            </select>
           </div>
           <div class="field" id="roomsField">
             <label>방 / 욕실 수</label>
-            <input id="fRooms" placeholder="예: 방3 / 욕실2">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <select id="fRoomsSel" aria-label="방 수">
+                <option value="">방 선택 안 함</option>
+                <option value="원룸">원룸</option>
+                <option value="1개">1개</option>
+                <option value="2개">2개</option>
+                <option value="3개">3개</option>
+                <option value="4개">4개</option>
+                <option value="5개">5개</option>
+                <option value="6개 이상">6개 이상</option>
+              </select>
+              <select id="fBathSel" aria-label="욕실 수">
+                <option value="">욕실 선택 안 함</option>
+                <option value="1개">1개</option>
+                <option value="2개">2개</option>
+                <option value="3개">3개</option>
+                <option value="4개 이상">4개 이상</option>
+              </select>
+            </div>
           </div>
           <div class="field full" id="mgmtDetailWrap" style="display:none;">
             <label>관리비 세부 비목 (주택·준주택 정액 월 10만원 이상 광고 필수 · 만원)</label>
@@ -402,7 +430,6 @@
     <div class="modal-foot">
       <button type="button" class="btn btn-danger" id="btnDelete" style="margin-right:auto;display:none;">삭제</button>
       <button type="button" class="btn" id="btnOpenAdFromEdit" style="display:none;">📝 광고문구</button>
-      <button type="button" class="btn" id="btnOpenReportFromEdit" style="display:none;">📊 분석 리포트</button>
       <button type="button" class="btn" id="btnOpenDiscFromEdit" style="display:none;">📄 확인·설명서</button>
       <button type="button" class="btn" id="btnOpenContractFromEdit" style="display:none;">📜 거래계약서</button>
       <button type="button" class="btn" id="btnCancelContract" style="display:none;">↩️ 계약 해지 (광고중 복귀)</button>
@@ -584,11 +611,11 @@
         <div class="form-grid">
           <div class="field full">
             <label>중개사무소 명칭</label>
-            <input id="sOfficeName" placeholder="비비 부동산 공인중개사사무소">
+            <input id="sOfficeName" placeholder="예: ○○ 부동산 공인중개사사무소">
           </div>
           <div class="field">
             <label>대표 공인중개사 성명</label>
-            <input id="sBrokerName" placeholder="강상중">
+            <input id="sBrokerName" placeholder="예: 홍길동">
           </div>
           <div class="field">
             <label>중개사무소 등록번호</label>
@@ -600,7 +627,7 @@
           </div>
           <div class="field full">
             <label>대표 연락처</label>
-            <input id="sOfficePhone" placeholder="010-5512-7394">
+            <input id="sOfficePhone" placeholder="예: 010-0000-0000">
           </div>
           <div class="field full">
             <label>한줄 소개 (선택)</label>
@@ -689,7 +716,7 @@
 <!-- 멀티 중개사 로그인 / 가입 오버레이 -->
 <div class="auth-overlay" id="authOverlay">
   <div class="auth-card">
-    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2026.12.30.7" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
+    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2026.12.30.8" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
     <p class="auth-sub" id="authSub">공인중개사를 위한 매물관리 · 매물분석 서비스</p>
     <div class="auth-err" id="authErr"></div>
 
@@ -714,11 +741,11 @@
       <form id="authForm" style="display:grid;gap:9px;">
         <div class="field" id="fRegNameWrap" style="display:none;">
           <label>성명 (대표 중개사)</label>
-          <input id="aName" placeholder="예: 강상중">
+          <input id="aName" placeholder="예: 홍길동">
         </div>
         <div class="field" id="fRegOfficeWrap" style="display:none;">
           <label>중개사무소 명칭 (선택)</label>
-          <input id="aOffice" placeholder="예: 비비 부동산 공인중개사사무소">
+          <input id="aOffice" placeholder="예: ○○ 부동산 공인중개사사무소">
         </div>
         <div class="field">
           <label>이메일</label>
@@ -778,11 +805,11 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/bibi_config.js?v=2026.12.30.7"></script>
-<script src="/registry_ui.js?v=2026.12.30.7"></script>
-<script src="/report_ui.js?v=2026.12.30.7"></script>
-<script src="/common_modal.js?v=2026.12.30.7"></script>
-<script src="/manager.js?v=2026.12.30.7"></script>
-<script src="/help_bot.js?v=2026.12.30.7"></script>
+<script src="/bibi_config.js?v=2026.12.30.8"></script>
+<script src="/registry_ui.js?v=2026.12.30.8"></script>
+<script src="/report_ui.js?v=2026.12.30.8"></script>
+<script src="/common_modal.js?v=2026.12.30.8"></script>
+<script src="/manager.js?v=2026.12.30.8"></script>
+<script src="/help_bot.js?v=2026.12.30.8"></script>
 </body>
 </html>

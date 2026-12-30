@@ -5,11 +5,11 @@ const STATE = {
   providers: {},
   listings: [],
   settings: {
-    office_name: "비비 부동산 공인중개사사무소",
-    broker_name: "강상중",
+    office_name: "",
+    broker_name: "",
     reg_no: "",
     office_addr: "부산광역시 동래구 사직동",
-    office_phone: "010-5512-7394"
+    office_phone: ""
   },
   statusFilter: "전체",
   query: "",
@@ -528,7 +528,6 @@ function renderList() {
         <div class="card-meta">${esc(meta)}</div>
         <div class="card-actions">
           <a class="btn btn-sm" href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')">🗺️ 매물분석 ↗</a>
-          <button type="button" class="btn btn-sm" data-report="${it.id}" onclick="event.stopPropagation();" title="PPT형 PDF 분석 리포트">📊 리포트</button>
           <button type="button" class="btn btn-sm" data-edit="${it.id}" onclick="event.stopPropagation();">상세</button>
         </div>
       </div>
@@ -540,9 +539,6 @@ function renderList() {
   });
   el.querySelectorAll("[data-edit]").forEach(b => {
     b.addEventListener("click", () => openEditModal(Number(b.dataset.edit)));
-  });
-  el.querySelectorAll("[data-report]").forEach(b => {
-    b.addEventListener("click", () => openReportModal(Number(b.dataset.report)));
   });
   el.querySelectorAll("[data-ad]").forEach(b => {
     b.addEventListener("click", () => openAdModal(Number(b.dataset.ad)));
@@ -1136,6 +1132,8 @@ async function initKakaoMap() {
         });
         STATE.infoWindow = new kakao.maps.InfoWindow({ removable: true });
         STATE.kakaoReady = true;
+        /* [2026.12.30.8] .43 — 5번: 다크모드면 ROADMAP 베이스 타일에만 CSS 필터 */
+        try { syncMgrKakaoDarkTiles(); } catch (e) {}
         renderMapMarkers(list);
         const initAddr = STATE._initAddrParam || "";
         if (initAddr) {
@@ -1380,6 +1378,8 @@ function toggleManagerRoadview(force, silent) {
     return;
   }
   STATE._roadviewOn = next;
+  /* [2026.12.30.8] .43 — 5번: 로드뷰 모드 활성 시 지도 타일 다크 필터 자동 해제 */
+  try { syncMgrKakaoDarkTiles(); } catch (e) {}
   const btn = document.getElementById("btnManagerRoadview");
   if (btn) {
     btn.classList.toggle("rv-on", next);
@@ -1485,7 +1485,8 @@ function buildIrosSearchText(address) {
       const dong = String(r.dong || "").trim();
       const ho = String(r.ho || "").trim();
       const fl = String(r.floor || "").trim();
-      extra = ho ? [dong, `${ho}호`].filter(Boolean).join(" ") : [dong, fl].filter(Boolean).join(" ");
+      /* [2026.12.30.8] .43 — 10번: '401호호' 중복 방지 */
+      extra = ho ? [dong, unitHoLabel(ho)].filter(Boolean).join(" ") : [dong, fl].filter(Boolean).join(" ");
     } else {
       const ff = document.getElementById("fFloor");
       const txt = ff ? String(ff.value || "").trim() : "";
@@ -2163,6 +2164,9 @@ function updateAreaHints() {
       ? `${v}평 · 약 ${(v * 3.305785).toFixed(1)}㎡`
       : `${v}㎡ · 약 ${sqmToPy(v)}평`;
   });
+  /* [2026.12.30.8] .43 — 8번: 전용면적 입력칸 예시도 현재 단위에 맞춰 바꾼다(평 예: 25.6 / ㎡ 예: 84.5) */
+  const exEl = document.getElementById("fAreaEx");
+  if (exEl) exEl.placeholder = isPy ? "예: 25.6" : "예: 84.5";
 }
 
 /* [2026.12.28.6] 매물 등록/수정 창 — 부동산 유형별 입력 항목 실시간 전환.
@@ -2233,8 +2237,9 @@ function syncFormFieldsByType() {
   if (fMoveIn) fMoveIn.placeholder = tp.isLand ? "예: 즉시 인도 / 2027-01 잔금" : "예: 즉시입주 / 2027-01 중순";
   const lblDirection = document.getElementById("lblDirection");
   if (lblDirection) lblDirection.textContent = tp.isHousing ? "방향 (주실 기준)" : (tp.isCommercial ? "방향 (출입구 기준)" : "방향 (및 기준)");
+  /* [2026.12.30.8] .43 — 9번: 방향은 8방위 리스트박스(placeholder 없음) → 라벨·안내만 기준별로 유지 */
   const fDirection = document.getElementById("fDirection");
-  if (fDirection) fDirection.placeholder = tp.isHousing ? "예: 남동향 (주실 기준)" : "예: 남동향 (출입구 기준)";
+  if (fDirection) fDirection.title = tp.isHousing ? "방향 — 주실(거실) 기준" : "방향 — 출입구 기준";
   const fFeatures = document.getElementById("fFeatures");
   if (fFeatures) {
     fFeatures.placeholder = tp.isLand
@@ -2340,9 +2345,10 @@ function generateDraftText(kind) {
   const dealType = document.getElementById("fDealType").value || "매매";
   const floor = document.getElementById("fFloor").value.trim();
   const totalFloor = document.getElementById("fTotalFloor").value.trim();
-  const areaLand = Number(document.getElementById("fAreaLand").value || 0);
-  const areaSup = Number(document.getElementById("fAreaSup").value || 0);
-  const areaEx = Number(document.getElementById("fAreaEx").value || 0);
+  /* [2026.12.30.8] .43 — 1번: 입력칸 값은 현재 단위(평/㎡)로 들어 있으므로 ㎡로 변환해 ㎡·평을 함께 출력 */
+  const areaLand = Number(inputValToSqm(document.getElementById("fAreaLand").value) || 0);
+  const areaSup = Number(inputValToSqm(document.getElementById("fAreaSup").value) || 0);
+  const areaEx = Number(inputValToSqm(document.getElementById("fAreaEx").value) || 0);
   const parts = addr.split(/\s+/).filter(Boolean);
   const dong = parts.find(x => /(동|읍|면|리)$/.test(x)) || parts[parts.length - 2] || "";
   const p = _lastParcelData || {};
@@ -2352,14 +2358,23 @@ function generateDraftText(kind) {
   }
   if (kind === "features") {
     const lines = [];
+    /* [2026.12.30.8] .43 — 1번: ㎡ 값은 소수 첫째 자리까지만, 항목마다 줄바꿈 */
+    const fmtM2 = v => String(Number(Number(v).toFixed(1)));
     if (p.zone) lines.push(`용도지역: ${p.zone}`);
     if (p.jimok) lines.push(`지목: ${p.jimok}`);
-    if (areaLand > 0) lines.push(`대지면적 ${areaLand}㎡(약 ${sqmToPy(areaLand)}평)`);
-    if (!tp.isLand && areaEx > 0) lines.push(`전용면적 ${areaEx}㎡(약 ${sqmToPy(areaEx)}평)`);
-    else if (!tp.isLand && areaSup > 0) lines.push(`연면적 ${areaSup}㎡(약 ${sqmToPy(areaSup)}평)`);
-    if (!tp.isLand && (floor || totalFloor)) lines.push(`층수: ${[floor, totalFloor ? `/ 총 ${totalFloor}` : ""].filter(Boolean).join(" ")}`);
-    if (!tp.isLand && p.approvalDate) lines.push(`사용승인일: ${p.approvalDate}`);
-    return lines.join(", ") || `${addr} ${propType} ${dealType} 매물입니다.`;
+    if (areaLand > 0) lines.push(`대지면적 ${fmtM2(areaLand)}㎡(약 ${sqmToPy(areaLand)}평)`);
+    if (!tp.isLand && areaEx > 0) lines.push(`전용면적 ${fmtM2(areaEx)}㎡(약 ${sqmToPy(areaEx)}평)`);
+    else if (!tp.isLand && areaSup > 0) lines.push(`연면적 ${fmtM2(areaSup)}㎡(약 ${sqmToPy(areaSup)}평)`);
+    if (!tp.isLand) {
+      /* [2026.12.30.8] .43 — 1번: 건축물대장 지하층(ugrnd_flr)이 있으면 '지하 N층 / 지상 M층'으로 */
+      const fb = Number(p.floorsBelow || 0);
+      const fa = Number(p.floorsAbove || 0);
+      if (fb > 0 && fa > 0) lines.push(`층수: 지하 ${fb}층 / 지상 ${fa}층`);
+      else if (floor || totalFloor) lines.push(`층수: ${[floor, totalFloor ? `/ 총 ${totalFloor}` : ""].filter(Boolean).join(" ")}`);
+    }
+    /* [2026.12.30.8] .43 — 1번: 사용승인일 YYYYMMDD → YYYY-MM-DD */
+    if (!tp.isLand && p.approvalDate) lines.push(`사용승인일: ${fmtDateStr(p.approvalDate)}`);
+    return lines.join("\n") || `${addr} ${propType} ${dealType} 매물입니다.`;
   }
   if (kind === "private") {
     const notes = [];
@@ -2393,10 +2408,30 @@ function populateFloorSelect(floors, addr) {
     const area = Number(f.area || f.areaSqm || 0);
     const purp = String(f.mainPurpsCdNm || f.purpose || "").trim();
     const mark = regSet.has(label) ? " [등록됨]" : "";
-    opts.push(`<option value="${idx}">${esc(label)}${area ? ` · 층 면적 ${area}㎡` : ""}${purp ? ` (${esc(purp)})` : ""}${mark}</option>`);
+    /* [2026.12.30.8] .43 — 8번: 현재 단위(평↔㎡) 연동 + '층 바닥면적'으로 명확히 */
+    opts.push(`<option value="${idx}">${esc(label)}${area ? ` · 층 바닥면적 ${esc(fmtAreaByUnit(area))}` : ""}${purp ? ` (${esc(purp)})` : ""}${mark}</option>`);
   });
   sel.innerHTML = opts.join("");
   syncDealUnitVisibility();
+}
+
+/* [2026.12.30.8] .43 — 8번: 평↔㎡ 단위를 바꾸면 이미 채워진 층·호실 리스트의 면적 표시도 즉시 다시 그린다 */
+function refreshAreaUnitDependentOptions() {
+  try {
+    const flSel = document.getElementById("fFloorSelect");
+    if (flSel && _lastLookupFloorRows.length) {
+      const cur = flSel.value;
+      populateFloorSelect(_lastLookupFloorRows, document.getElementById("fAddress").value.trim());
+      flSel.value = cur;
+    }
+    const ufl = document.getElementById("fUnitFloorSelect");
+    const uho = document.getElementById("fUnitHoSelect");
+    if (uho && _lastExclusiveRooms.length) {
+      const curHo = uho.value;
+      const key = ufl ? _unitFloorKeys[Number(ufl.value)] : "";
+      if (key) { fillUnitHoOptions(key); uho.value = curHo; }
+    }
+  } catch (e) {}
 }
 
 function openAddModal(prefillAddr = "", opts = {}) {
@@ -2407,6 +2442,8 @@ function openAddModal(prefillAddr = "", opts = {}) {
   clearTempReportBanner();
   document.getElementById("formTitle").textContent = "새 매물 등록";
   document.getElementById("listingForm").reset();
+  /* [2026.12.30.8] .43 — 9·11번: 이전 매물의 기존값 보존용 임시 옵션(방향·방/욕실)을 정리하고 기본값으로 */
+  try { setDirectionSelectValue(""); setRoomsSelects(""); } catch (e) {}
   document.getElementById("fId").value = "";
   document.getElementById("fStatus").value = "접수";
   document.getElementById("fMoveIn").value = "";
@@ -2611,10 +2648,12 @@ function openEditModal(id) {
   document.getElementById("fAreaEx").value = sqmToInputVal(it.area_exclusive_sqm);
   document.getElementById("fAreaSup").value = sqmToInputVal(it.area_supply_sqm);
   document.getElementById("fAreaLand").value = sqmToInputVal(it.area_land_sqm);
-  document.getElementById("fDirection").value = it.direction || "";
+  /* [2026.12.30.8] .43 — 9번: 방향 8방위 리스트박스(기존 저장값은 임시 옵션으로 보존) */
+  setDirectionSelectValue(it.direction || "");
   document.getElementById("fFloor").value = it.floor || "";
   document.getElementById("fTotalFloor").value = it.total_floor || "";
-  document.getElementById("fRooms").value = it.rooms || "";
+  /* [2026.12.30.8] .43 — 11번: 기존 rooms 문자열을 방/욕실 콤보박스로 복원(파싱 불가 값 보존) */
+  setRoomsSelects(it.rooms || "");
   document.getElementById("fFeatures").value = it.features || "";
   document.getElementById("fPrivate").value = it.private_memo || "";
   document.getElementById("fMoveIn").value = ex.move_in || "";
@@ -2630,8 +2669,7 @@ function openEditModal(id) {
   const adBtn = document.getElementById("btnOpenAdFromEdit");
   // 자식 모달(광고문구·분석리포트·법정서식·거래계약서)은 뒤의 매물 상세 창을 닫지 않고 위에 겹쳐 띄운다.
   if (adBtn) { adBtn.style.display = "inline-flex"; adBtn.onclick = () => { openAdModal(it.id); }; }
-  const repBtn = document.getElementById("btnOpenReportFromEdit");
-  if (repBtn) { repBtn.style.display = "inline-flex"; repBtn.onclick = () => { openReportModal(it.id); }; }
+  /* [2026.12.30.8] .43 — 2번: 구형 '📊 분석 리포트' 버튼(#btnOpenReportFromEdit) 삭제 — 핸들러 정리 */
   const discBtn = document.getElementById("btnOpenDiscFromEdit");
   if (discBtn) { discBtn.style.display = "inline-flex"; discBtn.onclick = () => { openLegalModal(it.id, "disc"); }; }
   const ctBtn = document.getElementById("btnOpenContractFromEdit");
@@ -2677,6 +2715,104 @@ function openEditModal(id) {
 
 let _lastExclusiveRooms = [];
 let _unitFloorKeys = [];
+/* [2026.12.30.8] .43 — 10번: 전유부 호수에 '호'가 이미 붙어 있으면(예: 401호) 중복으로 붙이지 않는다 */
+function unitHoLabel(ho) {
+  const s = String(ho == null ? "" : ho).trim();
+  if (!s) return "";
+  return /호$/.test(s) ? s : s + "호";
+}
+
+/* ══ [2026.12.30.8] .43 — 9번: 방향 8방위 리스트박스 · 11번: 방/욕실 콤보박스 2개 ══ */
+const DIRECTION_LIST = ["남향", "남동향", "남서향", "동향", "서향", "북동향", "북서향", "북향"];
+const ROOM_COUNT_LIST = ["원룸", "1개", "2개", "3개", "4개", "5개", "6개 이상"];
+const BATH_COUNT_LIST = ["1개", "2개", "3개", "4개 이상"];
+function setDirectionSelectValue(val) {
+  const sel = document.getElementById("fDirection");
+  if (!sel) return;
+  [...sel.querySelectorAll("option[data-legacy]")].forEach(o => o.remove());
+  const v = String(val == null ? "" : val).trim();
+  if (!v) { sel.value = ""; return; }
+  const has = [...sel.options].some(o => o.value === v);
+  if (!has) {
+    /* 기존에 다른 문자열이 저장된 매물은 그 값을 임시 옵션으로 추가해 유실되지 않게 보존 */
+    const o = document.createElement("option");
+    o.value = v; o.textContent = v; o.setAttribute("data-legacy", "1");
+    sel.appendChild(o);
+  }
+  sel.value = v;
+}
+function parseRoomsCombo(raw) {
+  const s = String(raw == null ? "" : raw).trim();
+  if (!s) return { ok: true, rooms: "", bath: "" };
+  let rooms = "", bath = "", rest = s.replace(/\s+/g, " ");
+  const rm = rest.match(/방\s*(원룸|[1-6])\s*(개\s*이상|개)?/);
+  if (rm) {
+    rooms = rm[1] === "원룸" ? "원룸" : (rm[1] + (/이상/.test(rm[2] || "") ? "개 이상" : "개"));
+    rest = rest.replace(rm[0], " ");
+  } else if (/원룸/.test(rest)) {
+    rooms = "원룸"; rest = rest.replace(/원룸/, " ");
+  }
+  const bm = rest.match(/욕실\s*([1-4])\s*(개\s*이상|개)?/);
+  if (bm) {
+    bath = bm[1] + (/이상/.test(bm[2] || "") ? "개 이상" : "개");
+    rest = rest.replace(bm[0], " ");
+  }
+  rest = rest.replace(/[\/·,|+\s]/g, "");
+  if (rest.length) return { ok: false, rooms: "", bath: "" };
+  if (rooms && ROOM_COUNT_LIST.indexOf(rooms) < 0) return { ok: false, rooms: "", bath: "" };
+  if (bath && BATH_COUNT_LIST.indexOf(bath) < 0) return { ok: false, rooms: "", bath: "" };
+  if (!rooms && !bath) return { ok: false, rooms: "", bath: "" };
+  return { ok: true, rooms, bath };
+}
+function composeRoomsString(roomsVal, bathVal) {
+  const r = String(roomsVal || "").trim();
+  const b = String(bathVal || "").trim();
+  if (!r && !b) return "";
+  const parts = [];
+  if (r === "원룸") parts.push("원룸");
+  else if (r) parts.push("방 " + r.replace(/개$/, ""));
+  if (b) parts.push("욕실 " + b.replace(/개$/, ""));
+  return parts.join(" / ");
+}
+let _roomsLegacyRaw = "";
+function setRoomsSelects(raw) {
+  const rSel = document.getElementById("fRoomsSel");
+  const bSel = document.getElementById("fBathSel");
+  if (!rSel || !bSel) return;
+  _roomsLegacyRaw = "";
+  [...rSel.querySelectorAll("option[data-legacy]")].forEach(o => o.remove());
+  const parsed = parseRoomsCombo(raw);
+  if (!parsed.ok) {
+    /* 파싱할 수 없는 기존 저장값(예: 직접 입력한 자유 문구)은 임시 옵션으로 보존해 저장 시 원문 그대로 */
+    _roomsLegacyRaw = String(raw == null ? "" : raw).trim();
+    const o = document.createElement("option");
+    o.value = "__legacy__"; o.textContent = _roomsLegacyRaw; o.setAttribute("data-legacy", "1");
+    rSel.appendChild(o);
+    rSel.value = "__legacy__";
+    bSel.value = "";
+    return;
+  }
+  rSel.value = parsed.rooms;
+  bSel.value = parsed.bath;
+}
+function readRoomsString() {
+  const rSel = document.getElementById("fRoomsSel");
+  const bSel = document.getElementById("fBathSel");
+  if (!rSel || !bSel) return "";
+  if (rSel.value === "__legacy__") return _roomsLegacyRaw;
+  return composeRoomsString(rSel.value, bSel.value);
+}
+(function bindRoomsCombo() {
+  const rSel = document.getElementById("fRoomsSel");
+  const bSel = document.getElementById("fBathSel");
+  if (rSel) rSel.addEventListener("change", () => {
+    if (rSel.value !== "__legacy__" && _roomsLegacyRaw) {
+      _roomsLegacyRaw = "";
+      [...rSel.querySelectorAll("option[data-legacy]")].forEach(o => o.remove());
+    }
+  });
+})();
+
 function unitRoomFloorKey(r) {
   const f = String((r && r.floor) || "").trim();
   return f || "층 미상";
@@ -2728,7 +2864,7 @@ function populateUnitHoSelect(ep, propKind) {
   try {
     const cur = String(document.getElementById("fFloor").value || "").trim();
     if (cur) {
-      const hit = _lastExclusiveRooms.findIndex(r => `${unitRoomFloorKey(r)} ${r.ho}호` === cur || `${r.ho}호` === cur);
+      const hit = _lastExclusiveRooms.findIndex(r => `${unitRoomFloorKey(r)} ${unitHoLabel(r.ho)}` === cur || unitHoLabel(r.ho) === cur);
       if (hit >= 0) {
         const r0 = _lastExclusiveRooms[hit];
         const key0 = (multiDong && r0.dong ? String(r0.dong).trim() + "|" : "") + unitRoomFloorKey(r0);
@@ -2757,7 +2893,8 @@ function fillUnitHoOptions(floorKey) {
   }
   sel.disabled = false;
   sel.innerHTML = `<option value="">호실을 선택하세요 (${rooms.length}호)</option>` + rooms.map(({ r, i }) => {
-    const lbl = `${r.dong && multiDong ? r.dong + " " : ""}${r.ho}호 · 전용 ${Number(r.exclusive_m2 || 0).toFixed(1)}㎡`;
+    /* [2026.12.30.8] .43 — 10번: '401호호' 중복 제거 + 전용면적은 현재 단위(평/㎡) 연동 */
+    const lbl = `${r.dong && multiDong ? r.dong + " " : ""}${unitHoLabel(r.ho)} · 전용 ${fmtAreaByUnit(r.exclusive_m2)}`;
     return `<option value="${i}">${esc(lbl)}</option>`;
   }).join("");
 }
@@ -2779,7 +2916,7 @@ function fillUnitHoOptions(floorKey) {
   sel.addEventListener("change", () => {
     const r = _lastExclusiveRooms[Number(sel.value)];
     if (!r) return;
-    const floorTxt = [r.floor, `${r.ho}호`].filter(Boolean).join(" ");
+    const floorTxt = [r.floor, unitHoLabel(r.ho)].filter(Boolean).join(" ");
     const ff = document.getElementById("fFloor");
     if (ff) ff.value = floorTxt;
     const ex = document.getElementById("fAreaEx");
@@ -2838,6 +2975,8 @@ async function geocodeFormAddress(preserveExisting = false) {
           propKind: lu.prop_kind || "",
           approvalDate: b.use_apr_day || "",
           floorsAbove: b.grnd_flr || b.grnd_flr_cnt || "",
+          /* [2026.12.30.8] .43 — 1번: 건축물대장 지하 층수(ugrnd_flr) */
+          floorsBelow: b.ugrnd_flr || b.ugrnd_flr_cnt || "",
           jigaTotalText: l.official_won ? `${Number(l.official_won).toLocaleString()}원/㎡ (${l.official_ym || ""})` : "",
           valText: v.est_total ? `${fmtPriceMan(Math.round(Number(v.est_total) / 10000))} (${v.method_label || "추정"})` : (v.badge || ""),
         };
@@ -2933,7 +3072,8 @@ async function saveListing() {
     direction: document.getElementById("fDirection").value.trim(),
     floor: document.getElementById("fFloor").value.trim(),
     total_floor: document.getElementById("fTotalFloor").value.trim(),
-    rooms: document.getElementById("fRooms").value.trim(),
+    /* [2026.12.30.8] .43 — 11번: 방/욕실 콤보박스 2개를 기존 rooms 문자열 형식으로 조합 저장 */
+    rooms: readRoomsString(),
     features: document.getElementById("fFeatures").value.trim(),
     private_memo: document.getElementById("fPrivate").value.trim(),
     extra_json: extra,
@@ -3165,6 +3305,20 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.30.8", date: "2026-12-30", title: ".43 — 매물 등록 입력 개선·지도 다크모드·? 도움말 통일 등 11건 수정", items: [
+    "매물 등록 '특징 문구 생성'를 고쳤습니다 — 대지·연면적·전용면적을 현재 단위(평/㎡)에서 ㎡로 바꿔 '㎡(약 ○○평)'로 표시하고, 건축물대장 지하 층수가 있으면 '층수: 지하 1층 / 지상 3층'으로, 사용승인일은 YYYY-MM-DD 형식으로, 항목마다 줄바꿈해 출력합니다",
+    "매물관리의 구형 [📊 리포트]·[📊 분석 리포트] 버튼을 없앴습니다 (매물 카드·상세 창)",
+    "매물분석 첫 화면에서 옛 내장 사직동 타일 지도가 잠깐 번쩍이던 문제를 없앴습니다 — 로딩 중에는 깔끔한 테마 배경과 '지도 불러오는 중…'만 표시하고, 사직동 98-8·사직로 13 하드코딩 문구를 비웠습니다",
+    "소스에 하드코딩된 개인 정보(대표 공인중개사 성명·연락처·사무소명)를 삭제했습니다 — 기본 설정값은 빈 값, 입력칸 예시는 일반 예시 문구로 교체(다국어 파일은 제외)",
+    "다크모드에서 카카오 지도 일반(ROADMAP) 베이스 타일에만 어두운 CSS 필터를 적용했습니다 — 빨간 핀·필지 경계·배지·오버레이는 원래 색 그대로, 위성·로드뷰 모드에서는 자동 해제됩니다 (매물분석·매물관리)",
+    "추정시세 산정 기준 팝업의 '사용기간 / 보통수명' 옆에 [?] 풍선도움말을 추가했습니다 — 「법인세법 시행규칙」 [별표 5] 기준내용연수 40년(범위 30~50년) 상한 50년과 감가 방식(30년 미만 정액 20% / 30년 이상 지수감가 반감기 25년·최소 5%), 공장·창고 등 특수 용도 절반(20년) 근거",
+    "앱 전체의 [?] 도움말 버튼과 풍선도움말 디자인을 사업성 분석과 동일하게 통일하고, 모든 풍선도움말에 📌 고정 핀 동작(호버 유지·200ms 닫힘 / 핀 고정 / 다시 핀·바깥 클릭·Esc·다른 ? 열기로 닫힘)을 공통 적용했습니다",
+    "매물 등록의 층 선택 리스트·호실 선택 리스트 면적을 평↔㎡ 단위와 연동했습니다 — '층 바닥면적 ○○평/㎡' 표기, 층 선택 시 전용면적도 현재 단위로 자동 입력, 전용면적 입력칸 예시(평 25.6 / ㎡ 84.5)도 단위에 맞춰 바뀌고, 단위를 바꾸면 리스트도 즉시 다시 그립니다",
+    "매물 등록 '방향'을 8방위 리스트박스(선택 안 함·남향·남동향·남서향·동향·서향·북동향·북서향·북향)로 바꿨습니다 — 기존에 다른 문구가 저장된 매물은 그 값을 보존합니다",
+    "호실 선택 리스트에 '401호호'처럼 '호'가 겹쳐 보이던 문제를 고쳤고, 호실 목록의 전용면적도 현재 단위(평/㎡)로 표시합니다",
+    "매물 등록 '방 / 욕실 수'를 방 콤보박스(선택 안 함·원룸·1~6개 이상) + 욕실 콤보박스(선택 안 함·1~4개 이상) 2개로 나눴습니다 — 기존 저장 문구(예: '방 2 / 욕실 1')는 그대로 불러와 콤보박스에 맞추고, 해석할 수 없는 문구는 원문 그대로 보존합니다",
+    "자산 버전을 2026.12.30.8로 일괄 갱신했습니다"
+  ] },
   { ver: "2026.12.30.7", date: "2026-12-30", title: ".42 — 비비맵 사업성 분석 17건 통합 수정 (버튼 내 체크 · 사업비 3파트 · 단면도 · 지하1층 상가 · 📌 핀 · 리모델링 정리 · 글자 통일)", items: [
     "1안·2안·3안 버튼 아래 별도 줄의 [비교 포함] 체크박스를 없애고 버튼 안쪽 원형 ✓ 체크박스로 옮겼습니다 — ✓ 클릭은 비교·리포트 포함 토글만, 버튼 나머지 클릭은 그 안으로 탭 전환",
     "토지비 포함/제외 토글을 통째로 없앴습니다 — 주인은 항상 제외, 매수인은 항상 포함 기준으로 계산합니다",
@@ -4038,6 +4192,7 @@ document.querySelectorAll("[data-maptype]").forEach(btn => {
   btn.addEventListener("click", () => {
     if (!STATE.map || !window.kakao) return;
     const t = btn.dataset.maptype;
+    STATE._mapType = t === "sky" ? "sky" : "road";
     if (t === "road") {
       STATE.map.setMapTypeId(kakao.maps.MapTypeId.ROADMAP);
       if (STATE._districtOn) { STATE.map.removeOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT); STATE._districtOn = false; }
@@ -4045,6 +4200,7 @@ document.querySelectorAll("[data-maptype]").forEach(btn => {
       STATE.map.setMapTypeId(kakao.maps.MapTypeId.HYBRID);
       if (STATE._districtOn) { STATE.map.removeOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT); STATE._districtOn = false; }
     } else if (t === "cadastral") {
+      STATE._mapType = (STATE._mapType === "sky") ? "sky" : "road";
       STATE._districtOn = !STATE._districtOn;
       if (STATE._districtOn) {
         try { STATE.map.addOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT); } catch (e) {}
@@ -4053,8 +4209,12 @@ document.querySelectorAll("[data-maptype]").forEach(btn => {
       }
       btn.classList.toggle("active", STATE._districtOn);
       btn.setAttribute("aria-pressed", STATE._districtOn ? "true" : "false");
+      /* [2026.12.30.8] .43 — 5번: 지적도 오버레이는 베이스 타일이 그대로(ROADMAP) → 필터 유지 */
+      try { syncMgrKakaoDarkTiles(); } catch (e) {}
       return;
     }
+    /* [2026.12.30.8] .43 — 5번: 위성(HYBRID)이면 필터 자동 해제 */
+    try { syncMgrKakaoDarkTiles(); } catch (e) {}
     if (STATE._roadviewOn) { try { STATE.map.addOverlayMapTypeId(kakao.maps.MapTypeId.ROADVIEW); } catch (e) {} }
     document.querySelectorAll("[data-maptype]").forEach(x => {
       const on = x === btn;
@@ -4095,7 +4255,8 @@ document.getElementById("fFloorSelect").addEventListener("change", e => {
   const label = String(f.flrNoNm || f.floor || f.flr || "").trim();
   const area = Number(f.area || f.areaSqm || 0);
   document.getElementById("fFloor").value = label;
-  if (area > 0) document.getElementById("fAreaEx").value = area;
+  /* [2026.12.30.8] .43 — 8번: 층 바닥면적을 현재 단위(평/㎡)로 변환해 전용면적 칸에 반영 */
+  if (area > 0) document.getElementById("fAreaEx").value = sqmToInputVal(area);
   updateAreaHints();
   syncFormFieldsByType();
   const deal = document.getElementById("fDealType").value;
@@ -4105,7 +4266,7 @@ document.getElementById("fFloorSelect").addEventListener("change", e => {
   if (dup) {
     hint.innerHTML = `<span style="color:#f87171;font-weight:700;">⚠️ 이미 '${esc(label)} · ${esc(deal)}' 매물이 등록돼 있어요. 기존 매물을 수정하거나 그대로 새로 추가할 수 있습니다.</span>`;
   } else {
-    hint.textContent = `✅ '${label}' 선택됨${area ? ` · 전용 ${area}㎡ 자동 반영` : ""}`;
+    hint.textContent = `✅ '${label}' 선택됨${area ? ` · 층 바닥면적 ${fmtAreaByUnit(area)} 자동 반영` : ""}`;
   }
 });
 function syncPwMatchMsg() {
@@ -5978,6 +6139,8 @@ document.getElementById("btnUnitToggle").addEventListener("click", () => {
   STATE.areaUnit = STATE.areaUnit === "sqm" ? "pyeong" : "sqm";
   try { localStorage.setItem("bibi_area_unit_v1", STATE.areaUnit); } catch (e) {}
   syncUnitToggleUI();
+  /* [2026.12.30.8] .43 — 8번: 단위를 바꾸면 층/호실 리스트의 면적 표시도 즉시 다시 렌더 */
+  refreshAreaUnitDependentOptions();
   renderList();
 });
 bindSearchHistoryInput("mapAddrInput", "mapHistDd", q => searchMapAddress(q));
@@ -6194,7 +6357,22 @@ function toggleMgrTheme() {
   html.setAttribute("data-theme", next);
   try { localStorage.setItem("bibi_theme_v1", next); } catch (e) {}
   syncMgrThemeButtons(next);
+  /* [2026.12.30.8] .43 — 5번: 테마 변경에 맞춰 지도 타일 다크 필터 동기화 */
+  try { syncMgrKakaoDarkTiles(); } catch (e) {}
   if (_bibiBC) { try { _bibiBC.postMessage({ type: "theme", theme: next }); } catch (e) {} }
+}
+/* [2026.12.30.8] .43 — 5번: 매물관리 카카오 지도 다크모드 — ROADMAP 베이스 타일(img[src*="/tile/PNGSD02/"])에만 필터,
+   위성(HYBRID)·로드뷰 활성 시 자동 해제. 핀·필지 경계·배지·오버레이·로드뷰에는 필터가 걸리지 않는다. */
+function syncMgrKakaoDarkTiles() {
+  const el = document.getElementById("kakaoMap");
+  if (!el) return;
+  let dark = false;
+  const t = document.documentElement.getAttribute("data-theme");
+  if (t === "dark") dark = true;
+  else if (t !== "light") { try { dark = !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (e) { dark = false; } }
+  const road = (STATE._mapType || "road") === "road";
+  const rv = !!STATE._roadviewOn;
+  el.classList.toggle("kakao-dark-tiles", !!(dark && road && !rv));
 }
 const _btnThemeInSettings = document.getElementById("btnTheme");
 if (_btnThemeInSettings) _btnThemeInSettings.addEventListener("click", toggleMgrTheme);
@@ -6214,6 +6392,8 @@ const _authBC = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("
   const cur = (saved === "light" || saved === "dark") ? saved : (osDark ? "dark" : "light");
   document.documentElement.setAttribute("data-theme", cur);
   syncMgrThemeButtons(cur);
+  /* [2026.12.30.8] .43 — 5번: 초기 테마 설정 후 지도 타일 필터 동기화 */
+  try { syncMgrKakaoDarkTiles(); } catch (e) {}
 })();
 window.__openAnalyzeTab = (ev, addr) => {
   if (ev) { ev.stopPropagation(); ev.preventDefault(); }
@@ -6251,6 +6431,7 @@ if (_bibiBC) {
       document.documentElement.setAttribute("data-theme", msg.theme);
       try { localStorage.setItem("bibi_theme_v1", msg.theme); } catch (e) {}
       syncMgrThemeButtons(msg.theme);
+      try { syncMgrKakaoDarkTiles(); } catch (e) {}
     }
   });
 }
@@ -6681,8 +6862,9 @@ function _fillFormFromListingSnap(snap) {
   setv("fAddress", snap.address);
   setv("fFloor", snap.floor);
   setv("fTotalFloor", snap.total_floor);
-  setv("fRooms", snap.rooms);
-  setv("fDirection", snap.direction);
+  /* [2026.12.30.8] .43 — 9·11번: 콤보박스(방향·방/욕실)는 전용 설정 함수로 복원 */
+  if (snap.rooms !== undefined && snap.rooms !== null && snap.rooms !== "") setRoomsSelects(snap.rooms);
+  if (snap.direction !== undefined && snap.direction !== null && snap.direction !== "") setDirectionSelectValue(snap.direction);
   setv("fParking", snap.parking);
   setv("fFeatures", snap.features);
   setv("fPrivate", snap.private_memo);

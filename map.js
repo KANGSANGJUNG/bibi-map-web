@@ -2392,10 +2392,17 @@ function valInfoHtml(p, useObj, valObj) {
         <span class="vh-row"><span class="vh-k">기준 출처</span> 한국부동산원 「2025년도 건물신축단가표」 용도별 평균값 (근린생활시설 평균 ${escapeHtml(bldUnit)})</span>
         <span class="vh-row"><span class="vh-k">별도 항목</span> 설계 · 감리 · 철거 · 지하층 · 부가세</span>`;
       const bldHelpTip = `<span class="val-help"><button type="button" class="val-help-btn" aria-label="지금 새로 지으면 드는 비용 계산식 보기">?</button><span class="val-help-bubble vh-left">${bubble}</span></span>`;
+      /* [2026.12.30.8] .43 — 6번: '사용기간 / 보통수명' ? 말풍선 — 법인세법 시행규칙 [별표 5](개정 2024.11.11.) 기준내용연수 근거 */
+      const lifeBubble = `
+        <span class="vh-title">사용기간 / 보통수명</span>
+        <span class="vh-row"><span class="vh-k">보통수명(50년) 근거</span> 「법인세법 시행규칙」 [별표 5](개정 2024.11.11.) RC·SRC조 기준내용연수 40년(범위 30~50년)의 상한선이자, 감정평가 실무상 경제적 내용연수 참고치</span>
+        <span class="vh-row"><span class="vh-k">감가 방식</span> 30년 미만 정액 감가(최소 잔존 20%) / 30년 이상 노후 건물 지수감가(반감기 25년 · 최소 5%)</span>
+        <span class="vh-row"><span class="vh-k">참고</span> 세무상 공장·창고 등 특수 용도는 별표 5 비고 3 기준 절반(20년)</span>`;
+      const lifeHelpTip = `<span class="val-help"><button type="button" class="val-help-btn" aria-label="사용기간·보통수명 기준 보기">?</button><span class="val-help-bubble vh-left">${lifeBubble}</span></span>`;
       const bldRows = [
         row("건물 구조 · 사용승인", `${escapeHtml(sp.bld_strct || "-")} · ${Number(sp.bld_approval_year) > 0 ? `${Number(sp.bld_approval_year)}년` : "-"}`),
         Number(sp.bld_tot_area) > 0 ? row("연면적", escapeHtml("연면적 " + fmtAreaDual(sp.bld_tot_area))) : "",
-        row("사용한 기간 / 보통 수명", `${Number(sp.bld_age_years || 0)}년 / ${Number(sp.bld_useful_life || 0)}년`),
+        row(`사용기간 / 보통수명${lifeHelpTip}`, `${Number(sp.bld_age_years || 0)}년 / ${Number(sp.bld_useful_life || 0)}년`),
         row("감가 방식", escapeHtml(sp.bld_remain_rule || (Number(sp.bld_age_years || 0) >= 30 ? "노후 지수감가 (반감기 25년 · 최소 5%)" : "정액 감가 (내용연수 기준 · 최소 20%)"))),
         row(`지금 새로 지으면 드는 비용${bldHelpTip}`, `약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}`),
         csp ? row("└ 상가 부분 (근린생활시설 단가)", `${escapeHtml(fmtArea(csp.commercial_area_m2, "-"))} × ${escapeHtml(bldUnitTxt(csp.commercial_unit_man_py, csp.commercial_unit_won_m2))} = 약 ${escapeHtml(fmtEokShort(csp.commercial_cost_new))}`) : "",
@@ -2592,24 +2599,8 @@ function valCompareCardHtml(p, useObj, vv) {
 let _valInfoOpenPnu = null;
 function openValInfoModal(p, useObj, valObj) {
   openModal("추정시세 산정 기준", valInfoHtml(p, useObj, valObj));
-  document.querySelectorAll("#modalContent .val-help-btn").forEach(btn => {
-    if (btn.__bibiBound) return;
-    btn.__bibiBound = true;
-    btn.addEventListener("click", ev => {
-      ev.stopPropagation();
-      const wrap = btn.closest ? btn.closest(".val-help") : null;
-      document.querySelectorAll("#modalContent .val-help.open").forEach(x => { if (x !== wrap) x.classList.remove("open"); });
-      if (wrap) wrap.classList.toggle("open");
-    });
-  });
-  if (!window.__bibiValHelpDocBound) {
-    window.__bibiValHelpDocBound = true;
-    document.addEventListener("click", ev => {
-      const t = ev && ev.target;
-      if (t && t.closest && t.closest(".val-help")) return;
-      document.querySelectorAll("#modalContent .val-help.open").forEach(x => x.classList.remove("open"));
-    });
-  }
+  /* [2026.12.30.8] .43 — 7번: 예전 .val-help.open 토글 핸들러(자리표시 풍선) 삭제.
+     이제 전 화면 ? 풍선은 initBibiHelpTip 한 곳(문서 위임 · 고정 위치 풍선 · 📌 고정 핀)에서 처리한다. */
 }
 function refreshOpenValInfo() {
   const modal = document.getElementById("infoModal");
@@ -7445,6 +7436,8 @@ function applyThemeMode() {
   const next = (saved === "dark" || saved === "light") ? saved : (osDark ? "dark" : "light");
   document.documentElement.setAttribute("data-theme", next);
   updateThemeButton(next);
+  /* [2026.12.30.8] .43 — 5번: 테마 전환 시 카카오 지도 타일 필터 동기화 */
+  try { if (typeof syncKakaoMapDark === "function") syncKakaoMapDark(); } catch (e) {}
 }
 applyThemeMode();
 if (desktopMq.addEventListener) desktopMq.addEventListener("change", applyThemeMode);
@@ -7457,6 +7450,8 @@ if (themeBtn) {
     try { localStorage.setItem(THEME_KEY, next); } catch {}
     updateThemeButton(next);
     refreshKakaoRadiusCircleTheme();
+    /* [2026.12.30.8] .43 — 5번: 테마 전환 시 카카오 지도 타일 필터 동기화 */
+    try { syncKakaoMapDark(); } catch (e) {}
   });
 }
 
@@ -7931,15 +7926,7 @@ document.getElementById("btnFeasibility").addEventListener("click", () => {
   openFeasibilityModal(activeParcel());
 });
 
-const _navExpertBtn = document.getElementById("navExpertBtn");
-if (_navExpertBtn) _navExpertBtn.addEventListener("click", () => {
-  openModal("전문가 찾기 · 비비 부동산", `
-    <p><strong>대표 공인중개사:</strong> 강상중</p>
-    <p><strong>전문 분야:</strong> 사직3동 아파트·토지·재개발·재건축·상가</p>
-    <p><strong>연락처:</strong> 010-5512-7394</p>
-  `);
-});
-
+/* [2026.12.30.8] .43 — 4번: 개인 정보(대표 공인중개사 성명·연락처) 하드코딩 삭제 — #navExpertBtn 이 없는 죽은 핸들러라 블록째 제거 */
 const _navNoticeBtn = document.getElementById("navNoticeBtn");
 if (_navNoticeBtn) _navNoticeBtn.addEventListener("click", () => {
   openModal("사직동 재개발·정비사업 공고", `
@@ -9983,6 +9970,8 @@ function setupKakaoMap() {
   setKakaoUiActive(true);
   setKakaoMapType("ROADMAP");
   syncKakaoToolbar();
+  /* [2026.12.30.8] .43 — 5번: 다크모드면 ROADMAP 베이스 타일에만 CSS 필터 */
+  try { syncKakaoMapDark(); } catch (e) {}
 
   // 지도 클릭 → 좌표를 지번 주소로 바꿔 바로 조회(전국 어디든)
   kakao.maps.event.addListener(map, "click", mouseEvent => {
@@ -10110,6 +10099,8 @@ function setKakaoMapType(type) {
     return;
   }
   kakaoState.mapType = next;
+  /* [2026.12.30.8] .43 — 5번: 위성(SKYVIEW)·일반(ROADMAP) 전환 시 타일 필터 자동 해제/적용 */
+  try { syncKakaoMapDark(); } catch (e) {}
   // 지도 종류를 바꾸면 겹쳐 그린 지적편집도가 해제되므로 켜져 있으면 다시 얹는다.
   if (kakaoState.districtOn) {
     try { map.addOverlayMapTypeId(kakao.maps.MapTypeId.USE_DISTRICT); } catch (e) {}
@@ -10132,6 +10123,8 @@ function toggleKakaoRoadview(force, silent) {
     return;
   }
   kakaoState.roadviewOn = next;
+  /* [2026.12.30.8] .43 — 5번: 로드뷰 모드 활성 시 타일 필터 자동 해제 */
+  try { syncKakaoMapDark(); } catch (e) {}
   const mapEl = document.getElementById("kakaoMapContainer");
   if (mapEl) mapEl.classList.toggle("map-rv-cursor", next);
   if (!next) clearRoadviewCone();
@@ -12099,6 +12092,7 @@ bindKakaoEvents();
         try { localStorage.setItem(THEME_KEY, msg.theme); } catch (e) {}
         if (typeof updateThemeButton === "function") updateThemeButton(msg.theme);
         if (typeof refreshKakaoRadiusCircleTheme === "function") refreshKakaoRadiusCircleTheme();
+        try { if (typeof syncKakaoMapDark === "function") syncKakaoMapDark(); } catch (e) {}
       } else if (msg.type === "unit" && msg.unit) {
         appState.unit = msg.unit;
         if (typeof syncUnitToggle === "function") syncUnitToggle();
@@ -12668,3 +12662,135 @@ window.__bibiPerf = {
   taxState: taxState,
   taxApplyRegistryOwners: taxApplyRegistryOwners,
 };
+
+/* ══ [2026.12.30.8] .43 — 5번: 카카오 지도 다크모드(CSS 필터 꼼수) ══
+   · ROADMAP 베이스 타일 이미지(mts.kakaocdn.net/api/v1/tile/PNGSD02/…)에만 필터를 건다.
+   · 스카이뷰(map_skyview) · 하이브리드 라벨(PNGSD_SKYH02) · 지적도(PNGSD_CAD02) · 로드뷰(PNGSD_RV02)
+     타일과 핀·필지 경계·배지·오버레이(CustomOverlay)에는 전혀 걸리지 않는다.
+   · 위성(SKYVIEW)·로드뷰 모드가 켜지면 컨테이너 클래스(kakao-dark-tiles)를 빼서 자동 해제. */
+function syncKakaoMapDark() {
+  const el = document.getElementById("kakaoMapContainer");
+  if (!el) return;
+  const dark = (typeof kakaoRadiusIsDark === "function") ? kakaoRadiusIsDark() : (document.documentElement.getAttribute("data-theme") === "dark");
+  const road = !kakaoState.mapType || kakaoState.mapType === "ROADMAP";
+  const rv = !!kakaoState.roadviewOn;
+  el.classList.toggle("kakao-dark-tiles", !!(dark && road && !rv));
+}
+
+/* ══ [2026.12.30.8] .43 — 7번: 전 화면 ? 도움말 버튼·풍선도움말 통일 ══
+   · .val-help(추정시세 산정 기준 팝업의 ? 풍선 등)을 사업성 분석 .deck-tip-box 와 같은 디자인·동작으로.
+   · 호버 = 열림(버튼을 벗어나면 200ms 후 닫힘) / 클릭 = 고정 / 📌 핀 = 고정 토글
+   · 다시 핀 클릭 · 바깥 클릭 · Esc · 다른 ? 열기 → 닫힘 */
+(function initBibiHelpTip() {
+  const ST = { box: null, target: null, hideTimer: 0, pinned: false };
+  function ensureBox() {
+    if (ST.box && document.body && document.body.contains(ST.box)) return ST.box;
+    let el = document.getElementById("bibiHelpTipBox");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "bibiHelpTipBox";
+      el.className = "bibi-tip-box";
+      el.setAttribute("role", "tooltip");
+      el.addEventListener("mouseenter", () => { if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; } });
+      el.addEventListener("mouseleave", () => { if (!ST.pinned) scheduleHide(200); });
+      el.addEventListener("click", ev => {
+        const pb = ev.target && ev.target.closest ? ev.target.closest("[data-bibi-tip-pin]") : null;
+        if (!pb) return;
+        try { ev.stopPropagation(); } catch (e0) {}
+        if (ST.pinned) { hideNow(); return; }
+        ST.pinned = true;
+        el.classList.add("pinned");
+        pb.setAttribute("aria-pressed", "true");
+        if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+      });
+      document.body.appendChild(el);
+    }
+    ST.box = el;
+    return el;
+  }
+  function bubbleHtmlOf(btn) {
+    const wrap = btn && btn.closest ? btn.closest(".val-help") : null;
+    const bub = wrap ? wrap.querySelector(".val-help-bubble") : null;
+    return bub ? bub.innerHTML : "";
+  }
+  function show(btn, pinned) {
+    if (!btn) return;
+    const html = bubbleHtmlOf(btn);
+    if (!html) return;
+    const el = ensureBox();
+    el.innerHTML = '<button type="button" class="bibi-tip-pin" data-bibi-tip-pin="1" aria-pressed="' + (pinned ? "true" : "false") + '" aria-label="도움말 고정" title="고정(핀)">📌</button>' +
+      '<div class="bibi-tip-body">' + html + '</div>';
+    el.classList.add("open");
+    el.classList.toggle("pinned", !!pinned);
+    ST.target = btn; ST.pinned = !!pinned;
+    if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+    try { btn.setAttribute("aria-expanded", "true"); } catch (e) {}
+    el.style.left = "0px"; el.style.top = "0px";
+    const rect = btn.getBoundingClientRect();
+    const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    const tw = el.offsetWidth, th = el.offsetHeight, m = 8;
+    let left = rect.left + rect.width / 2 - tw / 2;
+    left = Math.max(m, Math.min(left, vw - tw - m));
+    let top = rect.bottom + 8;
+    if (top + th > vh - m) {
+      const above = rect.top - th - 8;
+      top = (above >= m) ? above : Math.max(m, vh - th - m);
+    }
+    el.style.left = Math.round(left) + "px";
+    el.style.top = Math.round(top) + "px";
+  }
+  function scheduleHide(delay) {
+    if (ST.hideTimer) clearTimeout(ST.hideTimer);
+    ST.hideTimer = setTimeout(() => {
+      ST.hideTimer = 0;
+      if (!ST.pinned) hideNow();
+    }, delay == null ? 200 : delay);
+  }
+  function hideNow() {
+    if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+    if (ST.target) { try { ST.target.setAttribute("aria-expanded", "false"); } catch (e) {} }
+    if (ST.box) { ST.box.classList.remove("open"); ST.box.classList.remove("pinned"); }
+    ST.target = null; ST.pinned = false;
+  }
+  document.addEventListener("mouseover", e => {
+    const b = e.target && e.target.closest ? e.target.closest(".val-help-btn") : null;
+    if (b) {
+      if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+      if (ST.target === b) return;
+      if (ST.pinned) hideNow();
+      show(b, false);
+      return;
+    }
+    if (ST.box && e.target && ST.box.contains(e.target) && ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
+  });
+  document.addEventListener("mouseout", e => {
+    const b = e.target && e.target.closest ? e.target.closest(".val-help-btn") : null;
+    if (!b) return;
+    const rel = e.relatedTarget;
+    if (rel && ST.box && ST.box.contains(rel)) return;
+    if (rel && b.contains && b.contains(rel)) return;
+    if (!ST.pinned) scheduleHide(200);
+  });
+  document.addEventListener("click", e => {
+    const t = e.target;
+    const b = t && t.closest ? t.closest(".val-help-btn") : null;
+    if (b) {
+      if (ST.target === b && ST.pinned) hideNow(); else show(b, true);
+      return;
+    }
+    if (ST.target && ST.pinned) {
+      const inBox = ST.box && t && ST.box.contains(t);
+      if (!inBox) hideNow();
+    }
+  });
+  document.addEventListener("keydown", e => {
+    const k = e.key || e.keyCode;
+    if (k === "Escape" || k === "Esc" || k === 27) { if (ST.target) hideNow(); }
+  });
+  window.addEventListener("resize", () => { if (ST.target && ST.box && ST.box.classList.contains("open")) show(ST.target, ST.pinned); });
+  window.__bibiHelpTip = {
+    hide: hideNow,
+    state: () => ({ open: !!(ST.box && ST.box.classList.contains("open")), pinned: ST.pinned, hasTarget: !!ST.target }),
+  };
+})();

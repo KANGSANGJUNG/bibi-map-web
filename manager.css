@@ -911,3 +911,11 @@ html[data-theme="light"] .imp-ok-note { color: #047857; }
 .modal-card p, .modal-card li, .modal-card td, .modal-card th, .modal-card label,
 .modal-card .sub, .modal-card .muted, .modal-card .field-hint, .modal-card .card-meta { line-height: 1.55; }
 .modal-card p, .modal-card li, .modal-card .field-hint, .modal-card .note, .modal-card .card-meta { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* ══ [2026.12.30.8] .43 — 5번: 매물관리 카카오 지도 다크모드 ══
+   ROADMAP 베이스 타일(PNGSD02)에만 CSS 필터. 위성(HYBRID: map_skyview·PNGSD_SKYH02) ·
+   지적도(PNGSD_CAD02) · 로드뷰(PNGSD_RV02) 타일과 핀·필지 경계·배지·오버레이에는 걸리지 않는다.
+   위성·로드뷰 모드에서는 manager.js 가 #kakaoMap 의 kakao-dark-tiles 클래스를 뺀다. */
+#kakaoMap.kakao-dark-tiles img[src*="/tile/PNGSD02/"] {
+  filter: invert(90%) hue-rotate(180deg) brightness(92%) contrast(92%);
+}
