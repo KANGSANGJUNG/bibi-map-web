@@ -591,8 +591,10 @@ function fitAllMarkers(list) {
   STATE._pendingFitOnShow = false;
   const pts = (list || filteredListings()).filter(x => x.lat != null && x.lng != null);
   if (!pts.length) {
+    /* [2026.12.30.4] .39 — 매물 0건이면 사무소 → 접속 위치 → 부산시청 순, 축척 최대화(applyInitialManagerMapView) */
     STATE.map.setCenter(new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng));
-    STATE.map.setLevel(3);
+    STATE.map.setLevel(1, { animate: false });
+    try { applyInitialManagerMapView([]); } catch (e) {}
     return;
   }
   if (pts.length === 1) {
@@ -605,12 +607,16 @@ function fitAllMarkers(list) {
   STATE.map.setBounds(bounds, 60, 60, 60, 60);
 }
 
-/* ── [2026.12.27.14] 매물관리 첫 진입 지도 위치 3단 자동 맞춤 ────────────────────
+/* ── [2026.12.30.4] .39 — 매물관리 첫 진입 지도 위치 자동 맞춤 ────────────────────
+ *  0) ?addr= 로 진입(매물분석에서 물건 선택 후 호출) → 그 주소만 조회(초기 자동 맞춤이 덮어쓰지 않는다)
  *  1) 매물 1건 이상(좌표 있는 매물) → 전체 버튼처럼 모든 핀이 보이게 setBounds
- *  2) 매물 0건 + 등록된 중개사무소 주소 있음 → 사무소 주소를 지도 가운데에(level 4)
- *  3) 매물 0건 + 사무소 미등록/지오코딩 실패 → 기본값 `부산광역시 동래구 사직동 98-8` 가운데(level 4)
+ *  2) 매물 0건 + 등록된 중개사무소 주소 있음 → 사무소 중심 + 축척 최대화(level 1)
+ *  3) 매물 0건 + 사무소 미등록/지오코딩 실패 + 접속 위치(geolocation) 허용 → 접속 위치 중심 + level 1
+ *  4) 위치도 알 수 없음 → 부산광역시청(실좌표) 중심 + level 1
  * ──────────────────────────────────────────────────────────────────────────── */
-const MANAGER_DEFAULT_ADDR = "부산광역시 동래구 사직동 98-8";
+/* [2026.12.30.4] .39 — 매물 0건·사무소 무등록·위치 확인 불가일 때 마지막 폴백은 부산광역시청 */
+const MANAGER_DEFAULT_ADDR = "부산광역시 연제구 중앙대로 1001";
+const MANAGER_CITY_HALL = { lat: 35.1799421, lng: 129.0752054, addr: "부산광역시청(연제구 중앙대로 1001)" };
 const MGR_GEOCODE_CACHE_KEY = "bibi_mgr_geocode_cache_v1";
 const _mgrGeocodeMem = {};
 function managerGeocodeCacheLoad() {
@@ -644,8 +650,27 @@ async function managerGeocodeAddress(addr) {
   } catch (e) {}
   return null;
 }
+/* [2026.12.30.4] .39 — 접속 위치(navigator.geolocation) 한 번 조회. 허용·성공하면 좌표, 거부·실패·미지원이면 null */
+function managerCurrentPosition(maxWaitMs) {
+  return new Promise(resolve => {
+    try {
+      if (!navigator || !navigator.geolocation) { resolve(null); return; }
+      let done = false;
+      const finish = v => { if (!done) { done = true; resolve(v); } };
+      const timer = setTimeout(() => finish(null), Math.max(1500, Number(maxWaitMs) || 6000));
+      navigator.geolocation.getCurrentPosition(
+        pos => { clearTimeout(timer); finish({ lat: Number(pos.coords.latitude), lng: Number(pos.coords.longitude) }); },
+        () => { clearTimeout(timer); finish(null); },
+        { enableHighAccuracy: false, timeout: Math.max(1500, Number(maxWaitMs) || 6000), maximumAge: 300000 }
+      );
+    } catch (e) { resolve(null); }
+  });
+}
 async function applyInitialManagerMapView(list) {
   if (!STATE.map || !window.kakao || !kakao.maps) return;
+  /* [2026.12.30.4] .39 — ?addr= 로 들어온 경우(매물분석에서 물건 선택 후 매물관리 호출)에는
+     초기 자동 맞춤(사무소·98-8 등)이 덮어쓰지 않는다. searchMapAddress(addr) 가 그 물건을 보여 준다. */
+  if (STATE._initAddrParam) { STATE._initialMapTier = "addr_param"; return; }
   const seq = (STATE._initialMapViewSeq = (STATE._initialMapViewSeq || 0) + 1);
   const src = list || [];
   const pts = src.filter(x => x.lat != null && x.lng != null);
@@ -657,18 +682,29 @@ async function applyInitialManagerMapView(list) {
   }
   const s = STATE.settings || {};
   const officeAddr = String(s.office_addr || "").trim();
-  let center = null, tier = "default", addrUsed = MANAGER_DEFAULT_ADDR;
+  let center = null, tier = "", addrUsed = "";
   if (officeAddr) {
     center = await managerGeocodeAddress(officeAddr);
     if (center) { tier = "office"; addrUsed = officeAddr; }
   }
-  if (!center) center = await managerGeocodeAddress(MANAGER_DEFAULT_ADDR);
+  if (!center) {
+    const geo = await managerCurrentPosition(6000);
+    if (seq !== STATE._initialMapViewSeq || STATE.activeId) return;
+    if (geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lng)) {
+      center = { lat: geo.lat, lng: geo.lng }; tier = "geolocation"; addrUsed = "현재 위치";
+    }
+  }
+  if (!center) {
+    center = await managerGeocodeAddress(MANAGER_DEFAULT_ADDR);
+    if (center) { tier = "cityhall"; addrUsed = center.address || MANAGER_DEFAULT_ADDR; }
+  }
+  if (!center) { center = { lat: MANAGER_CITY_HALL.lat, lng: MANAGER_CITY_HALL.lng }; tier = "cityhall"; addrUsed = MANAGER_CITY_HALL.addr; }
   if (seq !== STATE._initialMapViewSeq || STATE.activeId) return;
-  const lat = center ? center.lat : DEFAULT_CENTER.lat;
-  const lng = center ? center.lng : DEFAULT_CENTER.lng;
-  STATE.map.setCenter(new kakao.maps.LatLng(lat, lng));
-  STATE.map.setLevel(4);
-  updateExtMapLinks(addrUsed, lat, lng, "");
+  /* 축척 최대화 = 카카오맵 최대 확대(level 1) */
+  STATE.map.setLevel(1, { animate: false });
+  STATE.map.setCenter(new kakao.maps.LatLng(center.lat, center.lng));
+  STATE._initialMapCenter = { lat: center.lat, lng: center.lng };
+  updateExtMapLinks(addrUsed, center.lat, center.lng, "");
   STATE._initialMapTier = tier;
 }
 
@@ -749,7 +785,8 @@ function showMarkerInfo(it, pos) {
 }
 window.__openAd = id => openAdModal(id);
 
-const DEFAULT_CENTER = { lat: 35.19763, lng: 129.06459, addr: "부산광역시 동래구 사직동 98-8" };
+/* [2026.12.30.4] .39 — 기본 중심을 사직동 98-8 고정에서 부산광역시청(실좌표)으로 교체 */
+const DEFAULT_CENTER = { lat: 35.1799421, lng: 129.0752054, addr: "부산광역시청" };
 let _searchPolygons = [];
 let _lastParcelData = null;
 let _lastLookupFloorRows = [];
@@ -1044,8 +1081,19 @@ async function renderOfficePin() {
   } catch (e) {}
 }
 
+/* [2026.12.30.4] .39 — 첫 로드 시 '전체' 버튼 클릭 효과: 상태 필터·검색어 초기화 + 전체 칩 활성 + 목록 전체 표시 */
+function applyFirstLoadAllView() {
+  STATE.statusFilter = "전체";
+  STATE.query = "";
+  STATE.activeId = null;
+  const qi = document.getElementById("qInput"); if (qi) qi.value = "";
+  document.querySelectorAll("#statusChips .chip").forEach(x => x.classList.toggle("active", x.dataset.st === "전체"));
+  renderList();
+}
 async function initKakaoMap() {
   try {
+    /* [2026.12.30.4] .39 — ?addr= 로 호출되면 그 주소만 보여 준다(초기 자동 맞춤이 98-8·사무소로 덮어쓰지 않게) */
+    STATE._initAddrParam = (new URLSearchParams(location.search).get("addr") || "").trim();
     const cfg = await fetch("api/config").then(r => r.json());
     if (!cfg.kakaoJsKey) {
       document.getElementById("mapFallback").style.display = "flex";
@@ -1056,7 +1104,7 @@ async function initKakaoMap() {
     s.onload = () => {
       kakao.maps.load(() => {
         const list = filteredListings();
-        const firstValid = list.find(x => x.lat != null && x.lng != null);
+        const firstValid = STATE._initAddrParam ? null : list.find(x => x.lat != null && x.lng != null);
         const initLat = firstValid ? firstValid.lat : DEFAULT_CENTER.lat;
         const initLng = firstValid ? firstValid.lng : DEFAULT_CENTER.lng;
         STATE.map = new kakao.maps.Map(document.getElementById("kakaoMap"), {
@@ -1089,8 +1137,9 @@ async function initKakaoMap() {
         STATE.infoWindow = new kakao.maps.InfoWindow({ removable: true });
         STATE.kakaoReady = true;
         renderMapMarkers(list);
-        const initAddr = (new URLSearchParams(location.search).get("addr") || "").trim();
+        const initAddr = STATE._initAddrParam || "";
         if (initAddr) {
+          STATE._didInitialMapCenter = true; /* 초기 3·4단 자동 맞춤이 선택 물건을 덮어쓰지 않게 */
           document.getElementById("mapAddrInput").value = initAddr;
           if (window.innerWidth <= 860) {
             document.getElementById("app").setAttribute("data-mtab", "map");
@@ -1889,6 +1938,8 @@ async function checkAuthAndLoad() {
   }
   overlay.classList.remove("open");
   await loadData();
+  /* [2026.12.30.4] .39 — 첫 로드 시 '전체' 버튼 클릭 효과(전체 매물 한 번에 보기) */
+  try { applyFirstLoadAllView(); } catch (e) {}
   initKakaoMap();
   /* [2026.12.28.1] 매물분석(/map) 잠금 → 로그인 후 ?next=/map 으로 복귀 */
   let _next = "";
@@ -2314,7 +2365,7 @@ function generateDraftText(kind) {
     const notes = [];
     if (p.pnu) notes.push(`PNU: ${p.pnu}`);
     if (p.jigaTotalText) notes.push(`개별공시지가 합계: ${p.jigaTotalText}`);
-    if (p.valText) notes.push(`비비맵 추정가: ${p.valText}`);
+    if (p.valText) notes.push(`비비맵 추정시세: ${p.valText}`);
     notes.push("소유주 연락처: ");
     notes.push("최소 협의가/특이사항: ");
     return notes.join("\n");
@@ -3063,7 +3114,7 @@ function buildAdContent(it, tab) {
     (!isLand && it.approval_date) ? `• 사용승인일: ${fmtDateStr(it.approval_date)}` : null,
     ``,
     it.features ? `■ 매물 특징\n${it.features}\n` : null,
-    `자세한 현장 안내와 주변 실거래·추정가 비교가 필요하시면 언제든 편하게 연락 주세요!`,
+    `자세한 현장 안내와 주변 실거래·추정시세 비교가 필요하시면 언제든 편하게 연락 주세요!`,
     ``,
     officeBlock,
     ``,
@@ -3114,6 +3165,20 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.30.4", date: "2026-12-30", title: ".39 — 매물관리·매물분석·사업성 분석·리포트 전 화면 통합 수정", items: [
+    "매물관리: 첫 로드 때 [전체] 매물을 한 번에 보여 주고, 매물 0건이면 사무소 위치(미등록 시 접속 위치 → 부산시청) 중심으로 지도를 옮기며 축척을 최대(level 1)로 맞춥니다. 물건을 고른 뒤 매물관리를 열면 예전에 남아 있던 '사직동 98-8'이 덮어쓰던 문제를 고쳤습니다",
+    "매물관리: 상단 [+ 매물 등록] 하나로 정리하고, 누르면 [1건 등록] / [일괄 등록(엑셀·CSV)] 중 골라 등록합니다(기존 엑셀·CSV 불러오기 기능 그대로)",
+    "매물분석: 탭 이름 [추정가] → [시세], 본문·카드 명칭 [추정가] → [추정시세]로 통일하고, 조회 중 문구에서는 주소를 빼고 '조회 중'만 표시합니다",
+    "매물분석: 개별 시세 조회 타임아웃을 줄이도록 외부 호출 병렬화·주소 보강 대기 단축·핀테이트 차단(429) 시 45초 쉬었다 호출·토지이음 공시지가 연도별 요청 병렬화를 적용했습니다",
+    "사업성 분석: 오피스텔은 상업·준주거(준공업 예외)·10층 이상·대지 500㎡ 이상일 때만 추천 대안에 올리고, 토지이음 △(조건부)는 [조건부] 배지와 제한 사유를 표시합니다(국토계획법 시행령 별표 4·5·6 기준)",
+    "사업성 분석: 3D 컷어웨이가 건물의 긴 변 각도에 맞춰 정렬되고 밝은 코어(계단·EL)와 상가(기둥·화장실)/주택(세대 칸막이)/오피스텔(복도·호실) 단면을 그립니다. 주차칸은 코어를 피해 배치하고 '실제 배치 N대 / 법정 M대'와 부족 대수를 표시하며, 첫 화면은 전체 건물 보기입니다",
+    "사업성 분석: 매도 정산의 취득가·취득일·양도일·필요경비 입력칸을 없애고 [🧮 상세 계산] 버튼으로 지도 화면 세금 계산 팝업(취득세·양도소득세)을 열어 그 결과(총액·세율·공제·필요경비·지분별 합산)를 KPI·표·리포트에 반영합니다",
+    "사업성 분석: 대안을 오가도 대안별 입력값을 기억하고, [비교 포함] 체크한 대안만 비교표와 리포트에 담습니다. 대안을 바꾸면 주요 패널이 기본 접힘으로 시작하고 아코디언 버튼을 눌러야 펼쳐지는 느낌이 뚜렷해졌습니다",
+    "사업성 분석: 1단계 창 높이를 줄여 [분석 시작]이 바로 보이게 하고(2·3단계는 기존 크기), 중복 보관함 버튼을 1개로 정리했습니다. 주인 입장에서는 [토지비 포함(매입)] 옵션을 숨기고 토지 매입비를 뺍니다",
+    "사업성 분석: 다가구주택은 층별 표에서 분양가 열을 빼고(임대·보증금만), 다세대주택은 보증금/월세 열을 뺍니다(분양가만). 상가주택은 [상가/상가주택]으로 이름을 바꾸고 상가 층마다 세부 시설(1·2종근생·학원·의원·판매·사무소·숙박)을 골라 주차장법 시행령 별표1 기준 주차대수를 자동 재계산합니다",
+    "리포트: 글자를 키우고 페이지를 밀도 있게 합쳐 가독성을 높였으며, '매수인/주인 리포트·대상자' 같은 내부 호칭을 고객용 제안서 문구로 바꿨습니다. 대안 비교표는 보증금+연 월세(환산보증금)·개발이익(매각 기준)·✓ 선택 표시를 맞추고, 사업비·수익 요약에 어느 대안인지와 평당 단가 산정 근거를 명시합니다",
+    "자산 버전을 2026.12.30.4로 일괄 갱신했습니다"
+  ] },
   { ver: "2026.12.30.3", date: "2026-12-30", title: ".38 — 사업성 분석 리포트 '01 물건 소개' 로드뷰를 카카오 로드뷰 위젯 직접 삽입으로 수정 + 리포트 미리보기 폰 폭 자동 맞춤", items: [
     "리포트 첫 장 '01 물건 소개'의 로드뷰가 늘 '현장 로드뷰 미제공 필지'로 나오던 문제를 고쳤습니다 — 화면 밖에서 로드뷰 캔버스를 이미지로 캡처하던 방식은 외부 타일 CORS 제한으로 항상 실패했습니다. 이제 캡처 없이 카카오 로드뷰 위젯을 슬라이드 안에 바로 띄웁니다(약관상 캡처·저장 없음). 가장 가까운 로드뷰를 150m → 300m → 600m → 1,000m 순서로 찾고, 정말 주변에 로드뷰가 없을 때만 '현장 로드뷰 미제공 필지' 안내를 보여 줍니다",
     "로드뷰 위젯은 슬라이드를 다시 그리거나 리포트 창을 닫으면 기존 인스턴스·감시·타이머를 정리하고, 슬라이드가 축소(transform: scale)되어 있어도 위젯 크기를 다시 맞춥니다(relayout)",
@@ -3876,7 +3941,43 @@ async function importJson(file) {
   }
 }
 
-document.getElementById("btnAdd").addEventListener("click", () => openAddModal(""));
+/* [2026.12.30.4] .39 — + 매물 등록 통합 메뉴: 1건 등록 / 일괄 등록(엑셀·CSV) 선택 */
+(function bindAddMenu() {
+  const addBtn = document.getElementById("btnAdd");
+  const menu = document.getElementById("addMenu");
+  const wrap = document.getElementById("addMenuWrap");
+  if (!addBtn) return;
+  const setOpen = (open) => {
+    if (!menu) return;
+    menu.hidden = !open;
+    addBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+  addBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    setOpen(!(menu && !menu.hidden));
+  });
+  if (menu) {
+    menu.querySelectorAll("[data-add-choice]").forEach(item => {
+      item.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        setOpen(false);
+        const choice = item.dataset.addChoice;
+        if (choice === "bulk") {
+          if (window.BibiImport && typeof window.BibiImport.open === "function") window.BibiImport.open();
+          else toast("일괄 등록 창을 열 수 없어요.");
+        } else {
+          openAddModal("");
+        }
+      });
+    });
+  }
+  document.addEventListener("click", (ev) => {
+    if (menu && !menu.hidden && wrap && !wrap.contains(ev.target)) setOpen(false);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && menu && !menu.hidden) { setOpen(false); addBtn.focus(); }
+  });
+})();
 /* [2026.12.28.1] 모달 헤더의 ▶ 따라하기 버튼([data-tour])은 help_bot.js BibiTour 가 위임 처리한다 */
 
 document.getElementById("btnSave").addEventListener("click", saveListing);
@@ -7155,6 +7256,7 @@ function maybeOpenAddFromQuery() {
     if (el) el.classList.remove("open");
   }
 
+  /* [2026.12.30.4] .39 — 상단 📥 버튼은 + 매물 등록 메뉴(일괄 등록)로 통합. 기존 id 가 있으면 그대로 연결 */
   var btn = document.getElementById("btnImportListings");
   if (btn) btn.addEventListener("click", openImportModal);
   var cls = document.getElementById("btnImportClose");

@@ -20,34 +20,45 @@
 })();
 </script>
 <title>비비맵 - 매물관리</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.30.3">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.30.3">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.30.3">
-<link rel="manifest" href="/manifest.json?v=2026.12.30.3">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.30.4">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.30.4">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.30.4">
+<link rel="manifest" href="/manifest.json?v=2026.12.30.4">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/common_modal.css?v=2026.12.30.3">
-<link rel="stylesheet" href="/manager.css?v=2026.12.30.3">
-<link rel="stylesheet" href="/registry_ui.css?v=2026.12.30.3">
-<link rel="stylesheet" href="/report_ui.css?v=2026.12.30.3">
-<link rel="stylesheet" href="/help_bot.css?v=2026.12.30.3">
+<link rel="stylesheet" href="/common_modal.css?v=2026.12.30.4">
+<link rel="stylesheet" href="/manager.css?v=2026.12.30.4">
+<link rel="stylesheet" href="/registry_ui.css?v=2026.12.30.4">
+<link rel="stylesheet" href="/report_ui.css?v=2026.12.30.4">
+<link rel="stylesheet" href="/help_bot.css?v=2026.12.30.4">
 </head>
 <body>
 <div class="app" id="app" data-mtab="list">
   <header class="topbar">
     <a class="brand" href="manager">
-      <img class="brand-logo" src="/icons/logo.png?v=2026.12.30.3" alt="비비맵" width="28" height="28">
+      <img class="brand-logo" src="/icons/logo.png?v=2026.12.30.4" alt="비비맵" width="28" height="28">
       <span>비비맵 - 매물관리</span>
     </a>
     <div class="top-actions">
-      <button type="button" class="btn btn-add-listing" id="btnAdd" title="새 매물 등록">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-        <span>매물 등록</span>
-      </button>
-      <!-- [2026.12.29.6] 엑셀·CSV 매물 일괄 불러오기 -->
-      <button type="button" class="btn btn-import-listings" id="btnImportListings" title="엑셀·CSV로 매물 여러 건을 한 번에 불러오기">📥 엑셀·CSV 불러오기</button>
+      <!-- [2026.12.30.4] .39 — + 매물 등록 하나로 통합: 클릭하면 1건 등록 / 일괄 등록(엑셀·CSV) 선택 -->
+      <div class="add-menu-wrap" id="addMenuWrap">
+        <button type="button" class="btn btn-add-listing" id="btnAdd" title="새 매물 등록" aria-haspopup="menu" aria-expanded="false" aria-controls="addMenu">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          <span>매물 등록</span>
+        </button>
+        <div class="add-menu" id="addMenu" role="menu" aria-label="매물 등록 방식" hidden>
+          <button type="button" class="add-menu-item" data-add-choice="single" role="menuitem">
+            <span class="ami-ico">📝</span>
+            <span class="ami-tx"><b>1건 등록</b><small>매물 하나를 직접 입력해서 등록</small></span>
+          </button>
+          <button type="button" class="add-menu-item" data-add-choice="bulk" role="menuitem">
+            <span class="ami-ico">📥</span>
+            <span class="ami-tx"><b>일괄 등록 (엑셀·CSV)</b><small>파일로 여러 건을 한 번에 불러오기</small></span>
+          </button>
+        </div>
+      </div>
       <a class="btn" id="btnBibiLinkTop" href="map" target="bibi_map" title="비비맵 - 매물분석으로 이동">🗺️ 매물분석 ↗</a>
       <div class="top-spacer"></div>
       <span class="user-pill" id="userBadge" style="display:none;"></span>
@@ -678,7 +689,7 @@
 <!-- 멀티 중개사 로그인 / 가입 오버레이 -->
 <div class="auth-overlay" id="authOverlay">
   <div class="auth-card">
-    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2026.12.30.3" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
+    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2026.12.30.4" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
     <p class="auth-sub" id="authSub">공인중개사를 위한 매물관리 · 매물분석 서비스</p>
     <div class="auth-err" id="authErr"></div>
 
@@ -767,11 +778,11 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/bibi_config.js?v=2026.12.30.3"></script>
-<script src="/registry_ui.js?v=2026.12.30.3"></script>
-<script src="/report_ui.js?v=2026.12.30.3"></script>
-<script src="/common_modal.js?v=2026.12.30.3"></script>
-<script src="/manager.js?v=2026.12.30.3"></script>
-<script src="/help_bot.js?v=2026.12.30.3"></script>
+<script src="/bibi_config.js?v=2026.12.30.4"></script>
+<script src="/registry_ui.js?v=2026.12.30.4"></script>
+<script src="/report_ui.js?v=2026.12.30.4"></script>
+<script src="/common_modal.js?v=2026.12.30.4"></script>
+<script src="/manager.js?v=2026.12.30.4"></script>
+<script src="/help_bot.js?v=2026.12.30.4"></script>
 </body>
 </html>

@@ -414,6 +414,20 @@ _FINTATE_BLD_KEYS = (
 )
 _FINTATE_FLR_KEYS = ("dongName", "name", "use", "useEtc", "areaM2", "structure")
 
+# [2026.12.30.4] .39 — 핀테이트 429(약 45초 차단) 단기 네거티브 캐시.
+#   429 를 받은 뒤 45초 동안은 같은 필지의 필지거래·건축물대장·공적자료·주변 dots 호출을 모두 건너뛰어
+#   한 조회에서 3초 타임아웃×3~4회를 반복 대기하지 않게 한다.
+_FINTATE_BAN_UNTIL = {"ts": 0.0}
+FINTATE_BAN_SEC = 45
+
+
+def _fintate_rate_limited():
+    return time.time() < float(_FINTATE_BAN_UNTIL.get("ts") or 0.0)
+
+
+def _fintate_mark_rate_limited():
+    _FINTATE_BAN_UNTIL["ts"] = time.time() + FINTATE_BAN_SEC
+
 
 def _fintate_parcel_detail(pnu):
     """19자리 PNU → 핀테이트 필지 상세(건축물대장 buildings·floors 포함, 7일 캐시).
@@ -424,12 +438,17 @@ def _fintate_parcel_detail(pnu):
     hit = _cache_read(key, FINTATE_BUILDING_TTL)
     if hit is not None:
         return hit or None
+    if _fintate_rate_limited():
+        return None
     try:
         r = requests.get(
             FINTATE_PARCEL_URL + pnu,
             headers={"User-Agent": "BibiMapExplorer/1.0", "Accept": "application/json"},
             timeout=3.0,
         )
+        if r.status_code == 429:
+            _fintate_mark_rate_limited()
+            return None
         if r.status_code != 200:
             return None
         d = r.json()
@@ -986,7 +1005,7 @@ def trade_context(umd, jkey, names, building=None, hint_kind="", min_name_len=3)
         "dong_kind_total": len(pool),
         "prop_kind": prop_kind,
         "basis": prop_basis,
-        # [2026.12.29.5] 전체 DB 통계(excluded_cancelled = 474건) 노출 제거 — 해제·취소 건수는 필지별 추정가 비교사례로 계산한다
+        # [2026.12.29.5] 전체 DB 통계(excluded_cancelled = 474건) 노출 제거 — 해제·취소 건수는 필지별 추정시세 비교사례로 계산한다
         "db_first_ym": str(meta.get("first_ym") or ""),
         "db_last_ym": str(meta.get("last_ym") or ""),
     }
@@ -1986,7 +2005,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.30.3"
+APP_VERSION = "2026.12.30.4"
 
 
 @app.get("/healthz")
@@ -2592,7 +2611,7 @@ def _cm_fetch_similar(pnu: str, lat: float, lng: float, icon_type: str, distance
     """콘마켓 공개 API: 필지 반경 거래(실거래) 목록. distance_m=0 이 이 필지 자체 거래.
 
     API는 거리순으로 최대 50건(limit 상한 50, 100 이상은 400 오류)을 준다. 최신 거래까지 닿도록
-    같은 반경에서 상한인 50건을 받고, 추정가 계산에서 최신 거래부터 골라 쓴다.
+    같은 반경에서 상한인 50건을 받고, 추정시세 계산에서 최신 거래부터 골라 쓴다.
     캐시 키에 limit을 포함해 예전 21건 캐시와 섞이지 않게 한다.
     """
     key = f"cm_sim:{pnu}:{icon_type}:{distance}:{limit}"
@@ -2726,7 +2745,7 @@ def _jibun_from_pnu(pnu: str) -> str:
 
 def _fintate_parcel_bundle(pnu: str):
     """19자리 PNU → {"rows": [해제 제외 실거래], "cancelled": [해제(취소) 거래]} (7일 캐시).
-    [2026.12.29.5] 해제(취소) 거래를 버리지 않고 따로 모아 두어 추정가 비교사례에서 실제로 제외된 건수를 센다."""
+    [2026.12.29.5] 해제(취소) 거래를 버리지 않고 따로 모아 두어 추정시세 비교사례에서 실제로 제외된 건수를 센다."""
     if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
         return {"rows": [], "cancelled": []}
     key = f"fintate_trades3:{pnu}"
@@ -2736,6 +2755,8 @@ def _fintate_parcel_bundle(pnu: str):
             return {"rows": hit.get("rows") or [], "cancelled": hit.get("cancelled") or []}
         # 이전 버전 캐시(리스트) 호환 — 해제 여부 없이 정상 거래만 저장돼 있음
         return {"rows": hit, "cancelled": []}
+    if _fintate_rate_limited():
+        return {"rows": [], "cancelled": []}
     try:
         r = requests.get(
             "https://fintate.com/api/map/parcel-trades",
@@ -2743,6 +2764,9 @@ def _fintate_parcel_bundle(pnu: str):
             headers={"User-Agent": "BibiMapExplorer/1.0", "Accept": "application/json"},
             timeout=3.0,
         )
+        if r.status_code == 429:
+            _fintate_mark_rate_limited()
+            return {"rows": [], "cancelled": []}
         if r.status_code != 200:
             return {"rows": [], "cancelled": []}
         data = r.json()
@@ -2792,7 +2816,7 @@ def _fintate_parcel_trades(pnu: str):
 
 
 def _fintate_parcel_cancelled(pnu: str):
-    """19자리 PNU → 해제(취소) 거래 목록(추정가 비교사례 제외 건수 집계용)."""
+    """19자리 PNU → 해제(취소) 거래 목록(추정시세 비교사례 제외 건수 집계용)."""
     return _fintate_parcel_bundle(pnu)["cancelled"]
 
 
@@ -2916,6 +2940,8 @@ def _fintate_nearby_dots(lat, lng, prop_kind, radius=FINTATE_NEARBY_RADIUS_M):
     hit = _cache_read(key, FINTATE_NEARBY_TTL_SEC)
     if hit is not None:
         return hit
+    if _fintate_rate_limited():
+        return []
     dlat = radius / 111320.0
     dlng = radius / (111320.0 * max(0.2, math.cos(math.radians(lat))))
     try:
@@ -2929,6 +2955,9 @@ def _fintate_nearby_dots(lat, lng, prop_kind, radius=FINTATE_NEARBY_RADIUS_M):
             headers={"User-Agent": "BibiMapExplorer/1.0", "Accept": "application/json"},
             timeout=2.5,
         )
+        if r.status_code == 429:
+            _fintate_mark_rate_limited()
+            return []
         if r.status_code != 200:
             return []
         data = r.json()
@@ -3177,7 +3206,7 @@ def _fintate_rent_similar_items(lat, lng, prop_kind, umd="", target_pnu="", limi
 
 
 def _ratio_market_from_candidates(cands, sale_est, target_area):
-    """후보 단지들의 전세가율 중앙값 × 대상 매매 추정가 → 적정 전세·월세."""
+    """후보 단지들의 전세가율 중앙값 × 대상 매매 추정시세 → 적정 전세·월세."""
     if not cands:
         return None
     ratios = sorted(c["ratio"] for c in cands if c.get("ratio") is not None)
@@ -3314,7 +3343,7 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
 
     · Tier 1(동일 단지·건물): 실제 전·월세 실거래(핀테이트 dots / 직방 동일 단지 rent_trades).
     · Tier 2(인근 단지 fallback): 거래사례비교법 + 시장추출 전세가율.
-        인근 유사 단지의 (전세 평당가 ÷ 매매 평당가) 중앙값 × 대상 매매 추정가.
+        인근 유사 단지의 (전세 평당가 ÷ 매매 평당가) 중앙값 × 대상 매매 추정시세.
         월세는 인근 단지의 (월세 ÷ 매매) 수익률·보증금 비율을 적용한다.
     · Tier 3(인근 유사 주거유형 fallback): 유사 유형 전세·월세 실거래 ÷ 같은 유형 매매 실거래의 시장 전세가율.
     · 비례식 표본이 없거나 전세가율이 15% 미만·100% 초과이면 숫자를 만들지 않고 unavailable로 둔다.
@@ -3382,7 +3411,7 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
     ratio_market = None
     ratio_basis = ""
     if not jeonse and not monthly:
-        # Tier 2 — 인근 유사 단지의 전세가율(전세 평당가 ÷ 매매 평당가) 중앙값 × 대상 매매 추정가.
+        # Tier 2 — 인근 유사 단지의 전세가율(전세 평당가 ÷ 매매 평당가) 중앙값 × 대상 매매 추정시세.
         fallback_tier = 2
         cands = _zb_complex_ratio_candidates(lat, lng, area, sale_est, building=building, exclude_id=danji_id)
         ratio_market = _ratio_market_from_candidates(cands, sale_est, area)
@@ -3452,7 +3481,7 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
             "jeonse_ratio_pct": ratio_market.get("jeonse_ratio_pct"),
             "ratio_basis": ratio_basis,
             "note": (
-                "전세가율 방식으로 계산한 참고 시세입니다. " + ratio_basis + "를 대상 매매 추정가에 적용했습니다. "
+                "전세가율 방식으로 계산한 참고 시세입니다. " + ratio_basis + "를 대상 매매 추정시세에 적용했습니다. "
                 + (ratio_market.get("monthly_basis") + "로 월세를 계산했습니다. " if ratio_market.get("monthly_basis") else "")
                 + "층·향·건물 상태·보증금 비율에 따라 달라지는 참고 시세입니다."
             ),
@@ -3636,7 +3665,7 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
         min_ymd = f"{time.localtime().tm_year - 7:04d}-01-01"
         for dist, pnu, dlat, dlon in pick:
             bundle = bundle_map.get(pnu) or {}
-            # [2026.12.29.5] 이 필지 추정가 비교사례 후보 중 해제(취소)로 제외된 거래를 센다
+            # [2026.12.29.5] 이 필지 추정시세 비교사례 후보 중 해제(취소)로 제외된 거래를 센다
             if cancel_out is not None:
                 for crow in bundle.get("cancelled") or []:
                     if FINTATE_KIND_BY_TYPE.get(crow.get("propertyType") or "") != prop_kind:
@@ -3963,8 +3992,8 @@ def _parallel_result(futs, key, default=None, timeout=30.0):
 
 
 # [2026.12.29.6 / 2026.12.29.8] 외부 호출 1곳이 전체를 5~10초 붙잡지 않도록 결과 대기 상한(초)
-#   2026.12.29.8 — 2.0 → 3.5초 완화(잠깐 2초를 넘겨 소스가 빠진 채 추정가 배수가 달라지던 문제) +
-#   타임아웃으로 소스가 빠지면 _live_partial 로 표시해 불완전 추정가를 보여 주거나 SWR 캐시에 저장하지 않는다.
+#   2026.12.29.8 — 2.0 → 3.5초 완화(잠깐 2초를 넘겨 소스가 빠진 채 추정시세 배수가 달라지던 문제) +
+#   타임아웃으로 소스가 빠지면 _live_partial 로 표시해 불완전 추정시세를 보여 주거나 SWR 캐시에 저장하지 않는다.
 LIVE_CALL_TIMEOUT_SEC = float(os.environ.get("LIVE_CALL_TIMEOUT_SEC") or 3.5)
 
 
@@ -4011,7 +4040,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     danji_id = None
     live_exact = []
     live_rent_exact = []
-    ft_cancel = []  # [2026.12.29.5] 추정가 비교사례 후보 중 해제(취소)로 제외된 거래
+    ft_cancel = []  # [2026.12.29.5] 추정시세 비교사례 후보 중 해제(취소)로 제외된 거래
 
     # 1) 직방: PNU → 아파트 단지 → 실거래 (독립 호출은 백그라운드로 먼저 시작)
     if prop_kind in ("", "아파트"):
@@ -4121,7 +4150,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
             fintate_exact = same
         # 신축 등으로 현재 건물 유형이 바뀐 필지(예: 상수동 325-10 — 1994년 다가구 → 2026년 연립·다세대 신축)는
         # 같은 필지의 다른 유형 과거 거래를 '참고 · 이전 건물' 배지로만 실거래에 함께 보여 준다.
-        # (추정가 산정 표본에서는 compute_valuation 에서 반드시 제외)
+        # (추정시세 산정 표본에서는 compute_valuation 에서 반드시 제외)
         if prop_kind:
             used_keys = {(str(t.get("deal_ymd") or ""), str(t.get("deal_amount") or ""), str(t.get("floor") or "")) for t in fintate_exact}
             for t in f_all:
@@ -4134,7 +4163,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
                 tt["kind"] = prop_kind
                 fintate_prior.append(tt)
 
-    # 2.6) 아파트 평형별 추정가 확대용 — 국토부 실거래(10년) + 핀테이트 필지거래(전체 기간) + 직방 단지 전체 평형
+    # 2.6) 아파트 평형별 추정시세 확대용 — 국토부 실거래(10년) + 핀테이트 필지거래(전체 기간) + 직방 단지 전체 평형
     #      (최근 20건 컷에 갇히지 않고 단지에 존재하는 모든 전용면적 평형을 잡기 위함)
     apt_full_trades = []
     apt_area_types = None
@@ -4208,15 +4237,18 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
             return str(r.get("pk_build_mapper_group") or p)
 
         addrs = {}
-        addr_rows = own_rows + sim_rows[:20]
-        if len(sim_rows) > 20:
-            # 가까운 20건 밖의 최신 거래에도 주소를 붙인다(유사거래 탭에 최신 거래를 함께 보여 주므로)
+        # [2026.12.30.4] .39 — 주소 보강은 표시용(비차단)이라 대상 수와 시간을 묶는다. 28곳×3초(timeout)
+        #   ×6스레드면 최악 15초까지 전체 응답이 늘어져 타임아웃 체감의 큰 원인이었다 → 가까운 12곳+최근 4곳,
+        #   전체 예산 1.2초(초과분은 같은 동 이름으로 채움). 이미 7일 캐시된 주소는 즉시 반환된다.
+        addr_rows = own_rows + sim_rows[:12]
+        if len(sim_rows) > 12:
+            # 가까운 12건 밖의 최신 거래 일부에도 주소를 붙인다(유사거래 탭에 최신 거래를 함께 보여 주므로)
             seen_ids = {id(r) for r in addr_rows}
             recent_rows = sorted(
                 sim_rows,
                 key=lambda r: (str(r.get("deal_ymd") or ""), -float(r.get("distance_m") or 0)),
                 reverse=True,
-            )[:8]
+            )[:4]
             for r in recent_rows:
                 if id(r) not in seen_ids:
                     seen_ids.add(id(r))
@@ -4228,10 +4260,15 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
                 targets.append(t)
         if targets:
             try:
-                with ThreadPoolExecutor(max_workers=6) as ex:
-                    for t, a in zip(targets, ex.map(lambda t: _cm_parcel_address(t), targets)):
+                ex = ThreadPoolExecutor(max_workers=6)
+                futs_addr = {ex.submit(_cm_parcel_address, t): t for t in targets}
+                concurrent.futures.wait(list(futs_addr.keys()), timeout=1.2)
+                for f, t in futs_addr.items():
+                    if f.done() and not f.cancelled() and f.exception() is None:
+                        a = f.result()
                         if a:
                             addrs[t] = a
+                ex.shutdown(wait=False)
             except Exception:
                 pass
         # 주소 조회가 실패한 19자리 PNU 필지는 같은 법정동 코드의 다른 지번에서 동 이름을 빌려 표기한다
@@ -4294,7 +4331,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if prop_kind == "아파트":
         exact_sales = _merge_exact_trades(live_exact, local_exact, prop_kind)
         if live_rent_exact:
-            # 전세·월세는 추정가 표본에서 자동 제외(prep)되고, 매매 최신 20건 자리를 빼앗지 않도록 뒤에 붙인다
+            # 전세·월세는 추정시세 표본에서 자동 제외(prep)되고, 매매 최신 20건 자리를 빼앗지 않도록 뒤에 붙인다
             rent_exact = _merge_exact_trades(live_rent_exact, [], prop_kind, limit=30)
             exact = list(exact_sales) + list(rent_exact)
         else:
@@ -4320,7 +4357,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     else:
         exact = _merge_exact_trades([], local_exact, "")
 
-    # 4.5) 같은 필지의 이전 건물(유형 불일치) 실거래 — 참고 표시용으로만 덧붙인다(추정가 표본 제외)
+    # 4.5) 같은 필지의 이전 건물(유형 불일치) 실거래 — 참고 표시용으로만 덧붙인다(추정시세 표본 제외)
     if fintate_prior:
         have = {(str(t.get("deal_ymd") or ""), str(t.get("deal_amount") or ""), str(t.get("floor") or "")) for t in exact}
         extra = [t for t in fintate_prior if (str(t.get("deal_ymd") or ""), str(t.get("deal_amount") or ""), str(t.get("floor") or "")) not in have]
@@ -4455,7 +4492,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         note_parts.append("국토부 상업·업무 실거래는 지번이 대부분 마스킹되어 필지 일치 거래가 적을 수 있습니다")
     prev_building_n = sum(1 for t in exact if isinstance(t, dict) and t.get("prev_building"))
     if prev_building_n:
-        note_parts.append("같은 필지의 이전 건물(현재 유형과 다른 과거 건물) 실거래는 '참고 · 이전 건물'로 표시하며 추정가 산정 표본에서 제외합니다")
+        note_parts.append("같은 필지의 이전 건물(현재 유형과 다른 과거 건물) 실거래는 '참고 · 이전 건물'로 표시하며 추정시세 산정 표본에서 제외합니다")
     if exact and not note_parts:
         note_parts.append("실시간 공개 자료 기준 · 조회 시점에 따라 달라질 수 있음")
 
@@ -4518,7 +4555,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
 
 
 # ---------------------------------------------------------------------------
-# 추정가 (참고 추정치) — 공시지가 배수 비교 방식 / 아파트 실거래 중앙값
+# 추정시세 (참고 추정치) — 공시지가 배수 비교 방식 / 아파트 실거래 중앙값
 #   100% 실제 자료: 대상 공시지가(토지이음) + 거래 당시 공시지가(토지이음 연도별)
 #   + 콘마켓 실거래(반경 500m, 동일 유형) / 직방·국토부 아파트 실거래
 # ---------------------------------------------------------------------------
@@ -4541,7 +4578,7 @@ def _pct(sorted_vals, p: float):
     return float(sorted_vals[lo]) * (hi - k) + float(sorted_vals[hi]) * (k - lo)
 
 
-# ---- 공시지가 배수 추정가: 비교사례 필터·가중 규칙 (응답 note에 그대로 설명) ----
+# ---- 공시지가 배수 추정시세: 비교사례 필터·가중 규칙 (응답 note에 그대로 설명) ----
 #  · 최근 7년 거래를 먼저 쓰고, 3건 미만이면 10년 → 전체로 단계적으로 넓힌다.
 #  · 최신 거래부터 최대 30건까지 공시지가를 조회한다(콘마켓 API 상한 50건).
 #  · 급지(공시지가 수준)가 대상의 0.5~2.0배를 벗어난 이질 사례는 뺀다(3건 미만이면 완화).
@@ -5027,7 +5064,7 @@ def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트", target_c
     · 인근 단지 거래는 거래에 좌표가 있으면 그 좌표(없으면 번호 핀 없음)를 쓴다.
     """
     def prep(t):
-        # 유사거래에 합친 전·월세 항목(deal_type=전세/월세)은 매매 추정가 표본이 될 수 없다.
+        # 유사거래에 합친 전·월세 항목(deal_type=전세/월세)은 매매 추정시세 표본이 될 수 없다.
         if str(t.get("deal_type") or "") in ("전세", "월세"):
             return None
         amt = _man_from_amount(t.get("deal_amount"))
@@ -5294,7 +5331,7 @@ def _useful_life_years(strct_text):
 
 
 def _comp_bld_est_at_year(detail, deal_year, unit_won_m2):
-    """비교사례 필지의 거래연도 기준 감가 반영 건물 추정가(원가법) 합계."""
+    """비교사례 필지의 거래연도 기준 감가 반영 건물 추정시세(원가법) 합계."""
     blds = _fintate_main_buildings(detail)
     if not blds:
         return 0
@@ -5493,7 +5530,7 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
             "land_share_pct": 100.0,
             "bld_est": 0,
             "bld_share_pct": 0.0,
-            "note": "나대지(토지) 물건으로 총 추정가 전체가 토지 추정치입니다.",
+            "note": "나대지(토지) 물건으로 총 추정시세 전체가 토지 추정치입니다.",
         }
     if not building:
         return None
@@ -5573,7 +5610,7 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
 
 
 def _last_sale_trade_basic(exact_trades, prop_kind=""):
-    """[2026.12.28.7] 최근 실거래 → 현재 추정가 비교 카드용 — 이 필지의 최신 매매 실거래 1건(전세·월세·이전 건물 제외)."""
+    """[2026.12.28.7] 최근 실거래 → 현재 추정시세 비교 카드용 — 이 필지의 최신 매매 실거래 1건(전세·월세·이전 건물 제외)."""
     best = None
     for t in exact_trades or []:
         if not isinstance(t, dict) or t.get("prev_building"):
@@ -5600,11 +5637,11 @@ def _last_sale_trade_basic(exact_trades, prop_kind=""):
 
 
 def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None, floors=None, shop_house=None, apt_full_trades=None, apt_area_types=None, val_excluded_cancelled=0):
-    """매물 추정가 (참고 추정치). 100% 실제 자료만 사용.
+    """매물 추정시세 (참고 추정치). 100% 실제 자료만 사용.
 
     - 상업·업무 / 토지 / 단독주택: 공시지가 배수 비교 (거래 당시 공시지가 대비 매매가 배수)
         ratio = 사례 매매가 ÷ (사례 거래연도 개별공시지가 × 사례 대지면적)
-        추정가 = 대상 개별공시지가 × 대상 대지면적 × 최근·유사급지 사례의 가중 중앙값 배수
+        추정시세 = 대상 개별공시지가 × 대상 대지면적 × 최근·유사급지 사례의 가중 중앙값 배수
         · 최근 7년 우선(부족하면 10년 → 전체), 오래된 거래는 가중치를 낮춤(반감기 5년)
         · 공시지가 급지가 대상의 0.5~2.0배를 벗어난 사례·이상치·특수거래는 제외
     - 아파트: 최근 실거래 평당가 중앙값 × 최근 거래 면적
@@ -5613,7 +5650,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
     """
     if shop_house is None and floors:
         shop_house = _shop_house_info(prop_kind, building, floors)
-    # 같은 필지의 '이전 건물'(유형 불일치) 실거래는 실거래 탭 참고 표시용이며, 추정가 산정 표본에서는 반드시 제외한다.
+    # 같은 필지의 '이전 건물'(유형 불일치) 실거래는 실거래 탭 참고 표시용이며, 추정시세 산정 표본에서는 반드시 제외한다.
     exact_trades = [t for t in (exact_trades or []) if not (isinstance(t, dict) and t.get("prev_building"))]
     disclaimer = "감정평가액이 아닌 참고용 추정치입니다 (건물 상태·접도·임대수익·용적률 미반영)."
     # 비교사례 지도용 대상 필지 좌표 (계산에는 쓰지 않는 표시용 필드)
@@ -5627,10 +5664,10 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
     target_lng = _opt_coord((found or {}).get("lng"))
     if prop_kind not in ("상업·업무", "토지", "아파트", "단독주택", "공장·창고", "연립·다세대", "오피스텔"):
         reason = (
-            f"'{prop_kind}' 용도는 이 추정가 방식(토지·단독/다가구·상업/업무·공장/창고·아파트·연립/다세대·오피스텔)의 대상이 아니어서 추정가를 계산하지 않았습니다."
-            if prop_kind else "물건 유형을 확인하지 못해 추정가를 계산하지 않았습니다."
+            f"'{prop_kind}' 용도는 이 추정시세 방식(토지·단독/다가구·상업/업무·공장/창고·아파트·연립/다세대·오피스텔)의 대상이 아니어서 추정시세를 계산하지 않았습니다."
+            if prop_kind else "물건 유형을 확인하지 못해 추정시세를 계산하지 않았습니다."
         )
-        return {"ok": False, "method": "none", "badge": "추정가 산정 보류", "reason": reason, "disclaimer": disclaimer,
+        return {"ok": False, "method": "none", "badge": "추정시세 산정 보류", "reason": reason, "disclaimer": disclaimer,
                 "target_lat": target_lat, "target_lng": target_lng}
 
     if prop_kind in ("아파트", "연립·다세대", "오피스텔"):
@@ -5640,7 +5677,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             apt["target_lat"] = target_lat
             apt["target_lng"] = target_lng
             apt["shop_house"] = None
-            # 다평형 공동주택(아파트 등): 전용면적 그룹(평형)별 추정가 요약 — 평형 선택 칩·산정 기준 팝업 연동용
+            # 다평형 공동주택(아파트 등): 전용면적 그룹(평형)별 추정시세 요약 — 평형 선택 칩·산정 기준 팝업 연동용
             missing_pts = []
             try:
                 pts, missing_pts = _apt_pyeong_types(exact_trades, similar_trades, prop_kind=prop_kind,
@@ -5657,14 +5694,14 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                 apt["missing_pyeongs"] = missing_pts
             if apt_area_types:
                 apt["area_type_count"] = len(apt_area_types)
-            # [2026.12.28.7] 최근 실거래 → 현재 추정가 비교 카드용 최신 매매 실거래
+            # [2026.12.28.7] 최근 실거래 → 현재 추정시세 비교 카드용 최신 매매 실거래
             try:
                 apt["last_sale_trade"] = _last_sale_trade_basic(exact_trades, prop_kind)
             except Exception:
                 apt["last_sale_trade"] = None
             return apt
         method_key = "apt_recent_median" if prop_kind == "아파트" else "unit_recent_median"
-        return {"ok": False, "method": method_key, "badge": "추정가 산정 보류", "reason": f"최근 {prop_kind} 실거래(면적·금액) 자료가 부족해 추정가를 계산하지 않았습니다.", "disclaimer": disclaimer,
+        return {"ok": False, "method": method_key, "badge": "추정시세 산정 보류", "reason": f"최근 {prop_kind} 실거래(면적·금액) 자료가 부족해 추정시세를 계산하지 않았습니다.", "disclaimer": disclaimer,
                 "target_lat": target_lat, "target_lng": target_lng, "shop_house": None}
 
     # ---- 공시지가 배수 비교 (상업·업무 · 토지) ----
@@ -5691,8 +5728,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
 
     if not target_jiga or target_area <= 0:
         return {
-            "ok": False, "method": "jiga_ratio", "badge": "추정가 산정 보류",
-            "reason": "대상 필지의 개별공시지가 또는 대지면적을 확인하지 못해 추정가를 계산하지 않았습니다.",
+            "ok": False, "method": "jiga_ratio", "badge": "추정시세 산정 보류",
+            "reason": "대상 필지의 개별공시지가 또는 대지면적을 확인하지 못해 추정시세를 계산하지 않았습니다.",
             "disclaimer": disclaimer,
             "target_lat": target_lat, "target_lng": target_lng, "shop_house": shop_house or None,
         }
@@ -5701,7 +5738,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
     jimok_t = str((land or {}).get("jimok") or "").strip()
     if prop_kind == "토지" and jimok_t in SPECIAL_HOLD_JIMOK:
         return {
-            "ok": False, "method": "jiga_ratio", "badge": "추정가 산정 보류",
+            "ok": False, "method": "jiga_ratio", "badge": "추정시세 산정 보류",
             "reason": f"지목이 '{jimok_t}'인 필지는 공공용지·제한 지목이라 일반 대지 시세(공시지가 배수)로 추정하지 않습니다.",
             "held": {"code": "special_jimok", "jimok": jimok_t},
             "special_jimok": jimok_t, "jimok": jimok_t,
@@ -5938,11 +5975,11 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         dr_all = sum(1 for r in records if (not r.get("no_jiga")) and r.get("ratio_out"))
         ds_all = sum(1 for r in records if (not r.get("no_jiga")) and (not r.get("ratio_out")) and r.get("special"))
         reason = (
-            f"비교사례가 2건 미만이라 공시지가 배수 추정가를 계산하지 않았습니다 "
+            f"비교사례가 2건 미만이라 공시지가 배수 추정시세를 계산하지 않았습니다 "
             f"(조회 {probed}건 · 공시지가 조회 실패 {no_jiga}건 · 이상치 제외 {dr_all + ds_all}건)."
         )
         out = {
-            "ok": False, "method": "jiga_ratio", "badge": "추정가 산정 보류",
+            "ok": False, "method": "jiga_ratio", "badge": "추정시세 산정 보류",
             "reason": reason, "dropped_count": dr_all + ds_all, "comp_count": 0,
             "val_excluded_cancelled": int(val_excluded_cancelled or 0),
             "candidate_count": probed, "no_jiga_count": no_jiga,
@@ -6043,12 +6080,12 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         )
     if prop_kind == "토지":
         note = (
-            "추정가 = 대상 개별공시지가 총액(공시지가 × 대지면적) × 비교사례 배수 가중 중앙값. "
+            "추정시세 = 대상 개별공시지가 총액(공시지가 × 대지면적) × 비교사례 배수 가중 중앙값. "
             "사례 배수 = 매매가 ÷ 거래연도 개별공시지가(토지 평당 단가 ÷ 거래연도 공시지가). " + common_txt
         )
     else:
         note = (
-            "추정가 = 대상 개별공시지가 총액(공시지가 × 대지면적) × 비교사례 배수 가중 중앙값. "
+            "추정시세 = 대상 개별공시지가 총액(공시지가 × 대지면적) × 비교사례 배수 가중 중앙값. "
             f"{prop_kind} 사례 배수 = 매매가(토지·건물 포함 총액) ÷ 거래연도 개별공시지가 총액(공시지가 × 대지면적). "
             + common_txt + " 콘마켓 평당가는 건물면적 기준이라 참고로만 표시합니다."
         )
@@ -6070,7 +6107,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         split = _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_tm.tm_year, shop_house=shop_house)
         badge_txt = f"공시지가 배수 비교 ({med:.2f}배 · {window_txt} {len(comps)}건)"
         method_lbl = "공시지가 배수 비교"
-    # ── [2026.12.28.2] 추정가 신뢰도 경고 배지 · 신뢰구간 확장 ────────────────
+    # ── [2026.12.28.2] 추정시세 신뢰도 경고 배지 · 신뢰구간 확장 ────────────────
     warnings = []
     discrepancy = None
     ci_low, ci_high = est_low, est_high
@@ -6173,7 +6210,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             })
             _widen_ci()
 
-    # 집합건물(호실·지분) 거래가 실거래에 섞여 있으면 필지 전체 추정가와 비교 불가 안내
+    # 집합건물(호실·지분) 거래가 실거래에 섞여 있으면 필지 전체 추정시세와 비교 불가 안내
     if building and float(building.get("tot_area") or 0) > 0:
         _tot = float(building.get("tot_area") or 0)
         _unit_tr = False
@@ -6191,8 +6228,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                 break
         if _unit_tr:
             warnings.append({
-                "code": "unit_trade", "label": "호실 거래 · 필지 전체 추정가와 비교 불가",
-                "text": "실거래에 건물 일부(호실·지분) 거래가 있습니다. 이 추정가는 필지·건물 전체 기준이라 호실 거래가와 직접 비교할 수 없습니다.",
+                "code": "unit_trade", "label": "호실 거래 · 필지 전체 추정시세와 비교 불가",
+                "text": "실거래에 건물 일부(호실·지분) 거래가 있습니다. 이 추정시세는 필지·건물 전체 기준이라 호실 거래가와 직접 비교할 수 없습니다.",
             })
 
     if warnings:
@@ -6239,7 +6276,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         "dropped_count": sel["drop_ratio"] + sel["drop_special"],
         "ratio_outlier_count": sel["drop_ratio"],
         "special_excluded_count": sel["drop_special"],
-        # [2026.12.29.5] 이 필지 추정가 비교사례 후보 중 해제·취소로 제외된 건수 (0이면 화면에 표시하지 않는다)
+        # [2026.12.29.5] 이 필지 추정시세 비교사례 후보 중 해제·취소로 제외된 건수 (0이면 화면에 표시하지 않는다)
         "val_excluded_cancelled": int(val_excluded_cancelled or 0),
         "grade_excluded_count": sel["grade_excluded"],
         "no_jiga_count": no_jiga,
@@ -6249,7 +6286,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         "reason": "",
         "warnings": warnings,
         "discrepancy": discrepancy,
-        # [2026.12.28.7] 최근 실거래 → 현재 추정가 비교 카드용 — 최신 매매 실거래의 거래 당시 공시지가·배수
+        # [2026.12.28.7] 최근 실거래 → 현재 추정시세 비교 카드용 — 최신 매매 실거래의 거래 당시 공시지가·배수
         "last_sale_trade": own_trade,
         "jimok": jimok_t,
         "special_jimok": (jimok_t if (prop_kind == "토지" and jimok_t in (SPECIAL_HOLD_JIMOK + SPECIAL_CAUTION_JIMOK)) else ""),
@@ -7011,7 +7048,22 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
     ji = (parts[1] if len(parts) > 1 else "0").zfill(4)
     land_gbn = "2" if re.search(r"(?:동|읍|면|리)" + _DONG_GA + r"\s*산", query + " " + (resolved_addr or "")) else "1"
     pnu = f"{bcode}{land_gbn}{bun}{ji}"
+    _jiga_pool = None
+    _jiga_fut = None
     try:
+        # [2026.12.30.4] .39 — 개별공시지가 연도별(luLandDetYearAjax)은 PNU 만 있으면 되므로
+        #   토지이음 메인 페이지(순차 1차 요청)와 병렬로 먼저 출발시킨다(순차 대기 약 0.4~1초 절약).
+        try:
+            _jiga_pool = ThreadPoolExecutor(max_workers=1)
+            _jiga_fut = _jiga_pool.submit(
+                requests.get,
+                "https://www.eum.go.kr/web/ar/lu/luLandDetYearAjax.jsp",
+                params={"pnu": pnu},
+                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.eum.go.kr/web/ar/lu/luLandDet.jsp"},
+                timeout=6,
+            )
+        except Exception:
+            _jiga_fut = None
         params = {
             "mode": "search",
             "selSido": pnu[:2],
@@ -7057,7 +7109,7 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
         # Fetch year-by-year official land price (개별공시지가)
         jiga_rows = []
         try:
-            rj = requests.get(
+            rj = _jiga_fut.result(timeout=2.5) if _jiga_fut is not None else requests.get(
                 "https://www.eum.go.kr/web/ar/lu/luLandDetYearAjax.jsp",
                 params={"pnu": pnu},
                 headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.eum.go.kr/web/ar/lu/luLandDet.jsp"},
@@ -7070,6 +7122,11 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
                     p_digits = re.sub(r"[^\d]", "", p_raw)
                     if ym_clean and p_digits:
                         jiga_rows.append({"ym": ym_clean, "won": int(p_digits)})
+        except Exception:
+            pass
+        try:
+            if _jiga_pool is not None:
+                _jiga_pool.shutdown(wait=False)
         except Exception:
             pass
 
@@ -9510,7 +9567,7 @@ def parcel_static_map():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# [2026.12.26.4] 공동주택 전유부 호실 · 평형별 추정가 · 사업성 분석 · 등기부 OCR
+# [2026.12.26.4] 공동주택 전유부 호실 · 평형별 추정시세 · 사업성 분석 · 등기부 OCR
 # ─────────────────────────────────────────────────────────────────────────────
 # 전유부·동별 전유부·동별 층별현황 헬퍼는 building_api.py (2026.12.27.5 2단계 분리)
 
@@ -9530,7 +9587,7 @@ def _apt_area_clusters(areas):
 
 
 def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_trades=None, area_types=None, target_coord=None):
-    """아파트(·다평형 공동주택) 전용면적 그룹(평형)별 추정가 — 각 그룹의 최근 실거래 중앙값으로 계산.
+    """아파트(·다평형 공동주택) 전용면적 그룹(평형)별 추정시세 — 각 그룹의 최근 실거래 중앙값으로 계산.
 
     [2026.12.26.5] 최근 20건(exact_trades)에 갇히지 않는다:
     · full_trades = 핀테이트 필지거래(전체 기간) + 국토부 실거래(10년) + 직방 단지 실거래(전체 평형)를 합친 목록
@@ -10096,12 +10153,12 @@ def _swr_get(q, lazy):
     return None
 
 
-PARTIAL_BLOCKED_MSG = "실거래 비교사례 일부가 지연되어 추정가를 보류했어요. [다시 조회]를 눌러 주세요."
+PARTIAL_BLOCKED_MSG = "실거래 비교사례 일부가 지연되어 추정시세를 보류했어요. [다시 조회]를 눌러 주세요."
 
 
 def _partial_blocked_valuation(sources=None):
-    """[2026.12.29.8] 외부 실거래 타임아웃으로 비교사례가 빠진 경우 — 불완전한 추정가 숫자를 내리지 않는다.
-    프론트(map.js)는 partial_blocked 를 받으면 추정가 대신 '보류 + 다시 조회' 안내 카드를 보여 준다."""
+    """[2026.12.29.8] 외부 실거래 타임아웃으로 비교사례가 빠진 경우 — 불완전한 추정시세 숫자를 내리지 않는다.
+    프론트(map.js)는 partial_blocked 를 받으면 추정시세 대신 '보류 + 다시 조회' 안내 카드를 보여 준다."""
     src = [str(x) for x in (sources or []) if str(x)]
     return {
         "ok": False,
@@ -10118,7 +10175,7 @@ def _swr_put(q, lazy, payload, ctx=None):
     if not isinstance(payload, dict) or not payload.get("ok"):
         return
     # [2026.12.29.8] 외부 실거래 호출이 타임아웃으로 빠진 불완전 응답은 12시간 신선 캐시에 저장하지 않는다
-    #   — 잠깐 느렸다는 이유로 빠진 소스의 추정가·배수가 캐시에 눌러앉지 않도록 (다시 조회하면 정상 응답을 캐시)
+    #   — 잠깐 느렸다는 이유로 빠진 소스의 추정시세·배수가 캐시에 눌러앉지 않도록 (다시 조회하면 정상 응답을 캐시)
     if payload.get("partial_blocked") or payload.get("live_partial"):
         try:
             app.logger.info("[lookup_swr] partial 응답 캐시 skip q=%s lazy=%s sources=%s",
@@ -10223,7 +10280,7 @@ def _swr_refresh_async(q, host_url, lazy):
 def lookup():
     """[2026.12.27.8] ↻ 새로고침 — refresh=1(또는 true)이면 이번 요청만 캐시 읽기를 우회하고
     새로 조회한 값으로 캐시를 갱신한다. contextvars 플래그는 finally 에서 반드시 복구한다.
-    [2026.12.28.4] lazy=1 이면 /map 첫 조회용 경량 응답(추정가 탭 필수 최소만, 나머지 탭은 /api/parcel_tab)."""
+    [2026.12.28.4] lazy=1 이면 /map 첫 조회용 경량 응답(추정시세 탭 필수 최소만, 나머지 탭은 /api/parcel_tab)."""
     refresh_arg = str(request.args.get("refresh") or "").strip().lower()
     if refresh_arg not in ("1", "true", "yes", "on"):
         return _lookup_impl()
@@ -10274,7 +10331,7 @@ def _sse_event(event, data):
 @app.get("/api/lookup_stream")
 def lookup_stream():
     """[2026.12.27.11] 실제 조회 단계별 SSE 진행 스트림.
-    ① 좌표 · 필지 경계 → ② 토지 · 건축물대장 → ③ 실거래 · 비교사례 → ④ 추정가 정리(완료 payload).
+    ① 좌표 · 필지 경계 → ② 토지 · 건축물대장 → ③ 실거래 · 비교사례 → ④ 추정시세 정리(완료 payload).
     각 단계가 끝날 때마다 실제 소요 시간(sec 구간 · total_sec 누적)을 보낸다.
     refresh=1 이면 /api/lookup 과 같은 캐시 우회. error 이벤트는 {"ok": false, "error": ..., "status": ...}."""
     q = (request.args.get("q") or "").strip()
@@ -10336,9 +10393,9 @@ def lookup_stream():
 def _lookup_pipeline(q, host_url="", lazy=False):
     """[2026.12.27.11] /api/lookup(JSON) 과 /api/lookup_stream(SSE) 이 함께 쓰는 4단계 조회 파이프라인.
     yield ("step", {step,label,detail,sec,total_sec,...}) · ("done", payload) · ("error", {ok:False,error,_status}).
-    단계: ① 좌표·필지 경계 → ② 토지·건축물대장 → ③ 실거래·비교사례 → ④ 추정가 정리.
-    [2026.12.28.4] lazy=True — /map 첫 조회용 경량 모드. 추정가 탭에 꼭 필요한 것(좌표·필지 경계·주소·PNU·
-    prop_kind·hasBuilding·토지 기본(지목·면적·용도지역·공시지가·추이)·건축물대장·실거래/유사거래·추정가)만
+    단계: ① 좌표·필지 경계 → ② 토지·건축물대장 → ③ 실거래·비교사례 → ④ 추정시세 정리.
+    [2026.12.28.4] lazy=True — /map 첫 조회용 경량 모드. 추정시세 탭에 꼭 필요한 것(좌표·필지 경계·주소·PNU·
+    prop_kind·hasBuilding·토지 기본(지목·면적·용도지역·공시지가·추이)·건축물대장·실거래/유사거래·추정시세)만
     가져오고, 토지소유정보·건축 이력·전유부·상가 시세·적정 시세·직방 매물·전·월세 보강은 탭을 열 때
     /api/parcel_tab 으로 지연 조회한다. 기본(lazy=False)은 기존과 100% 동일하다."""
     t_all = time.time()
@@ -10514,7 +10571,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         danji_items = _ensure_danji_items()
     # [2026.12.28.4] lazy 첫 조회에서는 건물·매물·적정 시세 관련은 탭을 열 때 /api/parcel_tab 으로 가져온다.
     stores = [] if lazy else (stores_for_pnu(store_pnu) if len(store_pnu) == 19 else [])
-    # 상가주택(상업·업무 + 층별 주거·상가 혼합) 판별 — 추정가 건물값 분리 계산·보조 배지에 사용
+    # 상가주택(상업·업무 + 층별 주거·상가 혼합) 판별 — 추정시세 건물값 분리 계산·보조 배지에 사용
     shop_house = _shop_house_info(prop_kind, building, floors)
     # 공동주택 전유부(호실별 전용·공용면적) — 건설물대장 전유공용면적 API, 7일 캐시, 실패 시 자동 폴백
     exclusive_parts = None
@@ -10558,7 +10615,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
     })
     _tmarks["step3_ms"] = int(round((time.time() - t0) * 1000))
 
-    # ── ④ 추정가 정리 (완료 payload) ─────────────────────────────────
+    # ── ④ 추정시세 정리 (완료 payload) ─────────────────────────────────
     t0 = time.time()
     valuation = compute_valuation(
         found, land, building, prop_kind, aug["exact_trades"], aug["similar_trades"],
@@ -10566,7 +10623,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
         val_excluded_cancelled=aug.get("ft_cancelled_count") or 0,
     )
-    # [2026.12.29.8] 타임아웃으로 필수 비교사례가 빠진 부분 응답이면 추정가를 정상 표시하지 않는다(보류 카드 · SWR 미저장)
+    # [2026.12.29.8] 타임아웃으로 필수 비교사례가 빠진 부분 응답이면 추정시세를 정상 표시하지 않는다(보류 카드 · SWR 미저장)
     _partial_blocked = bool(aug.get("live_partial"))
     _partial_sources = list(aug.get("live_partial_sources") or [])
     if _partial_blocked:
@@ -10658,7 +10715,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         pass
     payload["_timing"].update({"step1_ms": _tmarks["step1_ms"], "step2_ms": _tmarks["step2_ms"], "step3_ms": _tmarks["step3_ms"], "step4_ms": _tmarks["step4_ms"], "total_ms": int(round((time.time() - t_all) * 1000)), "sub": dict(_sub_t), "live": dict(aug.get("live_timing") or {})})
     yield ("step", {
-        "step": 4, "label": "④ 추정가 정리", "detail": "비교사례 추정가 · 지도 반영 완료",
+        "step": 4, "label": "④ 추정시세 정리", "detail": "비교사례 추정시세 · 지도 반영 완료",
         "prop_kind": prop_kind, "est_total": (valuation or {}).get("est_total") or 0,
         "sec": payload["_timing"]["step4_sec"], "total_sec": payload["_timing"]["total_sec"],
     })
@@ -10666,7 +10723,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
 
 
 # ── [2026.12.28.4] 탭별 지연 로딩(/api/parcel_tab) + 필지별 경량 컨텍스트 캐시 ─────────────────
-#   · /map 첫 조회(lazy=1)가 추정가 탭에 필요한 최소 데이터만 가져오고,
+#   · /map 첫 조회(lazy=1)가 추정시세 탭에 필요한 최소 데이터만 가져오고,
 #     나머지 탭(토지·건물·실거래·유사거래·매물·행위제한)은 탭을 열 때 /api/parcel_tab 으로 그 탭 데이터만 조회한다.
 #   · 첫 조회 결과의 재계산에 필요한 중간값(land·building·floors·aug·valuation 등)을 필지(PNU)별로
 #     30분 동안 메모리에 보관한다. 캐시가 비면(서버 재시작 등) 같은 주소로 경량 조회를 한 번 다시 돌려 복원한다.
@@ -10677,9 +10734,9 @@ _LAZY_CTX_CACHE = {}
 
 def _pending_tabs_for_lazy(prop_kind):
     """lazy 첫 조회 뒤 클라이언트가 탭을 열 때 추가로 불러와야 하는 탭 목록.
-    · 실거래/유사거래 목록은 추정가 산정·대표 거래가에 이미 쓴 것을 그대로 캐시 재사용한다.
+    · 실거래/유사거래 목록은 추정시세 산정·대표 거래가에 이미 쓴 것을 그대로 캐시 재사용한다.
     · 아파트는 단지 내 상가(apt_commercial)가 실거래·유사거래·매물 탭 전환에 필요해 그때 받는다.
-    · 유형 미확인/기타(비거래 시설)는 추정가·유사거래·매물을 아예 호출하지 않고 토지·건물만 받는다."""
+    · 유형 미확인/기타(비거래 시설)는 추정시세·유사거래·매물을 아예 호출하지 않고 토지·건물만 받는다."""
     pk = prop_kind or ""
     if pk in ("", "기타"):
         return ["land", "building"]
