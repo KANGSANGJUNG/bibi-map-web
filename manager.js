@@ -747,15 +747,15 @@ function showMarkerInfo(it, pos) {
   wrap.innerHTML = `
     <div style="padding:10px 12px;min-width:220px;color:#0f172a;font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:#fff;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.26);border:1px solid #cbd5e1;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:2px;">
-        <div style="font-size:11px;font-weight:800;color:${STATUS_COLORS[it.status] || "#2563eb"};">${esc(it.status)} · ${esc(it.prop_type)}</div>
+        <div style="font-size: 12.5px;font-weight:800;color:${STATUS_COLORS[it.status] || "#2563eb"};">${esc(it.status)} · ${esc(it.prop_type)}</div>
         <button type="button" data-close-ov="1" class="parcel-ov-close" aria-label="닫기">×</button>
       </div>
       <div style="font-size:13px;font-weight:800;margin-bottom:2px;">${esc(it.title)}</div>
       <div style="font-size:13px;font-weight:900;color:#1d4ed8;margin-bottom:4px;">${esc(priceText(it))}</div>
-      <div style="font-size:11px;color:#475569;margin-bottom:7px;">${esc(it.address)}</div>
+      <div style="font-size: 12.5px;color:#475569;margin-bottom:7px;">${esc(it.address)}</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;">
-        <a href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">매물분석 ↗</a>
-        <button type="button" onclick="window.__editFromMap(${it.id})" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">상세</button>
+        <a href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')" style="font-size: 12.5px;font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">매물분석 ↗</a>
+        <button type="button" onclick="window.__editFromMap(${it.id})" style="font-size: 12.5px;font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">상세</button>
       </div>
     </div>
   `;
@@ -885,13 +885,13 @@ function buildParcelPopupHtml(qp) {
   const matched = sameParcelListings(qp.address);
   const listHtml = matched.length
     ? `<div style="margin:5px 0 7px;padding:5px 7px;background:#f1f5f9;border-radius:7px;max-height:110px;overflow:auto;">
-        <div style="font-size:10.5px;font-weight:800;color:#b45309;margin-bottom:3px;">등록된 매물 ${matched.length}건</div>
-        ${matched.map(m => `<div style="font-size:11px;color:#0f172a;display:flex;justify-content:space-between;gap:6px;padding:2px 0;">
+        <div style="font-size: 12.5px;font-weight:800;color:#b45309;margin-bottom:3px;">등록된 매물 ${matched.length}건</div>
+        ${matched.map(m => `<div style="font-size: 12.5px;color:#0f172a;display:flex;justify-content:space-between;gap:6px;padding:2px 0;">
           <span>${esc([m.floor || "전체", m.deal_type, m.status].join(" · "))}</span>
           <a href="#" onclick="event.preventDefault();window.__editFromMap(${m.id});" style="color:#2563eb;font-weight:700;text-decoration:none;">상세</a>
         </div>`).join("")}
       </div>`
-    : `<div style="font-size:11px;color:#64748b;margin:4px 0 7px;">아직 등록되지 않은 필지예요.</div>`;
+    : `<div style="font-size: 12.5px;color:#64748b;margin:4px 0 7px;">아직 등록되지 않은 필지예요.</div>`;
   return `
     <div style="padding:10px 12px;min-width:215px;color:#0f172a;font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:#fff;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.26);border:1px solid #cbd5e1;">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:2px;">
@@ -900,8 +900,8 @@ function buildParcelPopupHtml(qp) {
       </div>
       ${listHtml}
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button type="button" onclick="window.__registerFromMap('${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:800;color:#fff;background:#2563eb;border:0;padding:5px 12px;border-radius:7px;cursor:pointer;">등록</button>
-        <a href="${esc(bibiUrl(qp.address, qp.lat, qp.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size:11px;font-weight:700;color:#0f172a;background:#e2e8f0;padding:5px 9px;border-radius:7px;text-decoration:none;">매물분석 ↗</a>
+        <button type="button" onclick="window.__registerFromMap('${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size: 12.5px;font-weight:800;color:#fff;background:#2563eb;border:0;padding:5px 12px;border-radius:7px;cursor:pointer;">등록</button>
+        <a href="${esc(bibiUrl(qp.address, qp.lat, qp.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size: 12.5px;font-weight:700;color:#0f172a;background:#e2e8f0;padding:5px 9px;border-radius:7px;text-decoration:none;">매물분석 ↗</a>
       </div>
     </div>
   `;
@@ -992,7 +992,7 @@ function renderMapMarkers(list) {
     el.style.cssText = `
       background:${color}; color:${first.status === "계약진행" ? "#111" : "#fff"};
       border:2px solid #fff; border-radius:999px; padding:4px 9px;
-      font-size:11px; font-weight:800; white-space:nowrap; cursor:pointer;
+      font-size: 12.5px; font-weight:800; white-space:nowrap; cursor:pointer;
       box-shadow:0 3px 10px rgba(0,0,0,.35);
     `;
     el.textContent = items.length > 1
@@ -1056,7 +1056,7 @@ async function renderOfficePin() {
     el.addEventListener("mouseenter", () => {
       if (_officeTip) return;
       const tip = document.createElement("div");
-      tip.style.cssText = "background:#0f172a;color:#fcd34d;border:1px solid #fcd34d;border-radius:8px;padding:4px 9px;font-size:11.5px;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.35);pointer-events:none;";
+      tip.style.cssText = "background:#0f172a;color:#fcd34d;border:1px solid #fcd34d;border-radius:8px;padding:4px 9px;font-size: 12.5px;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.35);pointer-events:none;";
       tip.textContent = officeName;
       _officeTip = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(lat, lng),
@@ -2482,7 +2482,7 @@ function renderListingPhotos(it, locked) {
   const photos = Array.isArray(ex.photos) ? ex.photos : [];
   if (cnt) cnt.textContent = `(${photos.length}/12)`;
   if (!photos.length) {
-    grid.innerHTML = `<span style="font-size:11.5px;color:var(--muted);">등록된 사진이 없습니다.</span>`;
+    grid.innerHTML = `<span style="font-size: 12.5px;color:var(--muted);">등록된 사진이 없습니다.</span>`;
     return;
   }
   grid.innerHTML = photos.map((p, idx) => `
@@ -3165,6 +3165,26 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2026.12.30.7", date: "2026-12-30", title: ".42 — 비비맵 사업성 분석 17건 통합 수정 (버튼 내 체크 · 사업비 3파트 · 단면도 · 지하1층 상가 · 📌 핀 · 리모델링 정리 · 글자 통일)", items: [
+    "1안·2안·3안 버튼 아래 별도 줄의 [비교 포함] 체크박스를 없애고 버튼 안쪽 원형 ✓ 체크박스로 옮겼습니다 — ✓ 클릭은 비교·리포트 포함 토글만, 버튼 나머지 클릭은 그 안으로 탭 전환",
+    "토지비 포함/제외 토글을 통째로 없앴습니다 — 주인은 항상 제외, 매수인은 항상 포함 기준으로 계산합니다",
+    "? 도움말 버튼을 16×16px 얇은 1px 테두리로 작고 얌전하게 다듬고, 클릭·호버 영역만 넓게 유지했습니다",
+    "제목을 [🏗️ 사업비 · 자금 구조 · 수익]으로 바꾸고 1) 사업비 / 2) 자금 구조 / 3) 수익(매각 시·임대 시) 3개 파트를 소제목·구분선으로 나눴습니다 · '완공 후 연 매출/임대료' → '완공 후 연 임대료'",
+    "PC 기본 창 폭을 1320px 수준으로 넓혀 KPI 4개(총사업비·예상매각가·예상월세·개발이익)가 항상 1줄로 보이게 했습니다 (모바일 반응형 유지)",
+    "층별 정보 합계 줄에서 '전체 보기 중'·'전체 건물 보기' 배지를 없애고 '합계'만 남겼습니다 (합계 줄 클릭 = 전체 건물 보기 유지)",
+    "층별 세부 시설 드롭다운에서 불가(blocked) 시설을 목록에서 아예 뺐습니다 — 기존 선택값이 불가면 자동 기본으로 안전 복귀",
+    "옥외 자주식 주차장을 단순 면적 합계 대신 실제 2.5m×5.0m 주차칸이 건물 외벽 주변에 법정 대수만큼 들어가는지 기하학적으로 판정합니다 — 안 들어가면 1층 필로티 → 기계식 → 지하주차장 순으로 자동 폴백 · 옥외 주차칸에 어두운 아스팔트 바닥 패드 + 선명한 흰 구획선 + P 마킹",
+    "층별 정보 층 선택 리스트를 건물 단면도 스택(지붕선 → 최상층 → … → 1층 → 지면선 → 지하층)으로 바꿨습니다 — 칸을 누르면 해당 층 3D 컷어웨이로 전환",
+    "지하1층 상가·근생 조건부 추천을 추가했습니다 (「건축법」 제53조 제2항 지하 주거 금지 · 「건축법 시행령」 제119조 용적률 제외 · 제34조 제2항 제5호 200㎡ 이상 직통계단 2개소 · 제35조 지하 2층 이하 제외) — 상업·준주거(또는 근생 허용) 필지에서 추천, 굴착·방수 공사비 1.25배 가산, 지하 임대료 계수 0.35 연동",
+    "신축 층수 컨트롤 [ − ] N층 [ ＋ ]을 층별 단면도 바로 위에 두고, 누를 때마다 단면도·3D·적용 건폐율/용적률(초과 경고)·주차·신축비·대출·수익을 즉시 다시 계산합니다",
+    "? 도움말 툴팁 오른쪽 위에 📌 고정 핀 버튼을 추가했습니다 — 기본은 호버 유지형(벗어나면 200ms 뒤 닫힘), 핀을 꽂으면 마우스를 어디로 옮겨도 그대로 유지되며 다시 핀·바깥 클릭·Esc·다른 ? 열기로 닫힙니다",
+    "리모델링·용도변경 화면을 신축과 같은 구조로 정리했습니다 — 기본 입력 패널(연면적·수리비·증축 단가·가치 상승률·현재 월세·인상률 등) 제거(모두 자동), KPI 4개 · 투자비·자금구조·수익 3파트 + ⓘ 자동 산정 근거 보기 · 대출·금리 2줄(금리% + 금리 보기 + 대출비율% → 금액 자동 / 공사기간 → 이자 자동) · 수직증축 층수 [ − ] N층 [ ＋ ] · 층별 용도(상가/주택/오피스텔)·세부 시설 드롭다운 활성화(blocked 제외) 시 월세·층고·주차·3D 색상 즉시 재계산 · 증축 층은 층 칸에 '추가' 배지",
+    "매물분석(/map)·매물관리(/manager)·관리자(/admin)·사업성 분석·세금 계산 팝업 등 모든 화면의 깨알 글씨를 최소 12.5px, 행간 1.5~1.6, 자연 줄바꿈으로 통일했습니다 (리포트 PPT 슬라이드와 법정 서식 양식은 제외)",
+    "양도소득세 [🧮 상세 계산] 안내 등 빽빽한 한 줄 설명을 의미 단위 짧은 불릿으로 정리했습니다",
+    "주인 호가 상단 큰 입력 바를 없애고 2단계는 항상 비비맵 추정시세 기준으로 계산합니다 — 주인 호가(선택)는 리포트 미리보기 단계에만 작게 두어 입력 시 리포트의 추정시세 대비 비교에 반영됩니다",
+    "매도 정산의 중복 [🧮 상세 계산] 버튼을 1개로 통합했습니다 — KPI 카드 버튼은 빼고 정산 표의 양도소득세 + 지방소득세 행에만 둡니다",
+    "자산 버전을 2026.12.30.7로 일괄 갱신했습니다"
+  ] },
   { ver: "2026.12.30.6", date: "2026-12-30", title: ".41 — 사업성 분석 간소화 · 대출 3줄(비율%) · 금감원 금리 팝업 · 자동 산정 근거 · 용도지역 요약 · ? 툴팁", items: [
     "사업성 분석 [대출 · 금리 설정]을 3줄로 간소화했습니다 — 토지대출(금리·금리 보기·대출비율 %·자동 대출금액) / 건축대출(금리·금리 보기·대출비율 %·자동 대출금액) / 공사기간(개월). 토지가·주인 호가·신축비·층수·대안이 바뀌면 대출금액·건설기간 이자·자기자본·총사업비가 비율(%) 기준으로 자동 재계산되고, 주인(토지비 제외)에게는 토지대출 줄을 숨깁니다",
     "사업성 분석 [금리 보기]를 누르면 금감원 주담대 상품 전체를 스크롤 팝업으로 보여 줍니다 — 낮은 금리순/은행별 정렬, 은행 배지 아이콘, 금감원 금융상품한눈에 원본 사이트 바로가기, 상품을 누르면 토지대출·건축대출 금리에 즉시 적용되고 창이 닫힙니다(기존 8개·6개 자르기 제거)",
@@ -3778,7 +3798,7 @@ function renderAccountTab() {
   const provKey = String(u.auth_provider || u.provider || "").toLowerCase();
   const provIconHtml = key => {
     if (key === "kakao") return `<span class="prov-ico" style="background:#FEE500;color:#191919;"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.48 3 2 6.58 2 11c0 2.86 1.88 5.36 4.71 6.79-.21.77-.76 2.8-.87 3.23-.14.54.2.53.42.39.17-.11 2.75-1.87 3.86-2.63.61.09 1.24.13 1.88.13 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/></svg></span>`;
-    if (key === "naver") return `<span class="prov-ico" style="background:#03C75A;color:#fff;font-size:12px;">N</span>`;
+    if (key === "naver") return `<span class="prov-ico" style="background:#03C75A;color:#fff;font-size: 12.5px;">N</span>`;
     if (key === "google") return `<span class="prov-ico" style="background:#fff;color:#4285F4;border:1px solid #cbd5e1;"><svg width="13" height="13" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.83z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.88-3c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.1-6.7-4.93H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.32a7.2 7.2 0 0 1 0-4.64V6.58H1.3a12 12 0 0 0 0 10.84l4-3.1z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.3 6.58l4 3.1C6.24 6.85 8.88 4.75 12 4.75z"/></svg></span>`;
     return `<span class="prov-ico" style="background:#334155;color:#fcd34d;">✉️</span>`;
   };
@@ -3840,7 +3860,7 @@ function renderOfficeMembersTab() {
     ];
     if (certText) metaItems.push(["대표자 자격증", certText]);
     box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:rgba(148,163,184,.06);">` +
-      metaItems.map(([k, v], i) => `<div${i === 3 ? ' style="grid-column:1 / -1;padding-top:6px;border-top:1px dashed var(--border);"' : ""}><div class="field-hint" style="margin:0 0 2px;">${k}</div><div style="font-size:12px;font-weight:700;word-break:break-word;">${esc(v)}</div></div>`).join("") +
+      metaItems.map(([k, v], i) => `<div${i === 3 ? ' style="grid-column:1 / -1;padding-top:6px;border-top:1px dashed var(--border);"' : ""}><div class="field-hint" style="margin:0 0 2px;">${k}</div><div style="font-size: 12.5px;font-weight:700;word-break:break-word;">${esc(v)}</div></div>`).join("") +
       `</div>`;
   }
   const agentsBox = document.getElementById("officeAgentsBox");
@@ -3849,10 +3869,10 @@ function renderOfficeMembersTab() {
     if (!staffOnly.length) {
       agentsBox.innerHTML = "";
     } else {
-      agentsBox.innerHTML = `<div style="font-size:12px;font-weight:800;margin-bottom:6px;color:var(--muted);">소속공인중개사 · 중개보조원</div>` +
+      agentsBox.innerHTML = `<div style="font-size: 12.5px;font-weight:800;margin-bottom:6px;color:var(--muted);">소속공인중개사 · 중개보조원</div>` +
         staffOnly.map(a => `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:4px;background:rgba(148,163,184,.06);gap:8px;flex-wrap:wrap;">
-            <div style="font-size:12.5px;"><b>${esc(a.name)}</b> <span style="font-size:11px;color:var(--accent-text);font-weight:700;">${esc(a.role)}</span></div>
+            <div style="font-size:12.5px;"><b>${esc(a.name)}</b> <span style="font-size: 12.5px;color:var(--accent-text);font-weight:700;">${esc(a.role)}</span></div>
             <div class="field-hint" style="margin:0;">${a.cert_no ? `자격번호 ${esc(a.cert_no)}` : ""}${a.cert_ymd ? ` · 취득 ${esc(a.cert_ymd)}` : ""}</div>
           </div>
         `).join("");
@@ -3866,7 +3886,7 @@ function renderOfficeMembersTab() {
     } else {
       listBox.innerHTML = staff.map((st, i) => `
         <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:rgba(148,163,184,.06);">
-          <div style="font-size:12.5px;"><b>${esc(st.name)}</b> <span style="font-size:11px;color:var(--accent-text);font-weight:700;">${esc(st.role)}</span>${st.phone ? ` · <span class="field-hint" style="margin:0;">${esc(st.phone)}</span>` : ""}</div>
+          <div style="font-size:12.5px;"><b>${esc(st.name)}</b> <span style="font-size: 12.5px;color:var(--accent-text);font-weight:700;">${esc(st.role)}</span>${st.phone ? ` · <span class="field-hint" style="margin:0;">${esc(st.phone)}</span>` : ""}</div>
           <button type="button" class="btn btn-sm btn-danger" data-del-staff="${i}">삭제</button>
         </div>
       `).join("");
@@ -5347,7 +5367,7 @@ function openPostcodeModal(k) {
   if (!_legalItem) return;
   _postcodeTarget = k;
   const box = document.getElementById("postcodeEmbed");
-  if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--muted);font-size:12px;\">주소 검색을 불러오는 중…</div>";
+  if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--muted);font-size: 12.5px;\">주소 검색을 불러오는 중…</div>";
   openModal("postcodeModal");
   loadKakaoPostcode().then(daum => {
     if (!box || !_postcodeTarget) return;
@@ -5373,7 +5393,7 @@ function openPostcodeModal(k) {
       onclose: () => { closeModal("postcodeModal"); }
     }).embed(box, { autoClose: true, theme: legalPostcodeTheme(), q: String(draft[_postcodeTarget] || "") });
   }).catch(() => {
-    if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--red);font-size:12px;\">주소 검색 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</div>";
+    if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--red);font-size: 12.5px;\">주소 검색 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</div>";
   });
 }
 /* [2026.12.27.2] 비비맵 테마 커스텀 달력 팝업 — YYYY-MM-DD, 연/월 이동, 주말 색상, 오늘·닫기 */
@@ -6342,18 +6362,18 @@ if (_officeQInp) {
         const items = (d && d.items) || [];
         if (!items.length) {
           dd.innerHTML = (d && d.index && d.index.syncing)
-            ? `<div style="padding:10px 12px;font-size:12px;color:var(--muted);">자동완성 색인 준비 중… 오른쪽 [검색] 버튼으로 조회할 수 있어요.</div>`
-            : `<div style="padding:10px 12px;font-size:12px;color:var(--muted);">'${esc(q)}'에 해당하는 사무소가 없어요.</div>`;
+            ? `<div style="padding:10px 12px;font-size: 12.5px;color:var(--muted);">자동완성 색인 준비 중… 오른쪽 [검색] 버튼으로 조회할 수 있어요.</div>`
+            : `<div style="padding:10px 12px;font-size: 12.5px;color:var(--muted);">'${esc(q)}'에 해당하는 사무소가 없어요.</div>`;
           dd.hidden = false;
           return;
         }
         dd.innerHTML = items.map((x, i) => `
-          <button type="button" data-sug-office="${i}" style="display:block;width:100%;text-align:left;padding:8px 11px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);cursor:pointer;font-size:12px;line-height:1.4;">
+          <button type="button" data-sug-office="${i}" style="display:block;width:100%;text-align:left;padding:8px 11px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);cursor:pointer;font-size: 12.5px;line-height:1.4;">
             <div style="display:flex;justify-content:space-between;gap:8px;">
               <b>${esc(x.office_name)}</b>
-              <span style="color:var(--accent-text);font-size:11px;font-weight:700;white-space:nowrap;">개공 ${esc(x.broker_name || "-")}${x.status_name && x.status_name !== "영업중" ? ` · ${esc(x.status_name)}` : ""}</span>
+              <span style="color:var(--accent-text);font-size: 12.5px;font-weight:700;white-space:nowrap;">개공 ${esc(x.broker_name || "-")}${x.status_name && x.status_name !== "영업중" ? ` · ${esc(x.status_name)}` : ""}</span>
             </div>
-            <div style="font-size:11px;color:var(--muted);">${esc(x.reg_no)} · ${esc(x.office_addr)}${x.matched_agents ? ` · 소속 ${esc(x.matched_agents)}` : (x.staff_cnt ? ` · ${esc(x.staff_cnt)}` : "")}</div>
+            <div style="font-size: 12.5px;color:var(--muted);">${esc(x.reg_no)} · ${esc(x.office_addr)}${x.matched_agents ? ` · 소속 ${esc(x.matched_agents)}` : (x.staff_cnt ? ` · ${esc(x.staff_cnt)}` : "")}</div>
           </button>
         `).join("");
         dd.hidden = false;

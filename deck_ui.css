@@ -563,10 +563,6 @@ html[data-theme="dark"] .deck-acc-sum, html[data-theme="dark"] .deck-acc-arrow {
 .deck-floor-table tr.total { cursor: pointer; }
 .deck-floor-table tr.total:hover td { background: rgba(37, 99, 235, .08); }
 .deck-floor-table tr.total.all-on td { background: rgba(37, 99, 235, .12); }
-.deck-floor-table tr.total .deck-floor-all-badge { display:inline-block; margin-left:4px; padding:0 5px; border-radius:999px; font-size:12.5px; font-weight:800; border:1px solid var(--border, #cbd5e1); color: var(--ink-muted, #64748b); vertical-align: middle; white-space: normal; line-height: 1.4; }
-.deck-floor-table tr.total.all-on .deck-floor-all-badge { background:#2563eb; border-color:#2563eb; color:#fff; }
-html[data-theme="dark"] .deck-floor-table tr.total .deck-floor-all-badge { border-color: rgba(148,163,184,.45); color:#cbd5e1; }
-html[data-theme="dark"] .deck-floor-table tr.total.all-on .deck-floor-all-badge { background:#3b82f6; border-color:#3b82f6; color:#fff; }
 
 
 /* ══ [2026.12.29.7] 리모델링 · 수직증축 3D 매스 · 법적 한도 ══ */
@@ -1113,3 +1109,171 @@ html[data-theme="dark"] .deck-basis-table td.deck-basis-r { color: #e2e8f0; }
   .deck-pop-foot { padding: 10px 12px; }
   .deck-basis-table td.deck-basis-k, .deck-basis-table td.deck-basis-v { white-space: normal; width: auto; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * [2026.12.30.7] .42 — 17건 통합 수정 스타일
+ *   1 버튼 안 원형 ✓ · 3 ? 버튼 16px · 4 사업비 3파트 · 5 PC 모달 1320px KPI 1줄
+ *   9 건물 단면도 스택 · 10 지하1층 상가 · 11 층수 스텝퍼 · 12 📌 핀 · 13 리모델링 · 15 불릿 · 16 호가 미니
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 5번: PC 기본 모달 폭 확장 (min(1320px, 96vw)) — KPI 4개 1줄 ── */
+.modal-card.deck-modal { width: min(1320px, 96vw); max-width: 96vw; }
+.deck-kpis { display: flex; gap: 8px; align-items: stretch; }
+.deck-kpi { flex: 1 1 0; min-width: 0; padding: 8px 9px; }
+.deck-kpi .v { font-size: 15px; white-space: nowrap; letter-spacing: -.04em; word-break: keep-all; overflow: visible; }
+.deck-kpi .v .deck-kpi-unit { font-size: 12.5px; margin-left: 1px; }
+.deck-kpis.n5 .deck-kpi .v { font-size: 13.5px; }
+.deck-kpis.n5 .deck-kpi .v .deck-kpi-unit { font-size: 12px; }
+.deck-kpi .k { white-space: normal; line-height: 1.4; }
+@media (max-width: 900px) {
+  .deck-kpis, .deck-kpis.n5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+  .deck-kpi { padding: 9px 11px; }
+  .deck-kpi .v, .deck-kpis.n5 .deck-kpi .v { font-size: 16.5px; white-space: normal; }
+  .deck-kpis.n5 .deck-kpi .v { font-size: 14.5px; }
+}
+
+/* ── 1번: 1안·2안·3안 버튼 안쪽 원형 ✓ 체크박스 ── */
+.deck-case-cell { position: relative; }
+.deck-case-tab { position: relative; padding-right: 34px !important; }
+.deck-case-chk {
+  position: absolute; top: 7px; right: 7px; width: 21px; height: 21px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1.5px solid var(--border, #cbd5e1); border-radius: 50%;
+  background: var(--surface, #fff); color: transparent;
+  font-size: 12.5px; font-weight: 900; line-height: 1; cursor: pointer;
+  transition: background .12s, border-color .12s, color .12s;
+  -webkit-tap-highlight-color: transparent;
+}
+.deck-case-chk::after { content: ""; position: absolute; inset: -6px; }
+.deck-case-chk:hover { border-color: #2563eb; }
+.deck-case-chk[aria-checked="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
+.deck-case-chk:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.deck-case-cell.picked .deck-case-tab { box-shadow: inset 0 0 0 1px rgba(37, 99, 235, .22); }
+html[data-theme="dark"] .deck-case-chk { background: #0f172a; border-color: rgba(148, 163, 184, .5); }
+html[data-theme="dark"] .deck-case-chk[aria-checked="true"] { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+
+/* ── 3번: ? 도움말 버튼 작고 얌전하게(16×16 · 1px · 10.5px/700), 클릭·호버 영역은 ::after 로 확대 ── */
+.deck-tip-btn { position: relative; width: 16px; height: 16px; min-width: 16px; min-height: 16px; margin: 0 0 0 4px; border-width: 1px; border-color: #94a3b8; font-size: 10.5px; font-weight: 700; line-height: 1; color: #64748b; vertical-align: middle; }
+.deck-tip-btn::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+.deck-tip-btn:hover, .deck-tip-btn:focus-visible, .deck-tip-btn[aria-expanded="true"] { border-color: #2563eb; color: #1d4ed8; }
+
+/* ── 12번: 툴팁 오른쪽 위 📌 고정 핀 ── */
+.deck-tip-box { padding: 12px 14px 11px; }
+.deck-tip-title { padding-right: 28px; }
+.deck-tip-pin {
+  position: absolute; top: 6px; right: 6px; z-index: 2;
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(148, 163, 184, .55); border-radius: 8px;
+  background: rgba(30, 41, 59, .85); color: #cbd5e1;
+  font-size: 14px; line-height: 1; cursor: pointer; padding: 0;
+  filter: grayscale(1) brightness(1.4); opacity: .8;
+}
+.deck-tip-pin:hover { opacity: 1; border-color: #60a5fa; }
+.deck-tip-box.pinned { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96, 165, 250, .35), 0 12px 32px rgba(15, 23, 42, .38); }
+.deck-tip-box.pinned .deck-tip-pin { filter: none; opacity: 1; background: #2563eb; border-color: #93c5fd; color: #fff; }
+
+/* ── 4번: 사업비 · 자금 구조 · 수익 3개 파트 소제목·구분선 ── */
+.deck-calc-sec {
+  margin: 10px 0 4px; padding: 5px 9px; border-radius: 8px;
+  background: rgba(37, 99, 235, .08); border-left: 3px solid #2563eb;
+  font-size: 13px; font-weight: 900; color: #1d4ed8; line-height: 1.5; word-break: keep-all;
+}
+.deck-calc-sec:first-child { margin-top: 2px; }
+.deck-calc-sec.sub { margin: 6px 0 2px; background: transparent; border-left: 0; padding: 0 0 0 2px; color: var(--ink-muted, #64748b); font-size: 12.5px; font-weight: 800; }
+html[data-theme="dark"] .deck-calc-sec { background: rgba(59, 130, 246, .18); color: #93c5fd; }
+html[data-theme="dark"] .deck-calc-sec.sub { background: transparent; color: #94a3b8; }
+
+/* ── 9번: 층별 정보 → 건물 단면도 스택 ── */
+.deck-floor-ctl {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin: 0 0 8px; padding: 7px 9px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px;
+  background: var(--surface, #fff); font-size: 12.5px; line-height: 1.5;
+}
+.deck-ctl-lbl { font-weight: 900; color: var(--ink, #0f172a); }
+.deck-ctl-btn {
+  width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1.5px solid var(--border, #cbd5e1); border-radius: 9px; background: var(--surface, #fff);
+  color: var(--ink, #0f172a); font-family: inherit; font-size: 16px; font-weight: 900; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.deck-ctl-btn:hover:not(:disabled) { border-color: #2563eb; color: #1d4ed8; background: rgba(37, 99, 235, .08); }
+.deck-ctl-btn:disabled { opacity: .4; cursor: not-allowed; }
+.deck-ctl-val { min-width: 46px; text-align: center; font-size: 15px; font-weight: 900; color: #1d4ed8; font-variant-numeric: tabular-nums; }
+.deck-ctl-hint { font-size: 12.5px; color: var(--ink-muted, #64748b); font-weight: 600; }
+.deck-b1-toggle { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+.deck-b1-toggle input { width: 16px; height: 16px; accent-color: #2563eb; }
+.deck-b1-rec { padding: 0 6px; border-radius: 999px; background: rgba(37, 99, 235, .12); color: #1d4ed8; font-size: 12.5px; font-weight: 800; }
+html[data-theme="dark"] .deck-floor-ctl { background: #1e293b; border-color: rgba(148, 163, 184, .35); }
+html[data-theme="dark"] .deck-ctl-lbl, html[data-theme="dark"] .deck-ctl-btn { color: #e2e8f0; }
+html[data-theme="dark"] .deck-ctl-btn { background: #0f172a; border-color: rgba(148, 163, 184, .4); }
+html[data-theme="dark"] .deck-ctl-val { color: #93c5fd; }
+html[data-theme="dark"] .deck-ctl-hint { color: #94a3b8; }
+html[data-theme="dark"] .deck-b1-rec { background: rgba(96, 165, 250, .2); color: #bfdbfe; }
+
+.deck-floor-stack { display: flex; flex-direction: column; gap: 5px; }
+.deck-fs-roof {
+  position: relative; height: 16px; margin: 0 6px; border-top: 3px solid #475569; border-radius: 2px;
+}
+.deck-fs-roof::before, .deck-fs-roof::after {
+  content: ""; position: absolute; top: -3px; width: 16px; height: 12px; background: #475569;
+}
+.deck-fs-roof::before { left: -2px; clip-path: polygon(100% 0, 0 100%, 100% 100%); }
+.deck-fs-roof::after { right: -2px; clip-path: polygon(0 0, 0 100%, 100% 100%); }
+.deck-fs-roof span, .deck-fs-ground span {
+  position: absolute; left: 50%; transform: translateX(-50%); top: -1px;
+  padding: 0 7px; background: var(--surface-sub, #f8fafc); font-size: 12.5px; font-weight: 700; color: var(--ink-muted, #64748b); line-height: 1.3;
+}
+.deck-fs-roof span { top: -12px; }
+.deck-fs-ground {
+  position: relative; height: 14px; border-top: 2px dashed #64748b;
+}
+.deck-fs-ground span { top: -11px; }
+.deck-fs-cell {
+  display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 3px 8px;
+  padding: 6px 9px; border: 1px solid var(--border, #cbd5e1); border-radius: 9px;
+  background: var(--surface, #fff); cursor: pointer; transition: border-color .12s, background .12s, box-shadow .12s;
+  -webkit-tap-highlight-color: transparent;
+}
+.deck-fs-cell:hover { border-color: #93c5fd; background: rgba(37, 99, 235, .05); }
+.deck-fs-cell.sel { border-color: #2563eb; background: rgba(37, 99, 235, .12); box-shadow: inset 3px 0 0 #2563eb; }
+.deck-fs-cell.under { border-style: dashed; background: var(--surface-sub, #f8fafc); }
+.deck-fs-cell.added { border-left: 3px solid #f59e0b; }
+.deck-fs-cell.b1 { border-left: 3px solid #64748b; }
+.deck-fs-fl { font-size: 13px; font-weight: 900; color: var(--ink, #0f172a); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; line-height: 1.4; }
+.deck-fs-use { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+.deck-fs-use .deck-floor-use, .deck-fs-use .deck-floor-fac { width: auto; max-width: 130px; }
+.deck-fs-fac-na { font-size: 12.5px; color: var(--ink-muted, #64748b); }
+.deck-fs-meta { grid-column: 1 / -1; font-size: 12.5px; color: var(--ink-muted, #64748b); font-weight: 600; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.deck-fs-total {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  width: 100%; margin-top: 2px; padding: 7px 10px; border: 1.5px solid #2563eb; border-radius: 9px;
+  background: rgba(37, 99, 235, .08); color: var(--ink, #0f172a); font-family: inherit; text-align: left; cursor: pointer;
+}
+.deck-fs-total:hover { background: rgba(37, 99, 235, .14); }
+.deck-fs-total.all-on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.deck-fs-total-t { font-size: 13px; font-weight: 900; flex: 0 0 auto; }
+.deck-fs-total-m { font-size: 12.5px; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+html[data-theme="dark"] .deck-fs-cell { background: #1e293b; border-color: rgba(148, 163, 184, .3); }
+html[data-theme="dark"] .deck-fs-cell.under { background: #0f172a; }
+html[data-theme="dark"] .deck-fs-cell.sel { background: rgba(59, 130, 246, .25); border-color: #60a5fa; box-shadow: inset 3px 0 0 #60a5fa; }
+html[data-theme="dark"] .deck-fs-fl { color: #f1f5f9; }
+html[data-theme="dark"] .deck-fs-meta { color: #94a3b8; }
+html[data-theme="dark"] .deck-fs-roof span, html[data-theme="dark"] .deck-fs-ground span { background: #16202e; color: #94a3b8; }
+html[data-theme="dark"] .deck-fs-total { background: rgba(59, 130, 246, .2); border-color: #60a5fa; color: #e2e8f0; }
+html[data-theme="dark"] .deck-fs-total.all-on { background: #2563eb; color: #fff; }
+
+/* ── 15번: 긴 한 줄 안내 → 짧은 불릿 목록 ── */
+.deck-bullets { margin: 6px 0 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.6; color: var(--ink-muted, #64748b); word-break: keep-all; overflow-wrap: anywhere; }
+.deck-bullets li { margin: 0; }
+.deck-bullets li::marker { color: #2563eb; }
+
+/* ── 16번: 3단계 주인 호가(선택) 콤팩트 입력 ── */
+.deck-ask-mini {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px;
+  background: var(--surface, #fff); font-size: 12.5px; line-height: 1.5;
+}
+.deck-ask-mini .deck-ask-label { font-size: 12.5px; font-weight: 800; }
+.deck-ask-mini .deck-ask-input { width: 130px; min-height: 30px; padding: 3px 7px; font-size: 13px; }
+.deck-ask-mini .deck-ask-diff { flex-basis: auto; flex: 1 1 auto; text-align: right; }
+html[data-theme="dark"] .deck-ask-mini { background: #1e293b; border-color: rgba(148, 163, 184, .25); }

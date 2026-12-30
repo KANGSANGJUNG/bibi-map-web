@@ -20,26 +20,26 @@
 })();
 </script>
 <title>비비맵 - 매물분석</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.30.6">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.30.6">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.30.6">
-<link rel="manifest" href="/manifest.json?v=2026.12.30.6">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.30.7">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.30.7">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.30.7">
+<link rel="manifest" href="/manifest.json?v=2026.12.30.7">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/common_modal.css?v=2026.12.30.6">
-<link rel="stylesheet" href="/map.css?v=2026.12.30.6">
-<link rel="stylesheet" href="/registry_ui.css?v=2026.12.30.6">
-<link rel="stylesheet" href="/report_ui.css?v=2026.12.30.6">
-<link rel="stylesheet" href="/deck_ui.css?v=2026.12.30.6">
-<link rel="stylesheet" href="/help_bot.css?v=2026.12.30.6">
+<link rel="stylesheet" href="/common_modal.css?v=2026.12.30.7">
+<link rel="stylesheet" href="/map.css?v=2026.12.30.7">
+<link rel="stylesheet" href="/registry_ui.css?v=2026.12.30.7">
+<link rel="stylesheet" href="/report_ui.css?v=2026.12.30.7">
+<link rel="stylesheet" href="/deck_ui.css?v=2026.12.30.7">
+<link rel="stylesheet" href="/help_bot.css?v=2026.12.30.7">
 </head>
 <body>
 <div class="app-shell">
   <header class="cm-header">
     <div class="cm-brand" style="gap:9px;">
-      <img class="brand-logo" src="/icons/logo.png?v=2026.12.30.6" alt="비비맵" width="30" height="30">
+      <img class="brand-logo" src="/icons/logo.png?v=2026.12.30.7" alt="비비맵" width="30" height="30">
       <span style="font-size:17px;font-weight:900;letter-spacing:-0.03em;">비비맵 <span style="font-size:13px;font-weight:600;color:var(--ink-muted);letter-spacing:-0.01em;">- 매물분석</span></span>
     </div>
     <div class="cm-header-tools">
@@ -152,7 +152,7 @@
       <div class="lookup-sub" id="lookupSubText">서버에 요청을 보내는 중이에요</div>
     </div>
     <div class="lookup-elapsed" id="lookupElapsed">0.0초</div>
-    <button type="button" id="btnCancelOverlay" style="margin-left:4px;border:1px solid #ef4444;background:rgba(239,68,68,.12);color:#ef4444;border-radius:8px;padding:3px 8px;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;">✕ 중지</button>
+    <button type="button" id="btnCancelOverlay" style="margin-left:4px;border:1px solid #ef4444;background:rgba(239,68,68,.12);color:#ef4444;border-radius:8px;padding:3px 8px;font-size: 12.5px;font-weight:800;cursor:pointer;white-space:nowrap;">✕ 중지</button>
   </div>
   <div class="lookup-bar"><div class="lookup-bar-fill" id="lookupBarFill"></div></div>
   <div class="lookup-steps" id="lookupSteps">
@@ -185,9 +185,9 @@
     <div class="modal-head">
       <h3 id="modalTitle">사업성 분석 요약</h3>
       <span class="modal-head-actions">
-        <button type="button" class="ctrl-btn tour-btn" id="btnInfoTour" style="display:none;min-height:30px;padding:0 10px;font-size:11.5px;white-space:nowrap;" title="이 창 사용법을 단계별로 따라 해 보세요">▶ 따라하기</button>
-        <button type="button" class="ctrl-btn" id="btnRvMax" style="display:none;min-height:30px;padding:0 10px;font-size:11.5px;white-space:nowrap;">⤢ 최대화</button>
-        <button type="button" class="ctrl-btn" id="btnFeasMax" style="display:none;min-height:30px;padding:0 10px;font-size:11.5px;white-space:nowrap;">⤢ 최대화</button>
+        <button type="button" class="ctrl-btn tour-btn" id="btnInfoTour" style="display:none;min-height:30px;padding:0 10px;font-size: 12.5px;white-space:nowrap;" title="이 창 사용법을 단계별로 따라 해 보세요">▶ 따라하기</button>
+        <button type="button" class="ctrl-btn" id="btnRvMax" style="display:none;min-height:30px;padding:0 10px;font-size: 12.5px;white-space:nowrap;">⤢ 최대화</button>
+        <button type="button" class="ctrl-btn" id="btnFeasMax" style="display:none;min-height:30px;padding:0 10px;font-size: 12.5px;white-space:nowrap;">⤢ 최대화</button>
         <button type="button" class="modal-x-btn" id="closeModal" aria-label="닫기" title="닫기">×</button>
       </span>
     </div>
@@ -237,12 +237,12 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/bibi_config.js?v=2026.12.30.6"></script>
-<script src="/registry_ui.js?v=2026.12.30.6"></script>
-<script src="/report_ui.js?v=2026.12.30.6"></script>
-<script src="/common_modal.js?v=2026.12.30.6"></script>
-<script src="/deck_ui.js?v=2026.12.30.6"></script>
-<script src="/map.js?v=2026.12.30.6"></script>
-<script src="/help_bot.js?v=2026.12.30.6"></script>
+<script src="/bibi_config.js?v=2026.12.30.7"></script>
+<script src="/registry_ui.js?v=2026.12.30.7"></script>
+<script src="/report_ui.js?v=2026.12.30.7"></script>
+<script src="/common_modal.js?v=2026.12.30.7"></script>
+<script src="/deck_ui.js?v=2026.12.30.7"></script>
+<script src="/map.js?v=2026.12.30.7"></script>
+<script src="/help_bot.js?v=2026.12.30.7"></script>
 </body>
 </html>
