@@ -10,6 +10,7 @@ app.py 쪽 공용 헬퍼(DB 접근·_now_iso·_row_to_listing 등)는 호출 시
 """
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -269,7 +270,9 @@ def _ocr_clean_text(text):
     t = re.sub(r"\[\s*표\s*\n?\s*제\s*\n?\s*부", "[표제부", t)
     t = re.sub(r"\[\s*(갑|을)\s*\n\s*구", lambda m: "[" + m.group(1) + "구", t)
     # 숫자 사이에 끼는 OCR 공백 제거 ("1, 090, 000, 000원" → "1,090,000,000원")
-    t = re.sub(r"(?<=[\d,])\s+(?=\d)", "", t)
+    # [2027.01.01.5] .71 — 쉼표 뒤 같은 줄 공백만 잇는다. 예전에는 줄바꿈·순위번호까지 붙여
+    #   "906-1" + "2 일부이전" → "906-12 일부이전", "3 2번강상중…" → "32번강상중…" 으로 갑구 순위가 사라졌다.
+    t = re.sub(r"(?<=,)[ \t]+(?=\d)", "", t)
     return t.strip()
 
 
@@ -857,7 +860,13 @@ def _reg_clean_name(s):
 
 def _reg_is_cancel_entry(e):
     t = (e.get("text") or "").strip()
-    return bool(re.match(r"^(?:등기)?말소(?:\s|$)", t))
+    if re.match(r"^(?:등기)?말소(?:\s|$)", t):
+        return True
+    # [2027.01.01.5] .71 — 등기목적 칸이 "1번전세권설정등기 … 말소 제51449호 해지"처럼 OCR된 말소 등기
+    #   (실제 등기부: 등기목적 = '1번전세권설정등기 말소'). 이 항목이 을구 유효 권리에서 전세권을 뺀다.
+    if re.search(r"\d{1,3}\s*번[\s\S]{0,80}?말소(?:\s|$|\n)", t) and not re.search(r"^(?:근저당권|전세권|지상권|임차권)설정\s", t):
+        return True
+    return False
 
 
 def _reg_purpose(e):
@@ -922,36 +931,223 @@ def _reg_owner_price(txt):
     return None, ""
 
 
+# ── [2027.01.01.5] .71 — 갑구 소유자·공유자 이름·주민번호·지분·부분이전 파싱 헬퍼 ─────────────
+_REG_NAME_STOP = {
+    "지분", "분의", "일부", "이전", "등기", "전산", "매매", "증여", "상속", "신축", "원시취득",
+    "소유자", "공유자", "권리자", "기타", "사항", "주소", "부산", "서울", "대구", "인천", "광주",
+    "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주",
+    "아파트", "빌라", "주택", "상가", "토지", "건물", "전세권", "근저당권", "소유권", "재산", "세액", "가액",
+}
+
+
+def _reg_valid_name(nm):
+    nm = str(nm or "").strip()
+    if not (2 <= len(nm) <= 5) or not re.fullmatch(r"[가-힣]{2,5}", nm):
+        return ""
+    if nm in _REG_NAME_STOP:
+        return ""
+    return nm
+
+
+def _reg_owner_name(txt):
+    """소유자/공유자 이름 — ① 주민번호 마스킹 앞 이름 ② '소유자/공유자 [지분 N분의 M] 이름' ③ 등기원인 뒤 이름."""
+    t = str(txt or "")
+    m = re.search(r"([가-힣]{2,5})\s*\d{6}\s*[-–]\s*\*{2,}", t)
+    if m and _reg_valid_name(m.group(1)):
+        return m.group(1)
+    for m in re.finditer(r"(?:소유자|공유자)\s*[:：]?\s*(?:지분\s*\d+\s*(?:/\s*\d+|분\s*의\s*\d+)\s*)?([가-힣]{2,5})", t):
+        nm = _reg_valid_name(m.group(1))
+        if nm:
+            return nm
+    for m in re.finditer(r"(?:증여|매매|상속|신축|보존)\s*([가-힣]{2,5})", t):
+        nm = _reg_valid_name(m.group(1))
+        if nm:
+            return nm
+    for ln in t.split("\n"):
+        nm = _reg_valid_name(ln.strip(" ,·-"))
+        if nm:
+            return nm
+    return ""
+
+
+def _reg_id_number(txt):
+    """마스킹된 주민등록번호('741222-******') — 이름 바로 뒤에 붙은 것만 인정한다."""
+    t = str(txt or "")
+    m = re.search(r"(\d{6})\s*[-–]\s*\*{2,}", t)
+    if not m:
+        return "", ""
+    if not re.search(r"[가-힣]\s*$", t[:m.start()]):
+        return "", ""
+    return m.group(1) + "-" + "*" * 6, m.group(1)
+
+
+def _reg_share_fraction(txt):
+    """공유자 지분 — '지분 233/866' 또는 '지분 866분의 233'(분모 먼저) → (분자, 분모).
+    [2027.01.01.5] .71 — 'N번 X 지분 A분의 B 중 …' 이전 표기의 이전자 지분(앞쪽)을 피하고
+    권리자 칼럼의 '공유자 지분 …'을 우선으로 읽는다."""
+    t = str(txt or "")
+    # 이전자 지분 표기('1번 홍길동 지분 2분의 2')를 먼저 지운다 — 합계 표기가 아니다
+    t_clean = re.sub(r"\d{1,3}\s*번\s*[가-힣]{0,5}\s*지분\s*[0-9]+\s*(?:분\s*의\s*[0-9]+|/\s*[0-9]+)\s*(?:중|에서)?", " ", t)
+    cand = []
+    m = re.search(r"공유자?\s*지분\s*([0-9]+)\s*/\s*([0-9]+)", t_clean)
+    if m:
+        a, b = int(m.group(1)), int(m.group(2))
+        if b > 0:
+            cand.append((a, b))
+    m = re.search(r"공유자?\s*지분\s*([0-9]+)\s*분\s*의\s*([0-9]+)", t_clean)
+    if m:
+        den, num = int(m.group(1)), int(m.group(2))
+        if den > 0:
+            cand.append((num, den))
+    if cand:
+        return cand[0]
+    m = re.search(r"지분\s*([0-9]+)\s*/\s*([0-9]+)", t_clean)
+    if m:
+        a, b = int(m.group(1)), int(m.group(2))
+        return (a, b) if b > 0 else None
+    m = re.search(r"지분\s*([0-9]+)\s*분\s*의\s*([0-9]+)", t_clean)
+    if m:
+        den, num = int(m.group(1)), int(m.group(2))
+        return (num, den) if den > 0 else None
+    return None
+
+
+def _reg_transfer_info(txt):
+    """'2번강상중지분866분의466 중 … 일부(866분의233)이전' — 이전해 준 순위·이름과 일부 지분."""
+    t = str(txt or "")
+    out = {}
+    m = re.search(r"(\d{1,3})\s*번\s*([가-힣]{2,5})?\s*지분\s*([0-9]+)\s*분\s*의\s*([0-9]+)", t)
+    if m:
+        out["from_rank"] = m.group(1)
+        if m.group(2) and _reg_valid_name(m.group(2)):
+            out["from_name"] = m.group(2)
+        out["from_share"] = (int(m.group(4)), int(m.group(3)))
+    mp = re.search(r"일부\s*\(\s*([0-9]+)\s*분\s*의\s*([0-9]+)\s*\)", t)
+    if mp:
+        out["part"] = (int(mp.group(2)), int(mp.group(1)))
+    return out
+
+
 def _reg_parse_owners(block):
-    owners = []
-    for e in _reg_entries(block):
+    """[2027.01.01.5] .71 — 갑구 소유자·공유자 전원 추출 + '~중 일부(~분의 ~)이전' 지분 차감 추적.
+
+    · '지분 866분의 233'(분모 먼저) · '지분 233/866'(분자/분모) 모두 인식
+    · 'N번 X 지분 A분의 B 중 일부(A분의 C)이전' → X의 잔여 지분에서 C를 빼고 새 공유자에게 C를 준다
+    · 순위 참조가 없는 '일부이전'(예: 1977년 강대우 → 강상중 466/866)은 현재 지분이 가장 큰 이전자(최초 소유자)에서 뺀다
+    · 분모가 다른 지분은 최소공배수로 맞춰 계산하고, 결과 share 는 잔여 지분(예: 200/866)·share_pct 를 싣는다
+    """
+    entries = _reg_mark_cancelled(_reg_entries(block))
+    recs = []
+    for e in entries:
         txt = e.get("text") or ""
+        if e.get("cancelled"):
+            continue
         if "소유자" not in txt and "공유자" not in txt:
             continue
-        m = re.search(r"(?:공유자|소유자)\s*[:：]?\s*([^\n(（]{1,40})", txt)
-        if not m:
-            continue
-        name = _reg_clean_name(m.group(1))
-        if not name or name in ("및", "기타사항", "미상"):
+        name = _reg_owner_name(txt)
+        if not name:
             continue
         ds = _reg_dates(txt)
-        share = ""
-        ms = re.search(r"지분\s*([0-9]+\s*/\s*[0-9]+)", txt)
-        if ms:
-            share = re.sub(r"\s+", "", ms.group(1))
         cause, cause_date = _reg_owner_cause(txt)
         price, price_text = _reg_owner_price(txt)
-        owners.append({
-            "name": name,
-            "changed_at": ds[0][1][:10] if ds else "",
-            "share": share,
-            "rank": e.get("rank") or "",
-            "is_share": "공유자" in txt,
-            "cause": cause,
-            "cause_date": cause_date,
-            "price": price,
-            "price_text": price_text,
+        id_no, id_prefix = _reg_id_number(txt)
+        frac = _reg_share_fraction(txt)
+        tr = _reg_transfer_info(txt)
+        recs.append({
+            "rank": e.get("rank") or "", "name": name, "id_no": id_no, "id_prefix": id_prefix,
+            "share_frac": frac, "transfer": tr, "is_share": ("공유자" in txt) or bool(frac),
+            "registered_at": ds[0][1][:10] if ds else "",
+            "changed_at": (cause_date or (ds[0][1][:10] if ds else "")),
+            "cause": cause, "cause_date": cause_date, "price": price, "price_text": price_text,
+            "_txt": txt,
         })
+    # 공통 분모 — 지분·이전 표기에 나온 모든 분모의 최소공배수 (초기 단독소유 1/1 포함)
+    dens = [1]
+    for r in recs:
+        if r["share_frac"]:
+            dens.append(r["share_frac"][1])
+        tr = r["transfer"] or {}
+        if tr.get("from_share"):
+            dens.append(tr["from_share"][1])
+        if tr.get("part"):
+            dens.append(tr["part"][1])
+    common = 1
+    for d in dens:
+        common = common * d // math.gcd(common, d)
+
+    def to_common(frac):
+        n, d = frac
+        if not d:
+            return 0
+        if (n * common) % d != 0:
+            return int(round(n * common / d))
+        return (n * common) // d
+
+    bal = {}
+    warns = []
+    for i, r in enumerate(recs):
+        own_num = to_common(r["share_frac"]) if r["share_frac"] else None
+        tr = r["transfer"] or {}
+        part_num = to_common(tr["part"]) if tr.get("part") else None
+        txt_i = ""
+        txt_c = re.sub(r"\s+", "", r.get("_txt") or "")
+        is_partial = bool(tr.get("from_rank") or tr.get("from_name") or part_num is not None
+                          or re.search(r"중일부|일부이전|일부\(\d+분의", txt_c))
+        if not is_partial:
+            if r["is_share"] or own_num is not None:
+                # 이전 표기가 없는 공유자 지분 — 기존 소유자 잔여 지분은 그대로 두고 새 지분만 더한다
+                bal[i] = own_num if own_num is not None else 0
+            else:
+                # 단독 소유권 이전·보존(지분·이전 표기 없음) — 이전 소유자 지분 0, 새 소유자 전체
+                for j in list(bal.keys()):
+                    bal[j] = 0
+                bal[i] = common
+            continue
+        src = None
+        if tr.get("from_rank"):
+            for j, rr in enumerate(recs[:i]):
+                if rr["rank"] == tr["from_rank"]:
+                    src = j
+                    break
+        if src is None and tr.get("from_name"):
+            for j, rr in enumerate(recs[:i]):
+                if rr["name"] == tr["from_name"]:
+                    src = j
+                    break
+        if src is None:
+            cands = [(j, bal.get(j, 0)) for j in range(i) if j in bal]
+            if cands:
+                src = max(cands, key=lambda x: (x[1], -x[0]))[0]
+        if part_num is None:
+            part_num = own_num if own_num is not None else 0
+        if src is None or src not in bal:
+            bal[i] = own_num if own_num is not None else 0
+            continue
+        if part_num > bal.get(src, 0):
+            warns.append("%s → %s 이전 지분(%d/%d)이 이전자 잔여 지분을 넘어 원문 확인 필요" % (recs[src]["name"], r["name"], part_num, common))
+            part_num = max(0, bal.get(src, 0))
+        bal[src] = bal.get(src, 0) - part_num
+        bal[i] = own_num if own_num is not None else part_num
+
+    owners = []
+    for i, r in enumerate(recs):
+        res_num = bal.get(i, 0)
+        share = "1/1" if res_num == common else ("%d/%d" % (res_num, common))
+        pct = round(res_num / common * 100.0, 2) if common else 0.0
+        tr = r["transfer"] or {}
+        owners.append({
+            "name": r["name"],
+            "id_no": r["id_no"], "id_prefix": r["id_prefix"],
+            "changed_at": r["changed_at"], "registered_at": r["registered_at"],
+            "share": share, "share_num": res_num, "share_den": common, "share_pct": pct,
+            "rank": r["rank"], "is_share": r["is_share"],
+            "cause": r["cause"], "cause_date": r["cause_date"],
+            "price": r["price"], "price_text": r["price_text"],
+            "transfer_from_rank": tr.get("from_rank") or "", "transfer_from_name": tr.get("from_name") or "",
+        })
+    for w in warns:
+        for o in owners:
+            o.setdefault("warnings", []).append(w)
     return owners
 
 
@@ -1152,6 +1348,17 @@ def parse_registry_text(text: str) -> dict:
     owners = _reg_parse_owners(sec["gap"]) if sec["gap"] else _reg_parse_owners(t)
     if not owners:
         warnings.append("소유자(갑구)를 찾지 못했습니다.")
+    # [2027.01.01.5] .71 — 지분 합계 검증(허용 오차 ±0.1%p). 100%가 아니면 단독소유로 폴백하지 않고 빨간 경고
+    share_sum_num = sum(int(o.get("share_num") or 0) for o in owners)
+    share_common = max([int(o.get("share_den") or 0) for o in owners] or [0])
+    share_sum_pct = round(share_sum_num / share_common * 100.0, 2) if share_common else 0.0
+    share_ok = bool(owners) and abs(share_sum_pct - 100.0) <= 0.1
+    share_warning = ""
+    share_sum_text = ("%d/%d" % (share_sum_num, share_common)) if share_common else ""
+    if owners and not share_ok:
+        share_warning = ("공유 지분 합계가 100%%가 아닙니다(%s · %.2f%%) — 누락·OCR 오류 가능, 등기부 원문의 소유자·지분을 확인하세요."
+                         % (share_sum_text, share_sum_pct))
+        warnings.append(share_warning)
     cautions = _reg_collect_cautions(gap_entries)
     mortgages = _reg_collect_mortgages(eul_entries)
     others = _reg_collect_other_rights(eul_entries)
@@ -1160,10 +1367,15 @@ def parse_registry_text(text: str) -> dict:
         mortgages = _reg_collect_mortgages(_reg_entries(t))
         others = _reg_collect_other_rights(_reg_entries(t))
     total = sum(int(m.get("max_claim") or 0) for m in mortgages if not m.get("cancelled"))
-    owner = owners[-1] if owners else {}
+    owner = owners[0] if owners else {}
     return {
         "owner": owner,
         "owners": owners,
+        "owner_count": len(owners),
+        "share_sum_text": share_sum_text,
+        "share_sum_pct": share_sum_pct,
+        "share_ok": share_ok,
+        "share_warning": share_warning,
         "cautions": cautions,
         "mortgages": mortgages,
         "max_claim_total": total,

@@ -1,0 +1,1456 @@
+{
+ "schema": 1,
+ "generated_at": "2027-01-01",
+ "title": "전국 시·도 주택 중개보수 조례 상한요율",
+ "law": "「공인중개사법 시행규칙」 제20조(시행 2026-08-28, 국토교통부령 제1611호)",
+ "law_notes": [
+  "제20조 ①·③: 주택 중개보수 한도는 시·도 조례의 요율한도. 중개대상물 소재지와 중개사무소 소재지가 다르면 중개사무소 소재지 시·도 조례 적용.",
+  "제20조 ⑥: 건축물 중 주택 면적이 1/2 이상이면 주택 조례, 1/2 미만이면 주택 외 요율(제4항).",
+  "제20조 ④: 주택 외(상가·토지 등)는 거래금액의 1천분의 9 이내. 오피스텔은 전용 85㎡ 이하 + 전용입식 부엌·전용수세식 화장실·목욕시설을 갖춘 경우 별표 2 요율(매매 0.5%·임대 0.4%).",
+  "제20조 ⑤: 임대차 거래금액 = 보증금 + 월차임×100 (합산액 5천만원 미만이면 월차임×70 + 보증금)."
+ ],
+ "source": "법제처 OPEN LAW MCP search_ordinances·get_ordinance (2027-01-01 현행 시행본) + 별표 원본 HWP/HWPX(rhwp export-text). 시행규칙 별표 1은 get_attached_form(mst 288753, no 1) 원문 대조.",
+ "national_fallback": {
+  "ordinance_name": "공인중개사법 시행규칙 별표 1",
+  "mst": "288753",
+  "effective_date": "2026-08-28",
+  "promulgation_number": "01611",
+  "sale": [
+   {
+    "limit_man": 5000,
+    "rate_pct": 0.6,
+    "cap_man": 25
+   },
+   {
+    "limit_man": 20000,
+    "rate_pct": 0.5,
+    "cap_man": 80
+   },
+   {
+    "limit_man": 90000,
+    "rate_pct": 0.4,
+    "cap_man": 0
+   },
+   {
+    "limit_man": 120000,
+    "rate_pct": 0.5,
+    "cap_man": 0
+   },
+   {
+    "limit_man": 150000,
+    "rate_pct": 0.6,
+    "cap_man": 0
+   },
+   {
+    "limit_man": null,
+    "rate_pct": 0.7,
+    "cap_man": 0
+   }
+  ],
+  "rent": [
+   {
+    "limit_man": 5000,
+    "rate_pct": 0.5,
+    "cap_man": 20
+   },
+   {
+    "limit_man": 10000,
+    "rate_pct": 0.4,
+    "cap_man": 30
+   },
+   {
+    "limit_man": 60000,
+    "rate_pct": 0.3,
+    "cap_man": 0
+   },
+   {
+    "limit_man": 120000,
+    "rate_pct": 0.4,
+    "cap_man": 0
+   },
+   {
+    "limit_man": 150000,
+    "rate_pct": 0.5,
+    "cap_man": 0
+   },
+   {
+    "limit_man": null,
+    "rate_pct": 0.6,
+    "cap_man": 0
+   }
+  ]
+ },
+ "regions": {
+  "11": {
+   "region_key": "11",
+   "region_name": "서울특별시",
+   "ordinance_name": "서울특별시 주택 중개보수 등에 관한 조례",
+   "jijache": "서울특별시",
+   "mst": "1773273",
+   "effective_date": "2022-12-30",
+   "promulgation_date": "2022-12-30",
+   "promulgation_number": "8585",
+   "revision_type": "일부개정",
+   "table_label": "별표 1",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=1773273",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_1773273_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "26": {
+   "region_key": "26",
+   "region_name": "부산광역시",
+   "ordinance_name": "부산광역시 주택의 중개보수 등에 관한 조례",
+   "jijache": "부산광역시",
+   "mst": "2103955",
+   "effective_date": "2025-12-31",
+   "promulgation_date": "2025-12-31",
+   "promulgation_number": "7846",
+   "revision_type": "일부개정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=2103955",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_2103955_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "27": {
+   "region_key": "27",
+   "region_name": "대구광역시",
+   "ordinance_name": "대구광역시 주택 중개보수 등에 관한 조례",
+   "jijache": "대구광역시",
+   "mst": "1846727",
+   "effective_date": "2023-08-10",
+   "promulgation_date": "2023-08-10",
+   "promulgation_number": "5993",
+   "revision_type": "일부개정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=1846727",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_1846727_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "28": {
+   "region_key": "28",
+   "region_name": "인천광역시",
+   "ordinance_name": "인천광역시 주택 중개보수 등에 관한 조례",
+   "jijache": "인천광역시",
+   "mst": "1984359",
+   "effective_date": "2024-11-11",
+   "promulgation_date": "2024-11-11",
+   "promulgation_number": "7394",
+   "revision_type": "일부개정",
+   "table_label": "시행규칙 별표 1 인용",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=1984359",
+   "basis": "「공인중개사법 시행규칙」 별표 1 인용(자체 별표 없음)",
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "29": {
+   "region_key": "29",
+   "region_name": "전남광주통합특별시",
+   "ordinance_name": "전남광주통합특별시 주택 중개보수 등에 관한 조례",
+   "jijache": "전남광주통합특별시",
+   "mst": "2185237",
+   "effective_date": "2026-11-12",
+   "promulgation_date": "2026-11-12",
+   "promulgation_number": "663",
+   "revision_type": "제정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=2185237",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "b2185237.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "46": {
+   "region_key": "46",
+   "region_name": "전남광주통합특별시",
+   "ordinance_name": "전남광주통합특별시 주택 중개보수 등에 관한 조례",
+   "jijache": "전남광주통합특별시",
+   "mst": "2185237",
+   "effective_date": "2026-11-12",
+   "promulgation_date": "2026-11-12",
+   "promulgation_number": "663",
+   "revision_type": "제정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=2185237",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "b2185237.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "30": {
+   "region_key": "30",
+   "region_name": "대전광역시",
+   "ordinance_name": "대전광역시 주택의 중개보수 등에 관한 조례",
+   "jijache": "대전광역시",
+   "mst": "1931021",
+   "effective_date": "2024-05-17",
+   "promulgation_date": "2024-05-17",
+   "promulgation_number": "6262",
+   "revision_type": "일부개정",
+   "table_label": "시행규칙 별표 1 인용",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=1931021",
+   "basis": "「공인중개사법 시행규칙」 별표 1 인용(자체 별표 없음)",
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "31": {
+   "region_key": "31",
+   "region_name": "울산광역시",
+   "ordinance_name": "울산광역시 주택의 중개보수 등에 관한 조례",
+   "jijache": "울산광역시",
+   "mst": "2050813",
+   "effective_date": "2025-07-03",
+   "promulgation_date": "2025-07-03",
+   "promulgation_number": "3121",
+   "revision_type": "일부개정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=2050813",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_2050813_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "36": {
+   "region_key": "36",
+   "region_name": "세종특별자치시",
+   "ordinance_name": "세종특별자치시 주택의 중개보수 등에 관한 조례",
+   "jijache": "세종특별자치시",
+   "mst": "1802169",
+   "effective_date": "2023-04-17",
+   "promulgation_date": "2023-04-17",
+   "promulgation_number": "2145",
+   "revision_type": "일부개정",
+   "table_label": "시행규칙 별표 1 인용(조례 별표 삭제)",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=1802169",
+   "basis": "「공인중개사법 시행규칙」 별표 1 인용(자체 별표 없음)",
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "41": {
+   "region_key": "41",
+   "region_name": "경기도",
+   "ordinance_name": "경기도 주택 중개보수 등에 관한 조례",
+   "jijache": "경기도",
+   "mst": "2072091",
+   "effective_date": "2025-09-26",
+   "promulgation_date": "2025-09-26",
+   "promulgation_number": "8643",
+   "revision_type": "일부개정",
+   "table_label": "별표 1",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=2072091",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_2072091_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "42": {
+   "region_key": "42",
+   "region_name": "강원특별자치도",
+   "ordinance_name": "강원특별자치도 주택 중개보수 등에 관한 조례",
+   "jijache": "강원특별자치도",
+   "mst": "1862753",
+   "effective_date": "2023-09-27",
+   "promulgation_date": "2023-09-27",
+   "promulgation_number": "5141",
+   "revision_type": "일부개정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=1862753",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_1862753_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "43": {
+   "region_key": "43",
+   "region_name": "충청북도",
+   "ordinance_name": "충청북도 주택 중개보수 등에 관한 조례",
+   "jijache": "충청북도",
+   "mst": "2056017",
+   "effective_date": "2025-07-11",
+   "promulgation_date": "2025-07-11",
+   "promulgation_number": "5401",
+   "revision_type": "일부개정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=2056017",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_2056017_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "44": {
+   "region_key": "44",
+   "region_name": "충청남도",
+   "ordinance_name": "충청남도 주택의 중개보수 등에 관한 조례",
+   "jijache": "충청남도",
+   "mst": "2074461",
+   "effective_date": "2025-09-30",
+   "promulgation_date": "2025-09-30",
+   "promulgation_number": "6015",
+   "revision_type": "일부개정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=2074461",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_2074461_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "45": {
+   "region_key": "45",
+   "region_name": "전북특별자치도",
+   "ordinance_name": "전북특별자치도 주택의 중개보수 조례",
+   "jijache": "전북특별자치도",
+   "mst": "1902493",
+   "effective_date": "2024-01-18",
+   "promulgation_date": "2023-12-08",
+   "promulgation_number": "5399",
+   "revision_type": "일부개정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=1902493",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_1902493_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "47": {
+   "region_key": "47",
+   "region_name": "경상북도",
+   "ordinance_name": "경상북도 주택의 중개보수 등에 관한 조례",
+   "jijache": "경상북도",
+   "mst": "2004189",
+   "effective_date": "2025-01-01",
+   "promulgation_date": "2024-12-30",
+   "promulgation_number": "5192",
+   "revision_type": "일부개정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=2004189",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_2004189_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "48": {
+   "region_key": "48",
+   "region_name": "경상남도",
+   "ordinance_name": "경상남도 주택의 중개보수 등에 관한 조례",
+   "jijache": "경상남도",
+   "mst": "1960657",
+   "effective_date": "2024-08-01",
+   "promulgation_date": "2024-08-01",
+   "promulgation_number": "5688",
+   "revision_type": "일부개정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=1960657",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "b1960657_001.txt",
+    "b1960657_002.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  },
+  "50": {
+   "region_key": "50",
+   "region_name": "제주특별자치도",
+   "ordinance_name": "제주특별자치도 주택의 중개보수 등에 관한 조례",
+   "jijache": "제주특별자치도",
+   "mst": "1808059",
+   "effective_date": "2023-05-10",
+   "promulgation_date": "2023-05-10",
+   "promulgation_number": "3386",
+   "revision_type": "일부개정",
+   "table_label": "별표",
+   "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=1808059",
+   "basis": "조례 별표 상한요율",
+   "source_files": [
+    "broker_1808059_0.txt"
+   ],
+   "sale": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.6,
+     "cap_man": 25
+    },
+    {
+     "limit_man": 20000,
+     "rate_pct": 0.5,
+     "cap_man": 80
+    },
+    {
+     "limit_man": 90000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.7,
+     "cap_man": 0
+    }
+   ],
+   "rent": [
+    {
+     "limit_man": 5000,
+     "rate_pct": 0.5,
+     "cap_man": 20
+    },
+    {
+     "limit_man": 10000,
+     "rate_pct": 0.4,
+     "cap_man": 30
+    },
+    {
+     "limit_man": 60000,
+     "rate_pct": 0.3,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 120000,
+     "rate_pct": 0.4,
+     "cap_man": 0
+    },
+    {
+     "limit_man": 150000,
+     "rate_pct": 0.5,
+     "cap_man": 0
+    },
+    {
+     "limit_man": null,
+     "rate_pct": 0.6,
+     "cap_man": 0
+    }
+   ]
+  }
+ },
+ "pending_regions": [],
+ "pending_note": "2027-01-01 법제처 현행 자치법규 검색에서 17개 시·도 중 전남광주통합특별시(구 광주광역시·전라남도 통합, 지역키 29·46 공통)까지 16개 시·도 조례를 모두 확인했다. 별표 번호·시행일은 regions 참조."
+}

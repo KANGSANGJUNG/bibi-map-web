@@ -89,3 +89,10 @@ html[data-theme="light"] .regui-chip.ok { color: #047857; }
 @media (max-width: 480px) {
   .regui-grid { grid-template-columns: 1fr; }
 }
+
+/* [2027.01.01.5] .71 — 갑구 공유자 전원·잔여 지분 목록 + 지분 합계 ≠ 100% 빨간 경고 배너 */
+.regui-note.danger { color: #b91c1c; font-weight: 800; background: #fef2f2; border: 1.5px solid #fca5a5; border-radius: 10px; padding: 8px 10px; margin: 8px 0; word-break: keep-all; }
+.regui-owners { display: flex; flex-direction: column; gap: 2px; }
+.regui-owner { font-size: 12px; line-height: 1.45; }
+.regui-share { color: var(--ru-ink, #0f172a); font-weight: 800; }
+:root[data-theme="dark"] .regui-note.danger { color: #fecaca; background: #3f1d1d; border-color: #b91c1c; }

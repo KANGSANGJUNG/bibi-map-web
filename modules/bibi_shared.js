@@ -729,6 +729,92 @@
   }
   var Phone = { formatKr: formatPhoneKr, bind: bindPhoneInput };
 
+  /* ══ [2027.01.01.5] .71 — 취득가액 미입력(0원) 자동 추정 단일 헬퍼 ═══════════════════════════
+     · acqMan > 0(사용자 입력·등기부 거래가액) → 항상 그 값이 최우선(mode: "user")
+     · 증여·상속 → 등기원인일 연도 개별공시지가(만원/㎡) × 대지면적 × 지분 (mode: "gongsi")
+     · 매매·보존·기타·미상 → 환산취득가액 = 양도가액 × 취득 당시 기준시가 ÷ 양도 당시 기준시가 (mode: "hwanSan")
+         · 1990-01-01 이전 취득은 1990-01-01 의제취득일 기준(소득세법 제97조②·시행령 제163조)
+         · 공시지가 이력(최근 25년) 범위 밖이면 보유 중 가장 오래된 공시지가 사용 + 안내 문구
+     · 공시지가 이력 자체가 없으면 mode: "unknown" (조용히 0원으로 과세하지 않도록 화면에 경고 표시)
+     입력: { acqMan, saleMan, cause, acquireDate, saleDate, trend[만원/㎡], trendLabels, areaM2, shareFrac } */
+  var DEEMED_DATE = "1990-01-01";
+  function acqValueEstimate(o) {
+    o = o || {};
+    var acq = Math.max(0, Number(o.acqMan) || 0);
+    var sale = Math.max(0, Number(o.saleMan) || 0);
+    var trend = Array.isArray(o.trend) ? o.trend : [];
+    var labels = Array.isArray(o.trendLabels) ? o.trendLabels : [];
+    var n = Math.min(trend.length, labels.length);
+    var pts = [];
+    for (var i = 0; i < n; i++) {
+      var p = Number(trend[i]); var y = String(labels[i] || "").slice(0, 4);
+      if (isFinite(p) && p > 0 && y) pts.push({ y: y, p: p });
+    }
+    pts.sort(function (a, b) { return a.y < b.y ? -1 : (a.y > b.y ? 1 : 0); });
+    if (acq > 0) return { mode: "user", costMan: acq, estimated: false, label: "직접 입력", note: "", atYear: "", usedYear: "", deemedDate: "" };
+    function priceFor(year) {
+      if (!pts.length || !year) return null;
+      var exact = null, nearest = null;
+      for (var k = 0; k < pts.length; k++) {
+        if (pts[k].y === year) exact = pts[k];
+        if (pts[k].y <= year) nearest = pts[k];
+      }
+      if (exact) return { price: exact.p, usedYear: exact.y, exact: true, oldest: false };
+      if (!nearest) return { price: pts[0].p, usedYear: pts[0].y, exact: false, oldest: true };
+      return { price: nearest.p, usedYear: nearest.y, exact: false, oldest: false };
+    }
+    if (!pts.length) {
+      return { mode: "unknown", costMan: 0, estimated: false, label: "취득가액 미확인", note: "공시지가 이력이 없어 자동 추정할 수 없습니다 — 취득가액을 직접 입력하세요.", atYear: "", usedYear: "", deemedDate: "" };
+    }
+    var cause = String(o.cause || "");
+    var acqDate = String(o.acquireDate || "").slice(0, 10);
+    var saleDate = String(o.saleDate || "").slice(0, 10);
+    var salePt = priceFor(saleDate.slice(0, 4) || pts[pts.length - 1].y) || pts[pts.length - 1];
+    if (!saleDate) salePt = pts[pts.length - 1];
+    if (cause === "증여" || cause === "상속") {
+      var area = Math.max(0, Number(o.areaM2) || 0);
+      var frac = (o.shareFrac != null && isFinite(Number(o.shareFrac)) && Number(o.shareFrac) > 0) ? Number(o.shareFrac) : 1;
+      var ay = acqDate ? acqDate.slice(0, 4) : "";
+      var apt = priceFor(ay);
+      if (area <= 0 || !(apt && apt.price > 0)) {
+        return { mode: "unknown", costMan: 0, estimated: false, label: cause + " 취득가 추정 불가", note: "취득일 또는 대지면적을 확인할 수 없어 " + cause + "일 공시지가로 추정하지 못했습니다 — 취득가액을 직접 입력하세요.", atYear: ay, usedYear: "", deemedDate: "" };
+      }
+      var ap = apt.price;
+      var costG = Math.round(ap * area * frac);
+      var noteG = "참고: " + cause + "일 공시지가 추정 (신고 평가액 있으면 직접 수정)";
+      if (!apt.exact) noteG += " · " + (apt.oldest ? (ay + "년 이력 없음 → 가장 오래된 " + apt.usedYear + "년 공시지가 사용") : (ay + "년 이력 없음 → " + apt.usedYear + "년 공시지가 사용"));
+      return {
+        mode: "gongsi", costMan: costG, estimated: true, label: cause + " 취득가 공시지가 추정", note: noteG,
+        atYear: ay, usedYear: apt.usedYear, deemedDate: "", exact: !!apt.exact,
+        priceAcqManPerM2: ap, areaM2: area, shareFrac: frac,
+        basisText: ap + "만원/㎡ × " + area + "㎡ × 지분 " + Math.round(frac * 10000) / 100 + "%",
+      };
+    }
+    /* 매매·보존·기타·미상 → 환산취득가액 */
+    var deemed = "";
+    var acqYear = acqDate ? acqDate.slice(0, 4) : "";
+    if (acqDate && acqDate < DEEMED_DATE) { deemed = DEEMED_DATE; acqYear = "1990"; }
+    var acqPt = priceFor(acqYear);
+    if (!(acqPt && acqPt.price > 0) || !(sale > 0) || !(salePt && salePt.price > 0)) {
+      return { mode: "unknown", costMan: 0, estimated: false, label: "취득가액 미확인", note: "취득일을 확인할 수 없어 환산취득가액을 산출하지 못했습니다 — 취득가액을 직접 입력하세요.", atYear: acqYear, usedYear: "", deemedDate: deemed };
+    }
+    var costH = Math.round(sale * acqPt.price / salePt.price);
+    var noteH = "환산취득가액 = 양도가액 " + fmtMan(sale) + "원 × 취득 당시 기준시가 ÷ 양도 당시 기준시가";
+    if (deemed) noteH += " · " + DEEMED_DATE + " 의제취득일 기준";
+    if (!acqPt.exact) {
+      noteH += " · " + (acqPt.oldest && deemed ? "※ 의제취득일 공시지가 미확인 — " : "※ " + acqYear + "년 공시지가 이력 없음 — ") + "가장 오래된 " + acqPt.usedYear + "년 공시지가 사용";
+    }
+    return {
+      mode: "hwanSan", costMan: costH, estimated: true, label: "환산취득가액", note: noteH,
+      atYear: acqYear, usedYear: acqPt.usedYear, deemedDate: deemed, exact: !!acqPt.exact,
+      priceAcqManPerM2: acqPt.price, priceSaleManPerM2: salePt.price,
+      basisText: "양도가액 " + fmtMan(sale) + "원 × " + acqPt.price + "만원/㎡(" + acqPt.usedYear + ") ÷ " + salePt.price + "만원/㎡(" + salePt.usedYear + ")" + (deemed ? " · 의제취득일 " + DEEMED_DATE : ""),
+    };
+  }
+  function apyValid(v) { return !!(v && v.price > 0); }
+  BS.acqValueEstimate = acqValueEstimate;
+  BS.DEEMED_ACQ_DATE = DEEMED_DATE;
+
   BS.comma = comma;
   BS.commaFixed = commaFixed;
   BS.Phone = Phone;

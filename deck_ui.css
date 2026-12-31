@@ -1691,3 +1691,12 @@ html[data-theme="dark"] .deck-cc-row { border-top-color: rgba(148, 163, 184, .22
 .deck-rm-warn { display: inline-flex; align-items: center; margin: 0; white-space: normal; line-height: 1.4; max-width: 100%; }
 
 /* ══ [2026.12.31.14] .60 8번 — 수익환원 교차검증 반영 후 매각가 근거 라벨 ══ */
+
+/* [2027.01.01.5] .71 — 하단 고정 `종합 대안 비교` (매도·리모델링·신축 1·2·3안 공통) */
+.deck-all-compare { margin-top: 14px; }
+.deck-all-compare tr[data-cmp-go] { cursor: pointer; }
+.deck-all-compare tr[data-cmp-go]:hover td { background: rgba(59, 130, 246, 0.06); }
+.deck-all-compare tr.sel td { background: rgba(59, 130, 246, 0.09); }
+.deck-all-compare .deck-case-card[data-cmp-go] { cursor: pointer; }
+.deck-all-compare .deck-case-card[data-cmp-go]:hover { border-color: #2563eb; }
+.deck-all-compare .deck-kpi-unit { font-size: 0.72em; font-weight: 800; margin-left: 1px; }

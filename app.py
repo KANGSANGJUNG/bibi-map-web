@@ -2275,7 +2275,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.01.4"
+APP_VERSION = "2027.01.01.5"
 
 
 @app.get("/healthz")
@@ -2332,6 +2332,15 @@ def parking_ordinances_file():
 @app.get("/data/building_ordinances.json")
 def building_ordinances_file():
     resp = make_response(send_from_directory(os.path.join(BASE_DIR, "data"), "building_ordinances.json", mimetype="application/json"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+# ── [2027.01.01.5] .71 — 전국 시·도 주택 중개보수 조례(법제처 현행 시행본) 사전 공개 서빙 ──
+#   · data/broker_fee_ordinances.json — 공인중개사법 시행규칙 제20조 + 시·도 조례 별표. 개인정보 없음.
+@app.get("/data/broker_fee_ordinances.json")
+def broker_fee_ordinances_file():
+    resp = make_response(send_from_directory(os.path.join(BASE_DIR, "data"), "broker_fee_ordinances.json", mimetype="application/json"))
     resp.headers["Cache-Control"] = "no-cache"
     return resp
 

@@ -8558,14 +8558,19 @@ document.addEventListener("click", (e) => {
    · 농어촌특별세법 제4조(비과세)·제5조①(세율) [시행 2026. 5. 12., 법률 제21611호]
    ※ 참고용 추정치입니다. 최종 세액은 세무사 확인이 필요합니다. */
 const TAX_LAW = [
-  { k: "양도소득세 세율", v: "소득세법 제104조①·제55조① (기본세율 6~45% 누진, 3억 초과 5억 이하 40%·누진공제 2,594만원) [시행 2026. 7. 1., 법률 제21221호]" },
-  { k: "장기보유특별공제", v: "소득세법 제95조② 표1 (일반 자산: 보유 3년 6%부터 매년 2%p, 15년 이상 30%) [시행 2026. 4. 21., 법률 제21548호]" },
-  { k: "이월과세", v: "소득세법 제97조의2① (양도일부터 소급 10년 이내 배우자·직계존비속 증여 시 증여자 취득가액·취득일 기준) [시행 2026. 4. 21.]" },
-  { k: "양도소득 기본공제", v: "소득세법 제103조① (양도소득금액에서 연 250만원, 거주자 인별) [시행 2026. 4. 21.]" },
-  { k: "지방소득세", v: "지방세법 제103조의3①·제92조① (양도소득 개인지방소득세 = 소득세액의 100분의 10) [시행 2026. 7. 1., 법률 제21308호]" },
-  { k: "취득세", v: "지방세법 제11조① (주택 유상취득 1~3%, 그 밖의 부동산 4%·농지 3%), 제13조의2① (조정대상지역 2주택·비조정 3주택 8%, 조정 3주택 이상·비조정 4주택 이상 12%) [시행 2026. 7. 1.]" },
-  { k: "지방교육세", v: "지방세법 제151조① (주택 기본세율: 취득세율×50%×20%, 그 밖: (취득세율−2%)×20%, 주택 중과: 0.4%) [시행 2026. 7. 1.]" },
-  { k: "농어촌특별세", v: "농어촌특별세법 제4조·제5조① (취득세 과세표준의 0.2% — 전용 85㎡ 이하 주택 비과세, 주택 중과 8%는 0.6%·12%는 1.0%) [시행 2026. 5. 12., 법률 제21611호]" },
+  { k: "양도소득세 세율", v: "소득세법 제104조①·제55조① (기본세율 6~45% 누진, 3억 초과 5억 이하 40%·누진공제 2,594만원) [시행 2027. 1. 1., 법률 제22151호]" },
+  { k: "조정대상지역 다주택 중과·한시 완화", v: "소득세법 제104조⑦·⑧ (2027년 양도: 2주택 기본세율+5%p·3주택 이상 +10%p / 2028년 +10%p·+15%p / 2029년부터 +20%p·+30%p 원복. 2년 미만 보유는 중과세율과 단기세율 중 큰 세액 — 제104조⑨) [시행 2027. 1. 1., 법률 제22151호]" },
+  { k: "장기보유특별공제", v: "소득세법 제95조② 표1 (일반 자산: 보유 3년 6%부터 매년 2%p, 15년 이상 30%. 조정대상지역 다주택 중과 대상은 장특공제 배제) [시행 2027. 1. 1.]" },
+  { k: "이월과세", v: "소득세법 제97조의2① (양도일부터 소급 10년 이내 배우자·직계존비속 증여 시 증여자 취득가액·취득일 기준) [시행 2027. 1. 1.]" },
+  { k: "양도소득 기본공제", v: "소득세법 제103조① (연 250만원 인별. 다만 보유 중 거주 10년 이상·양도가액 30억원 이하 1세대 1주택 장기거주주택은 연 2,500만원, 공동소유는 지분 안분) [시행 2027. 1. 1., 법률 제22151호]" },
+  { k: "업무용승용차 경비 한도", v: "소득세법 제33조② (감가상각비 한도: 전기·수소차 연 1,000만원, 그 외 700만원 — 사업소득 계산 참고) [시행 2027. 1. 1., 법률 제22151호]" },
+  { k: "지방소득세", v: "지방세법 제103조의3①·제92조① (양도소득 개인지방소득세 = 소득세액의 100분의 10) [시행 2027. 1. 1., 법률 제21308호]" },
+  { k: "취득세", v: "지방세법 제11조① (주택 유상취득 1~3%, 그 밖의 부동산 4%·농지 3%), 제13조의2① (조정대상지역 2주택·비조정 3주택 8%, 조정 3주택 이상·비조정 4주택 이상 12%) [시행 2027. 1. 1.]" },
+  { k: "지방교육세", v: "지방세법 제151조① (주택 기본세율: 취득세율×50%×20%, 그 밖: (취득세율−2%)×20%, 주택 중과: 0.4%) [시행 2027. 1. 1.]" },
+  { k: "농어촌특별세", v: "농어촌특별세법 제4조·제5조① (취득세 과세표준의 0.2% — 전용 85㎡ 이하 주택 비과세, 주택 중과 8%는 0.6%·12%는 1.0%) [시행 2027. 1. 1.]" },
+  { k: "종합부동산세 (보유세 참고)", v: "종합부동산세법 제8조① (1세대 1주택 공제: 거주 14억원·비거주 12억원, 공동명의 9억/6억, 그 외 4억원 / 토지 종합 5억·별도합산 80억), 공정시장가액비율 70~100%(하한 60%→70%) [시행 2027. 1. 1., 법률 제22153호]" },
+  { k: "월세 세액공제", v: "조세특례제한법 제95조의2① (총급여 8천만원 이하 근로자 월세액 15%·17%, 월세액 공제 한도 연 1,400만원) [시행 2027. 1. 1., mst 292935]" },
+  { k: "고령자 지방 이주 양도세 감면", v: "조세특례제한법 제71조의3 (수도권 주택 2027년 양도: 60세 이상 등 요건 충족 시 50%·한도 5억원 / 일부 요건은 25%·한도 2억원. 2028년 30%·3억원 / 15%·1억원) [시행 2027. 1. 1.]" },
 ];
 
 const TaxCalc = (() => {
@@ -8692,6 +8697,32 @@ const TaxCalc = (() => {
     return { tax: Math.max(0, Math.round(tx * b.rate / 100 - b.ded)), rate: b.rate, deduction: b.ded };
   }
 
+  /* ══ [2027.01.01.5] .71 — 2027-01-01 시행 소득세법(법률 제22151호, mst 292829) 양도소득세 개정 ══
+     · 제104조⑧: 조정대상지역 다주택 중과 한시 완화 — 2027년 양도 +5%p(2주택)/+10%p(3주택 이상)
+       2028년 +10%p/+15%p, 2029년부터 제104조⑦ 원복 +20%p/+30%p
+     · 제95조②: 중과 대상(제104조⑦ 각 호) 주택은 장기보유특별공제 배제
+     · 제103조① 단서: 1세대 1주택(보유 중 거주 10년 이상·양도가액 30억원 이하) 장기거주주택은 기본공제 연 2,500만원
+     ※ 중과 대상 여부는 조정대상지역·주택 수 입력값이 있을 때만 반영한다(미입력 기본값: 1주택·비조정 → 중과 없음·기본공제 250만원). */
+  const LONG_RESIDENT_BASIC = 25000000;
+  const LONG_RESIDENT_MAX_SALE = 3000000000;
+  function surchargePctFor(saleDate, isHouse, houseCount, adjusted) {
+    if (!isHouse || !adjusted) return 0;
+    const hc = Math.max(1, Number(houseCount) || 1);
+    if (hc < 2) return 0;
+    const y = String(saleDate || "").slice(0, 4);
+    const three = hc >= 3;
+    if (y === "2027") return three ? 10 : 5;
+    if (y === "2028") return three ? 15 : 10;
+    return three ? 30 : 20;   /* 2029년~ 제104조⑦ 원복(2027년 이전 양도도 종전 제7항 20/30) */
+  }
+  function longResidentApplies(o) {
+    o = o || {};
+    if (!o.isHouse) return false;
+    if (Math.max(1, Number(o.houseCount) || 1) !== 1) return false;
+    if ((Number(o.resideYears) || 0) < 10) return false;
+    return (Number(o.totalSale) || 0) <= LONG_RESIDENT_MAX_SALE;
+  }
+
   /* 양도소득세 — 소유자별(공동소유 지분 안분) 계산 */
   function computeTransfer(input) {
     const inp = input || {};
@@ -8701,6 +8732,10 @@ const TaxCalc = (() => {
     const isHouse = !!inp.isHouse;
     /* [2026.12.29.6] 토지분·건물분 분리 계산 시 기본공제(250만)는 한 번만 적용한다 */
     const basicCap = (inp.basicDeduction != null) ? Math.max(0, Number(inp.basicDeduction) || 0) : BASIC_DEDUCTION;
+    const houseCount = Math.max(1, Number(inp.houseCount) || 1);
+    const adjusted = !!inp.adjusted;
+    const surchargePct = (inp.surchargePct != null && inp.surchargePct !== false) ? Math.max(0, Number(inp.surchargePct) || 0) : surchargePctFor(saleDate, isHouse, houseCount, adjusted);
+    const longRes = (inp.longResident != null) ? !!inp.longResident : longResidentApplies({ isHouse: isHouse, houseCount: houseCount, resideYears: inp.resideYears, totalSale: totalSale });
     const rows = [];
     let allocated = 0;
     owners.forEach((o, i) => {
@@ -8714,23 +8749,43 @@ const TaxCalc = (() => {
       const years = hasDate ? yearsBetween(o.acquireDate, saleDate) : 0;
       const months = hasDate ? monthsBetween(o.acquireDate, saleDate) : 0;
       const ratePct = hasDate ? ltcgRate(years) : 0;
-      const ltcg = gain > 0 ? Math.floor(gain * ratePct / 100) : 0;
+      /* 제95조② — 조정대상지역 다주택 중과 대상은 장기보유특별공제 배제 */
+      const ltcg = (surchargePct > 0) ? 0 : (gain > 0 ? Math.floor(gain * ratePct / 100) : 0);
       const income = gain - ltcg;
-      const basic = Math.min(basicCap, Math.max(0, income));
+      /* 제103조① 단서 — 장기거주주택 기본공제 2,500만원(공동소유는 지분 안분) */
+      const rowBasicCap = (longRes && inp.basicDeduction == null) ? Math.round(LONG_RESIDENT_BASIC * frac) : basicCap;
+      const basic = Math.min(rowBasicCap, Math.max(0, income));
       const taxable = Math.max(0, income - basic);
       let shortTermRate = 0;
       if (hasDate && years < 1) shortTermRate = isHouse ? 70 : 50;
       else if (hasDate && years < 2) shortTermRate = isHouse ? 60 : 40;
-      const t = incomeTax(taxable, shortTermRate ? { shortTermRate: shortTermRate } : null);
+      let t, surchargeApplied = 0;
+      if (shortTermRate) {
+        t = incomeTax(taxable, { shortTermRate: shortTermRate });
+        /* 제104조⑨ — 2년 미만 보유는 중과세율 적용 세액과 단기세율 세액 중 큰 금액 */
+        if (surchargePct > 0 && taxable > 0) {
+          const b0 = bracketOf(taxable);
+          const scTax = Math.max(0, Math.round(taxable * (b0.rate + surchargePct) / 100 - b0.ded));
+          if (scTax > t.tax) { t = { tax: scTax, rate: b0.rate + surchargePct, deduction: b0.ded }; surchargeApplied = surchargePct; }
+        }
+      } else if (!(taxable > 0)) {
+        t = { tax: 0, rate: 0, deduction: 0 };
+      } else {
+        const b = bracketOf(taxable);
+        const rate = b.rate + surchargePct;
+        t = { tax: Math.max(0, Math.round(taxable * rate / 100 - b.ded)), rate: rate, deduction: b.ded };
+        surchargeApplied = surchargePct;
+      }
       const localTax = Math.round(t.tax * 0.1);  // 지방세법 제103조의3①·제92조① (소득세액의 10%)
       const totalTax = t.tax + localTax;
       const cause = String(o.cause || "");
       const carryover = cause === "증여" && months < 120;  // 10년 이내 증여 → 이월과세
       rows.push({
-        name: o.name || "", shareFrac: frac, sharePct: frac * 100, sale: sale, cost: cost, expense: expense, gain: gain,
-        acquireDate: o.acquireDate || "", hasDate: hasDate, years: years, months: months, ltcgRate: ratePct, ltcg: ltcg, income: income,
-        basic: basic, taxable: taxable, taxRate: t.rate, taxDeduction: t.deduction, shortTermRate: shortTermRate,
-        tax: t.tax, localTax: localTax, totalTax: totalTax, cause: cause, carryover: carryover,
+        name: o.name || "", idNo: String(o.idNo || o.id_no || o.idPrefix || ""), shareFrac: frac, sharePct: frac * 100, sale: sale, cost: cost, expense: expense, gain: gain,
+        acquireDate: o.acquireDate || "", hasDate: hasDate, years: years, months: months, ltcgRate: ratePct, ltcg: ltcg, ltcgExcluded: surchargePct > 0, income: income,
+        basic: basic, taxable: taxable, taxRate: t.rate, taxDeduction: t.deduction, shortTermRate: shortTermRate, surchargePct: surchargeApplied,
+        tax: t.tax, localTax: localTax, totalTax: totalTax, cause: cause, carryover: carryover, longResident: longRes,
+        acqEst: o.acqEst || null,
         carryoverLeft: carryover ? Math.max(0, 10 - Math.floor(months / 12)) : 0,
       });
     });
@@ -8746,11 +8801,127 @@ const TaxCalc = (() => {
       afterTax: totalSale - totals.totalTax, landPct: landPct, bldPct: bldPct,
       landSale: landPct > 0 ? Math.round(totalSale * Math.min(100, landPct) / 100) : 0,
       bldSale: bldPct > 0 ? Math.round(totalSale * Math.min(100, bldPct) / 100) : 0,
+      surchargePct: surchargePct, longResident: longRes, houseCount: houseCount, adjusted: adjusted,
     };
   }
 
+  /* [2027.01.01.5] .71 — 같은 사람 판별: 이름(공백 제거) + 주민번호 앞 6자리. 토지·건물 양쪽에 같은 사람이면 한 사람.
+     · 한쪽에만 주민번호가 있거나 없으면 이름으로 묶는다. 이름이 같고 주민번호 앞자리가 서로 다를 때만 동명이인으로 나눈다. */
+  function groupTransferRows(rows) {
+    const byName = {};
+    const order = [];
+    (rows || []).forEach((r, idx) => {
+      r._idx = idx;
+      const nm = String(r.name || "").replace(/\s+/g, "");
+      const id = String(r.idNo || "").replace(/\D/g, "").slice(0, 6);
+      r._idPrefix = id;
+      const key = nm || ("__row" + idx);
+      if (!byName[key]) { byName[key] = []; order.push(key); }
+      byName[key].push(r);
+    });
+    const groups = [];
+    order.forEach(key => {
+      const list = byName[key];
+      if (key.indexOf("__row") === 0) { groups.push(list); return; }
+      const ids = {};
+      list.forEach(r => { if (r._idPrefix) ids[r._idPrefix] = 1; });
+      const idKeys = Object.keys(ids);
+      if (idKeys.length <= 1) { groups.push(list); return; }
+      const byId = {};
+      list.forEach(r => { const k = r._idPrefix || "__noid"; (byId[k] = byId[k] || []).push(r); });
+      Object.keys(byId).forEach(k => groups.push(byId[k]));
+    });
+    return groups;
+  }
+
+  /* 동일인 합산과세 — 토지분·건물분의 같은 사람 양도소득금액을 합산해 기본공제 1회 + 누진세율 1회 적용(소득세법 제103조·제55조) */
+  function applyAggregatedTransferTax(rows, o) {
+    o = o || {};
+    const isHouse = !!o.isHouse;
+    const hc = Math.max(1, Number(o.houseCount) || 1);
+    const surcharge = (o.surchargePct != null) ? Math.max(0, Number(o.surchargePct) || 0) : surchargePctFor(o.saleDate, isHouse, hc, !!o.adjusted);
+    const longRes = (o.longResident != null) ? !!o.longResident : longResidentApplies({ isHouse: isHouse, houseCount: hc, resideYears: o.resideYears, totalSale: o.totalSale });
+    const groups = groupTransferRows(rows);
+    groups.forEach(list => {
+      const totalIncome = list.reduce((s, r) => s + (Number(r.income) || 0), 0);
+      const maxFrac = list.reduce((m, r) => Math.max(m, Number(r.shareFrac) || 0), 0);
+      const gCap = longRes ? Math.round(LONG_RESIDENT_BASIC * maxFrac) : BASIC_DEDUCTION;
+      const stRows = list.filter(r => (Number(r.shortTermRate) || 0) > 0);
+      let basicLeft = Math.min(gCap, Math.max(0, totalIncome));
+      const groupBasic = basicLeft;
+      let tax = 0, marginal = 0, ded = 0;
+      if (!stRows.length) {
+        const taxable = Math.max(0, totalIncome - basicLeft);
+        if (taxable > 0) {
+          const b = bracketOf(taxable);
+          const rate = b.rate + surcharge;
+          tax = Math.max(0, Math.round(taxable * rate / 100 - b.ded));
+          marginal = rate; ded = b.ded;
+        }
+      } else {
+        const normalRows = list.filter(r => !(Number(r.shortTermRate) || 0));
+        const normalIncome = normalRows.reduce((s, r) => s + (Number(r.income) || 0), 0);
+        const bNormal = Math.min(basicLeft, Math.max(0, normalIncome));
+        basicLeft -= bNormal;
+        const normalTaxable = Math.max(0, normalIncome - bNormal);
+        if (normalTaxable > 0) {
+          const b = bracketOf(normalTaxable);
+          const rate = b.rate + surcharge;
+          tax += Math.max(0, Math.round(normalTaxable * rate / 100 - b.ded));
+          marginal = Math.max(marginal, rate); ded = b.ded;
+        }
+        stRows.forEach(r => {
+          const inc = Number(r.income) || 0;
+          const bUse = Math.min(basicLeft, Math.max(0, inc));
+          basicLeft -= bUse;
+          const taxable = Math.max(0, inc - bUse);
+          if (taxable > 0) {
+            const stTax = Math.round(taxable * r.shortTermRate / 100);
+            let useTax = stTax, useRate = r.shortTermRate;
+            if (surcharge > 0) {
+              const b = bracketOf(taxable);
+              const scTax = Math.max(0, Math.round(taxable * (b.rate + surcharge) / 100 - b.ded));
+              if (scTax > useTax) { useTax = scTax; useRate = b.rate + surcharge; ded = b.ded; }
+            }
+            tax += useTax;
+            marginal = Math.max(marginal, useRate);
+          }
+        });
+      }
+      /* 그룹 세액을 각 행에 양도소득금액 비율로 안분 — 합계는 그룹 세액과 정확히 일치 */
+      const posRows = list.filter(r => (Number(r.income) || 0) > 0);
+      const posSum = posRows.reduce((s, r) => s + Number(r.income), 0);
+      let allocatedTax = 0;
+      list.forEach(r => {
+        const inc = Number(r.income) || 0;
+        let tShare = 0;
+        if (tax > 0 && inc > 0 && posSum > 0) {
+          if (r === posRows[posRows.length - 1]) tShare = tax - allocatedTax;
+          else { tShare = Math.round(tax * inc / posSum); allocatedTax += tShare; }
+        }
+        r.basic = 0;
+        r.tax = tShare;
+        r.localTax = Math.round(tShare * 0.1);
+        r.totalTax = tShare + r.localTax;
+        r.taxRate = marginal;
+        r.taxDeduction = ded;
+        r.surchargePct = surcharge;
+        r.taxable = Math.max(0, inc);
+        r.aggregated = list.length > 1;
+        r.aggCount = list.length;
+        r.longResident = longRes;
+      });
+      if (list[0]) {
+        list[0].basic = groupBasic;
+        list[0].taxable = Math.max(0, totalIncome - groupBasic);
+      }
+    });
+    return { surchargePct: surcharge, longResident: longRes, houseCount: hc, adjusted: !!o.adjusted, groups: groups.length };
+  }
+
   /* [2026.12.29.6] 토지·건물 2슬롯 양도세 — 슬롯별 취득일·취득가액·보유기간(장특공)·세율로 각각 계산한 뒤 합산.
-     기본공제(250만원)는 전체에서 한 번만 적용한다. */
+     [2027.01.01.5] .71 — 같은 사람이 토지·건물 양쪽에 있으면 한 과세연도 합산과세(기본공제 1회 + 합산 과표 누진세율).
+     · 각 부분의 공유 지분은 덮어쓰지 않고 그대로 쓴다(예전에는 모든 지분을 100%로 덮어쓴 탓에 4인 공유 지분이 균등 25%가 됐다). */
   function computeTransferSplit(input) {
     const inp = input || {};
     const saleDate = inp.saleDate || todayIso();
@@ -8761,35 +8932,51 @@ const TaxCalc = (() => {
     let pctSum = parts.reduce((s, p) => s + Math.max(0, Number(p.pct) || 0), 0);
     if (!(pctSum > 0)) { parts.forEach(p => { p.pct = 100 / parts.length; }); pctSum = 100; }
     const rows = [];
-    const totals = { sale: 0, cost: 0, expense: 0, gain: 0, ltcg: 0, income: 0, basic: 0, taxable: 0, tax: 0, localTax: 0, totalTax: 0 };
     const partSummary = [];
     let allocated = 0;
     parts.forEach((pt, pi) => {
       const pct = Math.max(0, Number(pt.pct) || 0) / pctSum * 100;
       const partSale = (pi === parts.length - 1) ? Math.max(0, totalSale - allocated) : Math.round(totalSale * pct / 100);
       allocated += partSale;
+      /* 부분별 계산은 기본공제 0으로 계산한 뒤 같은 사람끼리 합쳐 한 번만 공제한다 */
       const res = computeTransfer({
         salePrice: partSale, saleDate: saleDate, isHouse: isHouse,
-        owners: pt.owners.map(o => Object.assign({}, o, { share: "100%" })),
-        basicDeduction: pi === 0 ? BASIC_DEDUCTION : 0,
+        owners: pt.owners, basicDeduction: 0,
+        surchargePct: (inp.surchargePct != null) ? inp.surchargePct : surchargePctFor(saleDate, isHouse, inp.houseCount, inp.adjusted),
+        longResident: false,
       });
       res.rows.forEach(r => {
         r.asset = pt.key || "";
         r.assetLabel = pt.label || (pt.key === "land" ? "토지" : "건물");
         rows.push(r);
       });
-      Object.keys(totals).forEach(k => { totals[k] += Number(res.totals[k]) || 0; });
       partSummary.push({
         key: pt.key || "", label: pt.label || (pt.key === "land" ? "토지" : "건물"), pct: pct, sale: partSale,
-        totalTax: res.totals.totalTax, tax: res.totals.tax, localTax: res.totals.localTax,
+        totalTax: 0, tax: 0, localTax: 0,
         cost: res.totals.cost, ltcg: res.totals.ltcg, gain: res.totals.gain,
       });
+    });
+    const agg = applyAggregatedTransferTax(rows, {
+      saleDate: saleDate, isHouse: isHouse, houseCount: inp.houseCount, adjusted: inp.adjusted, resideYears: inp.resideYears,
+      totalSale: totalSale, surchargePct: inp.surchargePct, longResident: inp.longResident,
+    });
+    const sum = k => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+    const totals = {
+      sale: sum("sale"), cost: sum("cost"), expense: sum("expense"), gain: sum("gain"), ltcg: sum("ltcg"),
+      income: sum("income"), basic: sum("basic"), taxable: sum("taxable"), tax: sum("tax"), localTax: sum("localTax"), totalTax: sum("totalTax"),
+    };
+    partSummary.forEach(ps => {
+      const pr = rows.filter(r => r.asset === ps.key);
+      ps.tax = pr.reduce((s, r) => s + (Number(r.tax) || 0), 0);
+      ps.localTax = pr.reduce((s, r) => s + (Number(r.localTax) || 0), 0);
+      ps.totalTax = pr.reduce((s, r) => s + (Number(r.totalTax) || 0), 0);
     });
     const landPart = partSummary.find(x => x.key === "land");
     const bldPart = partSummary.find(x => x.key === "building");
     return {
       salePrice: totalSale, saleDate: saleDate, isHouse: isHouse, rows: rows, totals: totals,
-      afterTax: totalSale - totals.totalTax, split: true, parts: partSummary,
+      afterTax: totalSale - totals.totalTax, split: true, parts: partSummary, aggregated: true,
+      surchargePct: agg.surchargePct, longResident: agg.longResident, houseCount: agg.houseCount, adjusted: agg.adjusted,
       landPct: landPart ? landPart.pct : 0, bldPct: bldPart ? bldPart.pct : 0,
       landSale: landPart ? landPart.sale : 0, bldSale: bldPart ? bldPart.sale : 0,
     };
@@ -8852,13 +9039,16 @@ const TaxCalc = (() => {
       acquireDate: String(o.changed_at || o.cause_date || "").slice(0, 10),
       acquisitionCost: (o.price ? String(o.price) : ""),
       expense: "",
+      /* [2027.01.01.5] .71 — 토지·건물 양쪽에 같은 사람인지 맞추는 주민번호 앞 6자리(마스킹된 등기부 값) */
+      idNo: String(o.idNo || o.id_no || o.id_prefix || ""),
     }));
   }
 
   return {
     todayIso, parseWon, fmtWon, parseShare, normalizeShares, parseDate, monthsBetween, yearsBetween,
     ltcgRate, bracketOf, incomeTax, computeTransfer, computeTransferSplit, isHouseKind, computeAcquisition, ownersFromRegistry,
-    BASIC_DEDUCTION, BRACKETS,
+    surchargePctFor, longResidentApplies, applyAggregatedTransferTax, groupTransferRows,
+    BASIC_DEDUCTION, LONG_RESIDENT_BASIC, LONG_RESIDENT_MAX_SALE, BRACKETS,
   };
 })();
 
@@ -8866,6 +9056,8 @@ const TaxCalc = (() => {
 const taxState = {
   key: "", tab: "transfer", propKind: "", jimok: "",
   saleInput: "", saleDate: "", landPct: "", bldPct: "", owners: [],
+  /* [2027.01.01.5] .71 — 2027년 양도세 개정 반영용: 양도 당시 주택 수·조정대상지역·1세대 1주택 거주연수 */
+  trHouseCount: "1", trAdjusted: false, trResideYears: "",
   acqInput: "", acqKind: "", acqCount: "1", acqAdjusted: false, acqOver85: false,
   /* [2026.12.29.6] 토지·건물 등기부 2슬롯: regSplit=분리 계산, regSame=취득일·가액 같아 일괄 1건 */
   regSplit: false, regSame: false,
@@ -8908,6 +9100,14 @@ function initTaxState(p) {
   taxState.acqCount = "1";
   taxState.acqAdjusted = false;
   taxState.acqOver85 = (Number(p && p.valuation && p.valuation.target_area) || 0) > 85;
+  /* [2027.01.01.5] .71 — 2027년 양도세 개정 입력값 기본값 + 취득가액 자동 추정용 공시지가 이력 */
+  taxState.trHouseCount = "1";
+  taxState.trAdjusted = false;
+  taxState.trResideYears = "";
+  taxState.trend = Array.isArray(p && p.trend) ? p.trend.slice() : [];
+  taxState.trendLabels = Array.isArray(p && p.trendLabels) ? p.trendLabels.slice() : [];
+  taxState.landAreaM2 = Number(p && (p.landSqm || (p.valuation && p.valuation.land_area_m2) || (p.plan && p.plan.area))) || 0;
+  taxState.officialWonPerM2 = Number(p && (p.officialWon || (p.valuation && p.valuation.official_won))) || 0;
 }
 
 function taxTransferFormHtml(p) {
@@ -8948,6 +9148,18 @@ function taxTransferFormHtml(p) {
       <label class="tax-field"><span>건물 비율(%)</span>
         <input type="number" step="0.1" min="0" max="100" data-tax-field="bldPct" value="${escapeHtml(taxState.bldPct || "")}" placeholder="예: 15.7"></label>
     </div>
+    ${TaxCalc.isHouseKind(taxState.propKind) ? `<div class="tax-field-grid" id="taxHouseRuleGrid">
+      <label class="tax-field"><span>양도 당시 주택 수 <small>2027년 한시 완화</small></span>
+        <select data-tax-field="trHouseCount">
+          <option value="1"${String(taxState.trHouseCount || "1") === "1" ? " selected" : ""}>1주택</option>
+          <option value="2"${String(taxState.trHouseCount) === "2" ? " selected" : ""}>2주택</option>
+          <option value="3"${String(taxState.trHouseCount) === "3" ? " selected" : ""}>3주택 이상</option>
+        </select></label>
+      <label class="tax-check"><input type="checkbox" data-tax-field="trAdjusted"${taxState.trAdjusted ? " checked" : ""}> 조정대상지역 주택</label>
+      <label class="tax-field"><span>1세대 1주택 거주 연수 <small>거주 10년↑·양도가액 30억 이하</small></span>
+        <input type="number" min="0" max="50" step="1" data-tax-field="trResideYears" value="${escapeHtml(String(taxState.trResideYears == null ? "" : taxState.trResideYears))}" placeholder="예: 10"></label>
+      <div class="tax-reg-note">※ 2027-01-01 시행 소득세법 반영 — 제104조⑧ 다주택 중과 한시 완화(2027년 2주택 +5%p·3주택↑ +10%p / 2028년 +10%p·+15%p / 2029년 원복), 제95조② 중과 대상 장특공제 배제, 제103조① 단서 장기거주 기본공제 2,500만원.</div>
+    </div>` : ""}
     ${regNote}
     <div class="tax-owner-head"><strong>소유자별 취득 정보</strong><span class="tax-owner-note">공동소유 1~6명 · 1/4 · 25% · 0.25 모두 인식 · 필요경비는 1인분 기준</span></div>
     <div class="tax-owner-scroll">
@@ -9006,31 +9218,66 @@ function taxUpdateResults() {
 }
 
 /* [2026.12.30.4] .39 — 양도세 계산 결과 객체(팝업 표시·분석 창 반영 공용) */
+/* [2027.01.01.5] .71 — 취득가액 미입력(0원) 소유자 → 공시지가 이력으로 자동 추정(공통 헬퍼 BibiShared.acqValueEstimate)
+     · 증여·상속: 취득일 공시지가 × 대지면적 × 지분 / 매매·보존·기타: 환산취득가액
+     · 사용자가 입력한 취득가액(원 > 0)은 그대로 최우선(손대지 않음) */
+function taxApplyAutoAcq(owners, partSaleMan, saleDate) {
+  const estFn = (typeof window !== "undefined" && window.BibiShared && typeof window.BibiShared.acqValueEstimate === "function") ? window.BibiShared.acqValueEstimate : null;
+  const norm = TaxCalc.normalizeShares(owners || []);
+  return norm.map(o => {
+    const rawCost = TaxCalc.parseWon(o.acquisitionCost);
+    if (rawCost > 0) return Object.assign({}, o, { acquisitionCost: rawCost, acqEst: { mode: "user", label: "직접 입력", note: "" } });
+    if (!estFn) return Object.assign({}, o, { acquisitionCost: 0, acqEst: { mode: "unknown", label: "취득가액 미확인", note: "취득가액을 직접 입력하세요." } });
+    const est = estFn({
+      /* saleMan·costMan 모두 만원 단위 — partSaleMan(원)을 만원으로 환산해 넘긴다 */
+      acqMan: 0, saleMan: Math.round((Number(partSaleMan) || 0) * (Number(o.shareFrac) || 0) / 10000), cause: o.cause || "",
+      acquireDate: o.acquireDate || "", saleDate: saleDate || "",
+      trend: taxState.trend || [], trendLabels: taxState.trendLabels || [],
+      areaM2: taxState.landAreaM2 || 0, shareFrac: Number(o.shareFrac) || 0,
+    });
+    return Object.assign({}, o, { acquisitionCost: Math.round((Number(est.costMan) || 0) * 10000), acqEst: est });
+  });
+}
 function taxComputeTransferResult() {
   const ownersInput = (taxState.owners || []).map(o => ({
     name: o.name || "", share: o.share, cause: o.cause, acquireDate: o.acquireDate,
     acquisitionCost: TaxCalc.parseWon(o.acquisitionCost), expense: TaxCalc.parseWon(o.expense),
-    asset: o.asset || "",
+    asset: o.asset || "", idNo: o.idNo || "",
   }));
-  const bOwners = ownersInput.filter(o => o.asset === "building");
-  const lOwners = ownersInput.filter(o => o.asset === "land");
-  const useSplit = !!(taxState.regSplit && bOwners.length && lOwners.length);
+  const bOwners0 = ownersInput.filter(o => o.asset === "building");
+  const lOwners0 = ownersInput.filter(o => o.asset === "land");
+  const useSplit = !!(taxState.regSplit && bOwners0.length && lOwners0.length);
   const isHouseKind0 = ["아파트", "연립·다세대", "단독주택"].indexOf(taxState.propKind) >= 0;
+  /* [2027.01.01.5] .71 — 2027년 양도세 개정 입력값(주택 수·조정대상지역·1세대 1주택 거주연수) */
+  const ruleOpts = {
+    houseCount: Math.max(1, Number(taxState.trHouseCount) || 1),
+    adjusted: isHouseKind0 ? !!taxState.trAdjusted : false,
+    resideYears: Math.max(0, Number(taxState.trResideYears) || 0),
+  };
+  const totalSaleWon = TaxCalc.parseWon(taxState.saleInput);
   let res;
   if (useSplit) {
+    const bPct0 = Math.max(0, Number(taxState.bldPct) || 0), lPct0 = Math.max(0, Number(taxState.landPct) || 0);
+    const pSum0 = bPct0 + lPct0;
+    const bPctN = pSum0 > 0 ? bPct0 / pSum0 * 100 : 50, lPctN = pSum0 > 0 ? lPct0 / pSum0 * 100 : 50;
+    const bOwners = taxApplyAutoAcq(bOwners0, Math.round(totalSaleWon * bPctN / 100), taxState.saleDate);
+    const lOwners = taxApplyAutoAcq(lOwners0, Math.round(totalSaleWon * lPctN / 100), taxState.saleDate);
     res = TaxCalc.computeTransferSplit({
-      salePrice: TaxCalc.parseWon(taxState.saleInput), saleDate: taxState.saleDate,
+      salePrice: totalSaleWon, saleDate: taxState.saleDate,
       isHouse: isHouseKind0,
+      houseCount: ruleOpts.houseCount, adjusted: ruleOpts.adjusted, resideYears: ruleOpts.resideYears,
       parts: [
         { key: "building", label: "건물", pct: Number(taxState.bldPct) || 0, owners: bOwners },
         { key: "land", label: "토지", pct: Number(taxState.landPct) || 0, owners: lOwners },
       ],
     });
   } else {
+    const ownersIn = taxApplyAutoAcq(ownersInput, totalSaleWon, taxState.saleDate);
     res = TaxCalc.computeTransfer({
-      salePrice: TaxCalc.parseWon(taxState.saleInput), saleDate: taxState.saleDate,
-      landPct: taxState.landPct, bldPct: taxState.bldPct, owners: ownersInput,
+      salePrice: totalSaleWon, saleDate: taxState.saleDate,
+      landPct: taxState.landPct, bldPct: taxState.bldPct, owners: ownersIn,
       isHouse: isHouseKind0,
+      houseCount: ruleOpts.houseCount, adjusted: ruleOpts.adjusted, resideYears: ruleOpts.resideYears,
     });
   }
   res._saleInput = taxState.saleInput || "";
@@ -9050,20 +9297,20 @@ function taxTransferResultHtmlSafe() {
   const val = (r, k) => (r.__total ? res.totals[k] : r[k]);
   const rowsHtml = [
     row("양도가액", r => cell(val(r, "sale"))),
-    row("− 취득가액", r => cell(val(r, "cost"))),
+    row("− 취득가액", r => (r.__total ? cell(res.totals.cost) : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.cost))}<br><small>${escapeHtml((r.acqEst && r.acqEst.label) || "직접 입력")}</small></td>`)),
     row("− 필요경비", r => cell(val(r, "expense"))),
     row("= 양도차익", r => cell(val(r, "gain")), "sub"),
     row("− 장기보유특별공제", r => (r.__total
       ? cell(res.totals.ltcg)
-      : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.ltcg))}<br><small>${r.hasDate ? `보유 ${r.years}년·${r.ltcgRate}%` : "취득일 입력 시 자동 계산"}</small></td>`)),
+      : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.ltcg))}<br><small>${r.ltcgExcluded ? "중과 대상 — 장특공제 배제" : (r.hasDate ? `보유 ${r.years}년·${r.ltcgRate}%` : "취득일 입력 시 자동 계산")}</small></td>`)),
     row("= 양도소득금액", r => cell(val(r, "income")), "sub"),
-    row("− 기본공제", r => (r.__total ? cell(res.totals.basic) : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.basic))}<br><small>250만원 인별</small></td>`)),
+    row("− 기본공제", r => (r.__total ? cell(res.totals.basic) : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.basic))}<br><small>${r.longResident ? "2,500만원 장기거주" : "250만원 인별"}</small></td>`)),
     row("= 과세표준", r => cell(val(r, "taxable")), "sub"),
     row("× 세율(누진공제)", r => (r.__total
       ? `<td class="num">—</td>`
       : (r.shortTermRate
         ? `<td class="num">${r.shortTermRate}%<br><small>보유 ${r.years}년 미만 단기세율</small></td>`
-        : `<td class="num">${r.taxRate}%<br><small>${r.taxDeduction ? `누진공제 ${Math.round(r.taxDeduction / 10000).toLocaleString()}만원` : "기본세율"}</small></td>`))),
+        : `<td class="num">${r.taxRate}%<br><small>${r.taxDeduction ? `누진공제 ${Math.round(r.taxDeduction / 10000).toLocaleString()}만원` : "기본세율"}${r.surchargePct ? ` · 중과 +${r.surchargePct}%p` : ""}</small></td>`))),
     row("= 산출세액 (국세)", r => cell(val(r, "tax")), "sub"),
     row("+ 지방소득세 (10%)", r => cell(val(r, "localTax"))),
     row("= 총 납부예상세액", r => cell(val(r, "totalTax")), "total"),
@@ -9077,6 +9324,31 @@ function taxTransferResultHtmlSafe() {
     }
     return "";
   }).filter(Boolean).join("");
+  /* [2027.01.01.5] .71 — 취득가액 자동 추정 방식 공시지가·환산취득가액·미확인을 계산표에 명시 */
+  const acqBadges = res.rows.map((r, i) => {
+    const est = r.acqEst;
+    if (!est || est.mode === "user") return "";
+    const nm = escapeHtml(r.name || `소유자 ${i + 1}`);
+    if (est.mode === "gongsi") return `<div class="tax-badge ok tax-acq-badge" data-acq-mode="gongsi">✓ ${nm} 취득가액 자동 추정(공시지가) — ${escapeHtml(est.note || "")}<br>${escapeHtml(est.basisText || "")} = <b>${escapeHtml(TaxCalc.fmtWon(Math.round((Number(est.costMan) || 0) * 10000)))}</b></div>`;
+    if (est.mode === "hwanSan") return `<div class="tax-badge ok tax-acq-badge" data-acq-mode="hwanSan">✓ ${nm} 취득가액 자동 산출(환산취득가액) — ${escapeHtml(est.note || "")}<br>${escapeHtml(est.basisText || "")} = <b>${escapeHtml(TaxCalc.fmtWon(Math.round((Number(est.costMan) || 0) * 10000)))}</b></div>`;
+    return `<div class="tax-badge warn tax-acq-badge" data-acq-mode="unknown">⚠ ${nm} 취득가액 미확인 — ${escapeHtml(est.note || "취득가액을 직접 입력하세요.")}</div>`;
+  }).filter(Boolean).join("");
+  const acqModeLine = (function () {
+    const modes = res.rows.map(r => (r.acqEst && r.acqEst.mode) || "user").filter((v, i, a) => a.indexOf(v) === i);
+    if (!modes.length) return "";
+    const names = { user: "직접 입력·등기 거래가액", gongsi: "증여·상속일 공시지가 추정", hwanSan: "환산취득가액", unknown: "미확인" };
+    return `<div class="tax-ratio-line" id="taxAcqModeLine">취득가액 산출 방식 — ${modes.map(m => names[m] || m).join(" · ")}</div>`;
+  })();
+  const ruleBadges = (function () {
+    const out = [];
+    if (res.surchargePct > 0) {
+      const y = String(res.saleDate || "").slice(0, 4);
+      out.push(`<div class="tax-badge warn" id="taxSurchargeBadge">⚠ 조정대상지역 다주택 중과 — ${escapeHtml(y)}년 양도 한시 세율 <b>기본세율 +${res.surchargePct}%p</b> (${escapeHtml(String(res.houseCount))}주택) · 장기보유특별공제 배제 (소득세법 제104조⑧·제95조②)</div>`);
+    }
+    if (res.longResident) out.push(`<div class="tax-badge ok" id="taxLongResidentBadge">✓ 1세대 1주택 장기거주(거주 10년 이상·양도가액 30억원 이하) — 양도소득 기본공제 <b>연 2,500만원</b> (소득세법 제103조① 단서)</div>`);
+    if (res.aggregated) out.push(`<div class="tax-badge ok" id="taxAggBadge">✓ 같은 사람의 토지분·건물분 양도소득금액을 합산해 <b>기본공제 1회·누진세율 1회</b>로 계산했습니다 (동일 과세연도 합산과세)</div>`);
+    return out.join("");
+  })();
   const ratioLine = (res.landPct > 0 || res.bldPct > 0)
     ? `<div class="tax-ratio-line">토지·건물 안분 — 토지 ${escapeHtml(String(Number(res.landPct).toFixed(1).replace(/\.?0+$/, "")))}% ${escapeHtml(TaxCalc.fmtWon(res.landSale))} · 건물 ${escapeHtml(String(Number(res.bldPct).toFixed(1).replace(/\.?0+$/, "")))}% ${escapeHtml(TaxCalc.fmtWon(res.bldSale))}</div>`
     : "";
@@ -9091,6 +9363,9 @@ function taxTransferResultHtmlSafe() {
   return `
     ${ratioLine}
     ${splitLine}
+    ${acqModeLine}
+    ${ruleBadges}
+    ${acqBadges}
     ${badges}
     <div class="tax-table-scroll">
       <table class="tax-table${multi ? " tax-multi" : ""}" id="taxTransferTable">
@@ -9144,7 +9419,7 @@ function taxLawFooterHtml() {
   return `<details class="tax-law" id="taxLawDetails">
     <summary>⚖️ 법령 근거 · 시행일 (법제처 국가법령정보센터 원문 확인)</summary>
     <ul>${TAX_LAW.map(x => `<li><b>${escapeHtml(x.k)}</b> — ${escapeHtml(x.v)}</li>`).join("")}</ul>
-    <div class="tax-law-note">※ 위 조문은 2026-12-27 기준 시행 중인 원문으로 확인했습니다.<br>• 참고용 추정치입니다. 감면·중과·비사업용 토지 가산세율·1세대 1주택 비과세 등 개별 사정은 반영하지 않습니다.<br>• 최종 세액은 세무사 확인이 필요합니다.</div>
+    <div class="tax-law-note">※ 위 조문은 2027-01-01 기준 현행 시행본 원문으로 확인했습니다(법제처 OPEN LAW MCP).<br>• 참고용 추정치입니다. 감면·비사업용 토지 가산세율·1세대 1주택 비과세 등 개별 사정은 반영하지 않습니다(조특법 제71조의3 감면은 감면율·한도만 안내).<br>• 최종 세액은 세무사 확인이 필요합니다.</div>
   </details>`;
 }
 
@@ -9261,8 +9536,16 @@ function collectDeckTaxResult() {
   }));
   const maxRate = rowsOut.reduce((mx, r) => Math.max(mx, Number(r.taxRate) || 0, Number(r.ltcgRate) || 0, Number(r.sharePct) >= 0 && (r.saleMan > 0 ? 0 : 0)), 0);
   const taxRow = (res.rows || []).reduce((a, r) => (Number(r.totalTax || 0) >= Number(a.totalTax || 0) ? r : a), { totalTax: 0, taxRate: 0, ltcgRate: 0, months: 0 });
+  /* [2027.01.01.5] .71 — 취득가액 산출 방식(사용자 입력·공시지가 추정·환산취득가액·미확인)을 매도 정산에 전달 */
+  const acqModes = (res.rows || []).map(r => (r.acqEst && r.acqEst.mode) || "user");
+  const prio = ["user", "gongsi", "hwanSan", "unknown"];
+  const leadMode = prio.find(m => acqModes.indexOf(m) >= 0) || "user";
+  const modeLabels = { user: "직접 입력·등기 거래가액", gongsi: "증여·상속일 공시지가 추정", hwanSan: "환산취득가액", unknown: "취득가액 미확인" };
+  const leadEst = (res.rows || []).map(r => r.acqEst).find(e => e && e.mode === leadMode) || null;
   return {
     kind: "transfer",
+    acqMethod: leadMode, acqModeText: modeLabels[leadMode] || leadMode,
+    acqNote: leadEst ? (leadEst.note || "") : "", acqBasisText: leadEst ? (leadEst.basisText || "") : "",
     saleMan: Math.round(res.salePrice / 10000), saleDate: res.saleDate || taxState.saleDate || "",
     totalTaxMan: Math.round(res.totals.totalTax / 10000), incomeTaxMan: Math.round(res.totals.tax / 10000), localTaxMan: Math.round(res.totals.localTax / 10000),
     gainMan: Math.round(res.totals.gain / 10000), expenseMan: Math.round(res.totals.expense / 10000), costMan: Math.round(res.totals.cost / 10000),

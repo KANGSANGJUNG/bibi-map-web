@@ -36,6 +36,8 @@
   function normalize(reg) {
     var r = (reg && typeof reg === "object") ? reg : {};
     var live = function (arr) { return (Array.isArray(arr) ? arr : []).filter(function (x) { return x && !x.cancelled; }); };
+    var allOthers = Array.isArray(r.other_rights) ? r.other_rights : [];
+    var allMort = Array.isArray(r.mortgages) ? r.mortgages : [];
     return {
       raw: r,
       owner: r.owner || {},
@@ -43,8 +45,39 @@
       cautions: live(r.cautions),
       mortgages: live(r.mortgages),
       others: live(r.other_rights),
+      cancelledCount: allOthers.filter(function (x) { return x && x.cancelled; }).length + allMort.filter(function (x) { return x && x.cancelled; }).length,
+      shareOk: r.share_ok,
+      shareWarning: r.share_warning || "",
+      shareSumPct: r.share_sum_pct,
+      shareSumText: r.share_sum_text || "",
       warnings: Array.isArray(r.warnings) ? r.warnings : []
     };
+  }
+
+  /* [2027.01.01.5] .71 — 갑구 소유자·공유자 전원과 잔여 지분(예: 200/866 · 23.09%) */
+  function ownersHtml(n) {
+    var live = (n.owners || []).filter(function (o) { return o && (o.name || o.share); });
+    if (!live.length) return "";
+    if (live.length === 1) {
+      var o0 = live[0];
+      var sh0 = o0.share ? ' <span class="regui-share">' + esc(o0.share) + (o0.share_pct != null ? " · " + esc(o0.share_pct) + "%" : "") + "</span>" : "";
+      return esc(o0.name || "") + sh0;
+    }
+    return '<div class="regui-owners">' + live.map(function (o) {
+      var sh = o.share ? '<span class="regui-share">' + esc(o.share) + (o.share_pct != null ? " · " + esc(o.share_pct) + "%" : "") + "</span>" : "";
+      var sub = (o.changed_at || o.cause) ? "<span class=\"regui-sub\">" + esc(o.changed_at || "") + (o.cause ? " " + esc(o.cause) : "") + "</span>" : "";
+      return '<div class="regui-owner"><b>' + esc(o.name || "") + "</b> " + sh + (sub ? " " + sub : "") + "</div>";
+    }).join("") + "</div>";
+  }
+
+  /* [2027.01.01.5] .71 — 지분 합계 ≠ 100%(±0.1%p) 빨간 경고 배너 (조용히 단독소유로 폴백하지 않는다) */
+  function shareWarningHtml(n) {
+    var warn = n.shareWarning;
+    if (!warn && n.shareOk === false) {
+      warn = "공유 지분 합계가 100%가 아닙니다" + (n.shareSumText ? "(" + n.shareSumText + (n.shareSumPct != null ? " · " + n.shareSumPct + "%" : "") + ")" : "") + " — 등기부 원문의 소유자·지분을 확인하세요.";
+    }
+    if (!warn) return "";
+    return '<div class="regui-note danger" id="reguiShareWarn" role="alert">⚠ ' + esc(warn) + "</div>";
   }
 
   function chipsHtml(reg) {
@@ -95,8 +128,9 @@
     opts = opts || {};
     var n = normalize(reg), r = n.raw;
     var owner = n.owner;
-    var ownerTxt = owner.name ? esc(owner.name) : (n.owners.length ? n.owners.map(function (o) { return esc(o.name || ""); }).join(", ") : "확인 안 됨");
-    var ownerSub = owner.changed_at ? "소유권 변동일 " + esc(owner.changed_at) : "";
+    var ownerBlock = ownersHtml(n);
+    var ownerTxt = ownerBlock || (owner.name ? esc(owner.name) : (n.owners.length ? n.owners.map(function (o) { return esc(o.name || ""); }).join(", ") : "확인 안 됨"));
+    var ownerSub = (n.owners.length <= 1 && owner.changed_at) ? "소유권 변동일 " + esc(owner.changed_at) : (n.owners.length > 1 ? (n.owners.length + "명 공유 · 지분 합계 " + esc(n.shareSumText || "-") + (n.shareSumPct != null ? " (" + esc(n.shareSumPct) + "%)" : "")) : "");
     var total = won(r.max_claim_total || 0);
     var warnNote = n.warnings.length ? '<div class="regui-note warn">※ ' + n.warnings.map(esc).join(" ") + "</div>" : "";
     var fileLine = "";
@@ -107,13 +141,15 @@
     }
     var note = opts.storageNote ? '<div class="regui-storage">' + esc(opts.storageNote) + "</div>" : "";
     var actions = opts.actionsHtml ? '<div class="regui-actions">' + opts.actionsHtml + "</div>" : "";
+    var cancelledNote = n.cancelledCount ? '<div class="regui-note">말소된 권리 ' + n.cancelledCount + "건은 유효 권리에서 제외했습니다.</div>" : "";
     return '<div class="regui-card">' +
       '<div class="regui-chips">' + chipsHtml(r) + "</div>" +
+      shareWarningHtml(n) +
       '<div class="regui-grid">' +
         '<div><div class="regui-k">소유자 (갑구)</div><div class="regui-v">' + ownerTxt + "</div>" + (ownerSub ? '<div class="regui-sub">' + ownerSub + "</div>" : "") + "</div>" +
         '<div><div class="regui-k">근저당 채권최고액 합계 (을구)</div><div class="regui-v">' + esc(total) + '</div><div class="regui-sub">' + n.mortgages.length + "건</div></div>" +
       "</div>" +
-      listsHtml(n) + fileLine + warnNote + note + actions +
+      listsHtml(n) + cancelledNote + fileLine + warnNote + note + actions +
     "</div>";
   }
 
@@ -371,6 +407,7 @@
   global.RegistryUI = {
     esc: esc, won: won, normalize: normalize,
     chipsHtml: chipsHtml, resultHtml: resultHtml, emptyHtml: emptyHtml, boxHtml: boxHtml,
+    ownersHtml: ownersHtml, shareWarningHtml: shareWarningHtml,
     slotsHtml: slotsHtml, slotCardHtml: slotCardHtml,
     setHint: setHint, setResult: setResult, setProgress: setProgress, setBusy: setBusy,
     bind: bind, upload: upload, pickFiles: pickFiles, analyzeQueue: analyzeQueue
