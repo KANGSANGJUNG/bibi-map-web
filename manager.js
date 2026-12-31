@@ -2670,14 +2670,17 @@ function refreshAreaUnitDependentOptions() {
     const uho = document.getElementById("fUnitHoSelect");
     if (uho && _lastExclusiveRooms.length) {
       const curHo = uho.value;
-      const key = ufl ? _unitFloorKeys[Number(ufl.value)] : "";
-      if (key) { fillUnitHoOptions(key); uho.value = curHo; }
+      /* [2026.12.31.9] .55 1번 — 선택한 동·층 그대로 면적 표시만 다시 그린다 */
+      if (ufl && ufl.value !== "") {
+        const key = _unitFloorKeys[Number(ufl.value)];
+        if (key) { fillUnitHoOptions(key, unitSelectedDong()); uho.value = curHo; }
+      }
     }
   } catch (e) {}
 }
 
 /* ══ [2026.12.31.7] .53 4·5·6번 — 매물 등록 폼 공통 모듈 UI 연결(MoveInSelector · ParkingField · OwnerContactSection) ══ */
-let _moveInSelUi = null, _parkingFieldUi = null, _ownerSectionUi = null;
+let _moveInSelUi = null, _parkingFieldUi = null, _ownerSectionUi = null, _buyerSectionUi = null;
 function moveInUi() {
   if (_moveInSelUi) return _moveInSelUi;
   if (typeof window.MoveInSelector !== "function") return null;
@@ -2710,6 +2713,52 @@ function ownerUi() {
   });
   return _ownerSectionUi;
 }
+/* [2026.12.31.9] .55 3번 — 매수(임차인) 정보: 같은 OwnerContactSection 모듈 재사용(성명·연락처만 · extra_json.buyer_tenant_info) */
+function buyerUi() {
+  if (_buyerSectionUi) return _buyerSectionUi;
+  if (typeof window.OwnerContactSection !== "function") return null;
+  _buyerSectionUi = new window.OwnerContactSection({
+    nameEl: document.getElementById("fBuyerName"),
+    phoneEl: document.getElementById("fBuyerPhone"),
+    typeEl: null,
+    extraKey: window.OwnerContactSection.BUYER_EXTRA_KEY || "buyer_tenant_info",
+  });
+  return _buyerSectionUi;
+}
+/* 거래완료 상태일 때만 매수(임차인) 정보 섹션을 자동으로 함께 표시한다 */
+function syncBuyerTenantVisibility() {
+  const sec = document.getElementById("buyerTenantSection");
+  if (!sec) return;
+  const st = String((document.getElementById("fStatus") || {}).value || "");
+  sec.style.display = (st === "거래완료") ? "" : "none";
+}
+/* 거래완료(잠금) 매물의 매수(임차인) 정보만 따로 저장 — 만기·재계약 연락용(서버도 이 키 하나만 허용) */
+async function saveBuyerTenantInfo() {
+  const id = Number(document.getElementById("fId").value || 0);
+  if (!id) return;
+  const bu = buyerUi();
+  if (!bu) return;
+  const payload = { buyer_tenant_info: bu.getValue() };
+  try {
+    const r = await fetch(`api/manager/listings/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then(x => x.json());
+    if (!r || !r.ok) { toast((r && r.error) || "저장 실패"); return; }
+    const it = STATE.listings.find(x => String(x.id) === String(id));
+    if (it && r.listing) Object.assign(it, r.listing);
+    toast("매수(임차인) 정보를 저장했어요.");
+  } catch (e) {
+    toast("매수(임차인) 정보를 저장하지 못했어요.");
+  }
+}
+(function bindBuyerTenantSection() {
+  const st = document.getElementById("fStatus");
+  if (st) st.addEventListener("change", syncBuyerTenantVisibility);
+  const btn = document.getElementById("btnSaveBuyer");
+  if (btn) btn.addEventListener("click", saveBuyerTenantInfo);
+})();
 /* 아파트·오피스텔 건축물대장 총 주차대수·세대수 → `총 N대 (세대당 X.XX대)` 자동 채움(사용자 입력은 보존) */
 function applyParkingAutoFromLedger(totalParking, hhldCnt) {
   try {
@@ -2724,6 +2773,14 @@ function applyParkingAutoFromLedger(totalParking, hhldCnt) {
     } else if (!isApt) {
       pk.setAuto("");
     }
+  } catch (e) {}
+}
+/* [2026.12.31.9] .55 2번 — 건물 dict·탭 응답 어디서 오든 ParkingField 공통 키 폴백으로 주차·세대를 뽑아 자동 채움 재적용(수동 입력은 보존) */
+function applyParkingAutoFromObject(obj) {
+  try {
+    if (!window.ParkingField || typeof window.ParkingField.parkingInfo !== "function") return;
+    const info = window.ParkingField.parkingInfo(obj) || {};
+    if (Number(info.totalParking || 0) > 0) applyParkingAutoFromLedger(info.totalParking, info.households || 0);
   } catch (e) {}
 }
 
@@ -2743,6 +2800,8 @@ function openAddModal(prefillAddr = "", opts = {}) {
   try { if (moveInUi()) moveInUi().clear(); else document.getElementById("fMoveIn").value = ""; } catch (eMv0) {}
   try { const pk0 = parkingUi(); if (pk0) { pk0.autoValue = ""; pk0.setVariant("general"); pk0.rebuild(); pk0.clear(); } } catch (ePk0) {}
   try { if (ownerUi()) ownerUi().clear(); } catch (eOw0) {}
+  try { if (buyerUi()) buyerUi().clear(); } catch (eBu0) {}
+  try { syncBuyerTenantVisibility(); } catch (eBs0) {}
   document.getElementById("fMoveIn").value = "";
   document.getElementById("fViolation").value = "적법";
   ["mGen","mElec","mWater","mGas","mHeat","mNet","mTv","mEtc"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
@@ -2765,6 +2824,11 @@ function openAddModal(prefillAddr = "", opts = {}) {
   if (_hoSelAdd) _hoSelAdd.innerHTML = `<option value="">호실을 선택하세요</option>`;
   const _flSelAdd = document.getElementById("fUnitFloorSelect");
   if (_flSelAdd) _flSelAdd.innerHTML = `<option value="">층을 선택하세요</option>`;
+  /* [2026.12.31.9] .55 1번 — 동 선택도 초기화(여러 동이면 조회 후 다시 채워진다) */
+  const _dongSelAdd = document.getElementById("fUnitDongSelect");
+  if (_dongSelAdd) { _dongSelAdd.innerHTML = `<option value="">동을 선택하세요</option>`; _dongSelAdd.hidden = true; _dongSelAdd.disabled = true; }
+  const _unitGridAdd = document.getElementById("unitSelectGrid");
+  if (_unitGridAdd) _unitGridAdd.classList.remove("multi");
   setOfficialReadonly(false);
   setListingFormLocked(false);
   renderListingPhotos(null, false);
@@ -2797,6 +2861,12 @@ function setListingFormLocked(locked) {
       el.disabled = Boolean(locked);
     });
   }
+  /* [2026.12.31.9] .55 3번 — 거래완료 매물은 '매수(임차인) 정보'만 수정 가능(만기·재계약 연락용 · 전용 저장 버튼) */
+  const _buyerEditable = Boolean(locked) && String((document.getElementById("fStatus") || {}).value || "") === "거래완료";
+  ["fBuyerName", "fBuyerPhone", "btnSaveBuyer"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = Boolean(locked) && !_buyerEditable;
+  });
   const banner = document.getElementById("listingLockBanner");
   if (banner) banner.style.display = locked ? "block" : "none";
   const saveBtn = document.getElementById("btnSave");
@@ -2962,6 +3032,8 @@ function openEditModal(id) {
   try { const mvE = moveInUi(); if (mvE) mvE.setValue(ex.move_in || ""); else document.getElementById("fMoveIn").value = ex.move_in || ""; } catch (eMvE) { document.getElementById("fMoveIn").value = ex.move_in || ""; }
   /* [2026.12.31.7] .53 6번 — 매도(임대인) 정보 복원(extra_json.owner_info) */
   try { const owE = ownerUi(); if (owE) owE.setValue(ex.owner_info || {}); } catch (eOwE) {}
+  /* [2026.12.31.9] .55 3번 — 거래완료 매물이면 매수(임차인) 정보 섹션 표시 + extra_json.buyer_tenant_info 복원 */
+  try { syncBuyerTenantVisibility(); const buE = buyerUi(); if (buE) buE.setValue(ex.buyer_tenant_info || {}); } catch (eBuE) {}
   document.getElementById("fViolation").value = ex.violation || "적법";
   const md = ex.mgmt_detail || {};
   [["mGen","gen"],["mElec","elec"],["mWater","water"],["mGas","gas"],["mHeat","heat"],["mNet","net"],["mTv","tv"],["mEtc","etc"]].forEach(([elId, k]) => {
@@ -3118,117 +3190,192 @@ function readRoomsString() {
   });
 })();
 
+/* ══ [2026.12.31.9] .55 1번 — 전유부 rooms → (동 →) 층 → 호실 드롭다운 ══
+   정렬·문구·필터는 공통 UnitSelectFormatter 모듈 단일 출처(DRY).
+   여러 동이면 `동 → 층 → 호실` 3단, 단일 동이면 동 숨김 + `층 → 호실` 2단. */
 function unitRoomFloorKey(r) {
+  const UF = window.UnitSelectFormatter;
+  if (UF) return UF.floorText(r);
   const f = String((r && r.floor) || "").trim();
   return f || "층 미상";
 }
-function unitFloorRank(f) {
-  const s = String(f || "").trim().toUpperCase();
-  let m;
-  if ((m = s.match(/^B\s*(\d+)/)) || (m = s.match(/^지\s*하?\s*(\d+)/))) return -parseInt(m[1], 10);
-  if ((m = s.match(/^(\d+)\s*층?$/))) return parseInt(m[1], 10);
-  if ((m = s.match(/(\d+)/))) return parseInt(m[1], 10);
-  return -9999;
+function unitDongText(d) {
+  const UF = window.UnitSelectFormatter;
+  return UF ? UF.dongText(d) : String(d == null ? "" : d).trim();
 }
-/* 전유부 rooms → 층 드롭다운 → 해당 층 호실만 필터 → 호실 선택 시 층·호수·면적 자동 입력 */
-function populateUnitHoSelect(ep, propKind) {
-  const wrap = document.getElementById("unitHoSelectWrap");
-  const flSel = document.getElementById("fUnitFloorSelect");
-  const sel = document.getElementById("fUnitHoSelect");
-  if (!wrap || !flSel || !sel) return;
-  _lastExclusiveRooms = (ep && Array.isArray(ep.rooms)) ? ep.rooms : [];
-  if (!_lastExclusiveRooms.length) {
-    wrap.style.display = "none";
-    _unitFloorKeys = [];
-    flSel.innerHTML = `<option value="">층을 선택하세요</option>`;
-    sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
-    sel.disabled = true;
-    return;
-  }
-  const dongs = [];
-  _lastExclusiveRooms.forEach(r => { const d = String(r.dong || "").trim(); if (d && dongs.indexOf(d) === -1) dongs.push(d); });
-  const multiDong = dongs.length > 1;
-  const floors = [];
-  _lastExclusiveRooms.forEach(r => {
+function unitDongList() {
+  const UF = window.UnitSelectFormatter;
+  if (UF) return UF.dongsOf(_lastExclusiveRooms);
+  const out = [];
+  _lastExclusiveRooms.forEach(r => { const d = String((r && r.dong) || "").trim(); if (d && out.indexOf(d) === -1) out.push(d); });
+  return out.sort();
+}
+function unitIsMultiDong() { return unitDongList().length > 1; }
+/* 지금 고른 동(여러 동일 때) — 단일 동이면 ""(전체) */
+function unitSelectedDong() {
+  const dongSel = document.getElementById("fUnitDongSelect");
+  if (!unitIsMultiDong() || !dongSel || dongSel.value === "") return "";
+  const list = unitDongList();
+  const d = list[Number(dongSel.value)];
+  return d == null ? "" : d;
+}
+function unitFloorListFor(dong) {
+  const UF = window.UnitSelectFormatter;
+  const rooms = _lastExclusiveRooms;
+  const want = String(dong || "").trim();
+  if (UF) return UF.floorsOf(rooms, want);
+  const out = [];
+  rooms.forEach(r => {
+    if (want && String((r && r.dong) || "").trim() !== want) return;
     const f = unitRoomFloorKey(r);
-    const key = (multiDong && r.dong ? String(r.dong).trim() + "|" : "") + f;
-    if (floors.indexOf(key) === -1) floors.push(key);
+    if (out.indexOf(f) === -1) out.push(f);
   });
-  const floorLabelOf = key => {
-    const parts = String(key).split("|");
-    return parts.length > 1 ? `${parts[0]} ${parts[1]}` : parts[0];
-  };
-  floors.sort((a, b) => unitFloorRank(floorLabelOf(b)) - unitFloorRank(floorLabelOf(a)));
-  _unitFloorKeys = floors;
-  /* [2026.12.31.7] .53 3번 — UnitSelectFormatter 공통 모듈: 여러 동이면 '동·층을 선택하세요 (N개 동 · M호)',
-     단일 동이면 '층을 선택하세요 (K개 층 · M호)' (동×층 조합 개수를 '개 층'으로 잘못 세지 않는다) */
-  const _UF = window.UnitSelectFormatter;
-  const _ufSum = _UF ? _UF.summarize(_lastExclusiveRooms, floors, multiDong) : { dongCount: dongs.length, floorCount: floors.length, roomCount: _lastExclusiveRooms.length };
-  const _flHead = _UF ? _UF.floorPlaceholder(_ufSum) : `층을 선택하세요 (${floors.length}개 층 · ${_lastExclusiveRooms.length}호)`;
-  flSel.innerHTML = `<option value="">${esc(_flHead)}</option>` +
-    floors.map((key, i) => `<option value="${i}">${esc(floorLabelOf(key))}</option>`).join("");
-  sel.innerHTML = `<option value="">${esc(_UF ? _UF.roomPlaceholder(0) : "호실을 선택하세요")}</option>`;
-  sel.disabled = true;
-  wrap.style.display = "";
-  // 이미 층·호실이 입력되어 있으면 해당 선택으로 맞춰 둔다
-  try {
-    const cur = String(document.getElementById("fFloor").value || "").trim();
-    if (cur) {
-      const hit = _lastExclusiveRooms.findIndex(r => `${unitRoomFloorKey(r)} ${unitHoLabel(r.ho)}` === cur || unitHoLabel(r.ho) === cur);
-      if (hit >= 0) {
-        const r0 = _lastExclusiveRooms[hit];
-        const key0 = (multiDong && r0.dong ? String(r0.dong).trim() + "|" : "") + unitRoomFloorKey(r0);
-        const fi = _unitFloorKeys.indexOf(key0);
-        if (fi >= 0) { flSel.value = String(fi); flSel.dispatchEvent(new Event("change")); sel.value = String(hit); }
-      }
-    }
-  } catch (e) {}
+  return out;
 }
-function fillUnitHoOptions(floorKey) {
+/* 동(또는 단일 동 전체) 기준으로 층 드롭다운을 채운다 — 층을 고르기 전에는 호실 잠금 */
+function fillUnitFloorOptions(dong) {
+  const flSel = document.getElementById("fUnitFloorSelect");
+  const hoSel = document.getElementById("fUnitHoSelect");
+  const UF = window.UnitSelectFormatter;
+  if (!flSel) return;
+  const want = String(dong || "").trim();
+  const floors = unitFloorListFor(want);
+  const roomsIn = want ? _lastExclusiveRooms.filter(r => String((r && r.dong) || "").trim() === want) : _lastExclusiveRooms;
+  _unitFloorKeys = floors;
+  const flHead = UF ? UF.floorPlaceholder({ floorCount: floors.length, roomCount: roomsIn.length })
+    : `층을 선택하세요 (${floors.length}개 층 · ${roomsIn.length}호)`;
+  flSel.innerHTML = `<option value="">${esc(flHead)}</option>` +
+    floors.map((f, i) => `<option value="${i}">${esc(f)}</option>`).join("");
+  flSel.disabled = !floors.length;
+  if (hoSel) {
+    hoSel.innerHTML = `<option value="">${esc(UF ? UF.roomPlaceholder(0) : "호실을 선택하세요")}</option>`;
+    hoSel.disabled = true;
+  }
+}
+/* 선택한 (동·)층의 호실만 채운다 — 옵션 값은 _lastExclusiveRooms 의 원본 인덱스 */
+function fillUnitHoOptions(floorLabel, dong) {
   const sel = document.getElementById("fUnitHoSelect");
   if (!sel) return;
-  const multiDong = _lastExclusiveRooms.some(r => r.dong) && _lastExclusiveRooms.some(r => r.dong) && (() => {
-    const ds = []; _lastExclusiveRooms.forEach(r => { const d = String(r.dong || "").trim(); if (d && ds.indexOf(d) === -1) ds.push(d); }); return ds.length > 1;
-  })();
-  const rooms = [];
-  _lastExclusiveRooms.forEach((r, i) => {
-    const f = unitRoomFloorKey(r);
-    const key = (multiDong && r.dong ? String(r.dong).trim() + "|" : "") + f;
-    if (key === floorKey) rooms.push({ r, i });
-  });
-  if (!rooms.length) {
+  const UF = window.UnitSelectFormatter;
+  const want = String(dong || "").trim();
+  const rows = UF ? UF.roomsOf(_lastExclusiveRooms, want, floorLabel || "")
+    : _lastExclusiveRooms.map((r, i) => ({ r, i })).filter(({ r }) => !want || String((r && r.dong) || "").trim() === want);
+  if (!rows.length) {
     sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
     sel.disabled = true;
     return;
   }
   sel.disabled = false;
-  /* [2026.12.31.7] .53 3번 — UnitSelectFormatter: `101호 · 공급 33평(109㎡) / 전용 25평(84㎡)` (공급면적 없으면 전용만) */
-  const _UF2 = window.UnitSelectFormatter;
-  sel.innerHTML = `<option value="">${esc(_UF2 ? _UF2.roomPlaceholder(rooms.length) : `호실을 선택하세요 (${rooms.length}호)`)}</option>` + rooms.map(({ r, i }) => {
-    const lbl = _UF2 ? _UF2.roomOptionLabel(r, { multiDong })
-      : `${r.dong && multiDong ? r.dong + " " : ""}${unitHoLabel(r.ho)} · 전용 ${fmtAreaByUnit(r.exclusive_m2)}`;
-    return `<option value="${i}">${esc(lbl)}</option>`;
-  }).join("");
+  sel.innerHTML = `<option value="">${esc(UF ? UF.roomPlaceholder(rows.length) : `호실을 선택하세요 (${rows.length}호)`)}</option>` +
+    rows.map(({ r, i }) => {
+      const lbl = UF ? UF.roomOptionLabel(r, { multiDong: false })
+        : `${unitHoLabel(r.ho)} · 전용 ${fmtAreaByUnit(r.exclusive_m2)}`;
+      return `<option value="${i}">${esc(lbl)}</option>`;
+    }).join("");
+}
+function populateUnitHoSelect(ep, propKind) {
+  const wrap = document.getElementById("unitHoSelectWrap");
+  const dongSel = document.getElementById("fUnitDongSelect");
+  const flSel = document.getElementById("fUnitFloorSelect");
+  const sel = document.getElementById("fUnitHoSelect");
+  const grid = document.getElementById("unitSelectGrid");
+  if (!wrap || !flSel || !sel) return;
+  _lastExclusiveRooms = (ep && Array.isArray(ep.rooms)) ? ep.rooms : [];
+  if (!_lastExclusiveRooms.length) {
+    wrap.style.display = "none";
+    _unitFloorKeys = [];
+    if (dongSel) { dongSel.innerHTML = `<option value="">동을 선택하세요</option>`; dongSel.hidden = true; dongSel.disabled = true; }
+    if (grid) grid.classList.remove("multi");
+    flSel.innerHTML = `<option value="">층을 선택하세요</option>`;
+    sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
+    sel.disabled = true;
+    return;
+  }
+  const UF = window.UnitSelectFormatter;
+  const dongs = unitDongList();
+  const multiDong = dongs.length > 1;
+  if (grid) grid.classList.toggle("multi", multiDong);
+  if (dongSel) {
+    dongSel.hidden = !multiDong;
+    dongSel.disabled = !multiDong;
+    dongSel.innerHTML = multiDong
+      ? `<option value="">${esc(UF ? UF.dongPlaceholder({ dongCount: dongs.length, roomCount: _lastExclusiveRooms.length }) : `동을 선택하세요 (${dongs.length}개 동 · ${_lastExclusiveRooms.length}호)`)}</option>` +
+        dongs.map((d, i) => `<option value="${i}">${esc(UF ? UF.dongText(d) : d)}</option>`).join("")
+      : `<option value="">동을 선택하세요</option>`;
+  }
+  if (multiDong) {
+    /* 여러 동: 동을 고르기 전에는 층·호실 잠금 */
+    _unitFloorKeys = [];
+    flSel.innerHTML = `<option value="">${esc(UF ? UF.floorPlaceholder({ floorCount: 0, roomCount: 0 }) : "층을 선택하세요")}</option>`;
+    flSel.disabled = true;
+    sel.innerHTML = `<option value="">${esc(UF ? UF.roomPlaceholder(0) : "호실을 선택하세요")}</option>`;
+    sel.disabled = true;
+  } else {
+    /* 단일 동: 동 드롭다운 숨김 · 바로 층 선택(2단 유지) */
+    fillUnitFloorOptions("");
+  }
+  wrap.style.display = "";
+  // 이미 층·호실이 입력되어 있으면 해당 선택으로 맞춰 둔다
+  try {
+    const cur = String(document.getElementById("fFloor").value || "").trim();
+    if (cur) {
+      const fKey = r => unitRoomFloorKey(r);
+      const fTxtWithDong = r => [r && r.dong ? unitDongText(r.dong) : "", fKey(r), unitHoLabel(r && r.ho)].filter(Boolean).join(" ");
+      const hit = _lastExclusiveRooms.findIndex(r => fTxtWithDong(r) === cur || `${fKey(r)} ${unitHoLabel(r.ho)}` === cur || unitHoLabel(r.ho) === cur);
+      if (hit >= 0) {
+        const r0 = _lastExclusiveRooms[hit];
+        const d0 = String((r0 && r0.dong) || "").trim();
+        if (multiDong && d0 && dongSel) {
+          const di = dongs.indexOf(d0);
+          if (di >= 0) { dongSel.value = String(di); fillUnitFloorOptions(d0); }
+        }
+        const fi = _unitFloorKeys.indexOf(fKey(r0));
+        if (fi >= 0) {
+          flSel.value = String(fi);
+          fillUnitHoOptions(fKey(r0), multiDong ? d0 : "");
+          sel.value = String(hit);
+        }
+      }
+    }
+  } catch (e) {}
 }
 (function bindUnitHoSelect() {
+  const dongSel = document.getElementById("fUnitDongSelect");
   const flSel = document.getElementById("fUnitFloorSelect");
   const sel = document.getElementById("fUnitHoSelect");
   if (!sel) return;
-  if (flSel) {
-    flSel.addEventListener("change", () => {
-      const key = _unitFloorKeys[Number(flSel.value)];
-      if (!key) {
+  if (dongSel) {
+    dongSel.addEventListener("change", () => {
+      const dong = unitSelectedDong();
+      if (!dong) {
+        _unitFloorKeys = [];
+        if (flSel) {
+          flSel.innerHTML = `<option value="">층을 선택하세요</option>`;
+          flSel.disabled = true;
+        }
         sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
         sel.disabled = true;
         return;
       }
-      fillUnitHoOptions(key);
+      fillUnitFloorOptions(dong);
+    });
+  }
+  if (flSel) {
+    flSel.addEventListener("change", () => {
+      const floor = flSel.value === "" ? "" : _unitFloorKeys[Number(flSel.value)];
+      if (!floor) {
+        sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
+        sel.disabled = true;
+        return;
+      }
+      fillUnitHoOptions(floor, unitSelectedDong());
     });
   }
   sel.addEventListener("change", () => {
     const r = _lastExclusiveRooms[Number(sel.value)];
     if (!r) return;
-    const floorTxt = [r.floor, unitHoLabel(r.ho)].filter(Boolean).join(" ");
+    const multiDong = unitIsMultiDong();
+    const floorTxt = [multiDong && r.dong ? unitDongText(r.dong) : "", r.floor, unitHoLabel(r.ho)].filter(Boolean).join(" ");
     const ff = document.getElementById("fFloor");
     if (ff) ff.value = floorTxt;
     const ex = document.getElementById("fAreaEx");
@@ -3299,9 +3446,9 @@ async function geocodeFormAddress(preserveExisting = false) {
           floorsBelow: b.ugrnd_flr || b.ugrnd_flr_cnt || "",
           jigaTotalText: l.official_won ? `${Number(l.official_won).toLocaleString()}원/㎡ (${l.official_ym || ""})` : "",
           valText: v.est_total ? `${fmtPriceMan(Math.round(Number(v.est_total) / 10000))} (${v.method_label || "추정"})` : (v.badge || ""),
-          /* [2026.12.31.7] .53 5번 — 아파트·오피스텔 주차대수 자동 채움용: 건축물대장 총 주차대수·총 세대수 */
-          totalParking: Number(b.parking_cnt || b.parkingTotal || b.total_parking_cnt || 0) || 0,
-          hhldCnt: Number(b.hhld_cnt || b.household_cnt || b.householdCount || 0) || 0,
+          /* [2026.12.31.7] .53 5번 · [2026.12.31.9] .55 2번 — 아파트·오피스텔 주차대수 자동 채움용: 건축물대장 총 주차대수·총 세대수(키 폴백은 ParkingField 단일 출처) */
+          totalParking: (window.ParkingField && window.ParkingField.pickParking) ? window.ParkingField.pickParking(b) : (Number(b.parking_cnt || b.parkingTotal || b.total_parking_cnt || 0) || 0),
+          hhldCnt: (window.ParkingField && window.ParkingField.pickHouseholds) ? window.ParkingField.pickHouseholds(b) : (Number(b.hhld_cnt || b.household_cnt || b.householdCount || 0) || 0),
         };
         if (p.landSqm > 0 && (!preserveExisting || !Number(document.getElementById("fAreaLand").value))) {
           document.getElementById("fAreaLand").value = sqmToInputVal(p.landSqm);
@@ -3333,15 +3480,21 @@ async function geocodeFormAddress(preserveExisting = false) {
         populateFloorSelect(floorList, qp.address || addr);
         populateUnitHoSelect(lu.exclusive_parts || null, lu.prop_kind || "");
         /* [2026.12.31.6] .52 9번 — lazy 조회 응답에 exclusive_parts 가 없으면 /api/parcel_tab?tab=building 을 자동 호출해
-           아파트 동·호실 목록(전유부) 복구 — 매물분석·매물관리 양쪽 진입점, 매매·전세·월세 전 거래유형 공통 */
-        if (!(lu.exclusive_parts && Array.isArray(lu.exclusive_parts.rooms) && lu.exclusive_parts.rooms.length)) {
+           아파트 동·호실 목록(전유부) 복구 — 매물분석·매물관리 양쪽 진입점, 매매·전세·월세 전 거래유형 공통
+           [2026.12.31.9] .55 2번 — 아파트·오피스텔인데 주차대수가 비어 있어도 tab=building 을 불러(동별 표제부 합산 폴백)ParkingField 자동 채움 재시도 */
+        const _propNowB = String((document.getElementById("fPropType") || {}).value || "");
+        const _aptNoPark = (_propNowB === "아파트" || _propNowB === "오피스텔") && !(p.totalParking > 0);
+        const _noEp = !(lu.exclusive_parts && Array.isArray(lu.exclusive_parts.rooms) && lu.exclusive_parts.rooms.length);
+        if (_noEp || _aptNoPark) {
           try {
             const _pnuB = String(p.pnu || qp.pnu || "");
             const _qB = String(qp.address || addr || "");
             if (_pnuB || _qB) {
               const _bu = await fetch(`api/parcel_tab?tab=building&pnu=${encodeURIComponent(_pnuB)}&q=${encodeURIComponent(_qB)}`).then(r => r.json());
+              /* [2026.12.31.9] .55 2번 — tab=building 응답의 건축물대장 주차대수·세대수로 자동 채움을 즉시 재적용(수동 입력은 보존) */
+              if (_bu && _bu.ok) applyParkingAutoFromObject(_bu);
               if (_bu && _bu.ok && _bu.exclusive_parts && Array.isArray(_bu.exclusive_parts.rooms) && _bu.exclusive_parts.rooms.length) {
-                populateUnitHoSelect(_bu.exclusive_parts, _bu.prop_kind || lu.prop_kind || p.propKind || "");
+                if (_noEp) populateUnitHoSelect(_bu.exclusive_parts, _bu.prop_kind || lu.prop_kind || p.propKind || "");
                 if ((!floorList || !floorList.length) && Array.isArray(_bu.floors) && _bu.floors.length) populateFloorSelect(_bu.floors, qp.address || addr);
               }
             }
@@ -3390,6 +3543,10 @@ async function saveListing() {
   const extra = parseExtra(prev);
   /* [2026.12.31.7] .53 6번 — 매도(임대인) 정보는 extra_json.owner_info 로 저장(광고·공유·내보내기 미포함) */
   try { const owS = ownerUi(); if (owS) owS.applyToExtra(extra); } catch (eOwS) {}
+  /* [2026.12.31.9] .55 3번 — 거래완료 상태로 저장할 때만 매수(임차인) 정보도 extra_json.buyer_tenant_info 로 저장 */
+  if (String(document.getElementById("fStatus").value || "") === "거래완료") {
+    try { const buS = buyerUi(); if (buS) buS.applyToExtra(extra); } catch (eBuS) {}
+  }
   extra.move_in = document.getElementById("fMoveIn").value.trim();
   extra.violation = document.getElementById("fViolation").value || "적법";
   if (_pendingReportLink.registry && !extra.registry) extra.registry = _pendingReportLink.registry;
@@ -3524,7 +3681,10 @@ function buildAdContent(it, tab) {
   const supStr = Number(it.area_supply_sqm || 0) > 0 ? `${it.area_supply_sqm}㎡ (약 ${sqmToPy(it.area_supply_sqm)}평)` : "";
   const landStr = Number(it.area_land_sqm || 0) > 0 ? `${it.area_land_sqm}㎡ (약 ${sqmToPy(it.area_land_sqm)}평)` : "";
   const flStr = [it.floor, it.total_floor ? `총 ${it.total_floor}` : ""].filter(Boolean).join(" / ") || "확인 중";
-  const ex = parseExtra(it);
+  /* [2026.12.31.9] .55 3번 — 광고 문구에는 매도(임대인)·매수(임차인) 정보를 절대 쓰지 않는다(공통 모듈이 두 키를 모두 제거) */
+  const _rawEx = parseExtra(it);
+  const ex = (window.OwnerContactSection && typeof window.OwnerContactSection.stripExtra === "function")
+    ? window.OwnerContactSection.stripExtra(_rawEx) : _rawEx;
   const violStr = (!isLand && ex.violation && ex.violation !== "적법") ? ` [${ex.violation}]` : "";
   const moveLabel = isLand ? "인도·잔금 가능일" : "입주가능일";
   const moveStr = ex.move_in ? `${moveLabel}: ${ex.move_in}` : `${moveLabel}: 협의`;
@@ -3664,6 +3824,15 @@ const UPDATE_HISTORY = [
   /* [2026.12.31.6] .52 — 15건 통합 수정 + 공통 모듈 5개 분리(객체지향 · 단일 출처) */
   /* [2026.12.31.7] .53 — 7건 통합 수정 + 공통 모듈 확장(전체 버튼 잔류 · 조회 중 오버레이 · 층·호실 문구/면적 · 입주가능일 칩 · 주차 콤보 · 매도(임대인) 정보 · 3D 정석 배치) */
   /* [2026.12.31.8] .54 — 4건 UI 정리 + 비비맵 고유 디자인(층별 한 줄 스트립 · 3D 조감도 통일 · 오버레이 툴바 공통화 · 공시지가 추이 개편) */
+  /* [2026.12.31.9] .55 — 3건 + 핫픽스(동→층→호실 3단 분리 · 주차대수 자동 채움 타이밍/키 폴백 · 매도인 구분 정비+거래완료 시 매수(임차인) 정보 · 정북일조권 clipPolyNorth 복구) */
+  { ver: "2026.12.31.9", date: "2026-12-31", title: ".55 — 동→층→호실 3단 선택 · 주차대수 자동 채움 · 매수(임차인) 정보 · 정북일조권 3D 복구", items: [
+    "여러 동 아파트·오피스텔 매물 등록의 '동·층·호실 선택'을 동 → 층 → 호실 3단으로 나누고, 동은 자연 오름차순(101동 → 102동 → … → 302동(상가)), 층은 지하 아래→위 → 지상 오름차순으로 정렬합니다. 단일 동은 기존처럼 층 → 호실 2단만 보여 주고, 호실 옵션에는 공급·전용 면적을 병기합니다 — 공통 UnitSelectFormatter 모듈",
+    "아파트·오피스텔 '주차 대수' 자동 채움이 비어 있던 문제를 고쳤습니다 — 건축물대장 주차대수·세대수 키 폴백(parking_cnt · total_parking_cnt · parking · hhld_cnt · total_house_cnt · householdCount)을 공통 헬퍼로 단일화하고, /api/parcel_tab?tab=building 응답이 오면 그 값(동별 표제부 합산 포함)으로 즉시 다시 채웁니다(사용자가 직접 고른 값은 덮어쓰지 않습니다) — 공통 ParkingField 모듈",
+    "'🔒 매도(임대인) 정보' 구분에서 '세입자'를 빼고 소유주 · 대리인 · 공동명의로 정비했습니다(예전에 세입자로 저장된 값만 하위 호환 유지). 거래완료 매물을 열면 '🔒 매수(임차인) 정보'(성명 · 연락처 자동 하이픈)가 자동으로 함께 표시되고, 거래완료 상태에서도 이 정보만은 저장할 수 있습니다(만기·재계약 연락용 · extra_json.buyer_tenant_info · 같은 OwnerContactSection 모듈 재사용)",
+    "매수(임차인) 정보도 매도(임대인) 정보와 똑같이 광고 문구·공유·매물 내보내기(/api/manager/export)에서 완전히 제외됩니다",
+    "정북일조권(전용·일반주거지역) 적용 필지에서 사업성 분석 3D 조감도·층별 컷어웨이를 켜면 'clipPolyNorth is not defined' 오류로 멈추던 문제를 고쳤습니다 — 북측 클리핑(Sutherland–Hodgman · p[1] ≤ maxY)을 SitePlacementPlanner.Geom.clipPolyNorth 공통 함수로 되살렸습니다",
+    "자산 버전을 2026.12.31.9로 일괄 갱신했습니다",
+  ] },
   { ver: "2026.12.31.8", date: "2026-12-31", title: ".54 — 층별 정보 한 줄 정리 · 3D 조감도 통일 · 3D 오버레이 툴바 공통화 · 공시지가 추이 고유 디자인", items: [
     "사업성 분석 층별 정보에서 제목 줄의 중복 배지('전체 건물 · N개 층 전체 보기')를 없애고, 층수 스텝퍼 · 🅿 법정 주차(방식·금액) · 지하1층 상가·근생 체크를 한 줄 통합 스트립으로 묶었습니다(모바일 390px에서는 자연스럽게 줄바꿈). 중간의 회색 '추천안 — …' 요약 줄은 삭제했습니다",
     "신축·리모델링 3D 제목을 '3D 조감도'로 통일하고 Three.js 배지·중복 층수/연면적을 제거했습니다. 하단에 길게 뜨던 VWorld GIS건물통합정보 출처 안내는 제목 옆 ? 툴팁으로 옮겼습니다",

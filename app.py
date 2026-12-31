@@ -693,6 +693,52 @@ def _fintate_floors(detail, picked=None):
     return out
 
 
+# ── [2026.12.31.9] .55 2번 — 주차대수·세대수 키 폴백 단일 헬퍼 ──────────────────────────
+#   건축물대장 원문 · 핀테이트 · 콘마켓 · VWorld 요약마다 키 이름이 달라 한 곳에서만 찾는다.
+#   (클라이언트 modules/parking_field.js 의 PARKING_KEYS · HOUSEHOLD_KEYS 와 같은 순서)
+_PARKING_CNT_KEYS = ("parking_cnt", "parkingTotal", "total_parking_cnt", "parking", "total_parking", "parking_count", "parkingCount")
+_HOUSEHOLD_CNT_KEYS = ("hhld_cnt", "householdCount", "household_cnt", "total_house_cnt", "household_count", "hhldCount", "total_household_cnt")
+
+
+def _pick_positive_int(d, keys):
+    if not isinstance(d, dict):
+        return 0
+    for k in keys:
+        v = d.get(k)
+        if v is None or v == "":
+            continue
+        try:
+            n = int(float(str(v).replace(",", "").strip()))
+        except Exception:
+            continue
+        if n > 0:
+            return n
+    return 0
+
+
+def _pick_parking_count(d):
+    return _pick_positive_int(d, _PARKING_CNT_KEYS)
+
+
+def _pick_household_count(d):
+    return _pick_positive_int(d, _HOUSEHOLD_CNT_KEYS)
+
+
+def _building_parking_info(b):
+    """building dict(또는 건물 요약 응답) → {"parking_cnt", "hhld_cnt"} 공통 키 폴백."""
+    b = b if isinstance(b, dict) else {}
+    return {"parking_cnt": _pick_parking_count(b), "hhld_cnt": _pick_household_count(b)}
+
+
+def _dong_parking_totals(dong_data):
+    """동별 표제부(_dong_data)의 세대수·주차대수 합산 폴백(아파트 다동 단지)."""
+    dd = dong_data if isinstance(dong_data, dict) else {}
+    dongs = dd.get("dongs") if isinstance(dd.get("dongs"), list) else []
+    pk = int(dd.get("parking_total") or 0) or sum(int(d.get("parking_cnt") or 0) for d in dongs if isinstance(d, dict))
+    hh = int(dd.get("hhld_total") or 0) or sum(int(d.get("hhld_cnt") or 0) for d in dongs if isinstance(d, dict))
+    return {"parking_cnt": pk, "hhld_cnt": hh}
+
+
 def _fintate_building_to_fields(detail, pnu, query="", resolved_addr=""):
     """핀테이트 필지 상세 → 로컬 건축물대장 building dict와 같은 모양(대표 주건축물 1동)."""
     b = _fintate_pick_building(detail)
@@ -713,6 +759,7 @@ def _fintate_building_to_fields(detail, pnu, query="", resolved_addr=""):
         if u and u not in floor_uses:
             floor_uses.append(u)
     jibun = b.get("jibunAddress") or ""
+    _bpi = _building_parking_info(b)
     return {
         "plat_plc": jibun or (resolved_addr or query or ""),
         "new_plat_plc": b.get("roadAddress") or "",
@@ -728,8 +775,8 @@ def _fintate_building_to_fields(detail, pnu, query="", resolved_addr=""):
         "vl_rat": round(_num(b.get("floorAreaRatio")), 2),
         "grnd_flr": int(_num(b.get("groundFloors"))),
         "ugrnd_flr": int(_num(b.get("basementFloors"))),
-        "hhld_cnt": int(_num(b.get("householdCount"))),
-        "parking_cnt": int(_num(b.get("parkingTotal"))),
+        "hhld_cnt": _bpi["hhld_cnt"],
+        "parking_cnt": _bpi["parking_cnt"],
         "approval_year": int(apr[:4]) if len(apr) == 8 else None,
         "use_apr_day": apr,
         "floor_uses": floor_uses,
@@ -818,8 +865,8 @@ def _cm_building_to_fields(d, pnu, query="", resolved_addr=""):
         "vl_rat": 0.0,
         "grnd_flr": up,
         "ugrnd_flr": down,
-        "hhld_cnt": int(d.get("total_house_cnt") or 0),
-        "parking_cnt": int(d.get("total_parking_cnt") or 0),
+        "hhld_cnt": _pick_household_count(d),
+        "parking_cnt": _pick_parking_count(d),
         "approval_year": int(d.get("approval_year") or 0) or None,
         "use_apr_day": "",
         "floor_uses": [f.get("use_nm") or "" for f in (d.get("floors") or []) if f.get("use_nm")],
@@ -2216,7 +2263,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.31.8"
+APP_VERSION = "2026.12.31.9"
 
 
 @app.get("/healthz")
@@ -12310,6 +12357,13 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         feasibility_excluded = _feasibility_exclusion(prop_kind, building, land)
     except Exception:
         feasibility_excluded = None
+    # [2026.12.31.9] .55 2번 — 건축물대장 dict 에 주차대수·세대수 키 폴백(total_parking_cnt·parking·total_house_cnt 등)을 채워 내려준다
+    if isinstance(building, dict):
+        _bpi0 = _building_parking_info(building)
+        if not int(building.get("parking_cnt") or 0) and _bpi0["parking_cnt"]:
+            building["parking_cnt"] = _bpi0["parking_cnt"]
+        if not int(building.get("hhld_cnt") or 0) and _bpi0["hhld_cnt"]:
+            building["hhld_cnt"] = _bpi0["hhld_cnt"]
     payload = {
         "ok": True,
         "place": found,
@@ -12649,6 +12703,13 @@ def _parcel_tab_body_compute(tab, ctx):
                 dong_data = _dong_data(pnu)
             except Exception:
                 dong_data = None
+        # [2026.12.31.9] .55 2번 — 건축물대장 주차대수·세대수(공통 키 폴백 + 동별 표제부 합산 폴백)
+        building_parking = _building_parking_info(building)
+        _dd_tot = _dong_parking_totals(dong_data)
+        if not building_parking.get("parking_cnt") and _dd_tot.get("parking_cnt"):
+            building_parking["parking_cnt"] = _dd_tot["parking_cnt"]
+        if not building_parking.get("hhld_cnt") and _dd_tot.get("hhld_cnt"):
+            building_parking["hhld_cnt"] = _dd_tot["hhld_cnt"]
         try:
             floor_rent = compute_floor_rent(lat, lng, prop_kind, floors=floors, building=building)
         except Exception:
@@ -12680,6 +12741,7 @@ def _parcel_tab_body_compute(tab, ctx):
             "floor_fetched": ctx.get("floor_fetched") or "",
             "exclusive_parts": exclusive_parts,
             "dong_data": dong_data,
+            "building_parking": building_parking,
             "apt_commercial": _apt_commercial(),
             "floor_rent": floor_rent,
             "rent_market": rent_market,
@@ -15152,6 +15214,38 @@ def manager_update_listing(lid: int):
         old_status = str(old["status"] or "").strip()
         new_status = str(b.get("status") if "status" in b else old_status).strip()
         if old_status == "거래완료":
+            # [2026.12.31.9] .55 3번 — 거래완료 매물도 '매수(임차인) 정보'(extra_json.buyer_tenant_info)만은 저장 허용
+            #   (만기·재계약 연락용 · 그 밖의 필드가 하나라도 섞이면 기존처럼 403)
+            if set(b.keys()) == {"buyer_tenant_info"}:
+                try:
+                    old_ex_raw = old["extra_json"] if "extra_json" in old.keys() else "{}"
+                except Exception:
+                    old_ex_raw = "{}"
+                if isinstance(old_ex_raw, dict):
+                    old_ex = dict(old_ex_raw)
+                else:
+                    try:
+                        old_ex = json.loads(old_ex_raw or "{}")
+                        if not isinstance(old_ex, dict):
+                            old_ex = {}
+                    except Exception:
+                        old_ex = {}
+                _bt = _clean_contact_info(b.get("buyer_tenant_info"))
+                if _bt:
+                    old_ex["buyer_tenant_info"] = _bt
+                else:
+                    old_ex.pop("buyer_tenant_info", None)
+                patch_bt = {"extra_json": json.dumps(old_ex, ensure_ascii=False), "updated_at": _now_iso()}
+                if supabase_store.is_enabled():
+                    updated = supabase_store.update_listing(lid, patch_bt)
+                    return jsonify(ok=True, listing=updated)
+                conn.execute(
+                    "UPDATE listings SET extra_json=?, updated_at=? WHERE id=?",
+                    (patch_bt["extra_json"], patch_bt["updated_at"], lid),
+                )
+                conn.commit()
+                row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+                return jsonify(ok=True, listing=_row_to_listing(row))
             return jsonify(ok=False, error="거래완료된 매물은 수정할 수 없습니다."), 403
         if old_status == "계약진행":
             if new_status == "거래완료":
@@ -16172,25 +16266,47 @@ def manager_delete_listing_photo(lid: int):
         _close_db(conn)
 
 
-def _strip_owner_info_row(d):
-    """[2026.12.31.7] .53 6번 — 매물 요약·백업 내보내기에는 매도(임대인) 정보(extra_json.owner_info)를 절대 넣지 않는다."""
+_PRIVATE_CONTACT_KEYS = ("owner_info", "buyer_tenant_info")
+
+
+def _clean_contact_info(obj):
+    """[2026.12.31.9] .55 3번 — 매수(임차인) 정보 서버측 정리(성명·연락처만 · 길이 제한)."""
+    if not isinstance(obj, dict):
+        return {}
+    out = {}
+    nm = str(obj.get("name") or "").strip()[:80]
+    ph = str(obj.get("phone") or "").strip()[:40]
+    if nm:
+        out["name"] = nm
+    if ph:
+        out["phone"] = ph
+    return out
+
+
+def _strip_private_contact_row(d):
+    """[2026.12.31.7] .53 6번 · [2026.12.31.9] .55 3번 — 매물 요약·백업 내보내기에는
+    매도(임대인) 정보(owner_info)와 매수(임차인) 정보(buyer_tenant_info)를 절대 넣지 않는다."""
     try:
         if not isinstance(d, dict):
             return d
         ex = d.get("extra_json")
+        obj = None
         if isinstance(ex, dict):
             obj = dict(ex)
-            if "owner_info" in obj:
-                obj.pop("owner_info", None)
-                d["extra_json"] = json.dumps(obj, ensure_ascii=False)
         elif isinstance(ex, str) and ex.strip():
-            obj = json.loads(ex)
-            if isinstance(obj, dict) and "owner_info" in obj:
-                obj.pop("owner_info", None)
-                d["extra_json"] = json.dumps(obj, ensure_ascii=False)
+            parsed = json.loads(ex)
+            obj = dict(parsed) if isinstance(parsed, dict) else None
+        if obj is not None and any(k in obj for k in _PRIVATE_CONTACT_KEYS):
+            for k in _PRIVATE_CONTACT_KEYS:
+                obj.pop(k, None)
+            d["extra_json"] = json.dumps(obj, ensure_ascii=False)
     except Exception:
         pass
     return d
+
+
+# .53 이름 호환
+_strip_owner_info_row = _strip_private_contact_row
 
 
 @app.get("/api/manager/export")
@@ -16209,7 +16325,7 @@ def manager_export():
             "version": 2,
             "exported_at": _now_iso(),
             "settings": _read_office_settings(conn, u),
-            "listings": [_strip_owner_info_row(_row_to_listing(r)) for r in rows],
+            "listings": [_strip_private_contact_row(_row_to_listing(r)) for r in rows],
         }
         return jsonify(payload)
     finally:

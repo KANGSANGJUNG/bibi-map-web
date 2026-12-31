@@ -683,7 +683,7 @@ def _dong_data(pnu):
     if not key:
         out["note"] = "공공데이터포털 인증키가 없어 동별 현황을 조회하지 못했습니다."
         return out
-    ck = "dong:" + pnu
+    ck = "dong:v2:" + pnu
     hit = _app()._cache_read(ck, DONG_TTL_SEC)
     if hit is not None:
         return hit
@@ -699,6 +699,20 @@ def _dong_data(pnu):
         out["note"] = "표제부 조회 실패: " + str(e)[:80]
         return out
     dongs, seen = [], set()
+
+    def _cnt(v):
+        try:
+            return int(float(str(v).replace(",", "")).strip() or 0)
+        except Exception:
+            return 0
+
+    def _title_parking(t):
+        """[2026.12.31.9] .55 2번 — 표제부의 옥내·옥외 × 기계·자주식 주차대수 합(또는 총주차수)."""
+        tot = _cnt(t.get("totPkngCnt"))
+        if tot > 0:
+            return tot
+        return sum(_cnt(t.get(k)) for k in ("indrMechUtcnt", "oudrMechUtcnt", "indrAutoUtcnt", "oudrAutoUtcnt"))
+
     for t in titles:
         if str(t.get("mainAtchGbCdNm") or "").strip() == "부속건축물":
             continue
@@ -716,7 +730,11 @@ def _dong_data(pnu):
             "grnd_flr": t.get("grndFlrCnt"), "ugrnd_flr": t.get("ugrndFlrCnt"),
             "tot_area": t.get("totArea"),
             "use_apr_day": str(t.get("useAprDay") or "").strip(),
+            "hhld_cnt": _cnt(t.get("hhldCnt")), "parking_cnt": _title_parking(t),
         })
+    # 동별 표제부 합산 — 아파트·오피스텔 주차대수·세대수 자동 채움 폴백(클라이언트 ParkingField 공통 키)
+    out["parking_total"] = sum(int(d.get("parking_cnt") or 0) for d in dongs)
+    out["hhld_total"] = sum(int(d.get("hhld_cnt") or 0) for d in dongs)
     if len(seen) < 2:
         out["note"] = "단일 동 건물이라 동별 탭이 필요 없습니다."
         _app()._cache_write(ck, out)

@@ -1059,3 +1059,15 @@ html[data-theme="dark"] .bibi-tip-body .vh-k { color: #fde68a; }
 .owner-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .owner-lbl { font-size: 12px; font-weight: 700; color: var(--muted); }
 @media (max-width: 560px) { .owner-grid { grid-template-columns: 1fr; } }
+
+/* ══ [2026.12.31.9] .55 — 동·층·호실 3단 선택 · 매수(임차인) 정보 ══ */
+.unit-select-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.unit-select-grid.multi { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.unit-select-grid select { min-width: 0; width: 100%; }
+.unit-select-grid .unit-dong-cell[hidden] { display: none; }
+@media (max-width: 560px) {
+  .unit-select-grid.multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .unit-select-grid.multi .unit-dong-cell { grid-column: 1 / -1; }
+}
+.buyer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 560px) { .buyer-grid { grid-template-columns: 1fr; } }

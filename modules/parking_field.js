@@ -22,6 +22,39 @@
     if (h > 0) return "총 " + t + "대 (세대당 " + (t / h).toFixed(2) + "대)";
     return "총 " + t + "대";
   }
+  /* ── [2026.12.31.9] .55 2번 — 주차대수·세대수 키 폴백 단일 출처 ─────────────
+     건축물대장 원문 · 핀테이트 · 콘마켓 · 외부 요약 응답마다 키 이름이 달라
+     총 주차대수(total_parking_cnt · parking_cnt · parkingTotal · parking) ·
+     세대수(total_house_cnt · hhld_cnt · householdCount · household_cnt)를
+     한 곳에서만 찾는다. (대소문자·구분자 무시, 0·빈 값은 건너뛰고 양수 우선) */
+  var PARKING_KEYS = ["parking_cnt", "parkingTotal", "total_parking_cnt", "parking", "total_parking", "parking_count", "parkingCount"];
+  var HOUSEHOLD_KEYS = ["hhld_cnt", "householdCount", "household_cnt", "total_house_cnt", "household_count", "hhldCount", "total_household_cnt"];
+  function pickNumber(d, keys) {
+    if (!d || typeof d !== "object") return 0;
+    var i, v, n;
+    for (i = 0; i < keys.length; i++) {
+      v = d[keys[i]];
+      if (v === null || v === undefined || v === "") continue;
+      n = Number(String(v).replace(/,/g, "").trim());
+      if (isFinite(n) && n > 0) return n;
+    }
+    return 0;
+  }
+  function pickParking(d) { return pickNumber(d, PARKING_KEYS); }
+  function pickHouseholds(d) { return pickNumber(d, HOUSEHOLD_KEYS); }
+  /* 응답 객체에서 주차·세대 정보를 꺼낸다 — 건물 dict, {building_parking:{…}}, {parking_info:{…}}, {building:{…}}, 탑상위 키 모두 허용 */
+  function parkingInfo(obj) {
+    var src = (obj && typeof obj === "object") ? obj : {};
+    var b = src;
+    if (src.building_parking && typeof src.building_parking === "object") b = src.building_parking;
+    else if (src.parking_info && typeof src.parking_info === "object") b = src.parking_info;
+    else if (src.building && typeof src.building === "object") b = src.building;
+    var t = pickParking(b), h = pickHouseholds(b);
+    if (!t) t = pickParking(src);
+    if (!h) h = pickHouseholds(src);
+    return { totalParking: t, households: h, text: autoText(t, h) };
+  }
+  function autoTextFromObject(obj) { return parkingInfo(obj).text; }
   /* "0" · "불가" · "가능 0대" → 불가 (0대) / "1"~"10" · "N대" → N대 / 그 밖 → null(직접 입력) */
   function matchPreset(raw) {
     var s = String(raw == null ? "" : raw).trim();
@@ -175,6 +208,12 @@
   ParkingField.OPT_NONE = OPT_NONE;
   ParkingField.autoText = autoText;
   ParkingField.matchPreset = matchPreset;
+  ParkingField.pickParking = pickParking;
+  ParkingField.pickHouseholds = pickHouseholds;
+  ParkingField.parkingInfo = parkingInfo;
+  ParkingField.autoTextFromObject = autoTextFromObject;
+  ParkingField.PARKING_KEYS = PARKING_KEYS;
+  ParkingField.HOUSEHOLD_KEYS = HOUSEHOLD_KEYS;
 
   root.ParkingField = ParkingField;
   if (root.BibiShared) root.BibiShared.ParkingField = ParkingField;

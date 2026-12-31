@@ -3701,7 +3701,8 @@
     if (!host) { render(); return; }
     var pl = document.getElementById("deckParcelLine"); if (pl) pl.innerHTML = parcelLineHtml();
     var cw = document.getElementById("deckCompareWrap"); if (cw) cw.innerHTML = (S.purpose === "compare" || S.compareShown) ? compareHtml() : "";
-    bindStep1Events();
+    /* [2026.12.31.9] .55 핫픽스 — 1단계 클릭·입력은 ensureGlobalBindings() 의 #infoModal 루트 위임으로 처리된다.
+       (분리·개편 때 삭제된 1단계 전용 바인딩 호출이 남아 데이터 지연 도착 시 ReferenceError 가 났다) */
   }
 
   /* ── 2단계 입력 필드 정의 ── */
@@ -6032,6 +6033,8 @@
   function polyCentroid(pts) { return global.SitePlacementPlanner.Geom.polyCentroid(pts); }
   function scalePoly(pts, about, factor) { return global.SitePlacementPlanner.Geom.scalePoly(pts, about, factor); }
   function shiftPoly(pts, dx, dy) { return global.SitePlacementPlanner.Geom.shiftPoly(pts, dx, dy); }
+  /* [2026.12.31.9] .55 핫픽스 — 정북일조권 클리핑(클리핑 함수는 SitePlacementPlanner.Geom 단일 출처) */
+  function clipPolyNorth(poly, maxY) { return global.SitePlacementPlanner.Geom.clipPolyNorth(poly, maxY); }
 
   function approxBlocksClient(lat, lng, radius, seedText) {
     /* 서버 폴백과 같은 ‘개략 주변 매스’ — 실명·주소 없음 */

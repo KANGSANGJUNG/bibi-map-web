@@ -103,6 +103,38 @@
     }
     return best;
   }
+  /* [2026.12.31.9] .55 핫픽스 — 정북일조권 사선제한 클리핑(단일 출처)
+     poly 를 북측 기준선 y = maxY 이남(p[1] <= maxY)으로 자른다 — Sutherland–Hodgman.
+     deck_ui 의 층별 슬라브 후퇴(rebuildSlabPolys) · 3D 층별 컷어웨이(floorPolyForRow)가 공용. */
+  function clipPolyNorth(poly, maxY) {
+    var pts = Array.isArray(poly) ? poly : [];
+    if (pts.length < 3) return pts.map(function (p) { return [p[0], p[1]]; });
+    var lim = Number(maxY);
+    if (!isFinite(lim)) return pts.map(function (p) { return [p[0], p[1]]; });
+    var out = [];
+    for (var i = 0; i < pts.length; i++) {
+      var a = pts[i], b = pts[(i + 1) % pts.length];
+      var ain = a[1] <= lim, bin = b[1] <= lim;
+      if (ain) out.push([a[0], a[1]]);
+      if (ain !== bin) {
+        var dy = b[1] - a[1];
+        var t = Math.abs(dy) < 1e-12 ? 0 : (lim - a[1]) / dy;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        out.push([a[0] + (b[0] - a[0]) * t, lim]);
+      }
+    }
+    /* 연속 중복 꼭짓점 제거(닫힌 중복 포함) */
+    var dedup = [];
+    for (var k = 0; k < out.length; k++) {
+      var p = out[k], q = dedup[dedup.length - 1];
+      if (!q || Math.abs(p[0] - q[0]) > 1e-9 || Math.abs(p[1] - q[1]) > 1e-9) dedup.push(p);
+    }
+    if (dedup.length > 1) {
+      var f = dedup[0], l = dedup[dedup.length - 1];
+      if (Math.abs(f[0] - l[0]) < 1e-9 && Math.abs(f[1] - l[1]) < 1e-9) dedup.pop();
+    }
+    return dedup;
+  }
   /* areaPoly 안에, blockedPoly(건물)와 겹치지 않게 2.5×5.0m 주차칸을 차로 피치(5.6m)와 함께 깐다.
      → 옥외 자주식(자체 차로형)·필로티 내부 배치 공용 (deck_ui stallsInside 위임 대상) */
   function packStalls(areaPoly, blockedPoly, ang, maxCount, opts) {
@@ -441,7 +473,9 @@
     polyArea: polyArea, polyCentroid: polyCentroid, polyBBox: polyBBox, scalePoly: scalePoly, shiftPoly: shiftPoly,
     pointInPoly: pointInPoly, rectCorners: rectCorners, rectHitsPoly: rectHitsPoly, obbOverlap: obbOverlap,
     pointSegDist: pointSegDist, pointToPolyDist: pointToPolyDist, packStalls: packStalls, rectParcel: rectParcel,
+    clipPolyNorth: clipPolyNorth,
   };
+  SitePlacementPlanner.clipPolyNorth = clipPolyNorth;
   SitePlacementPlanner.CIVIL_MIN_M = CIVIL_MIN_M;
   SitePlacementPlanner.NOTICE_MIN_M = NOTICE_MIN_M;
   SitePlacementPlanner.STALL_W = STALL_W;
