@@ -2275,7 +2275,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.31.18"
+APP_VERSION = "2026.12.31.19"
 
 
 @app.get("/healthz")
@@ -5849,10 +5849,13 @@ def _weighted_pct(pairs, p: float):
     return float(ps[-1][0])
 
 
-def _fetch_eum_jiga_rows_ex(pnu: str):
+def _fetch_eum_jiga_rows_ex(pnu: str, _with_marker: bool = False):
     """토지이음 연도별 개별공시지가 → (rows, ok).
     [2026.12.31.18] .64 — ok=False 는 조회 실패(타임아웃·비200·네트워크 오류), ok=True & rows=[] 는 공시지가 자료 없음.
-    조회 실패를 '자료 없음'으로 섞으면 비교사례가 조용히 빠져 추정시세가 달라진다(작업2 보류 가드)."""
+    조회 실패를 '자료 없음'으로 섞으면 비교사례가 조용히 빠져 추정시세가 달라진다(작업2 보류 가드).
+    [2026.12.31.19] .65 — _with_marker=True(`_jiga_rows_cached_status` 전용)이면 200 이지만 행이 0개인 응답을
+      토지이음의 '조회된 자료가 없습니다' 안내가 있는 경우에만 '자료 없음'으로 보고,
+      그 안내가 없는 빈 응답(일시 오류 페이지·빈 본문)은 조회 실패(ok=False)로 올린다 → .64 의 보류 가드로 막힌다."""
     rows = []
     try:
         r = requests.get(
@@ -5866,15 +5869,32 @@ def _fetch_eum_jiga_rows_ex(pnu: str):
         )
         if r.status_code != 200:
             return [], False
-        for ym_raw, p_raw in re.findall(r"<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>", r.text, re.S):
+        _text = r.text or ""
+        for ym_raw, p_raw in re.findall(r"<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>", _text, re.S):
             ym_clean = re.sub(r"<[^>]+>|\s+", " ", ym_raw).strip()
             p_digits = re.sub(r"[^\d]", "", p_raw)
             if ym_clean and p_digits:
                 rows.append({"ym": ym_clean, "won": int(p_digits)})
+        if _with_marker and not rows and EUM_JIGA_EMPTY_MARKER not in _text:
+            return [], False
     except Exception:
         return [], False
     rows.sort(key=lambda x: x["ym"])
     return rows, True
+
+
+# [2026.12.31.19] .65 — 토지이음 연도별 공시지가 무자료 응답의 실제 안내 문구(2026-12-31 실응답 확인: '<td colspan=3>조회된 자료가 없습니다.4018</td>')
+EUM_JIGA_EMPTY_MARKER = "조회된 자료가 없습니다"
+
+
+def _fetch_eum_jiga_rows_status(pnu: str):
+    """[2026.12.31.19] .65 — `_jiga_rows_cached_status` 전용 조회.
+    `_fetch_eum_jiga_rows_ex` 와 같은 (rows, ok) 계약에, 200 빈 응답이 '자료 없음' 안내도 아니면 ok=False(조회 실패)로 올린다.
+    (기존 테스트·호출부가 `_fetch_eum_jiga_rows_ex` 를 1인자 람다로 바꿔 끼우는 경우도 그대로 동작하도록 TypeError 는 그대로 재호출)"""
+    try:
+        return _fetch_eum_jiga_rows_ex(pnu, _with_marker=True)
+    except TypeError:
+        return _fetch_eum_jiga_rows_ex(pnu)
 
 
 def _fetch_eum_jiga_rows(pnu: str):
@@ -5895,7 +5915,7 @@ def _jiga_rows_cached_status(pnu: str):
     hit = _cache_read(key, JIGA_TTL_SEC)
     if hit is not None:
         return (hit.get("rows") or []), False
-    rows, ok = _fetch_eum_jiga_rows_ex(pnu)
+    rows, ok = _fetch_eum_jiga_rows_status(pnu)
     if rows:
         _lc_put("price", pnu, {"rows": rows})
         _cache_write(key, {"rows": rows})
@@ -11635,8 +11655,154 @@ _LOOKUP_SWR_REFRESHING = set()
 _LOOKUP_SWR_DB = os.path.join(DATA_DIR, "lookup_swr.sqlite3")
 
 
+def _swr_addr_canon(q):
+    """[2026.12.31.19] .65 — SWR 키용 필지 주소 정규화(단일 출처).
+    같은 필지를 가리키는 표기 차이를 하나의 키로 만든다.
+      예) '부산 동래구 사직동 98-8' == '부산광역시 동래구 사직동 98-8번지' == '부산광역시 동래구 사직동 98-8 (사직동)'
+          == '부산광역시동래구사직동98-8' == '부산광역시 동래구 사직동 98-08'
+    · 이미 있는 주소 정규화 헬퍼(_normalize_lookup_query → _addr_canon)를 그대로 조합한다(중복 구현 없음):
+      붙여쓴 동·지번·시군구 분리 → 시도 약칭↔정식명 통일 · 부기 괄호 제거 · '번지' 제거 · 공백 제거 · 지번 선행 0 정리.
+    · 시·군·구(지역)를 통째로 생략한 표기(예: '사직동 98-8')는 다른 시도의 같은 이름 동·지번과 구분할 수 없어
+      합치지 않는다(그 표기는 SWR 미스 → 재계산 후 같은 필지 항목을 덮어쓴다).
+    """
+    s = _normalize_lookup_query(str(q or ""))
+    c = _addr_canon(s)
+    if c:
+        return c
+    return re.sub(r"\s+", " ", str(q or "").strip()).lower()
+
+
 def _swr_key(q, lazy):
-    return ("lazy:" if lazy else "full:") + re.sub(r"\s+", " ", str(q or "").strip())
+    """[2026.12.31.19] .65 — SWR 키를 '주소 문자열'이 아니라 '정규화 주소'로 잡는다.
+    같은 필지가 표기마다 다른 SWR 항목(다른 값)으로 갈리지 않게 한 필지 = 한 항목.
+    [2026.12.31.18] .64 이전 키('lazy:<원문>')와는 접두사('lazy:a:')가 달라 섞이지 않는다(구 항목은 읽히지 않음)."""
+    return ("lazy:" if lazy else "full:") + "a:" + _swr_addr_canon(q)
+
+
+# ── [2026.12.31.19] .65 — 같은 필지(PNU)의 SWR 항목은 하나만: 표기가 달라 키가 다르면 옛 항목을 지운다 ────────────
+#   · 색인 값은 ('k', <SWR 키 문자열>) 또는 ('s', <장기캐시 sha1 꼬리>) — 장기캐시에서만 발견한 항목은 원래 키 문자열을
+#     되돌릴 수 없어(sha1) 해시 꼬리로만 가리킨다.
+_SWR_PNU_INDEX = None
+_SWR_PNU_INDEX_LOCK = threading.Lock()
+
+
+def _swr_payload_pnu(payload):
+    """payload 에서 필지 PNU(19자리) — store_pnu 우선, 없으면 place.pnu."""
+    if not isinstance(payload, dict):
+        return ""
+    p = str(payload.get("store_pnu") or "")
+    if not (len(p) == 19 and p.isdigit()):
+        pl = payload.get("place")
+        p = str((pl.get("pnu") if isinstance(pl, dict) else "") or "")
+    return p if (len(p) == 19 and p.isdigit()) else ""
+
+
+def _swr_index_note(idx, key, payload, sha=""):
+    pnu = _swr_payload_pnu(payload)
+    if not pnu:
+        return
+    k = str(key or "")
+    if k.startswith("full:"):
+        slot = ("full:", pnu)
+    elif k.startswith("lazy:"):
+        slot = ("lazy:", pnu)
+    else:
+        return
+    if k:
+        idx.setdefault(slot, set()).add(("k", k))
+    elif sha:
+        idx.setdefault(slot, set()).add(("s", sha))
+
+
+def _swr_pnu_index():
+    """(모드, PNU) → SWR 항목 집합. 처음 한 번만 메모리·로컬 SQLite·장기 캐시를 훑어 복원한다."""
+    global _SWR_PNU_INDEX
+    with _SWR_PNU_INDEX_LOCK:
+        if _SWR_PNU_INDEX is not None:
+            return _SWR_PNU_INDEX
+        idx = {}
+        _SWR_PNU_INDEX = idx
+    try:
+        with _LOOKUP_SWR_LOCK:
+            mem_items = list(_LOOKUP_SWR_MEM.items())
+        for k, ent in mem_items:
+            _swr_index_note(idx, k, (ent or {}).get("payload"))
+    except Exception:
+        pass
+    try:
+        conn = _swr_db()
+        try:
+            rows = conn.execute("SELECT key, payload FROM swr").fetchall()
+        finally:
+            conn.close()
+        for k, pj in rows:
+            try:
+                _swr_index_note(idx, k, json.loads(pj) if pj else None)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    try:
+        for rk in list(_lc_registry().keys()):
+            if not str(rk).startswith(_LC_SWR_PREFIX):
+                continue
+            sha = str(rk)[len(_LC_SWR_PREFIX):]
+            try:
+                rec = _lc_get("swr", sha, count_hit=False)
+            except Exception:
+                rec = None
+            if isinstance(rec, dict):
+                _swr_index_note(idx, "", rec.get("payload"), sha=sha)
+    except Exception:
+        pass
+    return idx
+
+
+def _swr_drop_entry(slot, item):
+    """SWR 항목 하나를 메모리·로컬 SQLite·장기 캐시에서 지운다."""
+    kind, ref = item
+    if kind == "k":
+        k = ref
+        with _LOOKUP_SWR_LOCK:
+            _LOOKUP_SWR_MEM.pop(k, None)
+        try:
+            conn = _swr_db()
+            try:
+                conn.execute("DELETE FROM swr WHERE key = ?", (k,))
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception:
+            pass
+        sha = _lc_swr_key(k)
+    else:
+        sha = ref
+    try:
+        dk = _lc_key("swr", sha)
+        _lc_store_delete_many([dk])
+        _lc_registry().pop(dk, None)
+        _LC_L1.pop(dk, None)
+    except Exception:
+        pass
+
+
+def _swr_purge_same_parcel(pnu, lazy, keep_key):
+    """같은 PNU·같은 모드(lazy/full)의 다른 SWR 항목을 지운다 — 한 필지에 값이 다른 항목 두 개가 남지 않게.
+    [2026.12.31.19] .65 — 구(.64) 형식 키로 남은 같은 필지 항목도 이때 함께 정리된다."""
+    if not pnu:
+        return 0
+    slot = ("lazy:" if lazy else "full:", pnu)
+    idx = _swr_pnu_index()
+    items = [x for x in (idx.get(slot) or set()) if not (x[0] == "k" and x[1] == keep_key)]
+    dropped = 0
+    for it in items:
+        try:
+            _swr_drop_entry(slot, it)
+            dropped += 1
+        except Exception:
+            pass
+        (idx.get(slot) or set()).discard(it)
+    return dropped
 
 
 def _swr_db():
@@ -11777,6 +11943,17 @@ def _swr_put(q, lazy, payload, ctx=None):
         if not lc_res.get("saved"):
             app.logger.info("[lookup_swr] 장기 캐시 저장 skip q=%s lazy=%s reason=%s sb=%s rb=%s",
                             q, lazy, lc_res.get("reason"), lc_res.get("stored_bytes"), lc_res.get("raw_bytes"))
+    except Exception:
+        pass
+    # [2026.12.31.19] .65 — 한 필지 = 한 항목: 같은 PNU 의 옛 표기 항목(다른 키)을 지우고 새 키를 색인에 올린다.
+    try:
+        pnu = _swr_payload_pnu(payload)
+        if pnu:
+            _swr_purge_same_parcel(pnu, lazy, key)
+            slot = ("lazy:" if lazy else "full:", pnu)
+            idx = _swr_pnu_index()
+            idx.setdefault(slot, set()).discard(("s", _lc_swr_key(key)))
+            idx.setdefault(slot, set()).add(("k", key))
     except Exception:
         pass
 
@@ -15514,7 +15691,9 @@ def manager_get_settings():
             return err
         return jsonify(ok=True, settings=_read_office_settings(conn, u))
     finally:
-        conn.close()
+        # [2026.12.31.19] .65 — Supabase 모드에서 _get_listings_db() 는 None 을 돌려준다(연결 객체 없음).
+        #   conn.close() 를 직접 부르면 AttributeError → HTTP 500(미로그인 401 이어야 할 요청이 500). _close_db 로 안전하게 닫는다.
+        _close_db(conn)
 
 
 @app.put("/api/manager/settings")
@@ -16754,6 +16933,46 @@ def _strip_private_contact_row(d):
 _strip_owner_info_row = _strip_private_contact_row
 
 
+def _backup_listing_row(it, owner_uid, now):
+    """[2026.12.31.19] .65 — 백업 JSON 매물 1건 → listings 행(dict). SQLite·Supabase 공용(단일 출처).
+    private_memo 는 암호화해 저장한다(이미 암호문이면 encrypt_text 가 그대로 돌려준다)."""
+    addr = str(it.get("address") or "").strip()
+    title = str(it.get("title") or "").strip() or addr or "복원 매물"
+    return {
+        "owner_user_id": owner_uid,
+        "title": title,
+        "deal_type": str(it.get("deal_type") or "매매").strip(),
+        "prop_type": str(it.get("prop_type") or "상가").strip(),
+        "status": str(it.get("status") or "접수").strip(),
+        "address": addr,
+        "road_address": str(it.get("road_address") or "").strip(),
+        "lat": _clean_coord(it.get("lat")),
+        "lng": _clean_coord(it.get("lng")),
+        "price_man": _clean_int(it.get("price_man")),
+        "rent_man": _clean_int(it.get("rent_man")),
+        "mgmt_fee_man": _clean_float(it.get("mgmt_fee_man")),
+        "area_exclusive_sqm": _clean_float(it.get("area_exclusive_sqm")),
+        "area_supply_sqm": _clean_float(it.get("area_supply_sqm")),
+        "area_land_sqm": _clean_float(it.get("area_land_sqm")),
+        "floor": str(it.get("floor") or "").strip(),
+        "total_floor": str(it.get("total_floor") or "").strip(),
+        "rooms": str(it.get("rooms") or "").strip(),
+        "direction": str(it.get("direction") or "").strip(),
+        "parking": str(it.get("parking") or "").strip(),
+        "approval_date": str(it.get("approval_date") or "").strip(),
+        "features": str(it.get("features") or "").strip(),
+        "private_memo": crypto_store.encrypt_text(str(it.get("private_memo") or "").strip()),
+        "created_at": str(it.get("created_at") or now),
+        "updated_at": str(it.get("updated_at") or now),
+    }
+
+
+def _backup_settings_values(u, s):
+    """[2026.12.31.19] .65 — 백업 JSON 의 사무소 설정 → users 행 값(dict). SQLite·Supabase 공용."""
+    allowed = ("office_name", "broker_name", "reg_no", "office_addr", "office_phone")
+    return {k: str(s.get(k) if k in s else (u[k] or "")).strip() for k in allowed}
+
+
 @app.get("/api/manager/export")
 def manager_export():
     conn = _get_listings_db()
@@ -16761,10 +16980,15 @@ def manager_export():
         u, err = _require_active_user(conn)
         if err:
             return err
-        rows = conn.execute(
-            "SELECT * FROM listings WHERE owner_user_id = ? ORDER BY id ASC",
-            (u["id"],),
-        ).fetchall()
+        if supabase_store.is_enabled():
+            # [2026.12.31.19] .65 — Supabase 모드: conn 이 None 이라 SQLite 조회가 터지던 것(500)을 Supabase 목록으로 대신한다.
+            rows = supabase_store.list_listings(u["id"])
+            rows = sorted(rows, key=lambda r: int(r.get("id") or 0))
+        else:
+            rows = conn.execute(
+                "SELECT * FROM listings WHERE owner_user_id = ? ORDER BY id ASC",
+                (u["id"],),
+            ).fetchall()
         payload = {
             "app": "bibi-map-manager",
             "version": 2,
@@ -16774,7 +16998,7 @@ def manager_export():
         }
         return jsonify(payload)
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 @app.post("/api/manager/import")
@@ -16789,67 +17013,48 @@ def manager_import():
         u, err = _require_active_user(conn)
         if err:
             return err
+        now = _now_iso()
+        if supabase_store.is_enabled():
+            # [2026.12.31.19] .65 — Supabase 모드 경로(연결 객체 None): replace 는 기존 매물 삭제 후 생성,
+            #   설정은 update_user_fields(내부에서 암호화), 매물은 create_listing(내부에서 개인정보 암호화).
+            if replace:
+                for old in supabase_store.list_listings(u["id"]):
+                    try:
+                        supabase_store.delete_listing(old["id"])
+                    except Exception:
+                        pass
+            if isinstance(b.get("settings"), dict):
+                supabase_store.update_user_fields(u["id"], _backup_settings_values(u, b["settings"]))
+            added = 0
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                supabase_store.create_listing(_backup_listing_row(it, u["id"], now))
+                added += 1
+            return jsonify(ok=True, imported=added)
         if replace:
             conn.execute("DELETE FROM listings WHERE owner_user_id = ?", (u["id"],))
         if isinstance(b.get("settings"), dict):
-            s = b["settings"]
-            allowed = ("office_name", "broker_name", "reg_no", "office_addr", "office_phone")
-            vals = {k: str(s.get(k) if k in s else (u[k] or "")).strip() for k in allowed}
-            vals_enc = crypto_store.encrypt_user_payload(vals)
+            vals_enc = crypto_store.encrypt_user_payload(_backup_settings_values(u, b["settings"]))
             conn.execute(
                 "UPDATE users SET office_name=?, broker_name=?, reg_no=?, office_addr=?, office_phone=? WHERE id=?",
                 (vals_enc["office_name"], vals_enc["broker_name"], vals_enc["reg_no"], vals_enc["office_addr"], vals_enc["office_phone"], u["id"]),
             )
-        now = _now_iso()
         added = 0
         for it in items:
             if not isinstance(it, dict):
                 continue
-            addr = str(it.get("address") or "").strip()
-            title = str(it.get("title") or "").strip() or addr or "복원 매물"
+            row = _backup_listing_row(it, u["id"], now)
+            cols = list(row.keys())
             conn.execute(
-                """
-                INSERT INTO listings (
-                    owner_user_id, title, deal_type, prop_type, status, address, road_address,
-                    lat, lng, price_man, rent_man, mgmt_fee_man,
-                    area_exclusive_sqm, area_supply_sqm, area_land_sqm,
-                    floor, total_floor, rooms, direction, parking, approval_date,
-                    features, private_memo, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """,
-                (
-                    u["id"],
-                    title,
-                    str(it.get("deal_type") or "매매").strip(),
-                    str(it.get("prop_type") or "상가").strip(),
-                    str(it.get("status") or "접수").strip(),
-                    addr,
-                    str(it.get("road_address") or "").strip(),
-                    _clean_coord(it.get("lat")),
-                    _clean_coord(it.get("lng")),
-                    _clean_int(it.get("price_man")),
-                    _clean_int(it.get("rent_man")),
-                    _clean_float(it.get("mgmt_fee_man")),
-                    _clean_float(it.get("area_exclusive_sqm")),
-                    _clean_float(it.get("area_supply_sqm")),
-                    _clean_float(it.get("area_land_sqm")),
-                    str(it.get("floor") or "").strip(),
-                    str(it.get("total_floor") or "").strip(),
-                    str(it.get("rooms") or "").strip(),
-                    str(it.get("direction") or "").strip(),
-                    str(it.get("parking") or "").strip(),
-                    str(it.get("approval_date") or "").strip(),
-                    str(it.get("features") or "").strip(),
-                    crypto_store.encrypt_text(str(it.get("private_memo") or "").strip()),
-                    str(it.get("created_at") or now),
-                    str(it.get("updated_at") or now),
-                ),
+                f"INSERT INTO listings ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})",
+                tuple(row[c] for c in cols),
             )
             added += 1
         conn.commit()
         return jsonify(ok=True, imported=added)
     finally:
-        conn.close()
+        _close_db(conn)
 
 
 # [2026.12.27.15] 중개사무소 색인(FTS5 bigram)을 컨테이너 시작 직후 백그라운드로 미리 적재 —
