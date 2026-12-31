@@ -72,6 +72,59 @@
     return commaFixed(n / PY, digits == null ? 1 : digits) + "평";
   }
 
+  /* ── 1-1) [2026.12.31.14] .60 7번 — 면적 단위 표시 단일 출처 ────────────────────
+     · 평 모드 = 평 먼저 / ㎡ 모드 = ㎡ 먼저. 화면·모듈·리포트가 모두 이 함수만 쓴다.
+     · unitIsPyeong(): map.js 의 isPyeongUnit() → appState.unit → localStorage(bibi_area_unit_v1) → 기본 평.
+     · legalArea(m2) 만 ㎡ 고정(법령 원문 인용, 예: 「건축법 시행령」 1,000㎡ 미만). */
+  function unitIsPyeong() {
+    try { if (typeof root.isPyeongUnit === "function") return !!root.isPyeongUnit(); } catch (eU1) {}
+    try { if (root.appState && typeof root.appState.unit === "string") return root.appState.unit !== "sqm"; } catch (eU2) {}
+    try { var uv = root.localStorage && root.localStorage.getItem("bibi_area_unit_v1"); if (uv === "sqm") return false; } catch (eU3) {}
+    return true;
+  }
+  /* 면적 하나만 (선택 단위) — 평 모드: "24.1평" · ㎡ 모드: "80㎡" */
+  function areaOne(m2) {
+    var sq = Number(m2) || 0;
+    if (unitIsPyeong()) return commaFixed(sq / PY, 1) + "평";
+    /* ㎡ 모드: 정수 면적은 그대로, 소수(예: 대지 226.5㎡)는 소수 첫째자리까지 유지(반올림 227㎡ 방지) */
+    return (Math.abs(sq - Math.round(sq)) < 0.05 ? comma(Math.round(sq)) : commaFixed(sq, 1)) + "㎡";
+  }
+  /* 면적 쌍 — 평 모드: "41.1평(136㎡)" · ㎡ 모드: "136㎡(41.1평)" */
+  function areaPair(m2, digits) {
+    var sq = Number(m2) || 0, d = digits == null ? 1 : digits;
+    var pyT = commaFixed(sq / PY, d) + "평", smT = areaOne(sq);
+    return unitIsPyeong() ? (pyT + "(" + smT + ")") : (smT + "(" + pyT + ")");
+  }
+  /* 면적 두 항목 나열 — 평 모드: "246.7평 · 815㎡" · ㎡ 모드: "815㎡ · 246.7평" */
+  function areaPairDot(m2) {
+    var sq = Number(m2) || 0;
+    var pyT = commaFixed(sq / PY, 1) + "평", smT = areaOne(sq);
+    return unitIsPyeong() ? (pyT + " · " + smT) : (smT + " · " + pyT);
+  }
+  /* 라벨 + 면적 — "연면적 246.7평" · "대지 68.5평" (선택 단위 하나만) */
+  function areaLabeled(label, m2) {
+    return (label ? (label + " ") : "") + areaOne(m2);
+  }
+  /* 법령 원문 인용용 — 단위 토글과 무관하게 ㎡ 고정 */
+  function legalArea(m2) { return comma(m2) + "㎡"; }
+
+  /* 한국어 조사 선택 — 받침 유무로 "으로/로", "이/가", "은/는", "을/를" */
+  function hasBatchim(word) {
+    var s = String(word == null ? "" : word).replace(/\s+$/, "");
+    if (!s) return false;
+    var ch = s.charAt(s.length - 1);
+    var code = ch.charCodeAt(0);
+    if (code < 0xac00 || code > 0xd7a3) return false;
+    return ((code - 0xac00) % 28) !== 0;
+  }
+  /* josa("11억 8,416만원", "으로/로") → "로" (받침 없음: 원→ㄴ 받침 있음! → "으로") */
+  function josa(word, pair) {
+    var parts = String(pair || "").split("/");
+    if (parts.length < 2) return parts[0] || "";
+    var withB = parts[0], noB = parts[1];
+    return hasBatchim(word) ? withB : noB;
+  }
+
   /* ── 2) 일조권 사선제한 — 「건축법」 제61조 제1항 (법률 제21880호 · 2026.11.12 시행) ──
      · 10m 이하 부분       : 정북 경계선에서 1.5m 이상
      · 10m 초과 17m 이하   : 5m 이상 (2026.11.12 신설 구간)
@@ -452,6 +505,19 @@
   BS.fmtEokShort = fmtEokShort;
   BS.fmtPyeong = fmtPyeong;
   BS.PY = PY;
+  /* [2026.12.31.14] .60 7번 — 면적 단위·조사 공통 헬퍼 단일 출처 */
+  BS.unitIsPyeong = unitIsPyeong;
+  BS.areaOne = areaOne;
+  BS.areaPair = areaPair;
+  BS.areaPairDot = areaPairDot;
+  BS.areaLabeled = areaLabeled;
+  BS.areaLabel = areaLabeled;
+  BS.legalArea = legalArea;
+  BS.hasBatchim = hasBatchim;
+  BS.josa = josa;
+  /* [2026.12.31.14] .60 9번 — 매각가 / 분양가 라벨 단일 출처 */
+  BS.salePriceLabel = function (isSaleType) { return isSaleType ? "분양가" : "매각가"; };
+  BS.saleBasisLabel = function (isSaleType) { return isSaleType ? "분양가 기준" : "매각가 기준"; };
   BS.escapeHtml = escapeHtml;
   BS.Setback = Setback;
   BS.BuildingLedger = BuildingLedger;

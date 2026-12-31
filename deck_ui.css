@@ -850,7 +850,6 @@ html[data-theme="dark"] .deck-case-cell.picked .deck-case-pick { border-color: r
 .deck-cond-ul { margin: 0; padding-left: 16px; list-style: disc; }
 .deck-cond-ul li { margin: 2px 0; word-break: keep-all; overflow-wrap: anywhere; }
 .deck-cond-ul li + li { margin-top: 3px; }
-.deck-cond-reason { color: var(--ink-muted, #64748b); word-break: keep-all; overflow-wrap: anywhere; }
 html[data-theme="dark"] .deck-cond-toggle { border-color: rgba(251, 191, 36, .5); background: rgba(245, 158, 11, .18); color: #fcd34d; }
 html[data-theme="dark"] .deck-cond-list { border-color: rgba(251, 191, 36, .32); background: rgba(245, 158, 11, .12); color: #e2e8f0; }
 html[data-theme="dark"] .deck-cond-grp-h { color: #fcd34d; }
@@ -1603,3 +1602,41 @@ html[data-theme="dark"] .deck-tip-table th, html[data-theme="dark"] .deck-tip-ta
   .deck-floor-section .floor-line2.has-partial { justify-content: flex-start; }
   .deck-floor-section .floor-line2.has-partial .deck-fs-money { margin-left: auto; }
 }
+
+/* ══ [2026.12.31.14] .60 7·11·12번 — 추천안·대안 비교: 폰 카드 레이아웃 + 숫자/라벨 낱글자 줄바꿈 금지 ══ */
+.deck-nw { white-space: nowrap; }
+.deck-cc-sub { color: #64748b; font-size: 11.5px; font-weight: 700; }
+html[data-theme="dark"] .deck-cc-sub { color: #94a3b8; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .deck-cc-sub { color: #94a3b8; }
+}
+.deck-cases-cards { display: none; }
+.deck-table .deck-nw { white-space: nowrap; }
+@media (max-width: 680px) {
+  .deck-cases-table-wrap { display: none; }
+  .deck-cases-cards { display: flex; flex-direction: column; gap: 8px; }
+  .deck-case-card { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 9px 11px; background: var(--surface, #fff); }
+  .deck-case-card.sel { border-color: rgba(37, 99, 235, .55); background: rgba(37, 99, 235, .06); }
+  .deck-cc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13.5px; margin-bottom: 6px; word-break: keep-all; }
+  .deck-cc-head .deck-cc-name { flex: 1 0 100%; font-weight: 800; font-size: 13px; color: var(--ink, #0f172a); word-break: keep-all; }
+  .deck-cc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 4px 0; font-size: 12.8px; border-top: 1px dashed var(--border, #e2e8f0); line-height: 1.45; }
+  .deck-cc-l { color: var(--ink-muted, #64748b); font-weight: 700; flex: 0 0 auto; white-space: nowrap; }
+  .deck-cc-v { text-align: right; font-weight: 800; min-width: 0; word-break: keep-all; }
+  .deck-cc-v .deck-cc-sub { display: block; font-weight: 700; }
+  html[data-theme="dark"] .deck-case-card { border-color: rgba(148, 163, 184, .3); background: #0f172a; }
+  html[data-theme="dark"] .deck-case-card.sel { background: rgba(37, 99, 235, .2); }
+  html[data-theme="dark"] .deck-cc-row { border-top-color: rgba(148, 163, 184, .22); }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .deck-case-card { border-color: rgba(148, 163, 184, .3); background: #0f172a; }
+  :root:not([data-theme="light"]) .deck-case-card.sel { background: rgba(37, 99, 235, .2); }
+  :root:not([data-theme="light"]) .deck-cc-row { border-top-color: rgba(148, 163, 184, .22); }
+}
+
+/* ══ [2026.12.31.14] .60 1·2·3·4번 — 리모델링 층별개요 참고 라벨 · 실무 권장 상한 경고 배지 ══ */
+.deck-fs-badge-ref { background: rgba(15, 118, 110, .10); color: #0f766e; border-color: rgba(15, 118, 110, .35); }
+.deck-fs-badge-tenant { background: rgba(202, 138, 4, .12); color: #854d0e; border-color: rgba(202, 138, 4, .35); }
+.deck-rm-prac { display: inline-block; margin-left: 4px; font-size: 11.5px; font-weight: 800; color: var(--ink-muted, #64748b); white-space: nowrap; }
+.deck-rm-warn { display: inline-flex; align-items: center; margin: 0; white-space: normal; line-height: 1.4; max-width: 100%; }
+
+/* ══ [2026.12.31.14] .60 8번 — 수익환원 교차검증 반영 후 매각가 근거 라벨 ══ */

@@ -33,8 +33,11 @@
   function clamp(n, a, b) { return Math.max(a, Math.min(b, Number(n) || 0)); }
   function comma(n) { return String(Math.round(Math.abs(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
   /* ══ [2026.12.31.12] .58 8번 — 면적 단위 표시 단일 출처(평 모드 = 평 먼저, ㎡ 모드 = ㎡ 먼저) ══
-     · map.js 의 isPyeongUnit() 이 있으면 그 값을 쓰고, 단독 테스트에서는 localStorage(bibi_area_unit_v1) → 기본 평. */
+     [2026.12.31.14] .60 7번 — 실제 구현은 modules/bibi_shared.js(BibiShared.unitIsPyeong·areaOne·areaPair·areaPairDot) 단일 출처로 이동.
+     모듈 없이 단독 로드되는 단위 테스트용 최소 폴백만 여기 둔다. */
   function unitIsPyeong() {
+    var bs = global.BibiShared;
+    if (bs && typeof bs.unitIsPyeong === "function") return bs.unitIsPyeong();
     try { if (typeof global.isPyeongUnit === "function") return !!global.isPyeongUnit(); } catch (eU1) {}
     try { if (global.appState && typeof global.appState.unit === "string") return global.appState.unit !== "sqm"; } catch (eU2) {}
     try { var uv = global.localStorage && global.localStorage.getItem("bibi_area_unit_v1"); if (uv === "sqm") return false; } catch (eU3) {}
@@ -49,21 +52,37 @@
   }
   /* 면적 쌍 — 평 모드: "41.1평(136㎡)" · ㎡ 모드: "136㎡(41.1평)" */
   function areaPair(m2, digits) {
+    var bs = global.BibiShared;
+    if (bs && typeof bs.areaPair === "function") return bs.areaPair(m2, digits);
     var sq = Number(m2) || 0, d = digits == null ? 1 : digits;
-    var pyT = commaFixed(sq / PY, d) + "평", smT = commaFixed(sq, 0) + "㎡";
+    var pyT = commaFixed(sq / PY, d) + "평", smT = comma(sq) + "㎡";
     return unitIsPyeong() ? (pyT + "(" + smT + ")") : (smT + "(" + pyT + ")");
   }
   /* 면적 두 항목 나열 — 평 모드: "246.7평 · 815㎡" · ㎡ 모드: "815㎡ · 246.7평" */
   function areaPairDot(m2) {
+    var bs = global.BibiShared;
+    if (bs && typeof bs.areaPairDot === "function") return bs.areaPairDot(m2);
     var sq = Number(m2) || 0;
-    var pyT = commaFixed(sq / PY, 1) + "평", smT = commaFixed(sq, 0) + "㎡";
+    var pyT = commaFixed(sq / PY, 1) + "평", smT = comma(sq) + "㎡";
     return unitIsPyeong() ? (pyT + " · " + smT) : (smT + " · " + pyT);
   }
   /* 면적 하나만 (단위 토글 반영) — 평 모드: "24.1평" · ㎡ 모드: "80㎡" */
   function areaOne(m2) {
+    var bs = global.BibiShared;
+    if (bs && typeof bs.areaOne === "function") return bs.areaOne(m2);
     var sq = Number(m2) || 0;
-    return unitIsPyeong() ? (commaFixed(sq / PY, 1) + "평") : (commaFixed(sq, 0) + "㎡");
+    if (unitIsPyeong()) return commaFixed(sq / PY, 1) + "평";
+    return (Math.abs(sq - Math.round(sq)) < 0.05 ? comma(Math.round(sq)) : commaFixed(sq, 1)) + "㎡";
   }
+  /* [2026.12.31.14] .60 7번 — 라벨 + 면적(선택 단위) — "연면적 246.7평" · "대지 68.5평" */
+  function areaLabel(label, m2) { var bs = global.BibiShared; if (bs && typeof bs.areaLabeled === "function") return bs.areaLabeled(label, m2); return (label ? label + " " : "") + areaOne(m2); }
+  /* 법령 원문 인용 전용 — 단위 토글과 무관하게 ㎡ 고정 (「건축법 시행령」 1,000㎡ 미만 등) */
+  function legalArea(m2) { return comma(m2) + "㎡"; }
+  /* [2026.12.31.14] .60 9번 — 매각가 / 분양가 기준 라벨 단일 출처(공통 헬퍼) */
+  function salePriceLabel(isSaleType) { var bs = global.BibiShared; return (bs && bs.salePriceLabel) ? bs.salePriceLabel(isSaleType) : (isSaleType ? "분양가" : "매각가"); }
+  function saleBasisLabel(isSaleType) { var bs = global.BibiShared; return (bs && bs.saleBasisLabel) ? bs.saleBasisLabel(isSaleType) : (isSaleType ? "분양가 기준" : "매각가 기준"); }
+  /* [2026.12.31.14] .60 7번 — 조사(으로/로)는 BibiShared.josa 단일 출처 */
+  function josaWord(word, pair) { var bs = global.BibiShared; return (bs && bs.josa) ? bs.josa(word, pair) : (String(pair || "").split("/")[1] || ""); }
   /* 평당 단가 표기 — 평 모드: "평당 단가 700만원" · ㎡ 모드: "㎡당 단가 212만원" */
   function unitCostText(manPerPyeong) {
     var v = Number(manPerPyeong) || 0;
@@ -524,9 +543,13 @@
         totArea: Number(bld.tot_area || 0), platArea: Number(bld.plat_area || bld.arch_area || 0),
         bcRat: Number(bld.bc_rat || 0), vlRat: Number(bld.vl_rat || 0), ageYears: split.bld_age_years != null ? Number(split.bld_age_years) : null,
         regstrKind: String(bld.regstr_kind || bld.regstrKind || bld.ledgerKind || "").trim(),
-      } : { exists: false, name: "", mainPurps: "", strct: "", approval: "", grndFlr: 0, ugrndFlr: 0, grndFlrCnt: 0, ugrndFlrCnt: 0, floorsAbove: 0, floorsBelow: 0, archArea: 0, totArea: 0, platArea: 0, bcRat: 0, vlRat: 0, ageYears: null, regstrKind: "" },
+        /* [2026.12.31.14] .60 2번 — 건축물대장 부설주차장 대수(노후 건물은 대장상 0대일 수 있음 — 그대로 솔직히 표시) */
+        parkingCnt: Number(bld.parking_cnt != null ? bld.parking_cnt : (bld.parkingCnt != null ? bld.parkingCnt : (bld.total_parking_cnt != null ? bld.total_parking_cnt : 0))) || 0,
+      } : { exists: false, name: "", mainPurps: "", strct: "", approval: "", grndFlr: 0, ugrndFlr: 0, grndFlrCnt: 0, ugrndFlrCnt: 0, floorsAbove: 0, floorsBelow: 0, archArea: 0, totArea: 0, platArea: 0, bcRat: 0, vlRat: 0, ageYears: null, regstrKind: "", parkingCnt: 0 },
       /* [2026.12.31.5] .51 — 4번: 기존 건물 층별 구조(건축물대장 층별현황) — 상가/상가주택 기본 층별 용도 추천에 사용 */
       floorRows: Array.isArray(parcel.floorRows) ? parcel.floorRows : [],
+      /* [2026.12.31.14] .60 1번 — 입점 상호(상가업소 색인) 참고 라벨용 */
+      stores: Array.isArray(parcel.stores) ? parcel.stores : [],
       /* [2026.12.30.2] 37번 — 구분상가(집합건축물 전유부) 판별용 */
       collective: (function () {
         var ep = parcel.exclusiveParts;
@@ -996,13 +1019,14 @@
     var footprint = round1(rebuildPlate(D, floors, base).floorAreaM2);
     /* [2026.12.30.7] .42 — 10번: 지하1층 상가·근생은 상업·준주거(또는 근생 허용) + 지하주차장이 아닐 때만 추천
        지하 2층 이상은 「건축법 시행령」 제35조(피난·특별피난계단)로 기본 추천 제외(지하1층만) */
-    var b1Allowed = basementShopAllowed(D);
+    /* [2026.12.31.14] .60 10번 — 지하1층 상가·근생 허용 = 지역 허용 + 유형 허용(상가·상가주택·오피스텔만, 다가구·다세대 제외) */
+    var b1Allowed = basementShopPolicy(D, base);
     /* [2026.12.30.10] .45 — 8번: 지하1층 상가·근생(별도 키 b1Facility)은 parkingPlan 안에서 반영되므로 여기서는 결과만 읽는다 */
     var pp = parkingPlan(D, base, inputs);
     /* [2026.12.31.11] .57 — 부분 필로티(앞쪽 1층 상가 + 뒤쪽 필로티 주차장): 살아난 1층 상가 면적·임대 수익을 사업성에 반영 */
     var partial = (pp.partialPilotis && pp.partialPilotis.applies) ? pp.partialPilotis : null;
-    /* [2026.12.31.5] .51 — 9번: 다가구주택은 지하1층 상가·근생 미적용(상가 복합은 상가/상가주택에서만) */
-    var b1Requested = !!inputs.basementShop && b1Allowed.ok && pp.mode !== "underground" && ["shophouse", "officetel"].indexOf(String(base.useKey || "")) >= 0;
+    /* ══ [2026.12.31.14] .60 10번 — 지하1층 상가·근생 표시 단일 조건 ══ */
+    var b1Requested = basementShopActive(inputs, D, base, pp);
     var pp0 = pp, b1Probe = null;
     var gfa = pp.gfaM2;
     footprint = pp.footprintM2;
@@ -1157,7 +1181,7 @@
     var strct = String((D.bld && D.bld.strct) || "");
     var strctCat = /철골/.test(strct) ? "철골조" : (/철근|RC|SRC|콘크리트/.test(strct) ? "철근콘크리트조" : (/벽돌|조적/.test(strct) ? "벽돌·조적조" : (/목/.test(strct) ? "목조" : "구조 미확인")));
     var basisDemolition = bldEx
-      ? "기존 연면적 " + comma(D.bld.totArea) + "㎡ × 구조별 참고 단가 " + demoUnit + "만원/㎡ (" + strctCat + " · RC 12 / 철골 15 / 벽돌 9 / 목조 6만원/㎡)"
+      ? areaLabel("기존 연면적", D.bld.totArea) + " × 구조별 참고 단가 " + (unitIsPyeong() ? (commaFixed(demoUnit * PY, 1) + "만원/평") : (demoUnit + "만원/㎡")) + " (" + strctCat + " · RC 12 / 철골 15 / 벽돌 9 / 목조 6만원/㎡ 기준)"
       : "기존 건물 없음(나대지) — 철거비 없음";
     var unitPy = gfaPy > 0 ? Math.round(construction / gfaPy) : 0;
     var refLow = Number(D.costUnitPyLow || 0) || Math.round(unitPy * 0.85);
@@ -1240,6 +1264,8 @@
       totalProjectCostMan: total, saleValueMan: sale, monthlyRentMan: monthly, depositMan: deposit, annualRentMan: annual,
       /* [2026.12.31.6] .52 15번 — 매각가 엔진(SaleValueEstimator) 결과를 ? 툴팁·검증용으로 노출 */
       saleMethod: _saleEst.method, saleMethodLabel: _saleEst.methodLabel, saleTooltipLines: _saleEst.lines,
+      saleCostValueMan: Number(_saleEst.costValueMan) || 0, saleCrossChecked: !!_saleEst.crossChecked, saleIncomeWeightPct: Number(_saleEst.incomeWeightPct) || 0,
+      saleCapRateFrom: _saleEst.capRateFrom || "", saleCapRateSource: _saleEst.capRateSource || "",
       saleUnitManPy: Number(_saleEst.unitManPy) || 0, saleSampleN: Number(_saleEst.sampleN) || 0,
       saleIncomeValueMan: Number(_saleEst.incomeValueMan) || 0, saleCapRatePct: Number(_saleEst.capRatePct) || 0,
       saleNoiMan: Number(_saleEst.noiMan) || 0, saleLandEstMan: Number(_saleEst.landEstMan) || 0,
@@ -1294,30 +1320,70 @@
     if (/아파트|연립|다세대|단독|다가구|주택/.test(pk) || /아파트|연립|다세대|단독|다가구/.test(purps)) return "주택";
     return "상가";
   }
+  /* ══ [2026.12.31.14] .60 1번 — 건축물대장 층별개요(지하 포함) 프로그램 단일 출처 ══
+     RemodelModel.existingProgram(D) — 지상·지하 층별 mainPurps · etcPurps · 면적 · 입점 상호 */
+  function remodelProgram(D) {
+    D = D || {};
+    if (global.RemodelModel && typeof global.RemodelModel.existingProgram === "function") {
+      return global.RemodelModel.existingProgram(D, D.stores || []);
+    }
+    return { ground: [], under: [], hasRows: false, groundUses: [], underUses: {} };
+  }
   function remodelFloorUseFor(D, floorIndex) {
+    var prog = remodelProgram(D);
+    var pg = prog.ground && prog.ground[floorIndex];
+    if (pg && pg.use && FLOOR_USE_SPECS[pg.use]) return pg.use;
     var pk = String((D && D.propKind) || "");
     var purps = String((D && D.bld && D.bld.mainPurps) || "");
     var shophouse = /상가주택/.test(pk) || (/근린생활|상가/.test(purps) && /주택|아파트/.test(purps));
     if (shophouse) return floorIndex === 0 ? "상가" : "주택";
     return remodelFloorUse(D);
   }
+  /* 지하층 대장 용도(기본 상가·근생) — 대장에 지하층이 있으면 그 용도, 없으면 상가 */
+  function remodelUnderUseFor(D, basementNo) {
+    var prog = remodelProgram(D);
+    var pu = prog.under && prog.under[(basementNo || 1) - 1];
+    if (pu && pu.use && FLOOR_USE_SPECS[pu.use] && pu.use !== "필로티") return pu.use;
+    return "상가";
+  }
+  /* ══ [2026.12.31.14] .60 3번 — 건물 연수(년) — 건축물대장 경과연수(ageYears) 우선, 없으면 사용승인일 기준 ══ */
+  function remodelAgeYears(D) {
+    var b = (D && D.bld) || {};
+    if (b.ageYears != null && isFinite(Number(b.ageYears)) && Number(b.ageYears) > 0) return Math.floor(Number(b.ageYears));
+    var ap = String(b.approval || "").replace(/\D/g, "");
+    if (ap.length >= 4) {
+      var y = Number(ap.slice(0, 4));
+      var nowY = new Date().getFullYear();
+      if (y > 1900 && nowY >= y) return nowY - y;
+    }
+    return null;
+  }
+  var REMODEL_OLD_AGE_YEARS = 30;   /* 노후 건물 기준 — 이 나이 이상이면 수직증축 실무 상한 +1층 */
+  var REMODEL_OLD_PRACTICAL_ADD = 1;
   /* 수직증축 한도 — 공동주택: 「주택법 시행령」 제13조(14층 이하 2개층 · 15층 이상 3개층 · 신축 당시 구조도 보유)
-     일반건물·상가·단독·다가구·오피스텔: 「건축법」 잔여 건폐율·용적률·높이·정북 일조권 사선제한(제61조 제1항) 안에서 산출 */
+     일반건물·상가·단독·다가구·오피스텔: 「건축법」 잔여 건폐율·용적률·높이·정북 일조권 사선제한(제61조 제1항) 안에서 산출
+     [2026.12.31.14] .60 3번 — 30년 이상 노후 건물은 실무 상한 practicalMaxAdd = +1층(구조안전·추가 주차·피난·방화 한계) */
   function remodelLegalLimit(D) {
     D = D || {};
     var b = D.bld || {};
     var exists = !!(b.exists && Number(b.totArea) > 0);
     var floors = remodelExistingFloors(D);
     var common = isCommonHousingKind(D);
+    var ageYears = remodelAgeYears(D);
+    var oldBuilding = ageYears != null && ageYears >= REMODEL_OLD_AGE_YEARS;
     var out = {
-      common: common, existingFloors: floors, maxAdd: 0, limits: [], basis: [], shortBasis: "",
-      structureDrawingRequired: common, canExtend: false, existingHeightM: 0,
+      common: common, existingFloors: floors, maxAdd: 0, practicalMaxAdd: 0, oldBuilding: oldBuilding, ageYears: ageYears, practicalReason: "",
+      limits: [], basis: [], shortBasis: "", structureDrawingRequired: common, canExtend: false, existingHeightM: 0,
       law: common ? REMODEL_LAW.housing : REMODEL_LAW.building,
     };
     if (!exists) {
       out.basis.push("기존 건물 없음 — 수직증축 대상 아님(철거·신축 검토).");
       out.shortBasis = "기존 건물 없음 — 수직증축 불가";
       return out;
+    }
+    if (oldBuilding) {
+      out.practicalReason = "30년 이상 노후 건물(" + (ageYears != null ? "경과 " + ageYears + "년" : "") + ") — 구조안전·추가 주차·피난·방화 실무 한계로 권장 상한 +" + REMODEL_OLD_PRACTICAL_ADD + "층";
+      out.basis.push(out.practicalReason);
     }
     if (common) {
       var lim = floors >= 15 ? 3 : 2;
@@ -1326,7 +1392,8 @@
         text: "기존 " + floors + "층(" + (floors >= 15 ? "15층 이상" : "14층 이하") + ") → 수직증축 최대 " + lim + "개층" });
       out.basis.push("「주택법 시행령」 제13조 제1항(시행 2026. 11. 24., 대통령령 제36860호) — 기존 건축물 " + floors + "층(" + (floors >= 15 ? "15층 이상" : "14층 이하") + ")은 수직증축 최대 " + lim + "개층");
       out.basis.push("같은 조 제2항 — 수직증축형 리모델링은 신축 당시 구조도를 보유해야 합니다.");
-      out.shortBasis = "「주택법 시행령」 제13조 제1항 — 기존 " + floors + "층(" + (floors >= 15 ? "15층 이상" : "14층 이하") + ") → 최대 " + lim + "개층";
+      out.practicalMaxAdd = oldBuilding ? Math.min(lim, REMODEL_OLD_PRACTICAL_ADD) : lim;
+      out.shortBasis = "「주택법 시행령」 제13조 제1항 — 기존 " + floors + "층(" + (floors >= 15 ? "15층 이상" : "14층 이하") + ") → 최대 " + lim + "개층" + (oldBuilding ? " · 실무 권장 +" + out.practicalMaxAdd + "층" : "");
       return out;
     }
     /* 비주택 — 건축법 한도.
@@ -1342,7 +1409,7 @@
     var residualFarM2 = Math.max(0, land * far / 100 - Number(b.totArea || 0));
     var byFar = Math.floor(residualFarM2 / floorArea + 1e-6);
     out.limits.push({ key: "far", floors: byFar, label: "용적률 잔여",
-      text: "잔여 용적률 " + round1(residualFarM2) + "㎡ ÷ 층당 " + round1(floorArea) + "㎡ = " + byFar + "개층 (기존 용적률 " + round1(existingFarPct) + "% / 상한 " + far + "%)" });
+      text: "잔여 용적률 " + areaOne(residualFarM2) + " ÷ 층당 바닥 " + areaOne(floorArea) + " = " + byFar + "개층 (기존 용적률 " + round1(existingFarPct) + "% / 상한 " + far + "%)" });
     var byBcr = existingBcrPct > bcr + 0.01 ? 0 : 99;
     if (byBcr === 0) out.limits.push({ key: "bcr", floors: 0, label: "건폐율", text: "기존 건폐율 " + round1(existingBcrPct) + "% > 상한 " + bcr + "% — 증축 불가" });
     var useU = remodelFloorUse(D);
@@ -1369,9 +1436,10 @@
     if (!isFinite(mx)) mx = 0;
     mx = Math.min(mx, 10);
     out.maxAdd = mx; out.canExtend = mx > 0;
+    out.practicalMaxAdd = mx > 0 ? (oldBuilding ? Math.min(mx, REMODEL_OLD_PRACTICAL_ADD) : mx) : 0;
     out.basis.push("「건축법」 적용 — 용도지역 잔여 건폐율·용적률(" + bcr + "% / " + far + "%)" + (Number(D.maxHeightM || 0) > 0 ? "·높이(" + D.maxHeightM + "m)" : "") + (zoneAppliesSetback(D.zone) ? "·정북 일조권 사선제한(「건축법」 제61조 제1항(법률 제21880호 · 2026.11.12 시행))" : "") + " 안에서 최대 " + mx + "개층");
     out.basis.push("구조안전진단 통과 및 관할 구청 건축심의·허가가 필요합니다.");
-    out.shortBasis = "「건축법」 한도(잔여 용적률·높이·일조권) — 최대 " + mx + "개층";
+    out.shortBasis = "「건축법」 한도(잔여 용적률·높이·일조권) — 최대 " + mx + "개층" + (oldBuilding ? " · 실무 권장 +" + out.practicalMaxAdd + "층" : "");
     return out;
   }
   function remodelDefaults(D, opts) {
@@ -1385,13 +1453,28 @@
     var extUnit = (D.costMidMan > 0 && D.gfaPyeong > 0) ? Math.round(D.costMidMan / D.gfaPyeong) : Math.round(((Number(D.costUnitPyLow || 0) + Number(D.costUnitPyHigh || 0)) / 2) || 650);
     /* [2026.12.31.13] .59 9번 — 보증금(현재)도 신축과 같은 주변 임대시세 평당 보증금으로 자동 초기값 */
     var depBefore = (D.rentYield && D.rentYield.available && Number(D.rentYield.unitDepositManPy) > 0) ? Math.round(Number(D.rentYield.unitDepositManPy) * areaPyeong) : 0;
+    /* ══ [2026.12.31.14] .60 1번 — 건축물대장 층별개요(지하 포함)에서 실제 용도·면적을 읽어 각 층 프로그램 자동 세팅 ══
+       지상 층: floorUses[0..] · 지하 층: underUses["b1"..] — 대장에 없는 층은 비워 두고 remodelUseAt 이 기본값으로 채운다. */
+    var _prog = remodelProgram(D);
+    var groundUses = [], underUses = {};
+    if (_prog.hasRows) {
+      var _gf = Math.max(remodelExistingFloors(D), _prog.ground.length);
+      for (var _gi = 0; _gi < _gf; _gi++) {
+        var pu = _prog.ground[_gi];
+        groundUses.push((pu && pu.use && FLOOR_USE_SPECS[pu.use]) ? pu.use : remodelFloorUseFor(D, _gi));
+      }
+      (_prog.under || []).forEach(function (u) {
+        var uu = (u && u.use && FLOOR_USE_SPECS[u.use] && u.use !== "필로티") ? u.use : "상가";
+        underUses["b" + u.floor] = uu;
+      });
+    }
     return {
       areaPyeong: areaPyeong, costPerPyeong: costPerPy, repairMan: repair,
       addFloors: 0, addCostPerPyeong: extUnit, structureDrawing: false,
       valueUpliftPct: 12, rentBeforeMan: rentBefore, depositBeforeMan: depBefore, rentUpliftPct: 15,
       months: 4, loanRatio: pol.remodel.loanRatio, loanRate: pol.remodel.loanRate,
       refiRate: pol.remodel.refiRate, refiLtv: pol.remodel.refiLtv,
-      floorUses: null, floorFacilities: null,
+      floorUses: groundUses.length ? groundUses : null, underUses: Object.keys(underUses).length ? underUses : null, floorFacilities: null,
       setbackOn: true, _touched: {}, _loanBase: pol.baseRate, _loanLiveBase: pol.liveBase,
     };
   }
@@ -1451,7 +1534,17 @@
     var valueUplift = Math.round(est * upliftPct / 100);
     var estPerPy = areaPy > 0 ? est / areaPy : 0;
     var addedValue = Math.round(estPerPy * addAreaPy);
-    var valueAfter = est + valueUplift + addedValue;
+    var valueAfterBase = est + valueUplift + addedValue;
+    /* ══ [2026.12.31.14] .60 8번 — 리모델링 후 가치도 신축과 같은 SaleValueEstimator 교차검증(시세 기반 가치 + 수익환원법) ══
+       · 시세 기반 가치 = 추정시세 × (1 + 가치 상승률) + 증축 가치
+       · 수익환원법 = NOI(리모델링 후 연 월세 × 80%) ÷ 시장 환원율(SaleValueEstimator.capRateFor)
+       · 최종 리모델링 후 가치 = 교차검증 가중평균(SaleValueEstimator.crossCheck — 신축·임대형과 같은 함수) */
+    var _rmSve = global.SaleValueEstimator || null;
+    var _rmCapInfo = (_rmSve && _rmSve.capRateFor) ? _rmSve.capRateFor(D) : { capRatePct: 4.5, from: "참고 환원율 4.5%", source: "reference" };
+    var _rmNoi = Math.round(rentAfter * 12 * (1 - ((_rmSve && _rmSve.OPEX_RATIO != null) ? _rmSve.OPEX_RATIO : 0.2)));
+    var _rmIncome = (_rmSve && _rmSve.incomeValue) ? _rmSve.incomeValue(_rmNoi, _rmCapInfo.capRatePct) : 0;
+    var _rmCross = (_rmSve && _rmSve.crossCheck) ? _rmSve.crossCheck(valueAfterBase, _rmIncome) : { valueMan: valueAfterBase, costMan: valueAfterBase, incomeMan: _rmIncome, incomeApplied: false, incomeWeight: 0.5 };
+    var valueAfter = _rmCross.valueMan;
     /* ══ [2026.12.31.13] .59 2번(확장) — 리모델링도 준공 후 대환: 공사비 대출 → 장기 주담대, 월 이자·월 순수익(신축과 같은 LoanDefaults.refinance) ══ */
     var refiRate = Math.max(0, num(inputs.refiRate, _rpol.remodel.refiRate));
     var refiLtv = clamp(num(inputs.refiLtv, _rpol.remodel.refiLtv), 0, 100);
@@ -1467,6 +1560,8 @@
       areaPyeong: areaPy, costPerPyeong: costPerPy, repairMan: repair, extensionMan: extension, addFloors: addFloors, addAreaPyeong: addAreaPy,
       addCostPerPyeong: addUnit, areaAfterPyeong: round1(groundAreaPy + addAreaPy + underAreaPy), existingFloors: existingFloors,
       basementFloors: basementFloors, groundFloors: existingFloors + addFloors,
+      /* [2026.12.31.14] .60 5번 — 공사기간 · 단계 분리(LoanDefaults.constructionStages 단일 출처) */
+      months: months, stages: loanDefaults().constructionStages(months),
       gfaM2: round1((groundAreaPy + addAreaPy) * PY), basementAreaM2: round1(underAreaPy * PY),
       floorAreaPyeong: round1(floorAreaPy), legal: legal, structureDrawing: !!inputs.structureDrawing,
       structureDrawingRequired: legal.structureDrawingRequired,
@@ -1475,6 +1570,9 @@
       interestMan: interest, vacancyLossMan: vacancyLoss,
       totalInvestMan: totalInvest, totalCostMan: totalCost, estMan: est, valueUpliftPct: upliftPct,
       valueUpliftMan: valueUplift, addedValueMan: addedValue, valueAfterMan: valueAfter,
+      /* [2026.12.31.14] .60 8번 — 리모델링 후 가치 수익환원법 교차검증 값 */
+      valueCostMan: _rmCross.costMan, valueIncomeMan: _rmCross.incomeMan || 0, valueIncomeApplied: !!_rmCross.incomeApplied, valueIncomeWeightPct: Math.round((_rmCross.incomeWeight || 0) * 100),
+      valueNoiMan: _rmNoi, valueCapRatePct: Number(_rmCapInfo.capRatePct) || 0, valueCapFrom: _rmCapInfo.from || "",
       rentBeforeMan: rentBefore, rentAfterMan: rentAfter, rentAfterExistingMan: rentAfterExisting, addedRentMan: addedRent,
       rentUpliftPct: rentUpliftPct,
       /* [2026.12.31.13] .59 9번 — 리모델링 후 보증금(신축과 같은 `보증금 / 월세` 병기용) */
@@ -1496,7 +1594,7 @@
       var key = typeof idx === "string" ? idx : ("b" + Math.abs(idx));
       var uu = inputs && inputs.underUses && inputs.underUses[key];
       if (uu && FLOOR_USE_SPECS[uu]) return uu;
-      return "상가";
+      return remodelUnderUseFor(D, Number(String(key).replace(/\D/g, "")) || 1);
     }
     if (inputs && Array.isArray(inputs.floorUses) && inputs.floorUses[idx] && FLOOR_USE_SPECS[inputs.floorUses[idx]]) return inputs.floorUses[idx];
     return remodelFloorUseFor(D, idx);
@@ -1531,6 +1629,9 @@
     for (var bi = 0; bi < basementFloors; bi++) underAreas.push(round1(_LA.under && _LA.under[bi] > 0 ? _LA.under[bi] : fallbackM2));
     var addAreaM2 = round1(groundAreas[existingFloors - 1] || fallbackM2);
     var floorAreaM2 = addAreaM2;
+    /* [2026.12.31.14] .60 1번 — 건축물대장 층별개요(지하 포함) 실제 용도·기타용도·면적·입점 상호
+       [2026.12.31.14] .60 2번 — 노후 건물 주차는 대장상 기존 대수(0대)를 솔직히 표시 + 증축 추가 필요/여유 공간 */
+    var _progFp = remodelProgram(D || {});
     var rows = [], uses = [], heights = [], z = 0, i;
     var applySetback = !!(inputs.setbackOn !== false && zoneAppliesSetback(D.zone));
     for (i = 0; i < existingFloors; i++) {
@@ -1539,9 +1640,12 @@
       var hI = i === 0 ? spI.firstH : spI.typicalH;
       var z0I = z; z += hI;
       var areaI = groundAreas[i];
+      var pgI = _progFp.ground[i] || null;
       rows.push({ index: i, label: (i + 1) + "층", use: useI, floorHeightM: hI, areaM2: areaI,
         exclM2: round1(areaI * spI.excl), setbackM: 0, z0: round2(z0I), z1: round2(z),
-        isUnderground: false, added: false, rentMan: 0, depositMan: 0, saleMan: 0, annualMan: 0 });
+        isUnderground: false, added: false, rentMan: 0, depositMan: 0, saleMan: 0, annualMan: 0,
+        ledgerMainPurps: pgI ? pgI.mainPurps : "", ledgerEtcPurps: pgI ? pgI.etcPurps : "", ledgerUse: pgI ? pgI.use : "",
+        ledgerAreaM2: pgI ? pgI.areaM2 : 0, tenants: pgI ? (pgI.tenants || []).slice() : [] });
       uses.push(useI); heights.push(hI);
     }
     for (i = 0; i < addFloors; i++) {
@@ -1557,20 +1661,24 @@
       }
       rows.push({ index: idx, label: (idx + 1) + "층", use: useAdd, floorHeightM: hA, areaM2: addAreaM2,
         exclM2: round1(addAreaM2 * spA.excl), setbackM: setbackA, z0: round2(z0A), z1: round2(z),
-        isUnderground: false, added: true, rentMan: 0, depositMan: 0, saleMan: 0, annualMan: 0 });
+        isUnderground: false, added: true, rentMan: 0, depositMan: 0, saleMan: 0, annualMan: 0,
+        ledgerMainPurps: "", ledgerEtcPurps: "", ledgerUse: "", ledgerAreaM2: 0, tenants: [] });
       uses.push(useAdd); heights.push(hA);
     }
-    /* 지하층(지면선 아래) — 대장 지하층수를 그대로 반영, 용도 선택(기본 상가·근생) */
+    /* 지하층(지면선 아래) — 대장 지하층수를 그대로 반영, 용도 선택(대장 용도 → 없으면 상가·근생) */
     for (var ubi = 1; ubi <= basementFloors; ubi++) {
       var useU = remodelUseAt(D, inputs, "b" + ubi);
       var spU = FLOOR_USE_SPECS[useU] || FLOOR_USE_SPECS["상가"];
       var hU = 3.4;
       var z1U = -((ubi - 1) * hU); var z0U = z1U - hU;
       var areaU = underAreas[ubi - 1];
+      var puU = (_progFp.under || [])[ubi - 1] || null;
       rows.push({ index: -ubi, label: "지하" + ubi + "층", use: useU, floorHeightM: hU, areaM2: areaU,
         exclM2: round1(areaU * (spU.excl || 0)), setbackM: 0, z0: round2(z0U), z1: round2(z1U),
         isUnderground: true, basement: true, basementNo: ubi, added: false,
-        rentMan: 0, depositMan: 0, saleMan: 0, annualMan: 0 });
+        rentMan: 0, depositMan: 0, saleMan: 0, annualMan: 0,
+        ledgerMainPurps: puU ? puU.mainPurps : "", ledgerEtcPurps: puU ? puU.etcPurps : "", ledgerUse: puU ? puU.use : "",
+        ledgerAreaM2: puU ? puU.areaM2 : 0, tenants: puU ? (puU.tenants || []).slice() : [] });
     }
     var rentTotal = Math.max(0, Number(r.rentAfterMan) || 0);
     /* [2026.12.29.9] 32번 — 리모델링 층별 월세(후)도 직방 실호가(floorRent) · 실무 가중치로 배분
@@ -1602,16 +1710,36 @@
     /* [2026.12.30.7] .42 — 13번: 층별 용도·세부 시설 변경 → 주차 대수 재계산 */
     var facRm = sanitizeFacilities(D, inputs.floorFacilities) || [];
     var parkRm = estimateParkingMixed(uses, floorAreaM2, totalFloors, facRm, null, parkingOrdinanceFor(D));
+    /* ══ [2026.12.31.14] .60 2번 — 노후 건물 주차 정직 표시: 대장 기존 주차를 임의로 채우지 않는다 ══
+       · 기존 주차 = 건축물대장 부설주차장 대수(D.bld.parkingCnt) — 40년 된 건물은 0대가 실제
+       · 추가로 필요한 주차 = 법정 주차(증축 후 전체 기준) − 기존 주차 (최소 0)
+       · 현장 여유 공간 = 건축면적을 뺀 나지(옥외)에 실제로 들어가는 주차칸 수(outdoorStallCapacity 단일 출처) */
+    var existingParkCnt = Math.max(0, Math.round(Number(D && D.bld && D.bld.parkingCnt) || 0));
+    var legalParkCnt = Number(parkRm.count) || 0;
+    var addParkNeed = Math.max(0, legalParkCnt - existingParkCnt);
+    var siteFreeStalls = 0, siteFreeM2 = 0;
+    try {
+      /* 현장 여유 공간 — 신축 주차와 같은 공통 판정(parkingFeasibility · SitePlacementPlanner)의 옥외 실제 배치 용량 */
+      var _feasRm = parkingFeasibility(D || {}, Math.max(1, addParkNeed));
+      siteFreeStalls = Number(_feasRm && _feasRm.outdoor && _feasRm.outdoor.geomCapacity) || 0;
+      siteFreeM2 = Number(_feasRm && _feasRm.freeArea) || 0;
+    } catch (eFree) { siteFreeStalls = 0; siteFreeM2 = 0; }
+    var siteFreeShort = Math.max(0, addParkNeed - siteFreeStalls);
+    var useBasisTxt = _progFp.hasRows
+      ? ("건축물대장 층별개요 기준 — 지상 " + (existingFloors) + "층" + (basementFloors > 0 ? " · 지하 " + basementFloors + "층" : "") + " (용도·기타용도·면적 자동 세팅)")
+      : "건축물대장 층별개요 없음 — 기본 용도로 세팅";
     return {
       floors: totalFloors, existingFloors: existingFloors, addFloors: addFloors,
       basementFloors: basementFloors, groundFloors: totalFloors,
       uses: uses, heights: heights, rows: rows,
       floorFacilities: facRm, parking: parkRm, parkingMode: "none", parkingModeLabel: "",
+      /* [2026.12.31.14] .60 2번 — 기존 주차(대장) · 추가 필요 · 현장 여유 공간 */
+      existingParkCnt: existingParkCnt, legalParkCnt: legalParkCnt, addParkNeed: addParkNeed, siteFreeStalls: siteFreeStalls, siteFreeShort: siteFreeShort, siteFreeM2: siteFreeM2,
       gfaM2: totAreaExact, floorAreaM2: floorAreaM2, totalAreaM2: totAreaAll,
       totalExclM2: round1(totExclGround), totalUnderExclM2: round1(totExclUnder), totalExclAllM2: round1(totExclGround + totExclUnder),
       basementAreaM2: round1(underAreaSum), totalHeightM: round1(z),
       monthlyTotalMan: rentTotal, depositTotalMan: depositTotalR, saleTotalMan: 0, annualTotalMan: rentTotal * 12,
-      useBasis: "", useSource: "remodel", isShophouse: false, remodel: true,
+      useBasis: useBasisTxt, useSource: "remodel", isShophouse: false, remodel: true,
       applySetback: applySetback,
       /* [2026.12.29.9] 32번 — 층별 월세(후) 배분 근거 */
       rentBasis: frPlanR.basis || "", rentMode: frPlanR.mode || "", rentGroups: frPlanR.groups || [],
@@ -1927,6 +2055,9 @@
       expenseMan: expenseMan, expenseAuto: !!inputs.expenseAuto, expenseDetail: inputs.expenseDetail || null,
       taxApplied: !!txPop, acqApplied: !!acqPop, acqPopup: txPop ? acqPop : acqPop, taxPopup: txPop,
       gainMan: gainMan, transferTaxMan: taxMan, transferTaxDetail: tax, brokerFeeMan: feeMan,
+      /* [2026.12.31.14] .60 6번 — 중개보수 계산 내역(산식·요율·VAT) 노출 */
+      brokerFeeDetail: { ok: !!fee.ok, rate: fee.rate, capMan: fee.capMan || 0, capApplied: !!fee.capApplied, propKind: brokerPropOf(D.propKind),
+        rawMan: Math.round((fee.rawFeeWon || 0) / 10000), vatMan: Math.round((fee.vatWon || 0) / 10000), totalMan: feeMan },
       loanBalanceMan: loanBal, otherCostMan: other, totalDeductionMan: taxMan + feeMan + loanBal + other,
       netCashMan: netCash, takeHomePct: sale > 0 ? round1(netCash / sale * 100) : null,
       burdenPct: sale > 0 ? round1((taxMan + feeMan + other) / sale * 100) : null,
@@ -1975,7 +2106,7 @@
       {
         key: "rebuild", go: "rebuild", title: "③ 철거·신축", icon: "🏗️", cls: "c3",
         headline: rebuild.profitMan != null ? fmtMan(rebuild.profitMan) : fmtMan(rebuild.totalProjectCostMan), unit: "원", bigCls: "gold",
-        sub: rebuild.name + " " + rebuild.floors + "층 · 연면적 " + comma(rebuild.gfaM2) + "㎡ — 총사업비 " + fmtMan(rebuild.totalProjectCostMan) + "원",
+        sub: rebuild.name + " " + rebuild.floors + "층 · " + areaLabel("연면적", rebuild.gfaM2) + " — 총사업비 " + fmtMan(rebuild.totalProjectCostMan) + "원",
         rows: [
           ["총사업비", fmtMan(rebuild.totalProjectCostMan) + "원"],
           ["예상 매각가", rebuild.saleValueMan > 0 ? fmtMan(rebuild.saleValueMan) + "원" : "표본 부족"],
@@ -2035,6 +2166,14 @@
   };
   /* [2026.12.30.5] .40 — 층별 용도 드롭다운에서 필로티 제거. 필로티는 [주차 배치 → 1층 필로티] 선택 시에만 1층에 자동 연동된다 */
   var FLOOR_USE_CHOICES = ["상가", "주택", "오피스텔"];
+  /* ══ [2026.12.31.14] .60 2번 — 층별 용도 색상 단일 출처 ══
+     기존에는 initFloorViewer 안에만 `fcolor` 가 있어서 3D 조감도(startThree)의 리모델링 분기에서
+     `fcolor is not defined` 예외가 나 슬래브(1~4층 벽체)가 통째로 만들어지지 않았고 옥상 파라펫만 떴다.
+     → 모듈 스코프로 올려 조감도·단면도가 같은 함수를 쓴다. */
+  function floorUseColor(use) {
+    var sp = FLOOR_USE_SPECS[use] || FLOOR_USE_SPECS["주택"];
+    return sp.color;
+  }
   /* [2026.12.30.4] .39 — 상가 층 세부 시설 선택 → 주차장법 시행령 별표 1(시행 2026. 8. 28.) 부설주차장 기준 자동 재계산
      · 제1·2종 근린생활시설·숙박: 시설면적 200㎡당 1대 (별표 1 제3호)
      · 의료시설·판매시설·업무시설(오피스텔 제외): 150㎡당 1대 (별표 1 제2호)
@@ -2339,7 +2478,7 @@
     var count = rawRounded < 1 ? 0 : Math.floor(rawRounded + 0.5 + 1e-9 + Math.abs(rawRounded) * 1e-12);
     var rateTxt = String(rate);
     var label = (rule.label || "다가구·공동주택·오피스텔") + " — 세대당 기준";
-    var basisTxt = "총 " + hh.total + "세대(" + hh.typeName + " 전용 " + hh.exclM2 + "㎡ · 층당 " + hh.perFloor + "세대 × " + hh.usedFloors + "개층) × "
+    var basisTxt = "총 " + hh.total + "세대(" + hh.typeName + " " + areaLabel("전용", hh.exclM2) + " · 층당 " + hh.perFloor + "세대 × " + hh.usedFloors + "개층) × "
       + rateTxt + "대/세대(전용 " + (Number(hh.exclM2) <= 30 ? "30㎡ 이하 " + smallH : "30㎡ 초과 " + perH) + "대) = " + rawExact.toFixed(1)
       + (Math.abs(rawRounded - rawExact) > 1e-9 ? " → 소수 첫째자리 " + rawRounded.toFixed(1) : "") + " → 최종 " + count + "대";
     return {
@@ -2640,12 +2779,12 @@
       : "1층 필로티 " + pilCap + "대 수용 ≥ 법정 " + count + "대";
     out.pilotis = { ok: pilOk, cap: pilCap, mode: pilDet.mode, internalCap: pilDet.internal, rearCap: pilDet.rear,
       rearRoadWidthM: pilRear ? (Number(pilDet.rearInfo.roadWidthM) || 0) : 0,
-      reason: pilOk ? ("대지 " + Math.round(land) + "㎡ · 폭 " + round1(short) + "m · " + pilModeTxt) : pilWhy };
+      reason: pilOk ? (areaLabel("대지", land) + " · 폭 " + round1(short) + "m · " + pilModeTxt) : pilWhy };
     var ugOk = land >= 260 && short >= 14;
     var ugWhy = "";
     if (land < 260) ugWhy = "소형 필지 — 램프·회전반경 확보 불가 (대지 " + Math.round(land) + "㎡ < 260㎡)";
     else if (short < 14) ugWhy = "필지 폭 협소 — 램프·회전반경 확보 불가 (" + round1(short) + "m < 14m)";
-    out.underground = { ok: ugOk, reason: ugOk ? "대지 " + Math.round(land) + "㎡ · 램프 15~20m + 회전반경 확보 가능" : ugWhy };
+    out.underground = { ok: ugOk, reason: ugOk ? areaLabel("대지", land) + " · 램프 15~20m + 회전반경 확보 가능" : ugWhy };
     var mechOk = land >= 130;
     out.mechanical = { ok: mechOk, cap: mechOk ? Math.max(2, Math.ceil(count / 2) * 2) : 0, reason: mechOk ? "대지 " + Math.round(land) + "㎡ · 기계식 주차타워 설치 가능(기계식 층당 2대 × " + Math.max(1, Math.ceil(count / 2)) + "층 = " + Math.max(2, Math.ceil(count / 2) * 2) + "대 수용 ≥ 법정 " + count + "대)" : "대지 130㎡ 미만 — 주차타워 설치 공간 부족 (" + Math.round(land) + "㎡ < 130㎡)" };
     out.any = out.outdoor.ok || out.pilotis.ok || out.underground.ok || out.mechanical.ok;
@@ -2862,7 +3001,7 @@
       var u2 = Math.max(0, num(inputs.mechParkingUnitMan, PARKING_UNIT_COST.mechanical));
       costMan = Math.round(park.count * u2); detail = "기계식 주차 " + park.count + "대 × " + comma(u2) + "만원";
     } else if (resolved.mode === "pilotis") detail = partialPilotis
-      ? ("부분 필로티 주차 — 앞쪽 1층 상가 " + comma(round1(partialPilotis.frontShopAreaM2)) + "㎡ + 뒤쪽 필로티 주차 " + partialPilotis.stallCount + "대 · 추가 시공비 없음(신축비 포함)")
+      ? ("부분 필로티 주차 — 앞쪽 1층 상가 " + areaLabel("바닥", partialPilotis.frontShopAreaM2) + " + 뒤쪽 필로티 주차 " + partialPilotis.stallCount + "대 · 추가 시공비 없음(신축비 포함)")
       : "1층 필로티 주차 — 추가 시공비 없음(신축비 포함)";
     else if (resolved.mode === "none") detail = resolved.reason;
     else detail = "옥외 자주식 — 추가 시공비 없음";
@@ -2886,7 +3025,7 @@
       costMan: costMan, costDetail: detail,
       pilotisNote: resolved.mode === "pilotis"
         ? (partialPilotis
-          ? ("부분 필로티: 앞쪽(" + (partialPilotis.mainRoad && partialPilotis.mainRoad.name || "대로변") + ") 1층 상가 " + comma(round1(partialPilotis.frontShopAreaM2)) + "㎡ + 뒤쪽 이면도로(" + (partialPilotis.rearRoad && partialPilotis.rearRoad.name || "이면도로") + " " + round1(partialPilotis.rearRoad && partialPilotis.rearRoad.widthM || 0) + "m) 진입 필로티 주차 " + partialPilotis.stallCount + "대(깊이 " + partialPilotis.depthM + "m · 벽면 직각 배치) · 필로티 주차장은 「건축법 시행령」 제119조에 따라 바닥면적·용적률에서 제외")
+          ? ("부분 필로티: 앞쪽(" + (partialPilotis.mainRoad && partialPilotis.mainRoad.name || "대로변") + ") 1층 상가 " + areaLabel("바닥", partialPilotis.frontShopAreaM2) + " + 뒤쪽 이면도로(" + (partialPilotis.rearRoad && partialPilotis.rearRoad.name || "이면도로") + " " + round1(partialPilotis.rearRoad && partialPilotis.rearRoad.widthM || 0) + "m) 진입 필로티 주차 " + partialPilotis.stallCount + "대(깊이 " + partialPilotis.depthM + "m · 벽면 직각 배치) · 필로티 주차장은 「건축법 시행령」 제119조에 따라 바닥면적·용적률에서 제외")
           : ("1층 필로티 주차: 거주·영업 층은 2층부터 시작하며, 필로티 주차장은 「건축법 시행령」 제119조에 따라 바닥면적·용적률에서 제외"
             + ((_feasP.pilotis && _feasP.pilotis.mode === "rear_alley") ? " · 뒤쪽 이면도로 직접 진입형" : ""))) : "",
       /* [2026.12.31.11] .57 — 부분 필로티 계획(앞 상가 + 뒤 필로티 주차, 좌표 포함) — calcRebuild·3D 조감도·층별 컷어웨이 공용 */
@@ -3298,6 +3437,13 @@
     parkingModeLabel: parkingModeLabel, parkingRuleFor: parkingRuleFor, estimateParking: estimateParking,
     estimateParkingMixed: estimateParkingMixed, parkingFeasibility: parkingFeasibility, siteDims: siteDims,
     outdoorStallCapacity: outdoorStallCapacity, basementShopAllowed: basementShopAllowed, basementRentFor: basementRentFor,
+    /* [2026.12.31.14] .60 10번 — 지하1층 표시 단일 조건(계산·3D 공용) */
+    basementShopActive: basementShopActive, basementShopPolicy: basementShopPolicy, basementShopTypeOk: basementShopTypeOk, floorUseColor: floorUseColor,
+    /* [2026.12.31.14] .60 1·3·7·9번 — 층별개요 프로그램·노후 연수·면적 포맷·라벨 헬퍼 */
+    remodelProgram: remodelProgram, remodelUnderUseFor: remodelUnderUseFor, remodelAgeYears: remodelAgeYears,
+    REMODEL_OLD_AGE_YEARS: REMODEL_OLD_AGE_YEARS, REMODEL_OLD_PRACTICAL_ADD: REMODEL_OLD_PRACTICAL_ADD,
+    areaOne: areaOne, areaPair: areaPair, areaPairDot: areaPairDot, areaLabel: areaLabel, legalArea: legalArea,
+    salePriceLabel: salePriceLabel, saleBasisLabel: saleBasisLabel, unitIsPyeong: unitIsPyeong,
     partialPilotisForPoly: partialPilotisForPoly, partialShopRentFor: partialShopRentFor,
     B1_SHOP_COST_FACTOR: B1_SHOP_COST_FACTOR, B1_SHOP_RENT_COEF: B1_SHOP_RENT_COEF, B1_STAIR_COST_MAN: B1_STAIR_COST_MAN, B1_HEIGHT_M: B1_HEIGHT_M,
     remodelUseAt: remodelUseAt, sanitizeFacilities: sanitizeFacilities,
@@ -4158,7 +4304,7 @@
     }
     var bits = [];
     if (D.propKind) bits.push(esc(D.propKind));
-    if (D.landAreaM2 > 0) bits.push("대지 " + comma(D.landAreaM2) + "㎡(" + D.landAreaPyeong + "평)");
+    if (D.landAreaM2 > 0) bits.push(areaLabel("대지", D.landAreaM2));
     if (D.zone) bits.push(esc(D.zone));
     if (D.estTotalMan > 0) bits.push("추정시세 <b>" + fmtMan(D.estTotalMan) + "원</b>");
     return '<span class="pin">📍</span><span><b>' + esc(D.address || (S.p && S.p.jibun) || "") + '</b>' + (bits.length ? ' <span class="sep">·</span> <span class="muted">' + bits.join(" · ") + "</span>" : "") + "</span>";
@@ -4443,7 +4589,7 @@
       rebuildKpis = [
         { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + '<span class="deck-kpi-unit">원</span>', s: "토지 " + (r.includeLand ? "포함" : "제외") + " · " + costSub, cls: "" },
         { k: "예상 총분양가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + '<span class="deck-kpi-unit">원</span>' : "표본 부족",
-          s: "세대별 분양가 합계 — " + _hhK.total + "세대 × 세대별 " + (_hhK.perHouseholdSaleMan > 0 ? fmtMan(_hhK.perHouseholdSaleMan) + "원" : "-") + " (전용 " + _hhK.exclM2 + "㎡ · " + _hhK.typeName + ")", cls: "gold" },
+          s: "세대별 분양가 합계 — " + _hhK.total + "세대 × 세대별 " + (_hhK.perHouseholdSaleMan > 0 ? fmtMan(_hhK.perHouseholdSaleMan) + "원" : "-") + " (" + areaLabel("전용", _hhK.exclM2) + " · " + _hhK.typeName + ")", cls: "gold" },
         { k: "예상 분양 수익", v: r.profitMan != null ? fmtMan(r.profitMan) + '<span class="deck-kpi-unit">원</span>' : "-", s: r.roePct != null ? "ROE " + r.roePct + "% · 이익률 " + r.marginPct + "%" : "분양가 입력 시 산출", cls: (r.profitMan != null && r.profitMan < 0) ? "neg" : "acc" },
         { k: "예상 세대수 / 평당 분양가", v: _hhK.total + '세대 <span class="deck-kpi-slash">/</span> ' + comma(Math.round(_saleUnitPy2)) + '<span class="deck-kpi-unit">만원</span>',
           s: "층당 " + _hhK.perFloor + "세대 × " + _hhK.usedFloors + "개층 · 평당 " + comma(Math.round(_saleUnitPy2)) + "만원" + (_hhK.capApplied ? " · 19세대 상한 자동 조정" : ""), cls: "acc" },
@@ -4481,7 +4627,7 @@
     if (hasBld) costRows.push({ k: cn() + "철거비", v: fmtMan(r.demolitionMan) + "원", tip: "demolition" });
     costRows.push({ k: cn() + "신축비", v: fmtMan(r.constructionMan) + "원", tip: "construction", basisInline: true,
       /* [2026.12.31.12] .58 2번 — 부제: `6층 · 연면적 246.7평 · 평당 단가 700만원` (단위 토글 연동) */
-      basis: '<span class="deck-cost-sub" id="deckConstructionSub">' + r.floors + "층 · 연면적 " + (unitIsPyeong() ? (commaFixed(r.gfaM2 / PY, 1) + "평") : (comma(r.gfaM2) + "㎡")) + " · " + unitCostText(r.constructionUnitManPy) + "</span>" });
+      basis: '<span class="deck-cost-sub" id="deckConstructionSub">' + r.floors + "층 · " + areaLabel("연면적", r.gfaM2) + " · " + unitCostText(r.constructionUnitManPy) + "</span>" });
     if (r.basementShop) costRows.push({ k: cn() + "지하1층 상가·근생 (" + r.basementAreaPy + "평 · 용적률 제외 · 공사비 " + r.basementCostFactor + "배)", v: fmtMan(r.basementMan) + "원", tip: "basement" });
     if (r.basementStairRequired) costRows.push({ k: cn() + "지하 직통계단 2개소 (지하 거실 " + round1(r.basementAreaM2) + "㎡ ≥ 200㎡)", v: fmtMan(r.basementStairMan) + "원", tip: "basement" });
     costRows.push({ k: cn() + "설계·인허가 + 예비비", v: fmtMan(r.designMan + r.contingencyMan) + "원", tip: "design" });
@@ -4491,10 +4637,12 @@
     costRows.push({ sec: "2) 자금 구조" });
     costRows.push({ k: "대출 합계 (토지 " + fmtMan(r.landLoanEffMan) + " + 건축 " + fmtMan(r.bldLoanMan) + ")", v: fmtMan(r.loanTotalMan) + "원", tip: "loan" });
     costRows.push({ k: "자기자본 (총사업비 − 대출)", v: fmtMan(r.equityMan) + "원" });
+    /* [2026.12.31.14] .60 9번 — 매각가 / 분양가 라벨을 값 아래·행 이름에 공통 헬퍼로 통일 */
+    var _saleLblK = salePriceLabel(_isSaleKpi);
     costRows.push({ sec: "3) 수익" });
-    costRows.push({ sec: "매각 시", secCls: "sub" });
-    costRows.push({ k: "예상 매각가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족", tip: "sale" });
-    costRows.push({ k: "개발이익 (매각가 − 총사업비)", v: r.profitMan != null ? fmtMan(r.profitMan) + "원" : "-", cls: (r.profitMan != null && r.profitMan < 0) ? "neg" : "acc" });
+    costRows.push({ sec: _isSaleKpi ? "분양 시" : "매각 시", secCls: "sub" });
+    costRows.push({ k: "예상 " + _saleLblK, v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족", tip: "sale" });
+    costRows.push({ k: (_isSaleKpi ? "분양이익" : "개발이익") + " (" + _saleLblK + " − 총사업비)", v: r.profitMan != null ? fmtMan(r.profitMan) + "원" : "-", cls: (r.profitMan != null && r.profitMan < 0) ? "neg" : "acc" });
     costRows.push({ sec: "임대 시", secCls: "sub" });
     costRows.push({ k: "완공 후 연 임대료", v: fmtMan(r.annualRentMan) + "원", tip: "rent" });
     costRows.push({ k: "수익률 (연 임대료 ÷ 총사업비)", v: r.yieldOnCostPct != null ? r.yieldOnCostPct + "%" : "-", cls: "acc" });
@@ -4904,14 +5052,14 @@
     var rows = [];
     rows.push({ label: "층수", value: r.floors + "층", basis: "용도지역 " + zone + " 조례(법정) 용적률 " + legalFar + "% ÷ 건폐율 " + legalBcr + "% = 기본 " + Math.ceil(legalFar / Math.max(1, legalBcr) - 1e-9) + "층(올림) · " + (base.name || "") + "(" + (base.tag || "") + ") 기준 " + r.floors + "층 · 최대 용적률 고정 방식(총 연면적 = min(대지 × " + legalFar + "%, 층수 × 대지 × " + legalBcr + "%), 층당 바닥면적 = 총 연면적 ÷ 층수)" });
     rows.push({ label: "층고", value: "기준층 " + r.floorHeightM + "m · 1층 " + r.firstFloorH + "m", basis: (base.name || "용도") + " 용도별 층고 자동 적용 — 1층은 용도별 기준층고 + 필로티 +0.6m, 기준층은 용도별 층고 기준" });
-    rows.push({ label: "건폐율·용적률", value: "조례(법정) " + legalBcr + "% · " + legalFar + "% → 적용 " + r.bcrPct + "% (" + (r.bcrRatioPct != null ? r.bcrRatioPct : "-") + "%) · " + r.farPct + "% (" + (r.farRatioPct != null ? r.farRatioPct : "-") + "%)", basis: "적용 건폐율 = 1층 바닥면적 " + comma(r.footprintM2) + "㎡ ÷ 대지 " + comma(D.landAreaM2) + "㎡ · 적용 용적률 = 합계 연면적 " + comma(r.gfaM2) + "㎡ ÷ 대지 " + comma(D.landAreaM2) + "㎡ (최대 바닥면적 " + comma(r.maxFootprintM2) + "㎡ · 최대 연면적 " + comma(r.maxGfaM2) + "㎡ · 일조권 후퇴 감소 " + (r.setbackLossM2 || 0) + "㎡ 반영)" + ((overB || overF) ? " · ⚠ 법정 상한 초과" : "") });
+    rows.push({ label: "건폐율·용적률", value: "조례(법정) " + legalBcr + "% · " + legalFar + "% → 적용 " + r.bcrPct + "% (" + (r.bcrRatioPct != null ? r.bcrRatioPct : "-") + "%) · " + r.farPct + "% (" + (r.farRatioPct != null ? r.farRatioPct : "-") + "%)", basis: "적용 건폐율 = " + areaLabel("1층 바닥", r.footprintM2) + " ÷ " + areaLabel("대지", D.landAreaM2) + " · 적용 용적률 = " + areaLabel("합계 연면적", r.gfaM2) + " ÷ " + areaLabel("대지", D.landAreaM2) + " (최대 바닥 " + areaOne(r.maxFootprintM2) + " · 최대 연면적 " + areaOne(r.maxGfaM2) + " · 일조권 후퇴 감소 " + areaLabel("바닥", r.setbackLossM2 || 0) + " 반영)" + ((overB || overF) ? " · ⚠ 법정 상한 초과" : "") });
     rows.push({ label: "철거비", value: fmtMan(r.demolitionMan) + "원", basis: r.basisDemolition });
     rows.push({ label: "신축비", value: fmtMan(r.constructionMan) + "원", basis: "신축 연면적 " + r.gfaPyeong + "평 × 기본 평당 단가 " + comma(base.baseUnitManPy || 0) + "만원 × 용도 계수 " + (base.costFactor != null ? base.costFactor : 1) + " → 평당 " + comma(r.constructionUnitManPy) + "만원. " + r.basisConstruction });
     /* [2026.12.30.7] .42 — 10번: 지하1층 상가·근생 추천 근거(법제처 기준) */
     rows.push({ label: "지하1층 상가·근생", value: r.basementShop ? (r.basementAreaPy + "평 · " + fmtMan(r.basementMan + r.basementStairMan) + "원") : (r.basementAllowed ? "미포함 (옵션 해제)" : "추천 제외 — " + r.basementAllowedReason),
       basis: "「건축법」 제53조 제2항(2026. 2. 27.) — 단독·공동주택 지하층 거실(반지하) 원칙 금지 → 다가구·다세대 지하 주거 추천 제외\n" +
-        "「건축법 시행령」 제119조 제1항 제4호·제9호(2026. 11. 12.) — 지하층은 용적률·층수 산입 제외(지상 연면적 " + comma(r.gfaM2) + "㎡에 미포함)\n" +
-        "「건축법 시행령」 제34조 제2항 제5호 — 지하 거실 바닥면적 200㎡ 이상 → 직통계단 2개소 이상 의무" + (r.basementStairRequired ? " (이 필지 " + round1(r.basementAreaM2) + "㎡ → 계단 2개소 추가 " + fmtMan(r.basementStairMan) + "원 반영)" : " (이 필지 " + round1(r.basementAreaM2) + "㎡ → 200㎡ 미만으로 의무 아님)") + "\n" +
+        "「건축법 시행령」 제119조 제1항 제4호·제9호(2026. 11. 12.) — 지하층은 용적률·층수 산입 제외(지상 " + areaLabel("연면적", r.gfaM2) + "에 미포함)\n" +
+        "「건축법 시행령」 제34조 제2항 제5호 — 지하 거실 바닥면적 200㎡ 이상 → 직통계단 2개소 이상 의무" + (r.basementStairRequired ? " (이 필지 " + areaLabel("지하 바닥", r.basementAreaM2) + " → 계단 2개소 추가 " + fmtMan(r.basementStairMan) + "원 반영)" : " (이 필지 " + areaLabel("지하 바닥", r.basementAreaM2) + " → 법정 200㎡ 미만으로 의무 아님)") + "\n" +
         "「건축법 시행령」 제35조 — 지하 2층 이하 피난·특별피난계단 → 지하 2층 이상은 기본 추천 제외(지하1층만)\n" +
         "직방 인근 지하층 실호가(p.floorRent) 우선 연동 · 표본 없으면 상가 지하 임대료 계수 " + r.basementRentCoef + " 적용 — " + (r.basementRentBasis || "미적용") + " · 굴착·방수 공사비 지상 대비 " + r.basementCostFactor + "배 가산" });
     rows.push({ label: "설계·인허가", value: designPct.toFixed(1) + "% · " + fmtMan(r.designMan) + "원", basis: "신축비 " + fmtMan(r.constructionMan) + "원 × " + designPct.toFixed(1) + "% (기본 5.5%)" });
@@ -4950,9 +5098,9 @@
     var lg = r.legal || {};
     var zone = D.zone || "미확인";
     var rows = [];
-    rows.push({ label: "기존 연면적", value: r.areaPyeong + "평", basis: "건축물대장 연면적 " + comma(D.bld && D.bld.totArea) + "㎡ ÷ 3.305785 = " + r.areaPyeong + "평 (기존 " + r.existingFloors + "층 · 자동)" });
+    rows.push({ label: "기존 연면적", value: areaOne(r.areaPyeong * PY), basis: "건축물대장 " + areaLabel("연면적", D.bld && D.bld.totArea) + " (기존 " + r.existingFloors + "층 · 자동)" });
     rows.push({ label: "기존 수리비 단가", value: comma(r.costPerPyeong) + "만원/평", basis: "상가·상업·업무 75만원/평 · 주택 등 85만원/평 참고 단가 자동 적용(직접 수정 없음)" });
-    rows.push({ label: "총 수리비", value: fmtMan(r.repairMan) + "원", basis: "기존 연면적 " + r.areaPyeong + "평 × " + r.costPerPyeong + "만원/평 = " + fmtMan(r.repairMan) + "원" });
+    rows.push({ label: "총 수리비", value: fmtMan(r.repairMan) + "원", basis: "기존 " + areaLabel("연면적", r.areaPyeong * PY) + " × " + r.costPerPyeong + "만원/평 = " + fmtMan(r.repairMan) + "원" });
     rows.push({ label: "증축 단가", value: comma(r.addCostPerPyeong) + "만원/평", basis: "신축비 참고 단가(기본 평당 단가 × 용도 계수) 자동 적용 — 신축뼈대+마감 기준" });
     rows.push({ label: "수직증축", value: r.addFloors + "개층 · " + fmtMan(r.extensionMan) + "원", basis: "층당 " + r.floorAreaPyeong + "평 × " + r.addFloors + "개층 × " + comma(r.addCostPerPyeong) + "만원/평 · 법적 한도 최대 " + (lg.maxAdd || 0) + "개층 — " + (lg.shortBasis || "") });
     rows.push({ label: "가치 상승률", value: fmtPct(r.valueUpliftPct, 0), basis: "추정시세 " + fmtMan(r.estMan) + "원 × " + r.valueUpliftPct + "% = +" + fmtMan(r.valueUpliftMan) + "원 (기본 12% 자동)" });
@@ -5033,9 +5181,9 @@
     var selKeys = (S.selectedCases && S.selectedCases.length) ? S.selectedCases : cases.map(function (c) { return c.key; });
     var shown = cases.filter(function (c) { return selKeys.indexOf(c.key) >= 0; });
     if (!shown.length) shown = cases;
-    /* ══ [2026.12.31.6] .52 15번 — 비교표·추천 이유를 AlternativeComparer 모듈로 통일 ══
+    /* ══ [2026.12.31.6] .52 15번 — 비교표 데이터를 AlternativeComparer 모듈로 통일 ══
        · 모든 안을 calcRebuild 로 실제 계산(주차비·세대수·분양지표·매각가 엔진까지 일치)
-       · 분양형(다세대·오피스텔)은 매각/분양가 · 예상 수익(분양 기준) · N세대·분양 마진 컬럼으로 표시
+       · 분양형(다세대·오피스텔)은 매각가/분양가 · 예상 수익(매각가 / 분양가 기준) · N세대·분양 마진 컬럼으로 표시
        · 적자 안은 추천안 대신 `적자 · 손실 최소 안` / `사업성 미달` 배지 + 전 안 적자 배너 */
     var resultsByKey = {};
     shown.forEach(function (c) {
@@ -5046,40 +5194,67 @@
     });
     var comparer = new global.AlternativeComparer();
     var comp = comparer.build(shown, resultsByKey, { currentKey: curKey, D: D });
-    var reasons = comparer.reasons(comp, D);
-    var rows = comp.rows.map(function (x) {
+    /* ══ [2026.12.31.14] .60 7·9·11·12번 — 비교표 단일 데이터(items)로 PC 표·폰 카드 두 레이아웃 렌더
+       · 7번: 규모 셀 = `7층 · 연면적 246.7평`(선택 단위) · 11번: 낱글자 줄바꿈 금지용 nowrap 숫자 토막
+       · 9번: 매각가/분양가 라벨을 값 아래에도 명시 · 11번: 헤더 `매각가 / 분양가`
+       · 12번: 별도 설명 영역 삭제(표·배지만 — 사람이 보고 판단) */
+    var items = comp.rows.map(function (x) {
       var c = null;
       for (var i = 0; i < shown.length; i++) if (shown[i].key === x.key) c = shown[i];
       var badgeCls = x.statusCls === "deficit" ? "red" : (x.statusCls === "recommend" ? "blue" : "gray");
-      var metric = "";
-      if (x.isSaleType) {
+      var isSale = !!x.isSaleType;
+      var saleLbl = salePriceLabel(isSale);
+      var basisLbl = saleBasisLabel(isSale);
+      var gfaTxt = "연면적 " + areaOne(x.gfaM2);
+      var scaleTxt = x.floors + "층 · " + gfaTxt;
+      var metricHtml = "";
+      if (isSale) {
         var hh = x.households || {};
-        metric = (hh.total ? (hh.total + "세대 · 세대당 " + fmtMan(hh.perHouseholdSaleMan || 0) + "원") : ("연면적 " + comma(Math.round(x.gfaM2 / PY)) + "평"))
-          + (x.marginPct != null ? "<br><span style=\"color:#64748b\">분양 마진 " + x.marginPct + "%</span>" : "");
+        metricHtml = (hh.total ? (hh.total + "세대 · 세대당 " + fmtMan(hh.perHouseholdSaleMan || 0) + "원") : gfaTxt)
+          + (x.marginPct != null ? "<br><span class=\"deck-cc-sub\">분양 마진 " + x.marginPct + "%</span>" : "");
       } else {
-        var money = (x.depositMan > 0 || x.annualRentMan > 0) ? (fmtMan(x.depositMan) + " / " + fmtMan(x.annualRentMan) + "원<br><span style=\"color:#64748b\">보증금 / 연 월세</span>") : "-";
-        metric = money + (x.yieldOnCostPct != null ? "<br><span style=\"color:#64748b\">임대수익률 " + x.yieldOnCostPct + "%</span>" : "");
+        var money = (x.depositMan > 0 || x.annualRentMan > 0) ? (fmtMan(x.depositMan) + " / " + fmtMan(x.annualRentMan) + "원<br><span class=\"deck-cc-sub\">보증금 / 연 월세</span>") : "-";
+        metricHtml = money + (x.yieldOnCostPct != null ? "<br><span class=\"deck-cc-sub\">임대수익률 " + x.yieldOnCostPct + "%</span>" : "");
       }
-      return '<tr class="' + (x.key === curKey ? "sel" : "") + (x.isDeficit ? " deficit" : "") + '"><td><b>' + esc(x.tagLabel) + '</b> <span class="deck-badge ' + badgeCls + '">' + esc(x.statusLabel) + '</span>' +
-        (x.key === curKey ? ' <span class="deck-badge blue">✓ 선택</span>' : '') +
-        (c && c.conditional ? ' <span class="deck-badge amber" title="' + esc(c.condText || "") + '">조건부</span>' : '') +
-        '<br>' + esc(x.name) + '</td>' +
-        '<td>' + x.floors + '층<br><span style="color:#64748b">' + comma(x.gfaM2) + '㎡</span></td>' +
-        '<td class="r">' + fmtMan(x.totalProjectCostMan) + '원</td>' +
-        '<td class="r">' + (x.saleValueMan > 0 ? fmtMan(x.saleValueMan) + '원' : '표본 부족') + '</td>' +
-        '<td class="r">' + (x.profitMan != null ? '<b class="' + (x.profitMan >= 0 ? 'tx-acc' : 'tx-neg') + '">' + fmtMan(x.profitMan) + '원</b><br><span style="color:#64748b">' + esc(x.profitLabel) + '</span>' : '-') + '</td>' +
-        '<td class="r">' + metric + '</td></tr>';
+      var saleTxt = x.saleValueMan > 0 ? fmtMan(x.saleValueMan) + "원" : "표본 부족";
+      var profitTxt = x.profitMan != null ? (fmtMan(x.profitMan) + "원") : "-";
+      var cc = {
+        key: x.key, sel: x.key === curKey, deficit: !!x.isDeficit,
+        tag: x.tagLabel, status: x.statusLabel, badgeCls: badgeCls, name: x.name,
+        extraBadges: (c && c.conditional ? ' <span class="deck-badge amber" title="' + esc(c.condText || "") + '">조건부</span>' : ''),
+        scaleTxt: scaleTxt, totalTxt: fmtMan(x.totalProjectCostMan) + "원",
+        saleLbl: saleLbl, saleTxt: saleTxt, basisLbl: basisLbl,
+        profitTxt: profitTxt, profitCls: x.profitMan != null ? (x.profitMan >= 0 ? "tx-acc" : "tx-neg") : "", profitLabel: basisLbl,
+        metricHtml: metricHtml,
+      };
+      return cc;
+    });
+    var rows = items.map(function (it) {
+      return '<tr class="' + (it.sel ? "sel" : "") + (it.deficit ? " deficit" : "") + '"><td><b>' + esc(it.tag) + '</b> <span class="deck-badge ' + it.badgeCls + '">' + esc(it.status) + '</span>' +
+        (it.sel ? ' <span class="deck-badge blue">✓ 선택</span>' : '') + it.extraBadges +
+        '<br>' + esc(it.name) + '</td>' +
+        '<td>' + esc(it.scaleTxt) + '</td>' +
+        '<td class="r"><span class="deck-nw">' + esc(it.totalTxt) + '</span></td>' +
+        '<td class="r"><span class="deck-nw">' + esc(it.saleTxt) + '</span><br><span class="deck-cc-sub">' + esc(it.saleLbl) + '</span></td>' +
+        '<td class="r">' + (it.profitTxt !== "-" ? '<span class="deck-nw"><b class="' + it.profitCls + '">' + esc(it.profitTxt) + '</b></span><br><span class="deck-cc-sub">' + esc(it.profitLabel) + '</span>' : '-') + '</td>' +
+        '<td class="r">' + it.metricHtml + '</td></tr>';
+    }).join("");
+    var cards = items.map(function (it) {
+      return '<div class="deck-case-card' + (it.sel ? " sel" : "") + (it.deficit ? " deficit" : "") + '" data-case-key="' + esc(it.key) + '">' +
+        '<div class="deck-cc-head"><b>' + esc(it.tag) + '</b> <span class="deck-badge ' + it.badgeCls + '">' + esc(it.status) + '</span>' +
+          (it.sel ? ' <span class="deck-badge blue">✓ 선택</span>' : '') + it.extraBadges +
+          '<div class="deck-cc-name">' + esc(it.name) + '</div></div>' +
+        '<div class="deck-cc-row"><span class="deck-cc-l">규모</span><span class="deck-cc-v deck-nw">' + esc(it.scaleTxt) + '</span></div>' +
+        '<div class="deck-cc-row"><span class="deck-cc-l">총사업비</span><span class="deck-cc-v deck-nw">' + esc(it.totalTxt) + '</span></div>' +
+        '<div class="deck-cc-row"><span class="deck-cc-l">' + esc(it.saleLbl) + '</span><span class="deck-cc-v deck-nw">' + esc(it.saleTxt) + '</span></div>' +
+        '<div class="deck-cc-row"><span class="deck-cc-l">예상 수익<span class="deck-cc-sub"> (' + esc(it.profitLabel) + ')</span></span><span class="deck-cc-v">' + (it.profitTxt !== "-" ? '<b class="' + it.profitCls + '">' + esc(it.profitTxt) + '</b>' : '-') + '</span></div>' +
+        '<div class="deck-cc-row"><span class="deck-cc-l">' + (it.metricHtml.indexOf("분양 마진") >= 0 || it.metricHtml.indexOf("세대") >= 0 ? "분양 지표" : "운영 지표") + '</span><span class="deck-cc-v">' + it.metricHtml + '</span></div>' +
+        '</div>';
     }).join("");
     var banner = comp.allDeficit ? '<div class="deck-note warn" id="deckCasesDeficitBanner">⚠ ' + esc(comp.banner) + '</div>' : "";
-    var reasonHtml = reasons.map(function (rs) {
-      return '<div class="deck-cond-grp"><div class="deck-cond-grp-h">' + esc(rs.tag + " · " + rs.name) + '</div>' +
-        rs.sentences.map(function (s) { return '<div class="deck-cond-reason">' + esc(s) + '</div>'; }).join("") + '</div>';
-    }).join("") + '<div class="deck-cond-grp"><div class="deck-cond-grp-h">선택 기준</div><div class="deck-cond-reason">' + esc(comp.guide) + (comp.allDeficit ? " " + esc(comp.banner) + "." : "") + '</div></div>';
     return '<div class="deck-panel"><h4>📐 추천안 · 대안 비교</h4>' + banner +
-      '<div class="deck-table-scroll"><table class="deck-table" id="deckCasesTable"><thead><tr><th>안</th><th>규모</th><th class="r">총사업비</th><th class="r">매각 / 분양가</th><th class="r">예상 수익(매각/분양 기준)</th><th class="r">운영 / 분양 지표</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="deck-note" id="deckCasesCompareNote">대안 비교 안내 ' + tipBtnHtml("cases", "대안 비교 설명") +
-        ' <button type="button" class="deck-cond-toggle" data-deck-cond="caseReason" aria-expanded="false" aria-controls="deckCasesReasonList"><span class="deck-cond-lb">추천 이유 보기</span> <span class="deck-cond-caret" aria-hidden="true">▸</span></button></div>' +
-      '<div class="deck-cond-list" id="deckCasesReasonList" hidden>' + reasonHtml + '</div></div>';
+      '<div class="deck-table-scroll deck-cases-table-wrap"><table class="deck-table" id="deckCasesTable"><thead><tr><th>안</th><th>규모</th><th class="r">총사업비</th><th class="r">매각가 / 분양가</th><th class="r">예상 수익</th><th class="r">운영 / 분양 지표</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="deck-cases-cards" id="deckCasesCards">' + cards + '</div></div>';
   }
   function outRemodel() {
     var ins = inp("remodel");
@@ -5095,9 +5270,9 @@
     rows.push({ sec: "1) 투자비" });
     rows.push({ k: "기존 수리비", v: fmtMan(r.repairMan) + "원", tip: "rmCost", basisInline: true,
       /* [2026.12.31.12] .58 2번 — 리모델링 공사비에도 연면적 · 평당 단가 병기 (단위 토글 연동) */
-      basis: '<span class="deck-cost-sub" id="deckRemodelRepairSub">연면적 ' + (unitIsPyeong() ? (commaFixed(r.areaPyeong, 1) + "평") : (comma(r.areaPyeong * PY) + "㎡")) + " · " + unitCostText(r.costPerPyeong) + "</span>" });
+      basis: '<span class="deck-cost-sub" id="deckRemodelRepairSub">' + areaLabel("연면적", r.areaPyeong * PY) + " · " + unitCostText(r.costPerPyeong) + "</span>" });
     rows.push({ k: "수직증축 " + r.addFloors + "개층", v: r.addFloors > 0 ? fmtMan(r.extensionMan) + "원" : "0원 (증축 0개층)", tip: "rmCost", basisInline: true,
-      basis: r.addFloors > 0 ? '<span class="deck-cost-sub" id="deckRemodelExtSub">' + r.addFloors + "개층 · 연면적 " + (unitIsPyeong() ? (commaFixed(r.addAreaPyeong, 1) + "평") : (comma(r.addAreaPyeong * PY) + "㎡")) + " · " + unitCostText(r.addCostPerPyeong) + "</span>" : "" });
+      basis: r.addFloors > 0 ? '<span class="deck-cost-sub" id="deckRemodelExtSub">' + r.addFloors + "개층 · " + areaLabel("연면적", r.addAreaPyeong * PY) + " · " + unitCostText(r.addCostPerPyeong) + "</span>" : "" });
     rows.push({ k: "총 투자비 (수리비+증축비)", v: fmtMan(r.repairMan + r.extensionMan) + "원", cls: "total" });
     rows.push({ sec: "2) 자금 구조" });
     rows.push({ k: "대출금액 (대출비율 " + r.loanRatio + "%)", v: fmtMan(r.loanMan) + "원", tip: "rmLoan" });
@@ -5248,7 +5423,8 @@
     var rows = [
       { k: "매도가", v: fmtMan(r.salePriceMan) + "원" + (r.taxApplied ? ' <span class="deck-tax-applied">세금 팝업 반영</span>' : "") },
       { k: "양도소득세 + 지방소득세" + taxCalcBtnHtml("transfer"), v: "−" + fmtMan(r.transferTaxMan) + "원" },
-      { k: "중개보수 (VAT 포함)", v: "−" + fmtMan(r.brokerFeeMan) + "원" },
+      /* [2026.12.31.14] .60 6번 — 중개보수 ? 풍선도움말에 계산 내역(산식·요율·VAT) */
+      { k: "중개보수 (VAT 포함)", v: "−" + fmtMan(r.brokerFeeMan) + "원", tip: "sellBroker" },
       { k: "대출 상환", v: "−" + fmtMan(r.loanBalanceMan) + "원" },
       { k: "기타 비용", v: "−" + fmtMan(r.otherCostMan) + "원" },
       { k: "실수령 현금", v: fmtMan(r.netCashMan) + "원", cls: "total acc" },
@@ -5257,15 +5433,11 @@
     if (r.taxApplied && owners.length) {
       ownerNote = '<div class="deck-note blue" id="deckSellTaxPopupNote">※ 세금 상세 계산 팝업 결과 반영 — 양도가액 ' + fmtMan(r.taxPopup && r.taxPopup.saleMan || r.salePriceMan) + '원 · 양도차익 ' + fmtMan(r.gainMan) + '원 · 필요경비 ' + fmtMan(r.expenseMan) + '원' + (txd.split ? ' · 토지·건물 분리 합산' : '') + ' · ' + owners.length + '명 지분별 합산:<br>' + owners.map(function (o) { return esc((o.name || "소유자") + " " + (o.sharePct != null ? o.sharePct + "% " : "") + "세 " + fmtMan(o.totalTaxMan || 0) + "원"); }).join(" / ") + (txd.nonTaxableNote ? ' · ' + esc(txd.nonTaxableNote) : '') + '</div>';
     }
-    var detail = '<div class="deck-panel" style="margin-top:9px;"><h4>🏷️ 정산 명세 <small>양도세는 ' + (r.taxApplied ? '세금 상세 계산 팝업 결과' : '소득세법 제95·104조 기준 추정 — [상세 계산]으로 정확히 반영') + '</small></h4>' + calcRows(rows) +
+    /* ══ [2026.12.31.14] .60 6번 — `정산 명세` 제목 옆 긴 안내 문구·하단 4줄 안내는 전부 ? 풍선도움말(sellSettlement)로 이동 ══ */
+    var detail = '<div class="deck-panel" style="margin-top:9px;"><h4>🏷️ 정산 명세 ' + tipBtnHtml("sellSettlement", "매도 정산 안내 보기") + '</h4>' + calcRows(rows) +
       ownerNote +
       (!r.taxApplied && r.askApplied ? '<div class="deck-note blue" id="deckSellAskNote">※ 주인 호가 ' + fmtMan(r.askMan) + '원이 예상 양도가에 반영되어<br>양도세·중개보수·실수령 현금이 즉시 다시 계산되었습니다.</div>' : '') +
-      '<ul class="deck-bullets">' +
-        '<li><b>[🧮 상세 계산]</b>을 누르면 지도 화면의 세금 계산 팝업이 열립니다.</li>' +
-        '<li>팝업에서 등기부 갑구 자동 입력 · 1세대 1주택 비과세 · 지분별 합산 · 토지·건물 분리 · 취득세 탭을 다룹니다.</li>' +
-        '<li>세율·보유기간·지분을 바꾸면 같은 팝업에서 바로 다시 계산됩니다.</li>' +
-        '<li>계산 결과는 여기 KPI·명세표·리포트에 그대로 반영됩니다.</li>' +
-      '</ul></div>';
+      '</div>';
     return detail;
   }
   var OUT_FN = { rebuild: outRebuild, remodel: outRemodel, buyhold: outBuyhold, flip: outFlip, live: outLive, startup: outStartup, sell: outSell };
@@ -5479,15 +5651,39 @@
     }
     if (S.purpose === "remodel" && rmR && /^rm/.test(key)) {
       var lgR = rmR.legal || {};
-      if (key === "rmLegal") return { title: "법적 증축 한도", html: "📜 최대 <b>" + (lgR.maxAdd || 0) + "개층</b> (" + (lgR.common ? "공동주택 · 「주택법 시행령」 제13조" : "일반건물 · 「건축법」 잔여 용적률·높이·일조권") + ")<br>" +
-        (lgR.basis || []).map(function (t) { return "· " + esc(t); }).join("<br>") + "<br>· 구조안전진단 통과 및 관할 구청 건축심의·허가가 필요합니다." };
+      if (key === "rmLegal") {
+        /* ══ [2026.12.31.14] .60 4번 — `수직증축 층수 ?` 도움말 5줄 이내로 간결 개편(중복 문장 제거) ══ */
+        var lgT = rmR.legal || {};
+        var pAddT = (lgT.practicalMaxAdd != null) ? Number(lgT.practicalMaxAdd) : (lgT.maxAdd || 0);
+        var oldT = !!lgT.oldBuilding;
+        var rmLegalLines = [
+          "<b>법적 한도</b>: " + (lgT.common ? "「주택법 시행령」 제13조" : "잔여 용적률·건폐율(" + (D.bcrPct || 0) + "%/" + (D.farPct || 0) + "%)·높이·일조권") + " 기준 최대 <b>+" + (lgT.maxAdd || 0) + "층</b>",
+          "<b>실무 권장</b>: " + (oldT ? (Number(lgT.ageYears) || 30) + "년 된 노후 건물 → <b>+" + pAddT + "층</b>까지 (구조안전·추가 주차·피난·방화 한계)" : "<b>+" + pAddT + "층</b>까지"),
+          "<b>주의</b>: +2층 이상은 기초·기둥 보강비가 커 신축이 유리할 수 있어요",
+          "<b>추가 의무</b>: 증축분 주차장(지역 조례 기준) · 승강기·피난·방화 기준 적용",
+          "<b>인허가</b>: 구조안전진단 통과 · 구청 건축심의·허가 필요",
+        ];
+        return { title: "수직증축 층수 · 한도", html: rmLegalLines.join("<br>") };
+      }
       if (key === "rmCost") return { title: "투자비 자동 산정", html: "· 기존 수리비 = 연면적 <b>" + rmR.areaPyeong + "평</b> × 수선 단가 <b>" + rmR.costPerPyeong + "만원/평</b><br>· 증축비 = 층당 " + rmR.floorAreaPyeong + "평 × " + rmR.addFloors + "개층 × <b>" + comma(rmR.addCostPerPyeong) + "만원/평</b>(신축 참고 단가)<br>· 가치 상승률 <b>" + rmR.valueUpliftPct + "%</b> · 월세 인상률 <b>" + rmR.rentUpliftPct + "%</b> 모두 자동 적용<br>— 값은 [ⓘ 자동 산정 근거 보기] 표에서 확인하세요." };
       if (key === "rmLoan") {
         var _rmPol = loanDefaults().policyFor(S.target, D.baseRate);
         return { title: "리모델링 대출", html: "대출금액 = (수리비 <b>" + fmtMan(rmR.repairMan) + "원</b> + 증축비 <b>" + fmtMan(rmR.extensionMan) + "원</b>) × 대출비율 <b>" + rmR.loanRatio + "%</b> = <b>" + fmtMan(rmR.loanMan) + "원</b><br>기본값: 대출비율 <b>" + _rmPol.remodel.loanRatio + "%</b> · 금리 <b>연 " + rateF2(_rmPol.remodel.loanRate) + "%</b>(금감원 주담대 평균 + " + spreadPpText(loanDefaults().CONST_SPREAD_PP) + "%p) — 화면에서 직접 바꿀 수 있고, [금리 보기]에서 금감원 주담대 금리 상품을 골라 바로 적용할 수도 있습니다." };
       }
-      if (key === "rmMonths") return { title: "공사기간", html: "현재 <b>" + rmR.months + "개월</b> 기준으로 공사기간 이자 <b>" + fmtMan(rmR.interestMan) + "원</b>을 계산합니다.<br>기간이 바뀌면 이자·총 투자비·자기자본이 바로 다시 계산됩니다." };
-      if (key === "rmRent") return { title: "수익 · 가치 상승", html: "· 가치 상승분 = 추정시세 " + fmtMan(rmR.estMan) + "원 × " + rmR.valueUpliftPct + "% + 증축 면적 가치 <b>+" + fmtMan(rmR.addedValueMan) + "원</b><br>· 연 임대료 <b>" + fmtMan(rmR.annualBeforeMan) + " → " + fmtMan(rmR.annualAfterMan) + "원</b><br>— 층별 용도·세부 시설·층고에 따라 층별 배분(직방 층별 실호가 우선)<br>· 수익률 = 연 임대료 ÷ 총 투자비, 회수기간 = 총 투자비 ÷ 월세 증가분" };
+      if (key === "rmMonths") {
+        /* ══ [2026.12.31.14] .60 5번 — 공사기간 개월 표시 버그 수정: 신축과 같은 공통 LoanDefaults.constructionStages 단일 출처 ══ */
+        var _rmSt = loanDefaults().constructionStages(rmR.months || (rmIns && rmIns.months));
+        return { title: "공사기간 · 단계별 기준(리모델링)", html:
+          "입력은 <b>공사기간 1개(" + _rmSt.total + "개월)</b>이고, 신축과 같은 기준으로 3단계로 나눠 봅니다." +
+          constructionStageTableHtml(_rmSt) +
+          "· <b>공사비 대출 이자</b> = 대출 " + fmtMan(rmR.loanMan) + "원 × 연 " + rmR.loanRate + "% × " + _rmSt.total + "/12 = <b>" + fmtMan(rmR.interestMan) + "원</b>" +
+          "<br>기간이 바뀌면 이자·총 투자비·자기자본이 바로 다시 계산됩니다." };
+      }
+      if (key === "rmRent") {
+        var rmValLine = "· 가치 상승분 = 추정시세 " + fmtMan(rmR.estMan) + "원 × " + rmR.valueUpliftPct + "% + 증축 면적 가치 <b>+" + fmtMan(rmR.addedValueMan) + "원</b>";
+        if (rmR.valueIncomeApplied) rmValLine += "<br>· 수익환원법 교차검증: NOI " + fmtMan(rmR.valueNoiMan) + "만원 ÷ 환원율 " + rmR.valueCapRatePct + "% = " + fmtMan(rmR.valueIncomeMan) + "만원 (" + esc(rmR.valueCapFrom || "") + ")" + " → 리모델링 후 가치 = (시세 기반 " + fmtMan(rmR.valueCostMan) + " + 수익환원 " + fmtMan(rmR.valueIncomeMan) + ") ÷ 2 = <b>" + fmtMan(rmR.valueAfterMan) + "원</b>";
+        return { title: "수익 · 가치 상승", html: rmValLine + "<br>· 연 임대료 <b>" + fmtMan(rmR.annualBeforeMan) + " → " + fmtMan(rmR.annualAfterMan) + "원</b><br>— 층별 용도·세부 시설·층고에 따라 층별 배분(직방 층별 실호가 우선)<br>· 수익률 = 연 임대료 ÷ 총 투자비, 회수기간 = 총 투자비 ÷ 월세 증가분" };
+      }
     }
     if (key === "rmLegal" && rmR) return { title: "법적 증축 한도", html: esc((rmR.legal && rmR.legal.shortBasis) || "") };
     /* [2026.12.31.8] .54 2번 — 3D 조감도 ? 툴팁: 하단에 길게 떠 있던 출처 안내(예: VWorld GIS건물통합정보 실데이터(윤곽·높이·층수) 반경 80m)를 그대로 수납 */
@@ -5525,6 +5721,29 @@
     if (key === "refi") {
       if (S.purpose === "remodel" && rmR) return { title: "준공 후 대환", html: refiTipHtml(rmR, true) };
       if (r) return { title: "준공 후 대환", html: refiTipHtml(r, false) };
+    }
+    /* ══ [2026.12.31.14] .60 6번 — 매도 정산 `?` 풍선도움말: 중개보수 계산 내역 · 정산 안내 4줄 ══ */
+    if (key === "sellBroker") {
+      var sInsB = (S.inputs && S.inputs.sell) ? S.inputs.sell : {};
+      var sRB = DeckCalc.calcSell(sInsB, D || {});
+      var bdB = sRB.brokerFeeDetail || {};
+      var pkb = String(bdB.propKind || "other");
+      var rateSrc = pkb === "house" ? "「공인중개사법 시행규칙」 제20조 — 주택 매매 상한요율 구간별(5천만원 미만 0.6% · 5천만~2억 0.5% · 2억~9억 0.4% · 9억~12억 0.5% · 12억~15억 0.6% · 15억 이상 0.7%)"
+        : (pkb === "officetel" ? "「공인중개사법 시행규칙」 제20조 — 오피스텔 매매 상한요율 0.5%" : "「공인중개사법 시행규칙」 제20조 — 주택 외(상가·토지 등) 매매 상한요율 0.9%");
+      var fRaw = Number(bdB.rawMan) || 0, fVat = Number(bdB.vatMan) || 0;
+      var fLine1 = "매도가 <b>" + fmtMan(sRB.salePriceMan) + "원</b> × 상한요율 <b>" + (bdB.rate || 0) + "%</b> = " + fmtMan(fRaw) + "원";
+      if (bdB.capApplied) fLine1 += " → 상한 " + fmtMan(bdB.capMan) + "원 적용";
+      var fLine2 = "공급가액 <b>" + fmtMan(bdB.capApplied ? bdB.capMan : fRaw) + "원</b> + VAT 10% <b>" + fmtMan(fVat) + "원</b> = <b>" + fmtMan(sRB.brokerFeeMan) + "원</b> (VAT 포함)";
+      return { title: "중개보수 (VAT 포함)", html: fLine1 + "<br>" + fLine2 + "<br>근거: " + esc(rateSrc) + "<br>※ 상한요율 기준이며 실제 보수는 매도인·중개사 협의로 정합니다." };
+    }
+    if (key === "sellSettlement") {
+      return { title: "매도 정산 안내", html: [
+        "<b>[🧮 상세 계산]</b>을 누르면 지도 화면의 세금 계산 팝업이 열립니다.",
+        "팝업에서 등기부 갑구 자동 입력 · 1세대 1주택 비과세 · 지분별 합산 · 토지·건물 분리 · 취득세 탭을 다룹니다.",
+        "세율·보유기간·지분을 바꾸면 같은 팝업에서 바로 다시 계산됩니다.",
+        "계산 결과는 여기 KPI·명세표·리포트에 그대로 반영됩니다.",
+        "※ 양도세는 " + (function () { try { var rs = DeckCalc.calcSell((S.inputs && S.inputs.sell) || {}, D || {}); return rs.taxApplied ? "세금 상세 계산 팝업 결과" : "「소득세법」 제95·104조 기준 추정 — [상세 계산]으로 정확히 반영"; } catch (eS) { return "「소득세법」 제95·104조 기준 추정"; } })() + "입니다.",
+      ].join("<br>") };
     }
     /* [2026.12.30.9] .44 — 4번: floorSummary 툴팁은 신축·리모델링 둘 다라서 아래 조기 반환(!r || !base)을 건너뛴다 */
     if ((!r || !base) && key !== "floorSummary" && key !== "parkingBadge") return { title: "도움말", html: "분석 값이 준비되면 해당 항목의 산정 근거를 보여 드립니다." };
@@ -5564,12 +5783,13 @@
       if (S.purpose === "remodel" && rmR) {
         var fpB = DeckCalc.remodelFloorProgram(D, rmIns, rmR);
         var pkB = fpB.parking || {};
+        var exB = Number(fpB.existingParkCnt) || 0, needB = Number(fpB.addParkNeed) || 0, freeB = Number(fpB.siteFreeStalls) || 0, shortB = Number(fpB.siteFreeShort) || 0;
         var linesRm = [];
-        linesRm.push("기준: 법정 " + (pkB.count || 0) + "대 (" + parkingOrdTitle(pkB) + " · " + String(pkB.label || "용도 기준").replace(/\s*—\s*/g, " · ") + ")");
+        linesRm.push("기준: 증축 후 법정 " + (pkB.count || 0) + "대 (" + parkingOrdTitle(pkB) + " · " + String(pkB.label || "용도 기준").replace(/\s*—\s*/g, " · ") + ")");
         linesRm.push("계산: " + parkingCalcLine(pkB));
-        linesRm.push("배치: 기존 주차 유지");
-        linesRm.push("가능: 신규 배치 없음 (기존 주차 활용)");
-        linesRm.push("비용: 추가 설비비 0원 (기존 주차 유지)");
+        linesRm.push("기존 주차: 대장 " + exB + "대" + (exB === 0 ? " (노후 건물" + (rmR.legal && rmR.legal.ageYears ? " · 경과 " + rmR.legal.ageYears + "년" : "") + ") · 증축 추가 주차 " + needB + "대 필요" : " · 증축 추가 주차 " + needB + "대 필요"));
+        linesRm.push("여유 공간: 현장 " + freeB + "대 가능" + (needB === 0 ? " (증축 0층 〓 추가 의무 없음)" : (shortB > 0 ? " → " + shortB + "대 부족 (기계식·지하주차장·임대차 주차 검토)" : " → 추가 주차 충족")));
+        linesRm.push("비용: 추가 설비비 0원 (지하주차장 미설계)");
         return { title: "🅿 법정 주차 · 리모델링", html: linesRm.map(function (x) { return esc(x); }).join("<br>") + "<br>" + fineNote };
       }
       if (!r || !r.parking) return { title: "", html: "" };
@@ -5589,7 +5809,6 @@
     }
     if (key === "rent") return { title: "완공 후 보증금·월세", html: "예상 보증금 " + (r.depositMan > 0 ? fmtMan(r.depositMan) + "원" : "-") + " — " + esc(rentBasisText(D, base, r.gfaPyeong, "deposit")) + "<br>예상 월세 " + (r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + "원" : "-") + " — " + esc(basisRentFor(D, base, r)) };
     if (key === "cost") return { title: "사업비 · 자금 구조 · 수익", html: "각 항목의 산정 근거는 [ⓘ 자동 산정 근거 보기]에서 표로 한눈에 볼 수 있고, 항목 옆 ? 버튼으로도 확인할 수 있습니다.<br>· 1) 사업비 — 토지가 ~ 주차 → 총 사업비<br>· 2) 자금 구조 — 대출 합계 · 자기자본<br>· 3) 수익 — 매각 시(예상 매각가·개발이익) / 임대 시(연 임대료·수익률·회수기간)" };
-    if (key === "cases") return { title: "추천안 · 대안 비교", html: "각 안 버튼 안쪽 원형 ✓ 체크를 누르면 비교·리포트 포함이 토글되고,<br>버튼 나머지를 누르면 그 안으로 탭이 바뀝니다.<br>✓ 표시된 대안만 비교표에 표시합니다.<br>※ 비교할 대안은 위 탭의 [비교 포함] 체크로 고릅니다." };
     if (key === "inputs") return { title: "입력값", html: "공공 자료·시세로 자동 채운 초기값입니다. 값을 바꾸면 즉시 다시 계산됩니다." };
     /* [2026.12.30.9] .44 — 4번: 합계 아래 .deck-note 줄글을 합계 옆 ? 툴팁으로 이동 */
     if (key === "floorSummary") {
@@ -5601,6 +5820,7 @@
       linesF.push("<b>단면도 사용</b> — 칸을 누르면 그 층이 3D 매스에서 강조되고 컷어웨이 평면도가 바뀝니다. [합계] 줄은 전체 건물 보기.");
       if (fpF) {
         var isRmF = !!snapF.remodel;
+        if (isRmF && fpF.useBasis) linesF.push("<b>층별 용도·면적 자동 세팅</b> — " + esc(fpF.useBasis));
         var useKeyF = String(fpF.useKey || "");
         var isCollF = !!(snapF.D && snapF.D.collective);
         var hideSaleF = isRmF ? true : ((useKeyF === "dahouse") || (useKeyF === "shophouse" && !isCollF));
@@ -5637,7 +5857,7 @@
         var rrF = snapF.r || {};
         linesF.push("<b>면적·비율</b> — 층당 바닥 = min(대지 × 용적률 " + (rrF.legalFarPct != null ? rrF.legalFarPct : "-") + "%, 층수 × 대지 × 건폐율 " + (rrF.legalBcrPct != null ? rrF.legalBcrPct : "-") + "%) ÷ 층수 · 일조 후퇴(제61조) 반영 → 적용 건폐율 " + rrF.bcrPct + "% · 용적률 " + rrF.farPct + "%");
         if (fpF.basementShop) linesF.push("<b>지하1층 상가·근생</b> — 용적률·층수 제외(지상 연면적 미포함) · 「건축법」 제53조 제2항에 따라 지하 주거는 미추천");
-        if (Number(rrF.mechExclM2) > 0) linesF.push("<b>기계식 입출고구 " + Number(rrF.mechExclM2) + "㎡</b> — 1층 상가 바닥·전용면적과 보증금·월세에서 차감");
+        if (Number(rrF.mechExclM2) > 0) linesF.push("<b>기계식 입출고구 " + areaLabel("바닥", rrF.mechExclM2) + "</b> — 1층 상가 바닥·전용면적과 보증금·월세에서 차감");
       }
       return { title: "합계 · 층별 단면도 안내", html: linesF.join("<br>") };
     }
@@ -5799,7 +6019,7 @@
          가짜 3층(용도지역 미확인 폴백)이 뜨지 않게 토지이용계획 로딩 배지를 표시한다 */
       var bits = [];
       if (D.estTotalMan > 0) bits.push("추정시세 " + fmtMan(D.estTotalMan) + "원");
-      if (D.landAreaM2 > 0) bits.push("대지 " + comma(D.landAreaM2) + "㎡(" + D.landAreaPyeong + "평)");
+      if (D.landAreaM2 > 0) bits.push(areaLabel("대지", D.landAreaM2));
       if (D.bld && D.bld.exists) bits.push("건축물 " + (D.bld.mainPurps || "건축물") + " · " + D.bld.grndFlr + "층");
       if (D.tradeCount > 0) bits.push("실거래 " + D.tradeCount + "건");
       return '<div class="deck-step" data-deck-step="2">' + stepbarHtml(2) + step2CommonHtml() +
@@ -5839,7 +6059,7 @@
           /* [2026.12.30.7] .42 — 1번: 원형 ✓ 체크박스를 1안·2안·3안 버튼 안쪽으로 삽입(체크 클릭=비교 포함 토글, 나머지 클릭=탭 전환) */
           '<span class="deck-case-chk" role="checkbox" tabindex="0" aria-checked="' + (pickedC ? "true" : "false") + '" data-deck-casesel="' + c.key + '" title="비교·리포트에 포함" aria-label="비교 포함">✓</span>' +
           /* [2026.12.31.2] .48 — 3번②: 선택된 안의 탭 버튼은 고정 초기값(c.gfaM2) 대신 현재 계산값으로 표시 */
-          '<span class="tg">' + esc(c.tag) + (c.conditional ? ' <span class="deck-case-cond" title="토지이음 행위제한 조건부 — [자세히 보기]에서 항목 확인">조건부</span>' : '') + '</span><b>' + esc(c.name) + '</b><span class="rs">' + (c.key === curKey ? (rZoneNow.floors + '층 · ' + (unitIsPyeong() ? (commaFixed(rZoneNow.gfaM2 / PY, 1) + '평') : (comma(rZoneNow.gfaM2) + '㎡'))) : (c.floors + '층 · ' + (unitIsPyeong() ? (commaFixed(c.gfaM2 / PY, 1) + '평') : (comma(c.gfaM2) + '㎡')))) + '</span></button></div>';
+          '<span class="tg">' + esc(c.tag) + (c.conditional ? ' <span class="deck-case-cond" title="토지이음 행위제한 조건부 — [자세히 보기]에서 항목 확인">조건부</span>' : '') + '</span><b>' + esc(c.name) + '</b><span class="rs">' + (c.key === curKey ? (rZoneNow.floors + '층 · ' + areaLabel('연면적', rZoneNow.gfaM2)) : (c.floors + '층 · ' + areaLabel('연면적', c.gfaM2))) + '</span></button></div>';
       }).join("") + '</div>';
       /* [2026.12.30.5] .40 — 조건부 세부 항목 수십 개를 한 줄로 이어 붙이지 않고 '⚠ 조건부 N개 · 자세히 보기' 토글만 */
       var ccG = caseCondGroups(cases);
@@ -6100,7 +6320,7 @@
       var condBtn = t.closest("[data-deck-cond]");
       if (condBtn) {
         var condKind = condBtn.dataset.deckCond || "";
-        var condListId = condKind === "3dCond" ? "deck3dCondList" : (condKind === "caseReason" ? "deckCasesReasonList" : "deckCaseCondList");
+        var condListId = condKind === "3dCond" ? "deck3dCondList" : "deckCaseCondList";
         var condListEl = document.getElementById(condListId);
         if (condListEl) {
           var willOpenC = condListEl.hidden;
@@ -6831,8 +7051,10 @@
       }
       slabs.push({ index: i, z0: z0, z1: hTop, poly: poly, height: h, setback: applySetback });
     }
-    /* [2026.12.30.7] .42 — 10번: 지하1층 상가·근생 슬래브(지면선 아래 z0=-3.6 ~ 0) — 용적률·층수 산입 제외 */
-    if (pp && r_basementOn(inputs, D) && pp.mode !== "underground") {
+    /* ══ [2026.12.31.14] .60 10번 — 지하1층 상가·근생은 지하가 있는 유형(상가·상가주택·오피스텔)에서만 ══
+       계산(calcRebuild) · 3D 슬래브(rebuildSlabPolys) · 라벨이 모두 이 함수 하나만 본다.
+       다가구·다세대 등 지하가 없는 유형이거나 체크가 해제된 경우 3D 지하 박스·라벨·주차 P 를 완전히 그리지 않는다. */
+    if (pp && basementShopActive(inputs, D, base, pp)) {
       var b1h = DeckCalc.B1_HEIGHT_M || 3.6;
       slabs.unshift({ index: -2, z0: -b1h, z1: 0, poly: foot, height: b1h, setback: false, basement: true });
     }
@@ -6844,10 +7066,25 @@
     };
   }
 
-  /* [2026.12.30.7] .42 — 10번: 이 입력·필지에서 지하1층 상가·근생을 실제로 반영하는지(순수 계산과 동일 기준) */
-  function r_basementOn(inputs, D) {
+  /* ══ [2026.12.31.14] .60 10번 — 지하1층 상가·근생 표시 단일 조건 ══
+     · 체크(inputs.basementShop) ON  ·  상업·준주거/근생 허용(basementShopAllowed)
+     · 지하를 설계하는 유형(상가·상가주택·오피스텔 — 다가구·다세대 제외)  ·  지하주차장 모드가 아님 */
+  function basementShopTypeOk(base) {
+    var useKey = String((base && base.useKey) || "");
+    return ["shophouse", "officetel"].indexOf(useKey) >= 0;
+  }
+  function basementShopPolicy(D, base) {
+    var a = basementShopAllowed(D || {});
+    if (!basementShopTypeOk(base)) {
+      return { ok: false, zoneOk: a.zoneOk, actOk: a.actOk, reason: "다가구·다세대 등 주택 유형은 지하1층 상가·근생 미적용(상가·상가주택·오피스텔만)" };
+    }
+    return a;
+  }
+  function basementShopActive(inputs, D, base, pp) {
     if (!inputs || !inputs.basementShop) return false;
-    if (!DeckCalc.basementShopAllowed(D || {}).ok) return false;
+    if (!basementShopAllowed(D || {}).ok) return false;
+    if (!basementShopTypeOk(base)) return false;
+    if (pp && pp.mode === "underground") return false;
     return true;
   }
   /* ── [2026.12.29.7] 리모델링 · 수직증축 슬래브 (기존 층 + 증축 층) ── */
@@ -7780,7 +8017,7 @@
               var isSelR = selFR != null && sl.index === selFR;
               var isAboveR = selFR != null && sl.index > selFR;
               var isAddR = !!sl.added;
-              var colR = isSelR ? 0x2563eb : new THREE.Color(fcolor(sl.use || "주택")).getHex();
+              var colR = isSelR ? 0x2563eb : new THREE.Color(floorUseColor(sl.use || "주택")).getHex();
               var gR = extrude(sl.poly, sl.z0 + (sl.z0 > 0 ? 0.06 : 0), sl.z1 - 0.06);
               var matR = new THREE.MeshPhongMaterial({ color: colR, transparent: true, opacity: isSelR ? 1.0 : (isAboveR ? 0.18 : (isAddR ? 0.62 : 0.95)), shininess: 30, emissive: isSelR ? 0x1e3a8a : (isAddR ? 0x92400e : 0x0f172a), emissiveIntensity: isSelR ? 0.35 : (isAddR ? 0.25 : 0.05), depthWrite: isAboveR ? false : true });
               var mR = new THREE.Mesh(gR, matR);
@@ -7808,7 +8045,7 @@
                 slabGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(shopG), new THREE.LineBasicMaterial({ color: 0x0b2f6b, transparent: true, opacity: 0.9 })));
                 try {
                   var shpCen = polyCentroid(pPart3.frontShopPoly);
-                  var lblShop = roadLabelSprite("1층 상가 " + comma(round1(pPart3.frontShopAreaM2)) + "㎡", shpCen[0], -shpCen[1]);
+                  var lblShop = roadLabelSprite("1층 상가 " + areaOne(pPart3.frontShopAreaM2), shpCen[0], -shpCen[1]);
                   if (lblShop) { lblShop.position.y = Math.max(2.2, (sl.z1 || 4.2) * 0.62); slabGroup.add(lblShop); }
                   /* 뒤쪽 필로티는 `P N/M대` 하나로 표기 — 상가·주차 라벨이 한 곳에 몰려 겹치는 것을 막는다 */
                   var rpCenP = polyCentroid(pPart3.rearPilotisPoly);
@@ -8226,7 +8463,7 @@
           if (slabRes.remodel) {
             var selF2r = (typeof S.floorSel === "number" && S.floorSel >= 0) ? S.floorSel : null;
             var colR2 = [148, 163, 184];
-            try { var hcR2 = String(fcolor(sl.use || "주택")).replace("#", ""); if (hcR2.length === 6) colR2 = [parseInt(hcR2.slice(0, 2), 16), parseInt(hcR2.slice(2, 4), 16), parseInt(hcR2.slice(4, 6), 16)]; } catch (eC2) {}
+            try { var hcR2 = String(floorUseColor(sl.use || "주택")).replace("#", ""); if (hcR2.length === 6) colR2 = [parseInt(hcR2.slice(0, 2), 16), parseInt(hcR2.slice(2, 4), 16), parseInt(hcR2.slice(4, 6), 16)]; } catch (eC2) {}
             if (selF2r != null && sl.index === selF2r) colR2 = [37, 99, 235];
             var alphaR2 = selF2r != null && sl.index > selF2r ? 0.2 : (sl.added ? 0.62 : 0.92);
             addPrism(sl.poly, sl.z0 + (sl.z0 > 0 ? 0.06 : 0), sl.z1 - 0.06, colR2, true, alphaR2);
@@ -8566,8 +8803,17 @@
       var badges1 = [];
       if (row.setbackM > 0) badges1.push('<span class="deck-fs-badge">일조 후퇴 ' + row.setbackM + "m</span>");
       if (row.isBasementShop || row.basement) badges1.push('<span class="deck-fs-badge">용적률 제외</span>');
+      /* ══ [2026.12.31.14] .60 1번 — 리모델링: 건축물대장 층별개요 실제 용도·기타용도 + 입점 상호(상가업소 색인) 참고 라벨 ══ */
+      if (isRemodel && (row.ledgerMainPurps || row.ledgerEtcPurps)) {
+        var _lpFull = [row.ledgerMainPurps, row.ledgerEtcPurps].filter(function (v, ix, ar) { return v && ar.indexOf(v) === ix; }).join(" · ");
+        badges1.push('<span class="deck-fs-badge deck-fs-ref" title="건축물대장 층별개요 — 주용도 ' + esc(row.ledgerMainPurps || "-") + ' · 기타용도 ' + esc(row.ledgerEtcPurps || "-") + '">대장 ' + esc(shorten(_lpFull, 20)) + '</span>');
+      }
+      if (isRemodel && Array.isArray(row.tenants) && row.tenants.length) {
+        var _tnTxt = row.tenants.slice(0, 2).join(" · ") + (row.tenants.length > 2 ? " 외 " + (row.tenants.length - 2) + "곳" : "");
+        badges1.push('<span class="deck-fs-badge deck-fs-tenant" title="입점 상호(소상공인 상가정보 색인) — ' + esc(row.tenants.join(", ")) + '">🏪 ' + esc(shorten(_tnTxt, 22)) + '</span>');
+      }
       /* [2026.12.31.5] .51 — 5번: 기계식 타워 1층 매립 시 단면도 1층 줄에 제외 면적 표시 */
-      if (Number(row.mechExclM2) > 0) badges1.push('<span class="deck-fs-badge deck-fs-badge-mech">기계식 입출고구 ' + Number(row.mechExclM2) + "㎡ 제외</span>");
+      if (Number(row.mechExclM2) > 0) badges1.push('<span class="deck-fs-badge deck-fs-badge-mech">기계식 입출고구 ' + areaLabel("바닥", row.mechExclM2) + " 제외</span>");
       /* [2026.12.31.11] .57 — 부분 필로티 1층 배지 — [2026.12.31.12] .58 8번: 왼쪽 용도 드롭다운 아래로 이동 + 평 먼저 */
       var partialBadge = row.isPartialPilotis
         ? '<span class="deck-fs-badge deck-fs-badge-partial">1층: 앞 상가 ' + areaOne(row.partialShopAreaM2 || row.areaM2) + " + 뒤 필로티 주차 " + (row.partialStallCount || 0) + "대</span>"
@@ -8658,7 +8904,7 @@
         ? "「건축법 시행령」 별표 1 — 다가구주택: 주택 4개 층 이하(1층 필로티+비주거 시 5층) · 1개 동 주택 바닥면적 1,000㎡ 미만 · 19세대 이하"
         : "「건축법 시행령」 별표 1 — 다세대주택: 주택 4개 층 이하(1층 필로티+비주거 시 5층) · 1개 동 주택 바닥면적 1,000㎡ 미만(이상이면 연립주택 전환)";
       if (mf && mf.pilotisNow) t += " · 1층 필로티 → 지상 5층까지 허용";
-      if (r0.overHouseAreaLimit) t += " · ⚠ 주택 바닥면적 " + comma(Number(r0.houseAreaM2) || 0) + "㎡ ≥ 1,000㎡" + (hInfo.isDadase ? " — 연립주택 전환 대상" : " — 상한 초과");
+      if (r0.overHouseAreaLimit) t += " · ⚠ 주택 " + areaLabel("바닥면적", Number(r0.houseAreaM2) || 0) + " ≥ 법정 1,000㎡" + (hInfo.isDadase ? " — 연립주택 전환 대상" : " — 상한 초과");
       return t;
     }
     var legalFar = Number(D.farPct) || 0;
@@ -8669,7 +8915,7 @@
     if (!hInfo.active) return "";
     var hType = DeckCalc.houseTypeFor(snap.ins && snap.ins.houseType);
     var opts = (DeckCalc.HOUSE_TYPES || []).map(function (t) {
-      return '<option value="' + t.k + '"' + (t.k === hType.k ? " selected" : "") + '>' + esc(t.nm + "(" + t.excl + "㎡)") + '</option>';
+      return '<option value="' + t.k + '"' + (t.k === hType.k ? " selected" : "") + '>' + esc(t.nm + "(" + areaLabel("전용", t.excl) + ")") + '</option>';
     }).join("");
     return '<span class="deck-house-ctl" id="deckHouseCtl"><label class="deck-ctl-lbl" for="deckHouseType">세대 타입</label>' +
       '<select id="deckHouseType" class="deck-house-sel" data-deck-housetype="1" aria-label="세대 타입">' + opts + '</select>' +
@@ -8678,7 +8924,17 @@
   function houseSumText(snap) {
     var hh = snap && snap.r && snap.r.households;
     if (!hh || !hh.total) return "";
-    return "층당 " + hh.perFloor + "세대 × " + hh.usedFloors + "개층 = " + hh.total + "세대 (전용 " + hh.exclM2 + "㎡ · 전용률 82%)" + (hh.capApplied ? " · 19세대 상한 자동 조정" : "");
+    return "층당 " + hh.perFloor + "세대 × " + hh.usedFloors + "개층 = " + hh.total + "세대 (" + areaLabel("전용", hh.exclM2) + " · 전용률 82%)" + (hh.capApplied ? " · 19세대 상한 자동 조정" : "");
+  }
+  /* ══ [2026.12.31.14] .60 3번 — 실무 권장 상한 초과 경고 배지(막지 않고 사유 안내) ══ */
+  function rmAddWarnHtml(lg, add) {
+    lg = lg || {};
+    var pMax = (lg.practicalMaxAdd != null) ? Number(lg.practicalMaxAdd) : Number(lg.maxAdd) || 0;
+    if (!(Number(add) > pMax)) return "";
+    var why = lg.oldBuilding
+      ? "실무 권장 +" + pMax + "층 초과 — 30년 이상 노후 건물은 기초·기둥 보강·추가 주차·피난·방화 부담으로 신축이 유리할 수 있어요"
+      : "실무 권장 +" + pMax + "층 초과";
+    return '<span class="deck-badge amber deck-rm-warn" id="deckRmAddWarn" role="alert" title="' + esc(why) + '">⚠ ' + esc(why) + '</span>';
   }
   function floorCtlHtml(snap) {
     var D = snap.D || S.D || {};
@@ -8688,14 +8944,19 @@
       var lg = (snap.r && snap.r.legal) || {};
       var maxAdd = Number(lg.maxAdd) || 0;
       var add = clamp(Number(snap.ins.addFloors) || 0, 0, maxAdd);
+      /* [2026.12.31.14] .60 3번 — 30년 이상 노후 건물 실무 상한 +1층 · 초과(+2층 이상) 시 경고 배지(막지 않고 사유 안내) */
+      var pMax = (lg.practicalMaxAdd != null) ? Number(lg.practicalMaxAdd) : maxAdd;
+      var rmPracLbl = lg.oldBuilding ? '<span class="deck-rm-prac" id="deckRmPracLbl">권장 +' + pMax + '층 · 법적 최대 +' + maxAdd + '층</span>' : '';
+      var rmWarn = rmAddWarnHtml(lg, add);
       return '<div class="deck-floor-ctl" id="deckFloorCtl">' +
         '<span class="deck-ctl-seg deck-ctl-floors">' +
           '<span class="deck-ctl-lbl">수직증축 층수</span>' +
           '<button type="button" class="deck-ctl-btn" data-deck-addfloors="-1" aria-label="증축 층수 줄이기"' + (add <= 0 ? " disabled" : "") + '>−</button>' +
           '<span class="deck-ctl-val" id="deckFloorCtlVal">' + add + '층</span>' +
           '<button type="button" class="deck-ctl-btn" data-deck-addfloors="1" aria-label="증축 층수 늘리기"' + (add >= maxAdd ? " disabled" : "") + '>＋</button>' +
-          tipBtnHtml("rmLegal", "법적 증축 한도 설명") +
+          tipBtnHtml("rmLegal", "법적 증축 한도 설명") + rmPracLbl +
         '</span>' +
+        rmWarn +
         '<span class="deck-ctl-seg deck-ctl-park">' + parkingBadgeHtml(snap) + '</span>' +
         (lg.common ? '<span class="deck-ctl-seg deck-ctl-opts"><label class="deck-check" id="deckStructDrawingWrap"><input type="checkbox" data-deck-field="structureDrawing" data-pk="remodel" data-fkind="check" id="deckStructureDrawing"' + (snap.ins.structureDrawing ? " checked" : "") + '> <span>신축 당시 구조도 보유</span></label></span>' : '') +
         '</div>';
@@ -8705,7 +8966,8 @@
     var floors = Math.max(1, Math.round(Number(snap.r.floors) || Number(snap.ins.floors) || 1));
     /* [2026.12.31.5] .51 — 9번: 다가구주택 선택 시 '지하1층 상가·근생 포함' 체크박스 숨김·미적용 */
     var hInfoC = DeckCalc.houseLegalInfo(D, base);
-    var b1ok = !!snap.r.basementAllowed && !hInfoC.isDahouse;
+    /* [2026.12.31.14] .60 10번 — 체크박스도 같은 유형 조건(상가·상가주택·오피스텔만)에만 표시 */
+    var b1ok = !!snap.r.basementAllowed && !hInfoC.isDahouse && ["shophouse", "officetel"].indexOf(String(base.useKey || "")) >= 0;
     var b1t = "";
     if (b1ok) {
       var disB1 = !!(snap.r.parking && snap.r.parking.mode === "underground");
@@ -8737,6 +8999,22 @@
       var bm = ctl.querySelector('[data-deck-addfloors="-1"]'); if (bm) bm.disabled = add <= 0;
       var bp = ctl.querySelector('[data-deck-addfloors="1"]'); if (bp) bp.disabled = add >= maxAdd;
       var sd = document.getElementById("deckStructureDrawing"); if (sd) sd.checked = !!snap.ins.structureDrawing;
+      /* [2026.12.31.14] .60 3번 — 경고 배지 동기화(실무 권장 상한 초과 시 표시) */
+      var oldWarn = document.getElementById("deckRmAddWarn");
+      var newWarnHtml = rmAddWarnHtml(lg, add);
+      if (!newWarnHtml) { if (oldWarn && oldWarn.parentNode) oldWarn.parentNode.removeChild(oldWarn); }
+      else if (oldWarn) oldWarn.outerHTML = newWarnHtml;
+      else {
+        var anchor = ctl.querySelector('.deck-ctl-floors');
+        if (anchor && anchor.insertAdjacentHTML) anchor.insertAdjacentHTML('afterend', newWarnHtml);
+      }
+      var pb = document.getElementById("deckParkBadge");
+      if (pb) {
+        var fpS = snap.fp || {};
+        var exS = Number(fpS.existingParkCnt) || 0, ndS = Number(fpS.addParkNeed) || 0;
+        pb.setAttribute("data-park-existing", String(exS)); pb.setAttribute("data-park-addneed", String(ndS));
+        pb.textContent = "🅿 기존 주차 " + exS + "대 · 증축 추가 주차 " + ndS + "대";
+      }
       return;
     }
     var mf = floorMaxFloors(D, snap.base || {}, snap);
@@ -8761,7 +9039,7 @@
     var flEl = document.getElementById("deckZoneFloors");
     if (flEl && flVal > 0) flEl.textContent = flVal + "층";
     var tabRs = document.querySelector("#deckCaseTabs .deck-case-tab.on .rs");
-    if (tabRs && S.purpose === "rebuild" && gfVal > 0) tabRs.textContent = flVal + "층 · " + (unitIsPyeong() ? (commaFixed(gfVal / PY, 1) + "평") : (comma(gfVal) + "㎡"));
+    if (tabRs && S.purpose === "rebuild" && gfVal > 0) tabRs.textContent = flVal + "층 · " + areaLabel("연면적", gfVal);
     var legalBcr = Number(D.bcrPct) || 0, legalFar = Number(D.farPct) || 0;
     var overB = legalBcr > 0 && appBcr > legalBcr + 0.05;
     var overF = legalFar > 0 && appFar > legalFar + 0.05;
@@ -8804,7 +9082,7 @@
     }
     var q = (pk.sumRounded != null) ? Number(pk.sumRounded).toFixed(1) : (Number(pk.raw) || 0).toFixed(1);
     var dv = Number(pk.divisor_m2) > 0 ? (" ÷ " + pk.divisor_m2) : "";
-    var ar = pk.gfa_m2 != null ? (comma(pk.gfa_m2) + "㎡") : "";
+    var ar = pk.gfa_m2 != null ? ("시설면적 " + comma(pk.gfa_m2) + "㎡") : "";
     return ar + dv + (q ? (" = " + q) : "") + " → 반올림 " + pk.count + "대";
   }
   function parkingModel(r) {
@@ -8848,11 +9126,18 @@
     if (!pk) return "";
     var count = Number(pk.count) || 0;
     var isRem = !!snap.remodel;
-    /* [2026.12.31.8] .54 1번 — `🅿 법정 N대 · 방식 · 금액`(한 줄 통합 스트립 안) · 자동 선정·리모델링 문구는 툴팁 설명으로 */
-    var modeLbl = isRem ? "기존 주차 유지" : (r.parking ? r.parking.modeLabel : (fp.parkingModeLabel || ""));
-    var cost = "";
-    if (!isRem) cost = (r.parking && r.parking.costMan > 0) ? " · 추가 설비비 " + fmtMan(r.parking.costMan) + "원" : " · 추가 설비비 0원";
-    return '<span class="deck-park-badge" id="deckParkBadge" data-park-count="' + count + '" data-park-mode="' + esc(isRem ? "remodel" : (r.parking ? r.parking.mode : "")) + '">🅿 법정 <b>' + count + '대</b> · ' + esc(modeLbl + cost) + '</span>' + tipBtnHtml("parkingBadge", "법정 주차·배치 방식 설명");
+    /* ══ [2026.12.31.14] .60 2·4번 — 리모델링 배지: 옛 오표기 문구 삭제 → 대장 기존 주차 대수 + 증축 추가 주차 대수 ══
+       · 노후 건물 대장상 기존 주차 0대는 그대로 솔직히 표시(임의로 채우지 않는다) */
+    var modeLbl, cost = "";
+    if (isRem) {
+      var exP = Number(fp.existingParkCnt != null ? fp.existingParkCnt : ((snap.D && snap.D.bld && snap.D.bld.parkingCnt) || 0)) || 0;
+      var addNeedP = Number(fp.addParkNeed) || 0;
+      modeLbl = "기존 주차 " + exP + "대 · 증축 추가 주차 " + addNeedP + "대";
+    } else {
+      modeLbl = r.parking ? r.parking.modeLabel : (fp.parkingModeLabel || "");
+      cost = (r.parking && r.parking.costMan > 0) ? " · 추가 설비비 " + fmtMan(r.parking.costMan) + "원" : " · 추가 설비비 0원";
+    }
+    return '<span class="deck-park-badge" id="deckParkBadge" data-park-count="' + count + '" data-park-mode="' + esc(isRem ? "remodel" : (r.parking ? r.parking.mode : "")) + '" data-park-existing="' + (isRem ? (Number(fp.existingParkCnt) || 0) : "") + '" data-park-addneed="' + (isRem ? (Number(fp.addParkNeed) || 0) : "") + '">🅿 ' + (isRem ? esc(modeLbl) : '법정 <b>' + count + '대</b> · ' + esc(modeLbl + cost)) + '</span>' + tipBtnHtml("parkingBadge", "법정 주차·배치 방식 설명");
   }
   function floorSectionHtml(snap, selK) {
     var fp = snap.fp;
@@ -8944,10 +9229,7 @@
       var pr = floorPolyForRow(row, fpp, sn);
       return { poly: pr.poly, row: row, parcel: pr.parcel, fp: fpp, k: k, use: row.use };
     }
-    function fcolor(use) {
-      var sp = DeckCalc.FLOOR_USE_SPECS[use] || DeckCalc.FLOOR_USE_SPECS["주택"];
-      return sp.color;
-    }
+    function fcolor(use) { return floorUseColor(use); }
     /* ── Three.js 컷어웨이 ── */
     function startFloorThree(THREE) {
       F.engine = "three";
@@ -9491,7 +9773,7 @@
         } else showFloorParkInfo(0, 0, true);
         ctx.fillStyle = "#0f172a"; ctx.font = "800 13px Pretendard, sans-serif"; ctx.textAlign = "center";
         var cp = P([cen[0], cen[1] - bb.h * 0.28]);
-        ctx.fillText(fg.row.label + " · " + fg.use + " · " + comma(fg.row.areaM2) + "㎡", cp[0], cp[1]);
+        ctx.fillText(fg.row.label + " · " + fg.use + " · " + areaLabel("바닥", fg.row.areaM2), cp[0], cp[1]);
         F._parts2d = { polygon: fg.poly.length, core: true };
       };
       F.capture = function () { F.resize(); F.draw(); try { return F.canvas.toDataURL("image/png"); } catch (e) { return null; } };
@@ -9891,12 +10173,16 @@
     return null;
   }
   function purposeKpis(purpose, r) {
-    if (purpose === "rebuild") return [
-      { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + "원", s: r.gfaPyeong + "평 · " + r.floors + "층", cls: "" },
-      { k: "예상 매각가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족", s: r.name, cls: "gold" },
-      { k: "예상 월세", v: r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + "원" : "-", s: r.yieldOnCostPct != null ? "수익률 " + r.yieldOnCostPct + "%" : "", cls: "acc" },
-      { k: "개발이익", v: r.profitMan != null ? fmtMan(r.profitMan) + "원" : "-", s: r.roePct != null ? "ROE " + r.roePct + "%" : "", cls: (r.profitMan != null && r.profitMan < 0) ? "neg" : "acc" },
-    ];
+    if (purpose === "rebuild") {
+      var _psSale = (r.useKey === "dadase" || r.useKey === "officetel" || /다세대|오피스텔/.test(String(r.name || "")));
+      var _psLbl = salePriceLabel(_psSale);
+      return [
+        { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + "원", s: areaLabel("연면적", r.gfaM2) + " · " + r.floors + "층", cls: "" },
+        { k: "예상 " + _psLbl, v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족", s: r.name + " · " + saleBasisLabel(_psSale), cls: "gold" },
+        { k: _psSale ? "예상 분양 수익" : "개발이익", v: r.profitMan != null ? fmtMan(r.profitMan) + "원" : "-", s: r.roePct != null ? "ROE " + r.roePct + "%" : "", cls: (r.profitMan != null && r.profitMan < 0) ? "neg" : "acc" },
+        { k: "예상 월세", v: r.monthlyRentMan > 0 ? fmtMan(r.monthlyRentMan) + "원" : "-", s: r.yieldOnCostPct != null ? "수익률 " + r.yieldOnCostPct + "%" : "", cls: "acc" },
+      ];
+    }
     if (purpose === "remodel") return [
       { k: "총 투자비", v: fmtMan(r.totalInvestMan) + "원", s: r.areaPyeong + "평 수리" + (r.addFloors > 0 ? " + 수직증축 " + r.addFloors + "개층" : "") },
       { k: "가치 상승", v: "+" + fmtMan(r.valueUpliftMan + r.addedValueMan) + "원", s: fmtMan(r.estMan) + " → " + fmtMan(r.valueAfterMan), cls: "acc" },
@@ -9990,18 +10276,19 @@
       var cap = ctx.capture;
       var imgHtml = cap
         ? '<div class="deck-b-img"><img src="' + cap + '" alt="3D 조감도 캡처"><div class="cap">3D 조감도 시점 캡처 · ' + esc(r.name) + ' ' + r.floors + '층 · ' + (r.parking ? '주차 ' + esc(r.parking.modeLabel) + ' ' + r.parking.parking.count + '대 · ' : '') + (DeckCalc.zoneAppliesSetback(D.zone) ? "일조권 사선제한 적용" : "일조권 사선제한 미적용") + '</div></div>'
-        : '<div class="deck-b-box tint"><div class="deck-b-text"><b>3D 조감도 도식</b> — 연면적 ' + comma(r.gfaM2) + '㎡ · ' + r.floors + '층 · 높이 ' + r.heightM + 'm<br>' + esc(r.reason) + '</div></div>';
+        : '<div class="deck-b-box tint"><div class="deck-b-text"><b>3D 조감도 도식</b> — ' + areaLabel("연면적", r.gfaM2) + ' · ' + r.floors + '층 · 높이 ' + r.heightM + 'm<br>' + esc(r.reason) + '</div></div>';
       blocks.push(blkGrid2(imgHtml, wf));
       if (S.cases && S.cases.length) {
         var curKey = inp("rebuild").caseKey;
-        blocks.push(blkTable("추천안 1안 · 대안 2·3안 비교", '<tr><th>안</th><th>용도</th><th class="r">층수</th><th class="r">연면적</th><th class="r">총사업비</th><th class="r">예상 매각가</th><th class="r">예상 월세</th><th class="r">개발이익</th></tr>',
+        blocks.push(blkTable("추천안 1안 · 대안 2·3안 비교", '<tr><th>안</th><th>용도</th><th class="r">층수</th><th class="r">연면적</th><th class="r">총사업비</th><th class="r">매각가 / 분양가</th><th class="r">예상 월세</th><th class="r">개발이익</th></tr>',
           S.cases.map(function (c) {
-            return '<tr' + (c.key === curKey ? ' class="sel"' : '') + '><td>' + esc(c.tag) + '</td><td>' + esc(c.name) + '</td><td class="r">' + c.floors + '층</td><td class="r">' + comma(c.gfaM2) + '㎡</td><td class="r">' + fmtMan(c.totalProjectCostMan) + '원</td><td class="r">' + (c.saleValueMan > 0 ? fmtMan(c.saleValueMan) + '원' : '표본 부족') + '</td><td class="r">' + (c.monthlyRentMan > 0 ? fmtMan(c.monthlyRentMan) + '원' : '-') + '</td><td class="r">' + (c.profitMan != null ? fmtMan(c.profitMan) + '원' : '-') + '</td></tr>';
+            var _cSaleT = (c.useKey === "dadase" || c.useKey === "officetel" || /다세대|오피스텔/.test(String(c.name || "")));
+            return '<tr' + (c.key === curKey ? ' class="sel"' : '') + '><td>' + esc(c.tag) + '</td><td>' + esc(c.name) + '</td><td class="r">' + c.floors + '층</td><td class="r">' + areaOne(c.gfaM2) + '</td><td class="r">' + fmtMan(c.totalProjectCostMan) + '원</td><td class="r">' + (c.saleValueMan > 0 ? fmtMan(c.saleValueMan) + '원<br><span style="color:#64748b;font-size:9px;">' + salePriceLabel(_cSaleT) + '</span>' : '표본 부족') + '</td><td class="r">' + (c.monthlyRentMan > 0 ? fmtMan(c.monthlyRentMan) + '원' : '-') + '</td><td class="r">' + (c.profitMan != null ? fmtMan(c.profitMan) + '원' : '-') + '</td></tr>';
           }), { widthNote: "같은 필지 · 용도·층수·비용·수익 구조" }));
       }
       var hasBldP = !!(D.bld.exists && Number(D.bld.totArea) > 0);
       var costRowsP = ['<tr><td>① 토지 추정시세</td><td class="r">' + fmtMan(r.landEstMan) + '원</td><td>추정시세 토지 분리</td></tr>'];
-      if (hasBldP) costRowsP.push('<tr><td>② 철거비</td><td class="r">' + fmtMan(r.demolitionMan) + '원</td><td>기존 연면적 ' + comma(D.bld.totArea) + '㎡</td></tr>');
+      if (hasBldP) costRowsP.push('<tr><td>② 철거비</td><td class="r">' + fmtMan(r.demolitionMan) + '원</td><td>기존 ' + areaLabel("연면적", D.bld.totArea) + '</td></tr>');
       costRowsP.push('<tr><td>' + (hasBldP ? '③' : '②') + ' 신축비</td><td class="r">' + fmtMan(r.constructionMan) + '원</td><td>' + r.gfaPyeong + '평 · ' + r.name + '</td></tr>');
       costRowsP.push('<tr><td>' + (hasBldP ? '④' : '③') + ' 설계·인허가 + 예비비</td><td class="r">' + fmtMan(r.designMan + r.contingencyMan) + '원</td><td>신축비의 ' + inp("rebuild").designPct + '% + ' + inp("rebuild").contingencyPct + '%</td></tr>');
       costRowsP.push('<tr><td>' + (hasBldP ? '⑤' : '④') + ' 건설기간 이자</td><td class="r">' + fmtMan(r.interestMan) + '원</td><td>토지 ' + fmtMan(r.landLoanMan) + ' · 건축 ' + fmtMan(r.bldLoanMan) + ' · ' + r.months + '개월</td></tr>');
@@ -10126,11 +10413,11 @@
         try { fd = DeckCalc.facilityDef(fk); } catch (eFd) {}
         if (fd && fk !== "auto") useTxtP += ' <span style="color:#64748b;font-size:9px;">(' + esc(fd.short + " · " + fd.divisor + "㎡당 1대") + ')</span>';
       }
-      return '<tr><td>' + esc(row.label) + '</td><td>' + useTxtP + '</td><td class="r">' + areaPair(row.areaM2) + '</td><td class="r">' + (row.exclM2 > 0 ? comma(row.exclM2) + '㎡' : '-') + '</td><td class="r">' + round1(row.floorHeightM) + 'm</td><td class="r">' + (row.setbackM > 0 ? row.setbackM + 'm' : '-') + '</td>' +
+      return '<tr><td>' + esc(row.label) + '</td><td>' + useTxtP + '</td><td class="r">' + areaOne(row.areaM2) + '</td><td class="r">' + (row.exclM2 > 0 ? areaOne(row.exclM2) : '-') + '</td><td class="r">' + round1(row.floorHeightM) + 'm</td><td class="r">' + (row.setbackM > 0 ? row.setbackM + 'm' : '-') + '</td>' +
         (hideRentP ? '' : '<td class="r">' + floorMoneyCellText(row) + '</td>') +
         (hideSaleP ? '' : '<td class="r">' + (row.saleMan > 0 ? fmtMan(row.saleMan) + '원' : '-') + '</td>') + '</tr>';
     });
-    rows.push('<tr class="total"><td>합계</td><td>' + fp.floors + '개 층</td><td class="r">' + areaPair(fp.totalAreaM2) + '</td><td class="r">' + (fp.totalExclM2 > 0 ? comma(fp.totalExclM2) + '㎡' : '-') + '</td><td class="r">' + fp.totalHeightM + 'm</td><td class="r">-</td>' +
+    rows.push('<tr class="total"><td>합계</td><td>' + fp.floors + '개 층</td><td class="r">' + areaOne(fp.totalAreaM2) + '</td><td class="r">' + (fp.totalExclM2 > 0 ? areaOne(fp.totalExclM2) : '-') + '</td><td class="r">' + fp.totalHeightM + 'm</td><td class="r">-</td>' +
       (hideRentP ? '' : '<td class="r">' + fmtMan(fp.depositTotalMan) + ' / ' + fmtMan(fp.monthlyTotalMan) + '</td>') +
       (hideSaleP ? '' : '<td class="r">' + (fp.saleTotalMan > 0 ? fmtMan(fp.saleTotalMan) + '원' : '-') + '</td>') + '</tr>');
     return blkTable("층별 정보 · 수익 요약", '<tr><th>층</th><th>용도</th><th class="r">바닥면적</th><th class="r">전용면적</th><th class="r">층고</th><th class="r">일조권 후퇴</th>' + (hideRentP ? '' : '<th class="r">보증금 / 월세</th>') + (hideSaleP ? '' : '<th class="r">분양가</th>') + '</tr>', rows,
@@ -10145,9 +10432,9 @@
     for (var oiP = fp.rows.length - 1; oiP >= 0; oiP--) orderP.push(oiP);
     var rows = orderP.map(function (kP) {
       var row = fp.rows[kP];
-      return '<tr><td>' + esc(row.label) + '</td><td><b>' + (row.added ? "증축" : "기존") + '</b></td><td>' + esc(row.use) + '</td><td class="r">' + areaPair(row.areaM2) + '</td><td class="r">' + (row.exclM2 > 0 ? comma(row.exclM2) + '㎡' : '-') + '</td><td class="r">' + round1(row.floorHeightM) + 'm</td><td class="r">' + floorMoneyCellText(row) + '</td></tr>';
+      return '<tr><td>' + esc(row.label) + '</td><td><b>' + (row.added ? "증축" : "기존") + '</b></td><td>' + esc(row.use) + '</td><td class="r">' + areaOne(row.areaM2) + '</td><td class="r">' + (row.exclM2 > 0 ? areaOne(row.exclM2) : '-') + '</td><td class="r">' + round1(row.floorHeightM) + 'm</td><td class="r">' + floorMoneyCellText(row) + '</td></tr>';
     });
-    rows.push('<tr class="total"><td>합계</td><td>기존 ' + fp.existingFloors + ' · 증축 ' + fp.addFloors + '</td><td>' + fp.floors + '개 층</td><td class="r">' + areaPair(fp.totalAreaM2) + '</td><td class="r">' + (fp.totalExclM2 > 0 ? comma(fp.totalExclM2) + '㎡' : '-') + '</td><td class="r">' + fp.totalHeightM + 'm</td><td class="r">' + fmtMan(fp.depositTotalMan) + ' / ' + fmtMan(fp.monthlyTotalMan) + '</td></tr>');
+    rows.push('<tr class="total"><td>합계</td><td>기존 ' + fp.existingFloors + ' · 증축 ' + fp.addFloors + '</td><td>' + fp.floors + '개 층</td><td class="r">' + areaOne(fp.totalAreaM2) + '</td><td class="r">' + (fp.totalExclM2 > 0 ? areaOne(fp.totalExclM2) : '-') + '</td><td class="r">' + fp.totalHeightM + 'm</td><td class="r">' + fmtMan(fp.depositTotalMan) + ' / ' + fmtMan(fp.monthlyTotalMan) + '</td></tr>');
     return blkTable("층별 정보 · 리모델링 후 보증금·월세", '<tr><th>층</th><th>구분</th><th>용도</th><th class="r">바닥면적</th><th class="r">전용면적</th><th class="r">층고</th><th class="r">보증금 / 월세</th></tr>', rows, { note: "합계 보증금·월세는 KPI와 일치 · 층별 배분: " + (fp.rentBasis || ""), cls: "compact" });
   }
   /* ── [2026.12.30.2] 37번 — 통합 리포트 조각: 물건 소개(지도+로드뷰) · 물건 개요 · 목적별 분석 · 비교 요약 · 임팩트 결론 ── */
@@ -10182,7 +10469,7 @@
     blocks.push(blkHtml('<div class="deck-intro-grid" data-deck-intro="1">' + mapHtml + rvSlot + '</div>'));
     var bits = [];
     if (D.propKind) bits.push("유형 " + esc(D.propKind) + " (" + (feasibilityTypeOf(D) === "A" ? "A 토지" : "B 통건물") + ")");
-    if (D.landAreaM2 > 0) bits.push("대지 " + comma(D.landAreaM2) + "㎡(" + D.landAreaPyeong + "평)");
+    if (D.landAreaM2 > 0) bits.push(areaLabel("대지", D.landAreaM2));
     if (D.zone) bits.push("용도지역 " + esc(D.zone));
     if (D.bld && D.bld.exists) bits.push("건축물 " + esc([D.bld.mainPurps, (D.bld.grndFlr ? "지상 " + D.bld.grndFlr + "층" : ""), (D.bld.approval ? String(D.bld.approval).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1.$2.$3") : "")].filter(Boolean).join(" · ")));
     if (D.estTotalMan > 0) bits.push("비비맵 추정시세 " + fmtMan(D.estTotalMan) + "원");
@@ -10197,14 +10484,14 @@
     objBlocks.push(blkKpis([
       { k: "비비맵 추정시세", v: D.estTotalMan > 0 ? fmtMan(D.estTotalMan) + "원" : "산정 전", s: D.estLowMan > 0 ? "범위 " + fmtMan(D.estLowMan) + " ~ " + fmtMan(D.estHighMan) : "공적자료 기준", cls: "acc" },
       { k: "개별공시지가", v: D.officialWonPerM2 > 0 ? comma(Math.round(D.officialWonPerM2 / 10000)) + "만원/㎡" : "-", s: D.officialYm ? "기준 " + D.officialYm : "" },
-      { k: "대지면적", v: D.landAreaM2 > 0 ? comma(D.landAreaM2) + "㎡" : "-", s: D.landAreaPyeong + "평 · " + (D.jimok || "지목 미상") },
+      { k: "대지면적", v: D.landAreaM2 > 0 ? areaOne(D.landAreaM2) : "-", s: (D.jimok || "지목 미상") },
       { k: "용도지역 · 상한", v: esc(D.zone || "-"), s: D.bcrPct > 0 ? "건폐율 " + D.bcrPct + "% / 용적률 " + D.farPct + "%" : "토지이용계획 미확인" },
     ]));
     objBlocks.push(blkTable("물건 개요", '<tr><th style="width:16%">구분</th><th>내용</th><th style="width:16%">구분</th><th>내용</th></tr>', [
       '<tr><td>소재지</td><td colspan="3">' + esc(D.address || "-") + (D.roadAddress ? ' · ' + esc(D.roadAddress) : '') + (D.pnu ? ' (PNU ' + esc(D.pnu) + ')' : '') + '</td></tr>',
       '<tr><td>부동산 유형</td><td>' + esc(D.propKind || "-") + '</td><td>지목</td><td>' + esc(D.jimok || "-") + '</td></tr>',
-      '<tr><td>토지</td><td>' + comma(D.landAreaM2) + '㎡ (' + D.landAreaPyeong + '평) · ' + esc(D.zone || "-") + '</td><td>건축물</td><td>' + (D.bld.exists ? esc([D.bld.mainPurps, D.bld.strct].filter(Boolean).join(" · ") || "건축물") + (D.bld.approval ? ' · ' + esc(String(D.bld.approval).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1.$2.$3")) : '') : '건축물대장 없음') + '</td></tr>',
-      '<tr><td>규모</td><td>' + (D.bld.exists ? '지상 ' + D.bld.grndFlr + '층' + (D.bld.ugrndFlr ? ' / 지하 ' + D.bld.ugrndFlr + '층' : '') + (D.bld.totArea > 0 ? ' · 연면적 ' + comma(D.bld.totArea) + '㎡' : '') : '-') + '</td><td>대장 건폐율·용적률</td><td>' + (D.bld.bcRat > 0 ? D.bld.bcRat + '% / ' + D.bld.vlRat + '%' : '미기재') + '</td></tr>',
+      '<tr><td>토지</td><td>' + areaLabel("대지", D.landAreaM2) + ' · ' + esc(D.zone || "-") + '</td><td>건축물</td><td>' + (D.bld.exists ? esc([D.bld.mainPurps, D.bld.strct].filter(Boolean).join(" · ") || "건축물") + (D.bld.approval ? ' · ' + esc(String(D.bld.approval).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1.$2.$3")) : '') : '건축물대장 없음') + '</td></tr>',
+      '<tr><td>규모</td><td>' + (D.bld.exists ? '지상 ' + D.bld.grndFlr + '층' + (D.bld.ugrndFlr ? ' / 지하 ' + D.bld.ugrndFlr + '층' : '') + (D.bld.totArea > 0 ? ' · ' + areaLabel('연면적', D.bld.totArea) : '') : '-') + '</td><td>대장 건폐율·용적률</td><td>' + (D.bld.bcRat > 0 ? D.bld.bcRat + '% / ' + D.bld.vlRat + '%' : '미기재') + '</td></tr>',
     ], { note: "공적자료 실데이터 기준" }));
     var landEst = D.landEstMan, bldEst = D.bldEstMan;
     if (!(landEst > 0 || bldEst > 0) && D.estTotalMan > 0) { landEst = Math.round(D.estTotalMan * 0.8); bldEst = D.estTotalMan - landEst; }
@@ -10267,13 +10554,13 @@
       var curCase = (S.cases || []).filter(function (c) { return c.key === curKey; })[0] || (S.cases || [])[0] || null;
       curCaseTxt = curCase ? (curCase.tag + " · " + curCase.name + " " + curCase.floors + "층") : "";
       if (S.cases && S.cases.length) {
-        /* D-3 — 비교 체크(멀티 선택)한 대안만 · 보증금+연 월세(환산보증금 병기) · 개발이익(매각 기준) · ✓ 선택은 실제 계산된 케이스(r.caseKey)와 일치 */
+        /* D-3 — 비교 체크(멀티 선택)한 대안만 · 보증금+연 월세(환산보증금 병기) · 개발이익(매각가/분양가 기준) · ✓ 선택은 실제 계산된 케이스(r.caseKey)와 일치 */
         var selKeysR = (S.selectedCases && S.selectedCases.length) ? S.selectedCases : S.cases.map(function (c) { return c.key; });
         var shownR = S.cases.filter(function (c) { return selKeysR.indexOf(c.key) >= 0; });
         if (!shownR.length) shownR = S.cases;
         var calcKeyR = r.caseKey || curKey;
         simBlocks.push(blkTable("건축 가능 대안 비교 (선택 " + shownR.length + "개 / 전체 " + S.cases.length + "개)",
-          '<tr><th>안</th><th>용도</th><th class="r">층수</th><th class="r">연면적</th><th class="r">총사업비</th><th class="r">예상 매각가</th><th class="r">개발이익<br>(매각 기준)</th><th class="r">보증금 / 연 월세<br>(환산보증금)</th><th class="r">임대수익률<br>(연세÷사업비)</th></tr>',
+          '<tr><th>안</th><th>용도</th><th class="r">층수</th><th class="r">연면적</th><th class="r">총사업비</th><th class="r">매각가 / 분양가</th><th class="r">예상 수익<br>(매각가 / 분양가 기준)</th><th class="r">보증금 / 연 월세<br>(환산보증금)</th><th class="r">임대수익률<br>(연세÷사업비)</th></tr>',
           shownR.map(function (c) {
             var rcC = null;
             try { rcC = calcRebuildCaseWithAsk(c); } catch (eC) {}
@@ -10285,12 +10572,12 @@
             var ycC = rcC ? rcC.yieldOnCostPct : c.yocPct;
             var hwanC = Math.round((Number(dvC) || 0) + (Number(rvC) || 0) * 12 / 0.05);
             var isSelR = (c.key === calcKeyR);
-            return '<tr' + (isSelR ? ' class="sel"' : '') + '><td><b>' + esc(c.tag) + '</b>' + (isSelR ? ' <span class="deck-b-tag">✓ 선택</span>' : '') + (c.conditional ? ' <span class="deck-b-tag gold">조건부</span>' : '') + '</td><td>' + esc(c.name) + (c.conditional ? '<br><span style="color:#92700c;font-size:9px;">' + esc(c.condText || "") + '</span>' : '') + '</td><td class="r">' + c.floors + '층</td><td class="r">' + comma(c.gfaM2) + '㎡</td><td class="r">' + fmtMan(tvC) + '원</td><td class="r">' + (svC > 0 ? fmtMan(svC) + '원' : '표본 부족') + '</td>' +
+            return '<tr' + (isSelR ? ' class="sel"' : '') + '><td><b>' + esc(c.tag) + '</b>' + (isSelR ? ' <span class="deck-b-tag">✓ 선택</span>' : '') + (c.conditional ? ' <span class="deck-b-tag gold">조건부</span>' : '') + '</td><td>' + esc(c.name) + (c.conditional ? '<br><span style="color:#92700c;font-size:9px;">' + esc(c.condText || "") + '</span>' : '') + '</td><td class="r">' + c.floors + '층</td><td class="r">' + areaOne(c.gfaM2) + '</td><td class="r">' + fmtMan(tvC) + '원</td><td class="r">' + (svC > 0 ? fmtMan(svC) + '원<br><span style="color:#64748b;font-size:9px;">' + salePriceLabel(rcC ? (rcC.useKey === "dadase" || rcC.useKey === "officetel") : (c.useKey === "dadase" || c.useKey === "officetel")) + '</span>' : '표본 부족') + '</td>' +
               '<td class="r"><b>' + (pfC != null ? fmtMan(pfC) + '원' : '-') + '</b></td>' +
               '<td class="r">' + ((dvC > 0 || rvC > 0) ? (fmtMan(dvC) + ' / ' + fmtMan(rvC * 12) + '원<br><span style="color:#64748b">환산 ' + fmtMan(hwanC) + '원</span>') : '-') + '</td>' +
               '<td class="r">' + (ycC != null ? ycC + '%' : '-') + '</td></tr>';
           }),
-          { note: "개발이익 = 예상 매각가 − 총사업비(매각 기준) · 임대 기준은 보증금/연 월세·임대수익률 참고<br>· 환산보증금 = 보증금 + 연월세 ÷ 5%" + (S.askMan > 0 && inputs.includeLand !== false ? " · 토지가에 주인 호가 " + fmtMan(S.askMan) + "원 반영" : "") }));
+          { note: "개발이익 = 매각가 − 총사업비(매각가 기준 · 분양형은 분양가 기준) · 임대 기준은 보증금/연 월세·임대수익률 참고<br>· 환산보증금 = 보증금 + 연월세 ÷ 5%" + (S.askMan > 0 && inputs.includeLand !== false ? " · 토지가에 주인 호가 " + fmtMan(S.askMan) + "원 반영" : "") }));
       }
       if (fp && fp.isShophouse) simBlocks.push(blkText('<div class="deck-b-box"><b>상가/상가주택 층별 용도 구성</b> — ' + esc(fp.rows.map(function (x) { return x.label + " " + x.use; }).join(" · ")) + '<br><span style="color:#64748b;font-size:10px;">' + esc(fp.useBasis || "") + '</span></div>'));
       var hasBldC = !!(D.bld.exists && Number(D.bld.totArea) > 0);
@@ -10327,7 +10614,7 @@
         : '<div class="deck-b-box tint">3D 조감도 캡처 없음</div>';
       var fRow = fp.rows[S.floorSel || 0] || fp.rows[0];
       var imgF = fcap
-        ? '<div class="deck-b-img sm"><img src="' + fcap + '" alt="층별 정보 · 3D 단면도"><div class="cap">3D 단면도 · ' + esc(fRow.label + " · " + fRow.use + " · " + comma(fRow.areaM2) + "㎡") + ' · ※ 건축사 정식 설계 전 참고용 개략 배치도</div></div>'
+        ? '<div class="deck-b-img sm"><img src="' + fcap + '" alt="층별 정보 · 3D 단면도"><div class="cap">3D 단면도 · ' + esc(fRow.label + " · " + fRow.use + " · " + areaLabel("바닥", fRow.areaM2)) + ' · ※ 건축사 정식 설계 전 참고용 개략 배치도</div></div>'
         : '<div class="deck-b-box tint">층별 평면 캡처 없음</div>';
       blocks3.push(blkGrid2(img3, imgF));
       blocks3.push(deckFloorTableBlock(fp));
@@ -10345,7 +10632,7 @@
         : '<div class="deck-b-box tint">리모델링 후 3D 캡처 없음</div>';
       blocks3r.push(blkGrid2(imgB, imgA));
       var fRowR = fp.rows[S.floorSel || 0] || fp.rows[0];
-      if (fcapR) blocks3r.push(blkHtml('<div class="deck-b-img sm" style="max-width:340px;"><img src="' + fcapR + '" alt="층별 정보 · 3D 단면도"><div class="cap">3D 단면도 · ' + esc(fRowR.label + ' · ' + fRowR.use + ' · ' + comma(fRowR.areaM2) + '㎡') + (fRowR.added ? ' · 수직증축 층' : ' · 기존 층') + '</div></div>'));
+      if (fcapR) blocks3r.push(blkHtml('<div class="deck-b-img sm" style="max-width:340px;"><img src="' + fcapR + '" alt="층별 정보 · 3D 단면도"><div class="cap">3D 단면도 · ' + esc(fRowR.label + ' · ' + fRowR.use + ' · ' + areaLabel('바닥', fRowR.areaM2)) + (fRowR.added ? ' · 수직증축 층' : ' · 기존 층') + '</div></div>'));
       blocks3r.push(remodelFloorTableBlock(fp));
       var lgS = (r.legal || {});
       blocks3r.push(blkText('<div class="deck-b-box"><b>📜 법적 증축 한도 — 최대 ' + (lgS.maxAdd || 0) + '개층</b> (' + (lgS.common ? "공동주택" : "일반건물") + ' · 기존 ' + (lgS.existingFloors || 0) + '층)<br>' + (lgS.basis || []).map(function (t) { return esc(t); }).join("<br>") + (lgS.limits && lgS.limits.length ? '<br>' + lgS.limits.map(function (x) { return esc(x.label) + " — " + esc(x.text); }).join("<br>") : "") + '</div>'));
@@ -10491,7 +10778,7 @@
       kpiLine: coverLine,
       meta: [
         { k: "물건 유형", v: (D.propKind || "-") + " · " + (feasibilityTypeOf(D) === "A" ? "A 토지" : "B 통건물") },
-        { k: "대지 / 용도지역", v: comma(D.landAreaM2) + "㎡ · " + (D.zone || "-") },
+        { k: "대지 / 용도지역", v: areaLabel("대지", D.landAreaM2) + " · " + (D.zone || "-") },
         { k: "비비맵 추정시세", v: D.estTotalMan > 0 ? fmtMan(D.estTotalMan) + "원" : "산정 전" },
         { k: "주인 호가", v: wantAsk > 0 ? fmtMan(wantAsk) + "원" : "미입력 (추정시세 기준)" },
         { k: "선택 목적", v: list.map(function (k) { return purposeLabel(k, D); }).join(" · ") },
@@ -10513,7 +10800,7 @@
   }
 
   function summarySentence(purpose, r, D) {
-    if (purpose === "rebuild") return D.address + " — " + r.name + " " + r.floors + "층(연면적 " + comma(r.gfaM2) + "㎡) 신축 시 총사업비 " + fmtMan(r.totalProjectCostMan) + "원, 예상 매각가 " + (r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족") + (r.profitMan != null ? ", 개발이익 " + fmtMan(r.profitMan) + "원(ROE " + (r.roePct != null ? r.roePct + "%" : "-") + ")" : "") + "." + (r.parking ? " 법정 주차 " + r.parking.parking.count + "대 · " + r.parking.modeLabel + " 배치." : "") + " 주변 시세·건축비 기본값으로 산정한 참고치입니다.";
+    if (purpose === "rebuild") return D.address + " — " + r.name + " " + r.floors + "층(" + areaLabel("연면적", r.gfaM2) + ") 신축 시 총사업비 " + fmtMan(r.totalProjectCostMan) + "원, 예상 매각가 " + (r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족") + (r.profitMan != null ? ", 개발이익 " + fmtMan(r.profitMan) + "원(ROE " + (r.roePct != null ? r.roePct + "%" : "-") + ")" : "") + "." + (r.parking ? " 법정 주차 " + r.parking.parking.count + "대 · " + r.parking.modeLabel + " 배치." : "") + " 주변 시세·건축비 기본값으로 산정한 참고치입니다.";
     if (purpose === "remodel") return D.address + " — 수리비 " + fmtMan(r.repairMan) + "원" + (r.addFloors > 0 ? " + 수직증축 " + r.addFloors + "개층 " + fmtMan(r.extensionMan) + "원" : "") + "(대출이자 포함 총 투자비 " + fmtMan(r.totalInvestMan) + "원) 투자 시 예상 가치 상승 +" + fmtMan(r.valueUpliftMan + r.addedValueMan) + "원, 월세 " + fmtMan(r.rentBeforeMan) + "→" + fmtMan(r.rentAfterMan) + "원, 순이익 " + fmtMan(r.netGainMan) + "원(투자 대비 " + (r.simpleRoiPct != null ? r.simpleRoiPct + "%" : "-") + "). 법적 증축 한도 최대 " + ((r.legal && r.legal.maxAdd) || 0) + "개층 — " + ((r.legal && r.legal.shortBasis) || "");
     if (purpose === "buyhold") return D.address + " — 매입가 " + fmtMan(r.priceMan) + "원 기준 총 투입 현금 " + fmtMan(r.equityMan) + "원, NOI " + fmtMan(r.noiMan) + "원, 연 임대수익률 " + (r.capRatePct != null ? r.capRatePct + "%" : "-") + ", 자기자본 수익률 " + (r.cashOnCashPct != null ? r.cashOnCashPct + "%" : "-") + ", 월 현금흐름 " + fmtMan(r.monthlyCashFlowMan) + "원입니다.";
     if (purpose === "flip") return D.address + " — 매입 " + fmtMan(r.buyPriceMan) + "원 → 매도 " + fmtMan(r.sellPriceMan) + "원(" + r.holdMonths + "개월) 시 취득세·중개보수·이자·양도세 등 " + fmtMan(r.totalCostsMan) + "원 차감 후 세후 순이익 " + fmtMan(r.netProfitMan) + "원(수익률 " + (r.roiPct != null ? r.roiPct + "%" : "-") + "), 손익분기 매도가 " + (r.breakevenSaleMan != null ? fmtMan(r.breakevenSaleMan) + "원" : "-") + "입니다.";
