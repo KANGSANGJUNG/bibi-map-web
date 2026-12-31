@@ -171,11 +171,15 @@
       return null;
     },
     normalizeUse: function (u) {
+      /* [2027.01.01.2] .68 — 대구·대전·제주 조례는 '다가구주택(또는 다중주택)'과 '단독주택'의 공지 거리를 따로 정한다
+         (예: 대구 별표 3 제2호 바목 다가구주택 1m · 대전 별표 3 제2호 사목(1) 다가구주택 1m · 제주 별표 6 바목 다중·다가구주택 1m).
+         → 다가구주택을 단독주택과 분리해 정규화한다. 부산 조례 전용주거 비공동주택 행은 두 토큰을 모두 담고 있어 기존 결과 그대로. */
       var s = String(u == null ? "" : u);
       if (/아파트|apartment/i.test(s)) return "아파트";
       if (/연립/.test(s)) return "연립주택";
       if (/다세대|dadase/i.test(s)) return "다세대주택";
-      if (/다가구|dahouse|단독|detached/i.test(s)) return "단독주택";
+      if (/다가구|dahouse/i.test(s)) return "다가구주택";
+      if (/단독|detached/i.test(s)) return "단독주택";
       if (/오피스텔|officetel/i.test(s)) return "오피스텔";
       if (/상가주택|shophouse|근린|근생|상가|neighborhood/i.test(s)) return "근린생활시설";
       return "";
