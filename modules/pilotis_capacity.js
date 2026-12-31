@@ -257,6 +257,214 @@
     };
   };
 
+  /* ══ [2026.12.31.11] .57 — 부분 필로티(앞쪽 1층 상가 + 뒤쪽 필로티 주차장) 배치 — 단일 출처 ═════════════════
+     전면 대로변과 후면 이면도로가 모두 확인되는 필로티 신축(상가/상가주택 등 1층 상가 가능 용도)에서
+       ① 법정 주차 대수를 뒤쪽 띠(이면도로 직접 진입 · 진출입 통로 없음)에 건물 벽면 직각(0°/90°)으로 배치하고
+       ② 남는 앞쪽(대로변) 면적은 1층 상가로 돌려준다.
+     → calcRebuild(1층 상가 수익) · 3D 조감도 · 3D 층별 컷어웨이가 모두 이 helper 하나만 쓴다(DRY).
+     반환: { applies, required, stallCount, stalls[], ang, depthM, widthM, frontDepthM,
+             frontShopPoly, rearPilotisPoly, columnPoints, frontShopAreaM2, rearPilotisAreaM2, ... } */
+  function _geom() {
+    var SPP = root.SitePlacementPlanner;
+    return (SPP && SPP.Geom) ? SPP.Geom : null;
+  }
+  function _round1(v) { return Math.round(Number(v) * 10) / 10; }
+  function _round2(v) { return Math.round(Number(v) * 100) / 100; }
+  /* 로컬 (u,v) 프레임 — u = 건물 벽면 방향(도로와 직각에 가까운 쪽), v = 전면(대로변) 방향(+v 가 앞쪽) */
+  function _partialFrame(foot, front) {
+    var G = _geom();
+    var a0 = G ? G.dominantEdgeAngle(foot) : 0;
+    var u = [Math.cos(a0), Math.sin(a0)];
+    var fx = Number(front && front[0]) || 0, fy = Number(front && front[1]) || -1;
+    var perp = [-u[1], u[0]];
+    if (Math.abs(u[0] * fx + u[1] * fy) > Math.abs(perp[0] * fx + perp[1] * fy)) u = perp;
+    var v = [-u[1], u[0]];
+    if (v[0] * fx + v[1] * fy < 0) { v = [-v[0], -v[1]]; u = [-u[0], -u[1]]; }
+    return { ang: Math.atan2(u[1], u[0]), u: u, v: v };
+  }
+  function _toLocal(pts, fr) {
+    return (pts || []).map(function (p) { return [p[0] * fr.u[0] + p[1] * fr.u[1], p[0] * fr.v[0] + p[1] * fr.v[1]]; });
+  }
+  function _toWorld(lp, fr) {
+    return (lp || []).map(function (p) { return [p[0] * fr.u[0] + p[1] * fr.v[0], p[0] * fr.u[1] + p[1] * fr.v[1]]; });
+  }
+  /* Sutherland–Hodgman — 로컬 v 기준 반평면 자르기(keepBelow: v <= lim / false: v >= lim) */
+  function _clipLocalV(lp, lim, keepBelow) {
+    var out = [];
+    var eps = 1e-9;
+    var inside = function (p) { return keepBelow ? p[1] <= lim + eps : p[1] >= lim - eps; };
+    for (var i = 0; i < lp.length; i++) {
+      var a = lp[i], b = lp[(i + 1) % lp.length];
+      var ain = inside(a), bin = inside(b);
+      if (ain) out.push([a[0], a[1]]);
+      if (ain !== bin) {
+        var dv = b[1] - a[1];
+        var t = Math.abs(dv) < 1e-12 ? 0 : (lim - a[1]) / dv;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        out.push([a[0] + (b[0] - a[0]) * t, lim]);
+      }
+    }
+    var dedup = [];
+    for (var k = 0; k < out.length; k++) {
+      var p = out[k], q = dedup[dedup.length - 1];
+      if (!q || Math.abs(p[0] - q[0]) > 1e-7 || Math.abs(p[1] - q[1]) > 1e-7) dedup.push(p);
+    }
+    if (dedup.length > 1) {
+      var f = dedup[0], l = dedup[dedup.length - 1];
+      if (Math.abs(f[0] - l[0]) < 1e-7 && Math.abs(f[1] - l[1]) < 1e-7) dedup.pop();
+    }
+    return dedup.length >= 3 ? dedup : [];
+  }
+  function _areaOfLocal(lp) {
+    var s = 0;
+    for (var i = 0; i < (lp || []).length; i++) { var a = lp[i], b = lp[(i + 1) % lp.length]; s += a[0] * b[1] - b[0] * a[1]; }
+    return Math.abs(s) / 2;
+  }
+  /* 띠(band) 최소 깊이 탐색 — 뒤쪽에서부터 직각(2.5m 폭 × 5.0m 깊이) · 종렬(5.0m 폭 × 2.5m 깊이) 띠를 섞어
+     법정 N대를 넣는 최소 깊이 조합을 고른다(이면도로 직접 진입이라 내부 차로 없음). maxDepth 를 주면 그 깊이까지만 쓴다. */
+  function _bandPlan(W, stallW, stallD, required, maxDepth) {
+    var gap = 0.15, eps = 1e-9;
+    var nPerp = Math.max(0, Math.floor((W + gap + eps) / (stallW + gap)));
+    var nPar = Math.max(0, Math.floor((W + gap + eps) / (stallD + gap)));
+    var cands = [];
+    if (nPerp > 0) cands.push({ bands: ["perp"], depth: stallD, count: nPerp });
+    if (nPar > 0) cands.push({ bands: ["par"], depth: stallW, count: nPar });
+    if (nPerp > 0 && nPar > 0) {
+      cands.push({ bands: ["perp", "par"], depth: stallD + stallW, count: nPerp + nPar });
+      cands.push({ bands: ["par", "perp"], depth: stallW + stallD, count: nPerp + nPar });
+    }
+    if (nPerp > 0) cands.push({ bands: ["perp", "perp"], depth: stallD * 2, count: nPerp * 2 });
+    if (nPerp > 0 && nPar > 0) cands.push({ bands: ["perp", "perp", "par"], depth: stallD * 2 + stallW, count: nPerp * 2 + nPar });
+    if (nPar > 0) cands.push({ bands: ["par", "par"], depth: stallW * 2, count: nPar * 2 });
+    var ok = cands.filter(function (c) { return c.count >= required && (!(maxDepth > 0) || c.depth <= maxDepth + 1e-9); });
+    if (!ok.length) return null;
+    ok.sort(function (a, b) { return (a.depth - b.depth) || (a.bands.length - b.bands.length); });
+    return ok[0];
+  }
+  /* 띠 배치 실행 헬퍼 — 앞 상가/뒤 필로티 분할(partialLayout)과 전체 필로티(pilotisLayout)가 같은 코드를 쓴다 */
+  function _runBands(fr, lp, W, plan, stallW, stallD) {
+    var gap = 0.15;
+    var uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+    lp.forEach(function (p) { if (p[0] < uMin) uMin = p[0]; if (p[0] > uMax) uMax = p[0]; if (p[1] < vMin) vMin = p[1]; if (p[1] > vMax) vMax = p[1]; });
+    var stalls = [], bandsOut = [], vCur = vMin;
+    var remaining = plan.count;
+    for (var bi = 0; bi < plan.bands.length && remaining > 0; bi++) {
+      var kind = plan.bands[bi];
+      var cellW = kind === "perp" ? stallW : stallD;
+      var cellD = kind === "perp" ? stallD : stallW;
+      var nFit = Math.max(0, Math.floor((W + gap + 1e-9) / (cellW + gap)));
+      var nUse = Math.min(nFit, remaining);
+      if (nUse > 0) {
+        var totalW = nUse * cellW + (nUse - 1) * gap;
+        var uFirst = (uMin + uMax) / 2 - totalW / 2 + cellW / 2;
+        var vBand = vCur + cellD / 2;
+        for (var si = 0; si < nUse; si++) {
+          var uC = uFirst + si * (cellW + gap);
+          var cx = uC * fr.u[0] + vBand * fr.v[0], cy = uC * fr.u[1] + vBand * fr.v[1];
+          stalls.push({ cx: cx, cy: cy, ang: fr.ang, w: cellW, d: cellD, band: kind });
+        }
+        bandsOut.push({ kind: kind, v0: _round1(vCur), v1: _round1(vCur + cellD), count: nUse });
+        remaining -= nUse;
+      }
+      vCur += cellD;
+    }
+    return { stalls: stalls, bands: bandsOut, uMin: uMin, uMax: uMax, vMin: vMin, vMax: vMax };
+  }
+
+  /* 전체 필로티(1층 전부 주차) — 뒤쪽 벽에서 띠를 깔고, 내부 차로(5.6m)를 띰
+     · directEntry(뒤쪽 이면도로를 진입 차로로 공유)면 차로 없이 발자국 깊이까지
+     · 아니면(전면 진입) 깊이 − 차로(5.6m)까지만 깔아 실제로 돌 수 있는 배치만 보여 준다 */
+  PilotisCapacityCalculator.prototype.bandLayout = function (footPoly, opts) {
+    opts = opts || {};
+    var required = Math.max(1, Math.round(Number(opts.required) || 0));
+    var foot = Array.isArray(footPoly) ? footPoly : [];
+    if (foot.length < 3) return null;
+    var front = opts.front || [0, -1];
+    var fr = _partialFrame(foot, front);
+    var lp = _toLocal(foot, fr);
+    var uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+    lp.forEach(function (p) { if (p[0] < uMin) uMin = p[0]; if (p[0] > uMax) uMax = p[0]; if (p[1] < vMin) vMin = p[1]; if (p[1] > vMax) vMax = p[1]; });
+    var W = uMax - uMin, D = vMax - vMin;
+    var aisle = opts.directEntry ? 0 : (opts.aisle == null ? this.aisle : Number(opts.aisle));
+    var maxDepth = Math.max(0, D - aisle);
+    var plan = _bandPlan(W, this.stallW, this.stallD, required, maxDepth);
+    if (!plan) return null;
+    var run = _runBands(fr, lp, W, plan, this.stallW, this.stallD);
+    if (!run.stalls.length) return null;
+    return { applies: true, required: required, stallCount: run.stalls.length, stalls: run.stalls, bands: run.bands,
+      ang: fr.ang, u: fr.u, v: fr.v, depthM: _round1(plan.depth), widthM: _round1(W), footDepthM: _round1(D),
+      aisleM: _round1(aisle), directEntry: !!opts.directEntry, reason: "주차 " + run.stalls.length + "대 · 벽면 직각 · 깊이 " + _round1(plan.depth) + "m" + (aisle > 0 ? " + 차로 " + _round1(aisle) + "m" : "") };
+  };
+
+  /* footPoly 안에 부분 필로티 배치 — 3D 조감도(foot) · 3D 층별 컷어웨이(층 폴리곤) · calcRebuild 공용 */
+  PilotisCapacityCalculator.prototype.partialLayout = function (footPoly, opts) {
+    opts = opts || {};
+    var requiredRaw = Math.round(Number(opts.required) || 0);
+    var required = Math.max(1, requiredRaw);
+    var foot = Array.isArray(footPoly) ? footPoly : [];
+    var geom = this.siteGeom;
+    var parcel = (Array.isArray(opts.parcelPoly) && opts.parcelPoly.length >= 3) ? opts.parcelPoly : ((geom && geom.parcelPoly) || null);
+    if (foot.length < 3 || !parcel) return { applies: false, required: required, reason: "필지·건축물 발자국 없음" };
+    if (!(requiredRaw > 0)) return { applies: false, required: 0, reason: "법정 주차대수 0대 — 필로티 불필요" };
+    var found = null;
+    try { found = this.detectRearRoad(parcel); } catch (e) { found = null; }
+    if (!found || !found.main || !found.rear) {
+      return { applies: false, required: required, reason: "뒤쪽 이면도로 미확인 — 전체 필로티 유지" };
+    }
+    var fr = _partialFrame(foot, found.main.dir);
+    var lp = _toLocal(foot, fr);
+    var uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+    lp.forEach(function (p) { if (p[0] < uMin) uMin = p[0]; if (p[0] > uMax) uMax = p[0]; if (p[1] < vMin) vMin = p[1]; if (p[1] > vMax) vMax = p[1]; });
+    var W = uMax - uMin, D = vMax - vMin;
+    var footArea = _areaOfLocal(lp);
+    var plan = _bandPlan(W, this.stallW, this.stallD, required);
+    if (!plan) return { applies: false, required: required, reason: "뒤쪽 필로티 띠 폭 부족 — 직각 1열 최대 " + Math.max(0, Math.floor((W + 0.15) / (this.stallW + 0.15))) + "대" };
+    var depth = plan.depth;
+    var frontDepth = D - depth;
+    var splitV = vMin + depth;
+    var rearLp = _clipLocalV(lp, splitV, true);
+    var frontLp = _clipLocalV(lp, splitV, false);
+    var rearArea = _areaOfLocal(rearLp), frontArea = _areaOfLocal(frontLp);
+    /* 앞쪽 1층 상가로 쓸 실질 깊이·면적이 없으면 전체 필로티 유지 */
+    var minShopDepth = Number(opts.minShopDepthM) > 0 ? Number(opts.minShopDepthM) : 3.0;
+    if (!(frontDepth >= minShopDepth && frontArea >= Math.max(10, footArea * 0.15))) {
+      return { applies: false, required: required, reason: "앞쪽 상가 깊이 " + _round1(Math.max(0, frontDepth)) + "m 부족 — 전체 필로티 유지" };
+    }
+    /* 주차칸 — 뒤쪽 띠부터 직각(폭 2.5 × 깊이 5.0) / 종렬(폭 5.0 × 깊이 2.5) 순서로 패킹, 벽면 각도 정렬
+       (이면도로를 진입 차로로 공유하므로 내부 차로 없음 — bandLayout/_runBands 공통 코드) */
+    var run = _runBands(fr, lp, W, plan, this.stallW, this.stallD);
+    var stalls = run.stalls, bandsOut = run.bands;
+    if (!stalls.length) return { applies: false, required: required, reason: "뒤쪽 주차칸 배치 실패" };
+    /* 구조 기둥 — 뒤쪽 띠 외곽 모서리 + 상가/필로티 경계선(분할선) */
+    var colPts = [], seen = [];
+    function addCol(u, v) {
+      var p = [u * fr.u[0] + v * fr.v[0], u * fr.u[1] + v * fr.v[1]];
+      for (var i = 0; i < seen.length; i++) if (Math.hypot(seen[i][0] - p[0], seen[i][1] - p[1]) < 0.6) return;
+      seen.push(p); colPts.push(p);
+    }
+    var boundaryU = [];
+    rearLp.forEach(function (p) { if (Math.abs(p[1] - splitV) < 1e-6) boundaryU.push(p[0]); });
+    boundaryU.sort(function (a, b) { return a - b; });
+    if (boundaryU.length >= 2) {
+      var b0 = boundaryU[0], b1 = boundaryU[boundaryU.length - 1];
+      var nCol = Math.max(1, Math.round((b1 - b0) / 4.5));
+      for (var ci = 0; ci <= nCol; ci++) addCol(b0 + (b1 - b0) * ci / nCol, splitV);
+    }
+    rearLp.forEach(function (p) { if (Math.abs(p[1] - vMin) < 1e-6) addCol(p[0], vMin + 0.35); });
+    var frontShopPoly = _toWorld(frontLp, fr), rearPilotisPoly = _toWorld(rearLp, fr);
+    return {
+      applies: true, required: required, stallCount: stalls.length, stalls: stalls,
+      ang: fr.ang, u: fr.u, v: fr.v, bands: bandsOut,
+      depthM: _round1(depth), widthM: _round1(W), footDepthM: _round1(D), frontDepthM: _round1(frontDepth), splitV: _round1(splitV),
+      frontShopPoly: frontShopPoly, rearPilotisPoly: rearPilotisPoly, columnPoints: colPts,
+      frontShopAreaM2: _round1(frontArea), rearPilotisAreaM2: _round1(rearArea), footprintAreaM2: _round1(footArea),
+      frontShopRatio: footArea > 0 ? _round2(frontArea / footArea) : 0,
+      mainRoad: { name: (found.main.r && found.main.r.name) || "대로변", widthM: _round1(found.main.r && found.main.r.width) },
+      rearRoad: { name: (found.rear.r && found.rear.r.name) || "이면도로", widthM: _round1(found.rear.r && found.rear.r.width) },
+      reason: "앞 상가 " + _round1(frontArea) + "㎡ + 뒤 필로티 주차 " + stalls.length + "대(깊이 " + _round1(depth) + "m · 이면도로 직접 진입)",
+    };
+  };
+
   root.PilotisCapacityCalculator = PilotisCapacityCalculator;
   if (root.BibiShared) root.BibiShared.PilotisCapacityCalculator = PilotisCapacityCalculator;
   if (typeof module !== "undefined" && module.exports) module.exports = PilotisCapacityCalculator;

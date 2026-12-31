@@ -67,7 +67,9 @@
     if (use === "주택" || use === "오피스텔") return 687.6;
     return comm;
   };
-  /* 신축(경과연수 0년) 건물 가치(만원) — 적산법 원가법의 replacement_new 와 같은 기준 */
+  /* 신축(경과연수 0년) 건물 가치(만원) — 적산법 원가법의 replacement_new 와 같은 기준
+     [2026.12.31.11] .57 — 주차 전용 층(필로티·주차장)은 분양·임대 가능한 건물 면적이 아니므로 건물 가치에서 제외한다.
+     → 전체 필로티(1층 주차) 대신 부분 필로티(앞쪽 1층 상가)가 되면 살아난 1층 상가 면적만큼 예상 매각가·개발이익·ROE 가 증가. */
   SaleValueEstimator.prototype.newBuildingValue = function (spec) {
     spec = spec || {};
     var D = this.D;
@@ -75,12 +77,16 @@
     var uses = Array.isArray(spec.floorUses) ? spec.floorUses : null;
     var areas = Array.isArray(spec.floorAreasM2) ? spec.floorAreasM2 : null;
     if (uses && areas && uses.length === areas.length && areas.length) {
+      var counted = 0;
       for (var i = 0; i < uses.length; i++) {
+        var u = String(uses[i] || "");
+        if (u === "필로티" || u === "주차장") continue; /* 주차 전용 층 — 건물 가치 제외 */
         var a = Number(areas[i]) || 0;
         if (!(a > 0)) continue;
-        total += (a / PY) * this._officialUnit(uses[i]);
+        total += (a / PY) * this._officialUnit(u);
+        counted += a;
       }
-      if (total > 0) return Math.round(total);
+      if (total > 0 && counted > 0) return Math.round(total);
     }
     var gfaPyeong = Number(spec.gfaPyeong) || (Number(spec.gfaM2) || 0) / PY;
     var hasRes = uses && uses.indexOf("주택") >= 0 && uses.indexOf("상가") < 0;

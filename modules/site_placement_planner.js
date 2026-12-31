@@ -135,14 +135,33 @@
     }
     return dedup;
   }
-  /* areaPoly 안에, blockedPoly(건물)와 겹치지 않게 2.5×5.0m 주차칸을 차로 피치(5.6m)와 함께 깐다.
+  /* [2026.12.31.11] .57 — 건물 발자국(foot)의 가장 긴 변 방향 각도(rad · (-π/2, π/2] 정규화)
+     주차칸을 건물 벽면에 직각(0°/90°)으로 정렬할 때의 기준 각도 — 3D 조감도·3D 층별 컷어웨이·부분 필로티 공용(단일 출처).
+     도로 방향(front 벡터)을 쓰면 벽면과 어긋나 주차칸이 대각선으로 돌아가던 문제를 없앤다. */
+  function dominantEdgeAngle(poly) {
+    var pts = Array.isArray(poly) ? poly : [];
+    var best = 0, bestLen = -1;
+    for (var i = 0; i < pts.length; i++) {
+      var a = pts[i], b = pts[(i + 1) % pts.length];
+      var dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+      if (len2 > bestLen) { bestLen = len2; best = Math.atan2(dy, dx); }
+    }
+    while (best > Math.PI / 2) best -= Math.PI;
+    while (best < -Math.PI / 2) best += Math.PI;
+    return best;
+  }
+  /* [2026.12.31.11] .57 — 주차칸 실배치 정렬 수정
+     · 면적 폴리곤(areaPoly)의 실제 꼭짓점으로 u(벽면 방향)·v(벽면 직각) 범위를 구한다(예전 회전 필지의 축 고정 bbox → 대각선 이탈·수용량 손실).
+     · 칸 폭(2.5m)은 u 방향으로 0.15m 간격 연속(피치 W+GAP), 깊이(5.0m)는 v 방향으로 차로 5.6m 포함 행 피치(D+aisle).
+     · ang / ang+90° 두 방향 중 더 많이 들어가는 쪽을 고른다 → 건물 벽면 직각(0°/90°).
      → 옥외 자주식(자체 차로형)·필로티 내부 배치 공용 (deck_ui stallsInside 위임 대상) */
   function packStalls(areaPoly, blockedPoly, ang, maxCount, opts) {
     opts = opts || {};
     var W = Number(opts.stallW) || STALL_W, D = Number(opts.stallD) || STALL_D;
     var aisle = opts.aisle == null ? AISLE : Number(opts.aisle);
-    var bb = polyBBox(areaPoly);
-    var pitchV = W + STALL_GAP, pitchU = D + aisle;
+    var pts = Array.isArray(areaPoly) ? areaPoly : [];
+    if (pts.length < 3) return [];
+    var pitchU = W + STALL_GAP, pitchV = D + aisle;
     var maxNeed = Math.max(1, Math.round(Number(maxCount) || 1));
     var bCen = (blockedPoly && blockedPoly.length >= 3) ? polyCentroid(blockedPoly) : null;
     var anglesUsed = [ang, ang + Math.PI / 2];
@@ -150,23 +169,23 @@
     for (var ai = 0; ai < anglesUsed.length; ai++) {
       var a0 = anglesUsed[ai];
       var cs0 = Math.cos(a0), sn0 = Math.sin(a0);
-      var corners = [[bb.minX, bb.minY], [bb.maxX, bb.minY], [bb.maxX, bb.maxY], [bb.minX, bb.maxY]];
       var uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
-      for (var ci0 = 0; ci0 < 4; ci0++) {
-        var uu0 = corners[ci0][0] * cs0 + corners[ci0][1] * sn0, vv0 = -corners[ci0][0] * sn0 + corners[ci0][1] * cs0;
+      for (var vi = 0; vi < pts.length; vi++) {
+        var uu0 = pts[vi][0] * cs0 + pts[vi][1] * sn0, vv0 = -pts[vi][0] * sn0 + pts[vi][1] * cs0;
         if (uu0 < uMin) uMin = uu0; if (uu0 > uMax) uMax = uu0; if (vv0 < vMin) vMin = vv0; if (vv0 > vMax) vMax = vv0;
       }
       var cands = [];
-      for (var pv = 0; pv < 2; pv++) {
-        for (var pu = 0; pu < 2; pu++) {
-          var uStart = uMin + D / 2 + pu * pitchU / 2;
-          var vStart = vMin + W / 2 + pv * pitchV / 2;
-          for (var u = uStart; u <= uMax - D / 2 + 1e-6; u += pitchU) {
-            for (var v = vStart; v <= vMax - W / 2 + 1e-6; v += pitchV) {
+      /* [2026.12.31.11] .57 — 위상 4단계(피치의 0·¼·½·¾) — 회전·비정형 발자국에서도 벽면 끝까지 채워 수용량 손실을 없앤다 */
+      for (var pv = 0; pv < 4; pv++) {
+        for (var pu = 0; pu < 4; pu++) {
+          var vStart = vMin + D / 2 + pv * pitchV / 4;
+          for (var v = vStart; v <= vMax - D / 2 + 1e-6; v += pitchV) {
+            var uStart = uMin + W / 2 + pu * pitchU / 4;
+            for (var u = uStart; u <= uMax - W / 2 + 1e-6; u += pitchU) {
               var cx = u * cs0 - v * sn0, cy = u * sn0 + v * cs0;
               var c4 = rectCorners(cx, cy, a0, W, D);
               var ok = true;
-              for (var k = 0; k < 4; k++) if (!pointInPoly(c4[k][0], c4[k][1], areaPoly)) { ok = false; break; }
+              for (var k = 0; k < 4; k++) if (!pointInPoly(c4[k][0], c4[k][1], pts)) { ok = false; break; }
               if (!ok) continue;
               if (blockedPoly && rectHitsPoly(cx, cy, a0, W, D, blockedPoly)) continue;
               cands.push({ cx: cx, cy: cy, ang: a0, w: W, d: D });
@@ -473,8 +492,9 @@
     polyArea: polyArea, polyCentroid: polyCentroid, polyBBox: polyBBox, scalePoly: scalePoly, shiftPoly: shiftPoly,
     pointInPoly: pointInPoly, rectCorners: rectCorners, rectHitsPoly: rectHitsPoly, obbOverlap: obbOverlap,
     pointSegDist: pointSegDist, pointToPolyDist: pointToPolyDist, packStalls: packStalls, rectParcel: rectParcel,
-    clipPolyNorth: clipPolyNorth,
+    clipPolyNorth: clipPolyNorth, dominantEdgeAngle: dominantEdgeAngle,
   };
+  SitePlacementPlanner.dominantEdgeAngle = dominantEdgeAngle;
   SitePlacementPlanner.clipPolyNorth = clipPolyNorth;
   SitePlacementPlanner.CIVIL_MIN_M = CIVIL_MIN_M;
   SitePlacementPlanner.NOTICE_MIN_M = NOTICE_MIN_M;

@@ -1432,6 +1432,9 @@ html[data-theme="dark"] .deck-house-sum { color: #94a3b8; }
 /* ══ [2026.12.31.5] .51 — 5번: 1층 기계식 입출고구 제외 배지 ══ */
 .deck-floor-section .deck-fs-badge-mech { background: rgba(37, 99, 235, .14); color: #1d4ed8; }
 html[data-theme="dark"] .deck-floor-section .deck-fs-badge-mech { background: rgba(96, 165, 250, .22); color: #93c5fd; }
+/* ══ [2026.12.31.11] .57 — 부분 필로티 1층 배지: 1층: 앞 상가 ○㎡ + 뒤 필로티 주차 ○대 ══ */
+.deck-floor-section .deck-fs-badge-partial { background: rgba(13, 148, 136, .16); color: #0f766e; white-space: normal; }
+html[data-theme="dark"] .deck-floor-section .deck-fs-badge-partial { background: rgba(45, 212, 191, .22); color: #5eead4; }
 
 /* ══════════════════════════════════════════════════════════════════════════
  * [2026.12.31.6] .52 — 2 · 3 · 4 · 12 · 14 · 15번 스타일
@@ -1439,10 +1442,36 @@ html[data-theme="dark"] .deck-floor-section .deck-fs-badge-mech { background: rg
 /* ── 2번 → [2026.12.31.8] .54 3번: 3D 뷰어 도구 버튼을 스테이지 우상단 오버레이 툴바로 공통화 ──
    위(3D 조감도 · 정면/항공/북측/↺/전체 보기 · 리모델링 전후) · 아래(3D 컷어웨이 · 입체/평면/전체 보기) 모두 같은 .deck-stage-tools */
 .deck-3d-stage, .deck-floor-stage { position: relative; }
-.deck-stage-tools { position: absolute; right: 8px; top: 8px; z-index: 6; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 16px); pointer-events: auto; }
-.deck-stage-tools .deck-3d-tool { box-shadow: 0 1px 4px rgba(15, 23, 42, .12); }
-html[data-theme="dark"] .deck-stage-tools .deck-3d-tool { background: #1e293b; border-color: rgba(148, 163, 184, .4); color: #e2e8f0; }
-html[data-theme="dark"] .deck-stage-tools .deck-3d-tool.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.deck-stage-tools { position: absolute; right: 8px; top: 8px; z-index: 6; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 16px); pointer-events: auto;
+  /* [2026.12.31.11] .57 — 3D 오버레이 툴바 고대비 토큰(단일 출처) — 어두운 캔버스·도로 위에서도 읽히는 솔리드 배경 */
+  --tool-bg: #ffffff; --tool-fg: #0f172a; --tool-bd: #94a3b8; --tool-shadow: 0 1px 4px rgba(15, 23, 42, .3);
+  --tool-hover-bg: #eff6ff; --tool-hover-fg: #1e3a8a; --tool-hover-bd: #2563eb;
+  --tool-on-bg: #1d4ed8; --tool-on-fg: #ffffff; --tool-on-bd: #1e3a8a;
+  --tool-close-bg: #b91c1c; --tool-close-fg: #ffffff; --tool-close-bd: #7f1d1d; --tool-close-hover-bg: #991b1b;
+}
+html[data-theme="dark"] .deck-stage-tools {
+  --tool-bg: #0f172a; --tool-fg: #f8fafc; --tool-bd: #94a3b8; --tool-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+  --tool-hover-bg: #1e293b; --tool-hover-fg: #ffffff; --tool-hover-bd: #93c5fd;
+  --tool-on-bg: #2563eb; --tool-on-fg: #ffffff; --tool-on-bd: #93c5fd;
+  --tool-close-bg: #b91c1c; --tool-close-fg: #ffffff; --tool-close-bd: #fca5a5; --tool-close-hover-bg: #991b1b;
+}
+.deck-stage-tools .deck-3d-tool { box-shadow: var(--tool-shadow); background: var(--tool-bg); border: 1px solid var(--tool-bd); color: var(--tool-fg); }
+.deck-stage-tools .deck-3d-tool:hover { background: var(--tool-hover-bg); border-color: var(--tool-hover-bd); color: var(--tool-hover-fg); }
+.deck-stage-tools .deck-3d-tool.on, .deck-stage-tools .deck-3d-tool.active, .deck-stage-tools .deck-3d-tool[aria-pressed="true"], .deck-stage-tools .deck-3d-tool[aria-selected="true"] { background: var(--tool-on-bg); border-color: var(--tool-on-bd); color: var(--tool-on-fg); }
+.deck-stage-tools .deck-3d-tool.on:hover, .deck-stage-tools .deck-3d-tool.active:hover { background: var(--tool-on-bg); border-color: var(--tool-on-bd); color: var(--tool-on-fg); }
+/* × 닫기(원래대로): 솔리드 레드 + 흰 글씨 — 라이트·다크 모두 6:1 이상 명암비 */
+.deck-stage-tools .deck-3d-tool.deck-fs-close { background: var(--tool-close-bg) !important; border-color: var(--tool-close-bd) !important; color: var(--tool-close-fg) !important; }
+.deck-stage-tools .deck-3d-tool.deck-fs-close:hover { background: var(--tool-close-hover-bg) !important; color: var(--tool-close-fg) !important; }
+/* 아코디언 헤더 등 스테이지 밖 툴바(리모델링 전/후 등)는 기존 스타일 유지 */
+html[data-theme="dark"] .deck-stage-tools .deck-3d-tool { background: var(--tool-bg); border-color: var(--tool-bd); color: var(--tool-fg); }
+html[data-theme="dark"] .deck-stage-tools .deck-3d-tool:hover { background: var(--tool-hover-bg); border-color: var(--tool-hover-bd); color: var(--tool-hover-fg); }
+html[data-theme="dark"] .deck-stage-tools .deck-3d-tool.on, html[data-theme="dark"] .deck-stage-tools .deck-3d-tool.active, html[data-theme="dark"] .deck-stage-tools .deck-3d-tool[aria-pressed="true"], html[data-theme="dark"] .deck-stage-tools .deck-3d-tool[aria-selected="true"] { background: var(--tool-on-bg); border-color: var(--tool-on-bd); color: var(--tool-on-fg); }
+html[data-theme="dark"] .deck-stage-tools .deck-3d-tool.deck-fs-close { background: var(--tool-close-bg) !important; border-color: var(--tool-close-bd) !important; color: var(--tool-close-fg) !important; }
+/* 리모델링 전/후 세그먼트는 컨테이너 자체가 배경을 가지므로 내부 버튼 모양을 살린다 */
+.deck-stage-tools .deck-rm-views .deck-3d-tool { background: transparent; border: 0; box-shadow: none; }
+.deck-stage-tools .deck-rm-views .deck-3d-tool.on { background: var(--tool-on-bg); color: var(--tool-on-fg); }
+html[data-theme="dark"] .deck-stage-tools .deck-rm-views .deck-3d-tool { background: transparent; border: 0; box-shadow: none; }
+html[data-theme="dark"] .deck-stage-tools .deck-rm-views .deck-3d-tool.on { background: var(--tool-on-bg); color: var(--tool-on-fg); }
 /* 왼쪽 배지(칩)가 오른쪽 위 툴바와 겹치지 않게: 넓으면 왼쪽 띠만 쓰고, 좁으면 툴바 아래로 내린다 */
 @media (min-width: 761px) {
   .deck-3d-stage > .deck-3d-overlay { max-width: calc(100% - 300px); }
