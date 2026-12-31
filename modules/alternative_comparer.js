@@ -81,6 +81,10 @@
       var annual = monthly * 12;
       var yoc = (r.yieldOnCostPct !== undefined && r.yieldOnCostPct !== null) ? Number(r.yieldOnCostPct) : (r.yocPct != null ? Number(r.yocPct) : null);
       var margin = (r.marginPct !== undefined && r.marginPct !== null) ? Number(r.marginPct) : null;
+      /* [2027.01.01.4] .70 — 땅값 반영 실제 순이익·마진·ROE·임대 실제 순수익률은 deck_ui 의 rebuildRealMetrics 단일 헬퍼를 그대로 쓴다 */
+      var mfn = (root.BibiShared || {}).rebuildRealMetrics;
+      var mt = null;
+      if (typeof mfn === "function" && r.includeLand !== undefined) { try { mt = mfn(r); } catch (eM70) { mt = null; } }
       return {
         key: c.key, tag: c.tag || "", name: r.name || c.name || "", useKey: r.useKey || c.useKey || "",
         floors: Number(r.floors) || c.floors || 0, gfaM2: Number(r.gfaM2) || c.gfaM2 || 0,
@@ -90,7 +94,14 @@
         /* [2027.01.01.3] .69 — 흑자/적자 판정 기준값: 주인=실제 순이익(compareDiffMan) · 매수인=개발이익(profitMan) */
         deficitBasis: deficitBase,
         depositMan: dep, monthlyRentMan: monthly, annualRentMan: annual,
-        yieldOnCostPct: yoc, marginPct: margin, households: hh,
+        /* [2027.01.01.4] .70 — 단일 헬퍼 값(주인: 실제 순이익·마진·ROE·임대 실제 순수익률 / 매수인: 개발이익·마진·ROE·임대 실제 순수익률) */
+        realNetProfitMan: mt ? mt.realNetProfitMan : cmpDiff, landValMan: mt ? mt.landValMan : null,
+        marginPct: mt ? mt.marginPct : margin, roePct: mt ? mt.roePct : null, rentYieldPct: mt ? mt.rentYieldPct : null,
+        yieldOnCostPct: owner ? null : yoc,
+        equityMan: Number(r.equityMan) || 0, loanTotalMan: Number(r.loanTotalMan) || 0,
+        refiMonthlyInterestMan: Number(r.refiMonthlyInterestMan != null ? r.refiMonthlyInterestMan : (r.refi && r.refi.monthlyInterestMan)) || 0,
+        refiExcessMan: Number(r.refiExcessMan != null ? r.refiExcessMan : (r.refi && r.refi.excessMan)) || 0,
+        households: hh,
         isSaleType: isSaleType,
         saleLabel: saleLabelOf(isSaleType),
         profitLabel: saleBasisLabelOf(isSaleType),

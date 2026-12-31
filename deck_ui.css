@@ -1396,10 +1396,13 @@ html[data-theme="dark"] .deck-floor-section .bld-row.deck-fs-row.sel .bld-floor-
 .deck-floor-section .floor-line { min-width: 0; }
 .deck-floor-section .floor-line1 { display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
 .deck-floor-section .floor-line1 .deck-fs-use { flex: 1 1 auto; justify-content: flex-start; }
-.deck-floor-section .floor-line1 .deck-fs-meta { margin: 0; flex: 0 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: 3px 6px; flex-wrap: wrap; text-align: right; }
+/* [2027.01.01.4] .70 — 바닥·전용·층고 줄은 층마다 같은 줄(자체 줄)에 왼쪽 정렬 — 일부 층만 오른쪽으로 밀리던 버그 수정 */
+.deck-floor-section .floor-line1 .deck-fs-meta { margin: 0; flex: 1 1 100%; display: flex; align-items: center; justify-content: flex-start; gap: 3px 6px; flex-wrap: wrap; text-align: left; }
 .deck-floor-section .floor-line2 { display: flex; justify-content: flex-end; text-align: right; }
 .deck-floor-section .floor-line2 .deck-fs-money { font-size: 12.5px; font-weight: 800; color: var(--ink, #0f172a); line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .deck-floor-section .deck-fs-badge { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(245, 158, 11, .16); color: #b45309; white-space: nowrap; }
+.deck-floor-section .deck-fs-badge.deck-fs-class { background: rgba(37, 99, 235, .12); color: #1d4ed8; cursor: help; }
+html[data-theme="dark"] .deck-floor-section .deck-fs-badge.deck-fs-class { background: rgba(59, 130, 246, .22); color: #93c5fd; }
 html[data-theme="dark"] .deck-floor-section .floor-line2 .deck-fs-money { color: #e2e8f0; }
 html[data-theme="dark"] .deck-floor-section .deck-fs-badge { background: rgba(245, 158, 11, .22); color: #fcd34d; }
 @media (max-width: 560px) {
