@@ -70,6 +70,10 @@
       var hh = r.households || null;
       var isSaleType = (r.useKey === "dadase" || r.useKey === "officetel" || /다세대|오피스텔/.test(String(r.name || c.name || "")));
       var profit = (r.profitMan !== undefined && r.profitMan !== null) ? Number(r.profitMan) : null;
+      /* [2027.01.01.3] .69 — 주인(!includeLand)은 profitMan 이 '회수 현금'이라 적자 판정은 compareDiffMan(실제 순이익)으로 */
+      var owner = (r.includeLand === false);
+      var cmpDiff = (r.compareDiffMan !== undefined && r.compareDiffMan !== null) ? Number(r.compareDiffMan) : null;
+      var deficitBase = (owner && cmpDiff != null) ? cmpDiff : profit;
       var total = Number(r.totalProjectCostMan) || 0;
       var sale = Number(r.saleValueMan) || 0;
       var dep = Number(r.depositMan) || 0;
@@ -82,25 +86,28 @@
         floors: Number(r.floors) || c.floors || 0, gfaM2: Number(r.gfaM2) || c.gfaM2 || 0,
         farPct: r.farPct != null ? r.farPct : c.farPct, bcrPct: r.bcrPct != null ? r.bcrPct : c.bcrPct,
         totalProjectCostMan: total, saleValueMan: sale, profitMan: profit,
+        includeLand: !owner, isOwner: owner, compareDiffMan: cmpDiff, sellNowMan: (r.sellNowMan != null ? Number(r.sellNowMan) : null),
+        /* [2027.01.01.3] .69 — 흑자/적자 판정 기준값: 주인=실제 순이익(compareDiffMan) · 매수인=개발이익(profitMan) */
+        deficitBasis: deficitBase,
         depositMan: dep, monthlyRentMan: monthly, annualRentMan: annual,
         yieldOnCostPct: yoc, marginPct: margin, households: hh,
         isSaleType: isSaleType,
         saleLabel: saleLabelOf(isSaleType),
         profitLabel: saleBasisLabelOf(isSaleType),
-        isDeficit: profit != null && profit < 0,
+        isDeficit: deficitBase != null && deficitBase < 0,
         statusLabel: "", statusCls: "",
       };
     });
-    /* 최고 수익(흑자) / 최소 손실(적자) 판정 */
-    var withProfit = rows.filter(function (x) { return x.profitMan != null; });
-    var positives = withProfit.filter(function (x) { return x.profitMan >= 0; });
-    var negatives = withProfit.filter(function (x) { return x.profitMan < 0; });
+    /* 최고 수익(흑자) / 최소 손실(적자) 판정 — 주인 모드는 실제 순이익(compareDiffMan) 기준 */
+    var withProfit = rows.filter(function (x) { return x.deficitBasis != null; });
+    var positives = withProfit.filter(function (x) { return x.deficitBasis >= 0; });
+    var negatives = withProfit.filter(function (x) { return x.deficitBasis < 0; });
     var bestKey = null, leastLossKey = null;
     if (positives.length) {
-      bestKey = positives.slice().sort(function (a, b) { return b.profitMan - a.profitMan; })[0].key;
+      bestKey = positives.slice().sort(function (a, b) { return b.deficitBasis - a.deficitBasis; })[0].key;
     }
     if (negatives.length) {
-      leastLossKey = negatives.slice().sort(function (a, b) { return b.profitMan - a.profitMan; })[0].key;
+      leastLossKey = negatives.slice().sort(function (a, b) { return b.deficitBasis - a.deficitBasis; })[0].key;
     }
     var allDeficit = withProfit.length > 0 && positives.length === 0;
     rows.forEach(function (x, idx) {
@@ -125,7 +132,7 @@
     });
     return {
       rows: rows, bestKey: bestKey, leastLossKey: leastLossKey, allDeficit: allDeficit,
-      banner: allDeficit ? "현재 조건에선 신축보다 보유·리모델링 검토 권장" : "",
+      banner: allDeficit ? ((rows.length && rows.every(function (x) { return x.isOwner; })) ? "현재 조건에선 신축보다 지금 매도·보유 검토가 유리합니다" : "현재 조건에선 신축보다 보유·리모델링 검토 권장") : "",
       zone: String(D.zone || ""), legalBcrPct: Number(D.bcrPct) || 0, legalFarPct: Number(D.farPct) || 0,
     };
   };

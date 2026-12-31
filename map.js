@@ -4,19 +4,24 @@ const PARCELS = [
     id: "p1",
     layer: "trade",
     type: "상가",
+    /* [2027.01.01.3] .69 — 실제 사직동 98-8 값(토지이음·건축물대장·지오코딩)으로 맞춤.
+       옛 좌표(35.196122, 129.064299) ±1m 차이로 비교사례 60-34가 500m 경계에서 갈려 17.7억이 나왔음.
+       이 카드를 누르면 정적 데모가 아니라 실조회(runAddressLookup)로 연다(lookupOnSelect). */
     jibun: "부산광역시 동래구 사직동 98-8",
     road: "부산광역시 동래구 사직로 13",
     naverUrl: "https://map.naver.com/p/search/%EB%B6%80%EC%82%B0%20%EB%8F%99%EB%9E%98%EA%B5%AC%20%EC%82%AC%EC%A7%81%EB%A1%9C%2013",
-    lat: 35.196122, lng: 129.064299,
-    tag: "상업/업무 · '22.5 실 1.7억",
-    priceText: "1억 7,000만",
-    landSqm: 142.0, jimok: "대(垈)", zone: "일반상업지역", roadCond: "대로 한면",
-    officialPrice: 330,
-    trend: [120, 134, 145, 160, 178, 210, 245, 290, 318, 325, 330],
-    bldgUse: "근린생활시설", approval: "1994-06-15", floors: "지상 3층", bldgSqm: 268.4,
-    deals: ["2022.05 실거래 1.7억", "임대 보증 2,000만 / 월 110만"],
-    similar: ["사직로 인근 3층 근생 3.2억", "사직북로 상가 지분 2.1억"],
-    feasibility: { far: "600%", bcr: "60%", estFloor: "지상 6층 신축 가능", yield: "예상 연 6.4%" }
+    lat: 35.196113, lng: 129.064294,
+    lookupOnSelect: true,
+    tag: "상업·업무 · 사직동 98-8",
+    priceText: "실거래 내역 없음",
+    landSqm: 226.5, jimok: "대", zone: "준주거지역", roadCond: "사직로 접함",
+    officialPrice: 330.1, officialWon: 3301000, officialYm: "2026/01",
+    trend: [100.0, 115.0, 118.0, 118.0, 120.0, 127.0, 134.0, 134.0, 134.0, 145.0, 160.0, 161.0, 180.0, 187.0, 209.0, 230.0, 240.0, 260.0, 270.0, 311.5, 338.0, 317.3, 320.5, 325.0, 330.1],
+    trendLabels: ["2002", "2003", "2004", "2005", "2006", "2007", "2008", "2009", "2010", "2011", "2012", "2013", "2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"],
+    bldgUse: "제2종근린생활시설", approval: "1986-10-10", floors: "지하1층 / 지상 3층", bldgSqm: 493.24,
+    deals: [],
+    similar: [],
+    feasibility: { far: "-", bcr: "-", estFloor: "용도지역 기준 확인 필요", yield: "개별 검토 필요" }
   },
   {
     id: "p2",
@@ -572,6 +577,23 @@ function activeParcel() {
   return PARCELS.find(x => x.id === appState.selectedId) || PARCELS[0];
 }
 
+/* [2027.01.01.3] .69 — 정적 데모 카드 선택 단일 헬퍼.
+   p1 처럼 실제 주소를 가진 카드(lookupOnSelect)는 정적 데모 데이터를 보여 주지 않고
+   상단 조회와 같은 실조회(/api/lookup_stream)로 연다 — 정적 카드와 실조회 숫자가 어긋나지 않게. */
+function selectStaticParcel(pid) {
+  if (!pid) return;
+  const p = PARCELS.find(x => x.id === pid);
+  if (p && p.lookupOnSelect) {
+    const q = p.jibun;
+    const inp = document.getElementById("searchInput");
+    if (inp) inp.value = q;
+    runAddressLookup(q, false);
+    return;
+  }
+  appState.selectedId = pid;
+  renderAll();
+}
+
 function buildCustomParcel(query, hint) {
   const clean = query.trim();
   const seed = clean.split("").reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -630,8 +652,7 @@ function renderMap() {
     `).join("");
     strip.querySelectorAll("[data-pid]").forEach(btn => {
       btn.addEventListener("click", () => {
-        appState.selectedId = btn.dataset.pid;
-        renderAll();
+        selectStaticParcel(btn.dataset.pid);
       });
     });
   }
@@ -6920,36 +6941,9 @@ document.getElementById("searchForm").addEventListener("submit", async e => {
   e.preventDefault();
   const q = document.getElementById("searchInput").value.trim();
   if (!q) return;
-  const hits = PARCELS.filter(p => (p.jibun + " " + p.road + " " + p.type).toLowerCase().includes(q.toLowerCase()));
-  if (hits.length >= 2) {
-    showSearchDropdown(
-      hits.map(p => ({ title: p.jibun, sub: `${p.road} · ${p.priceText}`, id: p.id })),
-      picked => {
-        appState.customParcel = null;
-        appState.selectedId = picked.id;
-        document.getElementById("searchInput").value = picked.title;
-        const hp = PARCELS.find(x => x.id === picked.id);
-        saveSearchHistory({ query: picked.title, address: picked.title, name: (hp && hp.road) || "", kind: (hp && hp.type) || "", ts: Date.now() });
-        renderAll();
-        notifyLookupDone(true, picked.title, picked.title);
-      }
-    );
-    appState.customParcel = null;
-    appState.selectedId = hits[0].id;
-    renderAll();
-    notifyLookupDone(true, hits[0].jibun || q, q);
-    return;
-  }
-  if (hits.length === 1) {
-    hideSearchDropdown();
-    appState.customParcel = null;
-    appState.selectedId = hits[0].id;
-    const hitParcel = hits[0];
-    saveSearchHistory({ query: q, address: hitParcel.jibun, name: hitParcel.road || "", kind: hitParcel.type || "", ts: Date.now() });
-    renderAll();
-    notifyLookupDone(true, hitParcel.jibun || q, q);
-    return;
-  }
+  /* [2027.01.01.3] .69 — 상단 주소 조회는 항상 실조회(/api/lookup_stream)로 보낸다.
+     정적 데모 PARCELS 문자열 매칭 단락(구 `hits.length >= 2` 드롭다운 · `hits.length === 1` 즉시 선택)은
+     사직동 98-8 입력을 하드코딩 좌표의 정적 카드 p1으로 갈아태우는 원인이어서 제거했다. */
   await runAddressLookup(q, true);
 });
 
@@ -9780,8 +9774,7 @@ function initLocalMapEvents() {
       if (pin) {
         const pid = pin.dataset.pinPid;
         if (pid && pid !== appState.selectedId) {
-          appState.selectedId = pid;
-          renderAll();
+          selectStaticParcel(pid);
         }
       } else {
         const lbl = hit && hit.closest ? hit.closest("[data-jibun-pt]") : null;
@@ -11205,8 +11198,7 @@ function renderKakaoMarkers(active, force) {
 function selectKakaoParcel(pid) {
   if (!pid) return;
   if (pid !== appState.selectedId) {
-    appState.selectedId = pid;
-    renderAll();
+    selectStaticParcel(pid);
   }
 }
 

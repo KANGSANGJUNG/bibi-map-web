@@ -195,6 +195,27 @@
 .deck-note { font-size: 13px; color: var(--ink-muted, #64748b); line-height: 1.6; margin-top: 6px; word-break: keep-all; overflow-wrap: anywhere; }
 .deck-note.warn { color: #92400e; background: rgba(245, 158, 11, .10); border: 1px solid rgba(245, 158, 11, .32); border-radius: 8px; padding: 6px 8px; }
 .deck-note.blue { color: #1e40af; background: rgba(37, 99, 235, .07); border: 1px solid rgba(37, 99, 235, .25); border-radius: 8px; padding: 6px 8px; }
+/* [2027.01.01.3] .69 — [신축 판정 배너] · 추천안 · 대안 비교 1줄 요약 */
+.deck-verdict { border-radius: 10px; padding: 9px 11px; margin: 8px 0 9px; border: 1px solid transparent; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.deck-verdict-title { font-size: 14.5px; font-weight: 900; letter-spacing: -.01em; }
+.deck-verdict-list { margin: 5px 0 0; padding-left: 16px; font-size: 12.5px; color: var(--ink, #0f172a); }
+.deck-verdict-list li { margin: 2px 0; }
+.deck-verdict.bad { color: #991b1b; background: rgba(220, 38, 38, .09); border-color: rgba(220, 38, 38, .38); }
+.deck-verdict.warn { color: #92400e; background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .42); }
+.deck-verdict.good { color: #065f46; background: rgba(5, 150, 105, .10); border-color: rgba(5, 150, 105, .38); }
+.deck-verdict.neutral { color: #334155; background: rgba(100, 116, 139, .10); border-color: rgba(100, 116, 139, .32); }
+.deck-verdict.bad .deck-verdict-list { color: #7f1d1d; }
+.deck-verdict.warn .deck-verdict-list { color: #78350f; }
+.deck-verdict.good .deck-verdict-list { color: #064e3b; }
+.deck-cases-verdict { font-size: 13px; font-weight: 800; border-radius: 8px; padding: 6px 9px; margin: 0 0 7px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.deck-cases-verdict.bad { color: #991b1b; background: rgba(220, 38, 38, .08); border: 1px solid rgba(220, 38, 38, .32); }
+.deck-cases-verdict.warn { color: #92400e; background: rgba(245, 158, 11, .10); border: 1px solid rgba(245, 158, 11, .36); }
+.deck-cases-verdict.good { color: #065f46; background: rgba(5, 150, 105, .09); border: 1px solid rgba(5, 150, 105, .34); }
+@media (max-width: 640px) {
+  .deck-verdict { padding: 8px 9px; }
+  .deck-verdict-title { font-size: 13.5px; }
+  .deck-verdict-list { font-size: 12px; padding-left: 14px; }
+}
 .deck-calc-out { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.5; }
 .deck-calc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--border); line-height: 1.5; }
 .deck-calc-row span { flex: 1 1 auto; min-width: 0; color: var(--ink-muted, #64748b); word-break: keep-all; overflow-wrap: anywhere; }
@@ -350,6 +371,16 @@ html[data-theme="dark"] .deck-pill { background: #1e293b; border-color: rgba(148
 html[data-theme="dark"] .deck-pill.on { background: #3b82f6; border-color: #3b82f6; color: #fff; }
 html[data-theme="dark"] .deck-target-note, html[data-theme="dark"] .deck-note.warn { color: #fcd34d; background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .4); }
 html[data-theme="dark"] .deck-note.blue { color: #93c5fd; background: rgba(37, 99, 235, .16); border-color: rgba(96, 165, 250, .35); }
+html[data-theme="dark"] .deck-verdict.bad { color: #fca5a5; background: rgba(220, 38, 38, .18); border-color: rgba(248, 113, 113, .45); }
+html[data-theme="dark"] .deck-verdict.bad .deck-verdict-list { color: #fecaca; }
+html[data-theme="dark"] .deck-verdict.warn { color: #fcd34d; background: rgba(245, 158, 11, .16); border-color: rgba(245, 158, 11, .42); }
+html[data-theme="dark"] .deck-verdict.warn .deck-verdict-list { color: #fde68a; }
+html[data-theme="dark"] .deck-verdict.good { color: #6ee7b7; background: rgba(5, 150, 105, .18); border-color: rgba(52, 211, 153, .42); }
+html[data-theme="dark"] .deck-verdict.good .deck-verdict-list { color: #a7f3d0; }
+html[data-theme="dark"] .deck-verdict.neutral { color: #cbd5e1; background: rgba(100, 116, 139, .2); border-color: rgba(148, 163, 184, .4); }
+html[data-theme="dark"] .deck-cases-verdict.bad { color: #fca5a5; background: rgba(220, 38, 38, .16); border-color: rgba(248, 113, 113, .4); }
+html[data-theme="dark"] .deck-cases-verdict.warn { color: #fcd34d; background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .4); }
+html[data-theme="dark"] .deck-cases-verdict.good { color: #6ee7b7; background: rgba(5, 150, 105, .16); border-color: rgba(52, 211, 153, .4); }
 html[data-theme="dark"] .deck-vault-row { background: #1e293b; border-color: rgba(148, 163, 184, .25); }
 html[data-theme="dark"] .deck-badge.blue { color: #93c5fd; border-color: rgba(96, 165, 250, .4); }
 html[data-theme="dark"] .deck-badge.green { color: #34d399; border-color: rgba(52, 211, 153, .4); }
