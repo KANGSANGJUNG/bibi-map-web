@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "generated_at": "2026-12-31",
-  "description": "비비맵 사업성 분석 주차대수 — 지자체 「주차장 설치 및 관리 조례」 별표(부설주차장 설치대상 시설물 종류 및 설치기준). regions 의 각 항목은 법제처 국가법령정보센터 자치법규 별표 원본(.hwp/.hwpx)을 rhwp export-tables 로 직접 추출한 값만 수록한다(parsed_from='hwp'|'hwpx'). 파일에 없는 지역은 national_fallback(주차장법 시행령 [별표 1])을 쓰고 UI 에 '미확인 지역 — 주차장법 시행령 별표 1 기본 기준 적용'으로 표시한다. 키는 PNU 앞 5자리(시군구) → 앞 2자리(시도) 순으로 찾는다.",
+  "description": "비비맵 사업성 분석 주차대수 — 지자체 「주차장 설치 및 관리 조례」 별표(부설주차장 설치대상 시설물 종류 및 설치기준). regions 의 각 항목은 법제처 국가법령정보센터 자치법규 별표 원본(.hwp/.hwpx)을 rhwp export-tables 로 직접 추출한 값만 수록한다(parsed_from='hwp'|'hwpx'). 파일에 없는 지역은 national_fallback(주차장법 시행령 [별표 1])을 쓰고 UI 에 '미확인 지역 — 주차장법 시행령 별표 1 기본 기준 적용'으로 표시한다. 키는 PNU 앞 5자리(시군구) → 앞 2자리(시도) 순으로 찾는다. [2026-12-31 개정 초안: 전국 17개 시·도 중 법제처 자치법규 별표 원문이 확인된 8개 시·도(서울·부산·대구·인천·전남광주통합특별시·대전·세종·제주) 수록. regions 키 29(구 광주)와 46(구 전라남도)은 같은 통합특별시 조례를 가리킨다. 미확보 지역은 pending_regions 참고.]",
   "keying": "PNU(19자리) 앞 5자리(시군구 코드) → 앞 2자리(시도 코드) 순. 예: 부산광역시 = '26'",
   "national_fallback": {
     "region_key": "NATIONAL",
@@ -53,6 +53,98 @@
     "note": "지자체 조례로 별표 1 기준의 2분의 1 범위에서 강화·완화할 수 있음(주차장법 시행령 제6조 제1항 단서·제2항)."
   },
   "regions": {
+    "11": {
+      "region_key": "11",
+      "region_name": "서울특별시",
+      "ordinance_name": "서울특별시 주차장 설치 및 관리 조례",
+      "table_label": "별표 2",
+      "table_title": "[별표 2] 부설주차장의 설치대상 시설물 종류 및 설치기준 (제20조제1항 관련)",
+      "effective_date": "2026-10-01",
+      "promulgation": "서울특별시조례 제10187호, 2026. 10. 1., 일부개정",
+      "promulgation_date": "2026-10-01",
+      "promulgation_number": "10187",
+      "revision_type": "일부개정",
+      "mst": "2171833",
+      "flseq": "169852833",
+      "source_file_kind": "hwp",
+      "source_file_bytes": 72704,
+      "rules": {
+        "amusement": {
+          "divisor_m2": 67,
+          "label": "위락시설",
+          "source_no": 1,
+          "source_text": "시설면적 67㎡당 1대"
+        },
+        "office": {
+          "divisor_m2": 100,
+          "label": "문화·집회·종교·판매·운수·의료·운동·업무(오피스텔 제외)·방송국·장례식장",
+          "source_no": 2,
+          "source_text": "시설면적 100㎡당 1대",
+          "sub": {
+            "일반업무시설": 100,
+            "공공업무시설": 200
+          }
+        },
+        "neighborhood": {
+          "divisor_m2": 134,
+          "label": "제1·2종 근린생활시설·숙박",
+          "source_no": 3,
+          "source_text": "시설면적 134㎡당 1대"
+        },
+        "detached": {
+          "small_over_m2": 50,
+          "base_up_to_m2": 150,
+          "base_count": 1,
+          "over_divisor_m2": 100,
+          "label": "단독주택(다가구 제외)",
+          "source_no": 4,
+          "source_text": "시설면적 50㎡초과 150㎡ 이하: 1대, 150㎡초과: 1대에 150㎡를 초과하는 100㎡당 1대를 더한 대수"
+        },
+        "housing": {
+          "per_household": 1.0,
+          "small_30_per_household": 0.5,
+          "small_60_per_household": 0.8,
+          "label": "다가구·공동주택·오피스텔",
+          "source_no": 5,
+          "source_text": "「주택건설기준 등에 관한 규정」 제27조제1항 산정, 세대당 1대 미달 시 세대당(오피스텔 호실당) 1대(전용 30㎡ 이하 0.5대, 60㎡ 이하 0.8대) 이상"
+        },
+        "factory": {
+          "divisor_m2": 233,
+          "label": "수련시설·공장(아파트형 제외)·발전시설",
+          "source_no": 7,
+          "source_text": "시설면적 233㎡당 1대"
+        },
+        "storage": {
+          "divisor_m2": 267,
+          "label": "창고시설",
+          "source_no": 8,
+          "source_text": "시설면적 267㎡당 1대"
+        },
+        "datacenter": {
+          "divisor_m2": 400,
+          "label": "방송통신시설 중 데이터센터",
+          "source_no": 9,
+          "source_text": "시설면적 400㎡당 1대"
+        },
+        "other": {
+          "divisor_m2": 200,
+          "label": "그 밖의 건축물(학생용기숙사 400·학교시설 250)",
+          "source_no": 10,
+          "source_text": "학생용기숙사 400㎡당 1대 / 학교시설 250㎡당 1대 / 그 밖의 건축물 200㎡당 1대",
+          "sub": {
+            "학생용기숙사": 400,
+            "학교시설": 250
+          }
+        }
+      },
+      "note": "서울특별시 주차장 설치 및 관리 조례 제20조 → 별표 2(2025. 9. 29. 개정). 별표 3(설치제한지역 기준)·별표 4(중·대형 승합자동차) 별도. 소수 처리·비고는 별표 2 <비고>(제5호 시설물 제외, 소수 첫째자리 합산 등)에 따름.",
+      "source_url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171833",
+      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=169852833&flNm=%5B%EB%B3%84%ED%91%9C2%5D+%EB%B6%80%EC%84%A4%EC%A3%BC%EC%B0%A8%EC%9E%A5%EC%9D%98+%EC%84%A4%EC%B9%98%EB%8C%80%EC%83%81+%EC%8B%9C%EC%84%A4%EB%AC%BC+%EC%A2%85%EB%A5%98+%EB%B0%8F+%EC%84%A4%EC%B9%98%EA%B8%B0%EC%A4%80+%28%EC%A0%9C20%EC%A1%B0%EC%A0%9C1%ED%95%AD+%EA%B4%80%EB%A0%A8%29",
+      "parsed_from": "hwp",
+      "parse_tool": "rhwp export-tables (법제처 flDownload.do 원본 HWP 72,704B)",
+      "verified": true,
+      "watch_jijache": "서울특별시"
+    },
     "26": {
       "region_key": "26",
       "region_name": "부산광역시",
@@ -62,7 +154,7 @@
       "effective_date": "2026-04-08",
       "promulgation": "부산광역시조례 제7913호, 2026. 4. 8., 일부개정",
       "source_url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2120413",
-      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=170227373&flNm=%5B%EB%B3%84%ED%91%9C+7%5D++%EB%B6%80%EC%84%A4%EC%A3%BC%EC%B0%A8%EC%9E%A5%EC%9D%98+%EC%84%A4%EC%B9%98%EB%8C%80%EC%83%81%EC%8B%9C%EC%84%A4%EB%AC%BC+%EC%A2%85%EB%A5%98+%EB%B0%8F+%EC%84%A4%EC%B9%98%EA%B8%B0%EC%A4%80%28%EC%A0%9C14%EC%A1%B0+%EA%B4%80%EB%A0%A8%29.hwp",
+      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=170227373&flNm=%5B%EB%B3%84%ED%91%9C+7%5D++%EB%B6%80%EC%84%A4%EC%A3%BC%EC%B0%A8%EC%9E%A5%EC%9D%98+%EC%84%A4%EC%B9%98%EB%8C%80%EC%83%81%EC%8B%9C%EC%84%A4%EB%AC%BC+%EC%A2%85%EB%A5%98+%EB%B0%8F+%EC%84%A4%EC%B9%98%EA%B8%B0%EC%A4%80%28%EC%A0%9C14%EC%A1%B0+%EA%B4%80%EB%A0%A8%29",
       "parsed_from": "hwp",
       "parse_tool": "rhwp export-tables (법제처 flDownload.do 원본 HWP 66,048B)",
       "rules": {
@@ -111,9 +203,727 @@
           "source_no": 11
         }
       },
-      "note": "부산광역시 주차장 설치 및 관리 조례 제14조 → 별표 7. 시설면적 100㎡ 미만 소수 처리·비고는 「주차장법 시행령」 별표 1 비고 4·6호(소수 첫째자리 합산 후 0.5 이상 올림, 총 1대 미만 0대)를 따른다."
+      "note": "부산광역시 주차장 설치 및 관리 조례 제14조 → 별표 7. 시설면적 100㎡ 미만 소수 처리·비고는 「주차장법 시행령」 별표 1 비고 4·6호(소수 첫째자리 합산 후 0.5 이상 올림, 총 1대 미만 0대)를 따른다.",
+      "promulgation_date": "2026-04-08",
+      "promulgation_number": "7913",
+      "revision_type": "일부개정",
+      "mst": "2120413",
+      "flseq": "170227373",
+      "verified": true,
+      "watch_jijache": "부산광역시"
+    },
+    "27": {
+      "region_key": "27",
+      "region_name": "대구광역시",
+      "ordinance_name": "대구광역시 주차장 설치 및 관리 조례",
+      "table_label": "별표 2",
+      "table_title": "[별표 2] 부설주차장의 설치대상시설물 종류 및 설치기준(제15조제1항 관련)",
+      "effective_date": "2025-12-10",
+      "promulgation": "대구광역시조례 제6420호, 2025. 12. 10., 일부개정",
+      "promulgation_date": "2025-12-10",
+      "promulgation_number": "6420",
+      "revision_type": "일부개정",
+      "mst": "2091151",
+      "flseq": "160191843",
+      "source_file_kind": "hwp",
+      "source_file_bytes": 75776,
+      "rules": {
+        "amusement": {
+          "divisor_m2": 70,
+          "label": "위락시설",
+          "source_no": 1,
+          "source_text": "시설면적 70㎡당 1대"
+        },
+        "office": {
+          "divisor_m2": 100,
+          "label": "문화·집회·종교·판매·운수·의료·운동·업무(오피스텔 제외)·방송국·장례식장",
+          "source_no": 2,
+          "source_text": "시설면적 100㎡당 1대"
+        },
+        "neighborhood": {
+          "divisor_m2": 150,
+          "label": "제1·2종 근린생활시설·숙박(생활숙박시설은 호실당 1대)",
+          "source_no": 3,
+          "source_text": "시설면적 150㎡당 1대. 다만, 생활숙박시설은 호실당 1대로 한다."
+        },
+        "detached": {
+          "small_over_m2": 50,
+          "base_up_to_m2": 150,
+          "base_count": 1,
+          "over_divisor_m2": 100,
+          "label": "단독주택(다가구 제외)",
+          "source_no": 4,
+          "source_text": "시설면적 50㎡ 초과 150㎡ 이하는 1대, 150㎡ 초과하는 100㎡당 1대를 더한 대수"
+        },
+        "housing": {
+          "per_household": 1.0,
+          "small_30_per_household": 0.5,
+          "sub": {
+            "다가구주택_30㎡이하": 0.75,
+            "공동주택·오피스텔_60㎡이하": 1.0,
+            "도시형생활주택(원룸형)_세대당": 0.9,
+            "도시형생활주택(원룸형)_30㎡미만": 0.7
+          },
+          "label": "다가구·공동주택·오피스텔",
+          "source_no": 5,
+          "source_text": "다가구주택 세대당 1대(전용 30㎡ 이하 0.75대) / 공동주택·오피스텔 세대당 1대(전용 30㎡ 이하 0.5대, 60㎡ 이하 1대) / 도시형생활주택(원룸형) 세대당 0.9대(전용 30㎡ 미만 0.7대) 이상"
+        },
+        "factory": {
+          "divisor_m2": 350,
+          "label": "수련시설·공장(아파트형 제외)·발전시설",
+          "source_no": 7,
+          "source_text": "시설면적 350㎡당 1대"
+        },
+        "storage": {
+          "divisor_m2": 400,
+          "label": "창고시설·학생용 기숙사",
+          "source_no": 8,
+          "source_text": "창고시설 400㎡당 1대, 학생용 기숙사 400㎡당 1대"
+        },
+        "other": {
+          "divisor_m2": 300,
+          "label": "그 밖의 건축물",
+          "source_no": 10,
+          "source_text": "시설면적 300㎡당 1대"
+        }
+      },
+      "note": "대구광역시 주차장 설치 및 관리 조례 제15조제1항 → 별표 2(2025. 7. 10. 개정). 주차복합·동시분양 등은 시행령 별표 1 비고에 따름.",
+      "source_url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2091151",
+      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=160191843&flNm=%5B%EB%B3%84%ED%91%9C+2%5D+%EB%B6%80%EC%84%A4%EC%A3%BC%EC%B0%A8%EC%9E%A5%EC%9D%98+%EC%84%A4%EC%B9%98%EB%8C%80%EC%83%81%EC%8B%9C%EC%84%A4%EB%AC%BC+%EC%A2%85%EB%A5%98+%EB%B0%8F+%EC%84%A4%EC%B9%98%EA%B8%B0%EC%A4%80",
+      "parsed_from": "hwp",
+      "parse_tool": "rhwp export-tables (법제처 flDownload.do 원본 HWP 75,776B)",
+      "verified": true,
+      "watch_jijache": "대구광역시"
+    },
+    "28": {
+      "region_key": "28",
+      "region_name": "인천광역시",
+      "ordinance_name": "인천광역시 주차장 설치 및 관리 조례",
+      "table_label": "별표 2",
+      "table_title": "[별표 2] 부설주차장의 설치대상시설물 종류 및 설치기준(제15조 관련)",
+      "effective_date": "2026-10-08",
+      "promulgation": "인천광역시조례 제7804호, 2026. 10. 8., 일부개정",
+      "promulgation_date": "2026-10-08",
+      "promulgation_number": "7804",
+      "revision_type": "일부개정",
+      "mst": "2177551",
+      "flseq": "173159565",
+      "source_file_kind": "hwp",
+      "source_file_bytes": 74752,
+      "value_columns": [
+        "도시지역 및 지구단위계획구역",
+        "관리지역"
+      ],
+      "rules": {
+        "amusement": {
+          "divisor_m2": 70,
+          "label": "위락시설",
+          "source_no": 1,
+          "source_text": "도시지역 70㎡당 / 관리지역 100㎡당 1대",
+          "divisor_m2_management": 100
+        },
+        "office": {
+          "divisor_m2": 100,
+          "label": "문화·집회·종교·판매·운수·의료·운동·업무(오피스텔 제외)·방송국",
+          "source_no": 2,
+          "source_text": "도시지역 100㎡당 / 관리지역 150㎡당 1대",
+          "divisor_m2_management": 150
+        },
+        "neighborhood": {
+          "divisor_m2": 134,
+          "label": "제1·2종 근린생활시설·숙박(생활숙박시설은 호실당 1대)",
+          "source_no": 3,
+          "source_text": "도시지역 134㎡당 / 관리지역 200㎡당 1대",
+          "divisor_m2_management": 200
+        },
+        "detached": {
+          "small_over_m2": 50,
+          "base_up_to_m2": 150,
+          "base_count": 1,
+          "over_divisor_m2": 100,
+          "label": "단독주택(다가구 제외)",
+          "source_no": 4,
+          "source_text": "50㎡ 초과 150㎡ 이하 1대, 150㎡ 초과는 1대 + 초과 100㎡당 1대(도시·관리 동일)"
+        },
+        "housing": {
+          "per_household": 1.0,
+          "small_30_per_household": 1.0,
+          "sub": {
+            "공공주택_매도약정_30㎡미만": 0.3
+          },
+          "label": "다가구·공동주택(도시형 생활주택 포함)·오피스텔",
+          "source_no": 5,
+          "source_text": "「주택건설기준 등에 관한 규정」 제27조제1항 산정, 세대당 1대 미달 시 세대당 1대 이상(공공주택 매도약정 주택의 전용 30㎡ 미만 세대는 0.3대)"
+        },
+        "factory": {
+          "divisor_m2": 350,
+          "label": "수련시설·공장(아파트형 제외)·발전시설",
+          "source_no": 7,
+          "source_text": "350㎡당 1대(도시·관리 동일)"
+        },
+        "storage": {
+          "divisor_m2": 400,
+          "label": "창고시설",
+          "source_no": 8,
+          "source_text": "400㎡당 1대(도시·관리 동일)"
+        },
+        "dormitory": {
+          "divisor_m2": 350,
+          "label": "학생용 기숙사",
+          "source_no": 9,
+          "source_text": "도시지역 350㎡당 / 관리지역 400㎡당 1대",
+          "divisor_m2_management": 400
+        },
+        "rental_dormitory": {
+          "divisor_m2": 150,
+          "label": "임대형기숙사",
+          "source_no": 10,
+          "source_text": "도시지역 150㎡당 / 관리지역 200㎡당 1대",
+          "divisor_m2_management": 200
+        },
+        "other": {
+          "divisor_m2": 200,
+          "label": "그 밖의 건축물",
+          "source_no": 11,
+          "source_text": "도시지역 200㎡당 / 관리지역 300㎡당 1대",
+          "divisor_m2_management": 300
+        }
+      },
+      "note": "인천광역시 주차장 설치 및 관리 조례 제15조 → 별표 2(2025. 7. 18. 개정). 표가 '도시지역 및 지구단위계획구역 / 관리지역' 두 열이므로 주 값은 도시지역 열, 관리지역 열은 *_management 필드에 수록. 별표 2 '※ 비고' 14개 호 별도.",
+      "source_url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2177551",
+      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=173159565&flNm=%5B%EB%B3%84%ED%91%9C+2%5D+%EB%B6%80%EC%84%A4%EC%A3%BC%EC%B0%A8%EC%9E%A5%EC%9D%98+%EC%84%A4%EC%B9%98%EB%8C%80%EC%83%81%EC%8B%9C%EC%84%A4%EB%AC%BC+%EC%A2%85%EB%A5%98+%EB%B0%8F+%EC%84%A4%EC%B9%98%EA%B8%B0%EC%A4%80",
+      "parsed_from": "hwp",
+      "parse_tool": "rhwp export-tables (법제처 flDownload.do 원본 HWP 74,752B)",
+      "verified": true,
+      "watch_jijache": "인천광역시"
+    },
+    "29": {
+      "region_name": "전남광주통합특별시",
+      "ordinance_name": "전남광주통합특별시 주차장 조례",
+      "table_label": "별표 2",
+      "table_title": "(별표 2) 부설주차장설치의 대상시설물 종류 및 설치기준(제25조 관련)",
+      "effective_date": "2026-12-24",
+      "promulgation": "전남광주통합특별시조례 제932호, 2026. 12. 24., 제정",
+      "promulgation_date": "2026-12-24",
+      "promulgation_number": "932",
+      "revision_type": "제정",
+      "mst": "2203933",
+      "flseq": "172997813",
+      "source_file_kind": "hwpx",
+      "source_file_bytes": 46125,
+      "rules": {
+        "amusement": {
+          "divisor_m2": 67,
+          "label": "위락시설",
+          "source_no": 1,
+          "source_text": "시설면적 67㎡당 1대"
+        },
+        "office": {
+          "divisor_m2": 100,
+          "label": "문화·집회·종교·판매·운수·의료·운동·업무(오피스텔 제외)·방송국·장례식장",
+          "source_no": 2,
+          "source_text": "시설면적 100㎡당 1대"
+        },
+        "acc": {
+          "divisor_m2": 225,
+          "label": "국립아시아문화전당(제2호·제10호 시설물)",
+          "source_no": 3,
+          "source_text": "시설면적 225㎡당 1대"
+        },
+        "neighborhood": {
+          "divisor_m2": 134,
+          "label": "제1·2종 근린생활시설·숙박",
+          "source_no": 4,
+          "source_text": "시설면적 134㎡당 1대"
+        },
+        "detached": {
+          "small_over_m2": 50,
+          "base_up_to_m2": 150,
+          "base_count": 1,
+          "over_divisor_m2": 100,
+          "label": "단독주택(다가구 제외)",
+          "source_no": 5,
+          "source_text": "시설면적 50㎡초과 150㎡이하 1대, 150㎡초과는 1대 + 초과 100㎡당 1대"
+        },
+        "housing": {
+          "per_household": 1.0,
+          "small_30_per_household": 0.5,
+          "label": "다가구·공동주택·오피스텔",
+          "source_no": 6,
+          "source_text": "「주택건설기준 등에 관한 규정」 제27조제1항 산정, 세대당 1대 미달 시 세대당 1대(전용 30㎡ 이하 0.5대) 이상"
+        },
+        "factory": {
+          "divisor_m2": 350,
+          "label": "수련시설·공장(아파트형 제외)·발전시설",
+          "source_no": 8,
+          "source_text": "시설면적 350㎡당 1대"
+        },
+        "storage": {
+          "divisor_m2": 400,
+          "label": "창고시설·학생용 기숙사",
+          "source_no": 9,
+          "source_text": "창고시설 400㎡당 1대, 학생용 기숙사 400㎡당 1대"
+        },
+        "other": {
+          "divisor_m2": 200,
+          "label": "그 밖의 건축물",
+          "source_no": 11,
+          "source_text": "시설면적 200㎡당 1대"
+        }
+      },
+      "note": "전남광주통합특별시 주차장 조례(제정 2026. 12. 24., 조례 제932호) 제25조 → 별표 2. 부칙 제2조로「광주광역시 주차장 조례」·「전라남도 주차장 설치 지원 조례」는 폐지. 제2조 적용 범위: 통합특별시 관내 전체(구 광주 자치구 + 구 전라남도 시·군). 별표 2 <비고>는 주차장법 시행령 별표 1 비고를 준용. 시·군 자체 주차장 조례(목포시·순천시·나주시 등)는 아직 미수집(5자리 키로 보강 필요).",
+      "region_key": "29",
+      "source_url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2203933",
+      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=172997813&flNm=%28%EB%B3%84%ED%91%9C+2%29+%EB%B6%80%EC%84%A4%EC%A3%BC%EC%B0%A8%EC%9E%A5%EC%84%A4%EC%B9%98%EC%9D%98+%EB%8C%80%EC%83%81%EC%8B%9C%EC%84%A4%EB%AC%BC+%EC%A2%85%EB%A5%98+%EB%B0%8F+%EC%84%A4%EC%B9%98%EA%B8%B0%EC%A4%80",
+      "parsed_from": "hwpx",
+      "parse_tool": "rhwp export-tables (법제처 flDownload.do 원본 HWPX 46,125B)",
+      "verified": true,
+      "watch_jijache": "전남광주통합특별시"
+    },
+    "30": {
+      "region_key": "30",
+      "region_name": "대전광역시",
+      "ordinance_name": "대전광역시 주차장 조례",
+      "table_label": "별표 6",
+      "table_title": "[별표 6] 부설주차장의 설치기준(제16조 관련) <개정 2023.10.6.>",
+      "effective_date": "2025-12-26",
+      "promulgation": "대전광역시조례 제6553호, 2025. 12. 26., 일부개정",
+      "promulgation_date": "2025-12-26",
+      "promulgation_number": "6553",
+      "revision_type": "일부개정",
+      "mst": "2098193",
+      "flseq": "169383807",
+      "source_file_kind": "hwp",
+      "source_file_bytes": 1188352,
+      "rules": {
+        "amusement": {
+          "divisor_m2": 67,
+          "label": "위락시설",
+          "source_no": 1,
+          "source_text": "시설면적 67㎡당 1대"
+        },
+        "office": {
+          "divisor_m2": 100,
+          "label": "문화·집회·종교·판매·운수·의료·운동·업무(오피스텔 제외)·방송국·장례식장",
+          "source_no": 2,
+          "source_text": "시설면적 100㎡당 1대"
+        },
+        "neighborhood": {
+          "divisor_m2": 134,
+          "label": "제1·2종 근린생활시설·숙박",
+          "source_no": 3,
+          "source_text": "시설면적 134㎡당 1대"
+        },
+        "detached": {
+          "small_over_m2": 50,
+          "base_up_to_m2": 150,
+          "base_count": 1,
+          "over_divisor_m2": 100,
+          "sub": {
+            "다중주택_150㎡초과_추가": 50
+          },
+          "label": "단독주택·다중주택(다가구 제외)",
+          "source_no": 4,
+          "source_text": "공통 50㎡ 초과 150㎡ 이하 1대 / 단독주택 150㎡ 초과 100㎡당 1대 더함 / 다중주택 150㎡ 초과 50㎡당 1대 더함"
+        },
+        "housing": {
+          "per_household": 1.0,
+          "small_30_per_household": 0.5,
+          "label": "다가구·공동주택·오피스텔",
+          "source_no": 5,
+          "source_text": "「주택건설기준 등에 관한 규정」 제27조제1항제1호 산정, 세대(호실)당 1대 미달 시 세대(호실)당 1대(전용 30㎡ 이하인 다가구주택은 0.5대) 이상. 원룸형 주택은 같은 규정 제27조제1항제2호"
+        },
+        "factory": {
+          "divisor_m2": 200,
+          "label": "수련시설·공장(아파트형 제외)·발전시설(산업단지 공장용 건축물 450)",
+          "source_no": 7,
+          "source_text": "시설면적 200㎡당 1대(산업단지 공장용 건축물 450㎡당 1대)",
+          "sub": {
+            "산업단지_공장용건축물": 450
+          }
+        },
+        "storage": {
+          "divisor_m2": 400,
+          "label": "창고시설·학생용 기숙사",
+          "source_no": 8,
+          "source_text": "창고시설 400㎡당 1대, 학생용 기숙사 400㎡당 1대"
+        },
+        "other": {
+          "divisor_m2": 200,
+          "label": "그 밖의 건축물",
+          "source_no": 10,
+          "source_text": "시설면적 200㎡당 1대"
+        }
+      },
+      "note": "대전광역시 주차장 조례 제16조 → 별표 6(2023. 10. 6. 개정). 법제처 첨부파일 '별표(대전광역시 주차장 조례).hwp' 하나에 별표 1~6이 들어 있어 rhwp export-tables 8개 표 중 제6표에서 추출(원문 머리글 '[별표 6] 부설주차장의 설치기준(제16조 관련)'). [비고] 조례에 규정되지 않은 사항은「주차장법 시행령」별표 1 비고에 따름.",
+      "source_url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2098193",
+      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=169383807&flNm=%EB%B3%84%ED%91%9C",
+      "parsed_from": "hwp",
+      "parse_tool": "rhwp export-tables (법제처 flDownload.do 원본 HWP 1,188,352B)",
+      "verified": true,
+      "watch_jijache": "대전광역시"
+    },
+    "36": {
+      "region_key": "36",
+      "region_name": "세종특별자치시",
+      "ordinance_name": "세종특별자치시 주차장 설치 및 관리 조례",
+      "table_label": "별표 2",
+      "table_title": "[별표 2] 부설주차장의 설치기준(제17조 관련) <개정 2024. 9. 30.>",
+      "effective_date": "2025-07-14",
+      "promulgation": "세종특별자치시조례 제2804호, 2025. 7. 14., 일부개정",
+      "promulgation_date": "2025-07-14",
+      "promulgation_number": "2804",
+      "revision_type": "일부개정",
+      "mst": "2056965",
+      "flseq": "154409543",
+      "source_file_kind": "hwp",
+      "source_file_bytes": 69632,
+      "rules": {
+        "amusement": {
+          "divisor_m2": 100,
+          "label": "위락시설",
+          "source_no": 1,
+          "source_text": "시설면적 100㎡당 1대"
+        },
+        "office": {
+          "divisor_m2": 134,
+          "label": "문화·집회·종교·판매·운수·의료·운동·업무(오피스텔 제외)·방송국·장례식장",
+          "source_no": 2,
+          "source_text": "시설면적 134㎡당 1대"
+        },
+        "neighborhood": {
+          "divisor_m2": 150,
+          "label": "제1·2종 근린생활시설·숙박",
+          "source_no": 3,
+          "source_text": "시설면적 150㎡당 1대"
+        },
+        "detached": {
+          "small_over_m2": 50,
+          "base_up_to_m2": 150,
+          "base_count": 1,
+          "over_divisor_m2": 100,
+          "label": "단독주택(다가구 제외)",
+          "source_no": 4,
+          "source_text": "50㎡ 초과 150㎡ 이하 1대, 150㎡ 초과는 1대 + 초과 100㎡당 1대"
+        },
+        "housing": {
+          "per_household": 1.0,
+          "small_30_per_household": 1.0,
+          "sub": {
+            "전용85㎡이하_면적당": 85,
+            "전용85㎡초과_면적당": 70,
+            "도시형생활주택(원룸형)_세대당": 0.9,
+            "도시형생활주택(원룸형)_30㎡미만": 0.75
+          },
+          "label": "다가구·공동주택·오피스텔",
+          "source_no": 5,
+          "source_text": "전용면적 85㎡ 이하 85㎡당 1대, 85㎡ 초과 70㎡당 1대 비율로 산정하되 세대당 1대 이상. 도시형생활주택(원룸형) 세대당 0.9대(전용 30㎡ 미만 0.75대)"
+        },
+        "factory": {
+          "divisor_m2": 300,
+          "label": "수련시설·공장(아파트형 제외)·발전시설(산업단지 내 공장용 400)",
+          "source_no": 7,
+          "source_text": "시설면적 300㎡당 1대. 다만 산업단지 내 공장용 건축물은 400㎡당 1대",
+          "sub": {
+            "산업단지_공장용건축물": 400
+          }
+        },
+        "storage": {
+          "divisor_m2": 400,
+          "label": "창고시설",
+          "source_no": 8,
+          "source_text": "시설면적 400㎡당 1대"
+        },
+        "other": {
+          "divisor_m2": 300,
+          "label": "그 밖의 건축물",
+          "source_no": 9,
+          "source_text": "시설면적 300㎡당 1대"
+        }
+      },
+      "alternative_tables": [
+        {
+          "table_label": "별표 3",
+          "table_title": "[별표 3] 예정지역 내 부설주차장 설치기준(해제된 지역 포함)(제17조제2항 관련) <개정 2024. 9. 30.>",
+          "flseq": "154409545",
+          "rules": {
+            "amusement": {
+              "divisor_m2": 67,
+              "source_no": 1
+            },
+            "office": {
+              "divisor_m2": 100,
+              "source_no": 2
+            },
+            "neighborhood": {
+              "divisor_m2": 100,
+              "source_no": 3
+            },
+            "detached": {
+              "small_over_m2": 50,
+              "base_up_to_m2": 150,
+              "base_count": 1,
+              "over_divisor_m2": 100,
+              "source_no": 4,
+              "source_text": "50㎡초과 150㎡이하 1대 이상 / 150㎡초과 250㎡이하 2대 이상 / 250㎡초과 3대 이상"
+            },
+            "housing": {
+              "per_household": 1.5,
+              "small_60_per_household": 1.05,
+              "sub": {
+                "전용85㎡이하_면적당": 85,
+                "전용85㎡초과_면적당": 70,
+                "도시형생활주택(원룸형)_세대당": 0.9,
+                "도시형생활주택(원룸형)_30㎡미만": 0.75
+              },
+              "source_no": 5,
+              "source_text": "85㎡이하 85㎡당 / 85㎡초과 70㎡당 비율 산정, 세대당 1.5대(전용 60㎡ 이하 1.05대) 이상"
+            },
+            "other": {
+              "divisor_m2": 200,
+              "source_no": 7,
+              "sub": {
+                "지식산업센터": 150,
+                "산업단지_데이터센터": 800
+              }
+            }
+          }
+        }
+      ],
+      "note": "세종특별자치시 주차장 설치 및 관리 조례 제17조 → 별표 2(기본)·별표 3(예정지역 내, 해제된 지역 포함). 세종 도시 대부분이 예정지역이므로 별표 3 적용 여부를 현장에서 확인해야 함(별표 3은 별도 필드에 수록, 기본 rules 는 별표 2).",
+      "source_url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2056965",
+      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=154409543&flNm=%5B%EB%B3%84%ED%91%9C2%5D+%EB%B6%80%EC%84%A4%EC%A3%BC%EC%B0%A8%EC%9E%A5%EC%9D%98+%EC%84%A4%EC%B9%98%EA%B8%B0%EC%A4%80",
+      "parsed_from": "hwp",
+      "parse_tool": "rhwp export-tables (법제처 flDownload.do 원본 HWP 69,632B)",
+      "verified": true,
+      "watch_jijache": "세종특별자치시"
+    },
+    "46": {
+      "region_name": "전남광주통합특별시(구 전라남도 지역)",
+      "ordinance_name": "전남광주통합특별시 주차장 조례",
+      "table_label": "별표 2",
+      "table_title": "(별표 2) 부설주차장설치의 대상시설물 종류 및 설치기준(제25조 관련)",
+      "effective_date": "2026-12-24",
+      "promulgation": "전남광주통합특별시조례 제932호, 2026. 12. 24., 제정",
+      "promulgation_date": "2026-12-24",
+      "promulgation_number": "932",
+      "revision_type": "제정",
+      "mst": "2203933",
+      "flseq": "172997813",
+      "source_file_kind": "hwpx",
+      "source_file_bytes": 46125,
+      "rules": {
+        "amusement": {
+          "divisor_m2": 67,
+          "label": "위락시설",
+          "source_no": 1,
+          "source_text": "시설면적 67㎡당 1대"
+        },
+        "office": {
+          "divisor_m2": 100,
+          "label": "문화·집회·종교·판매·운수·의료·운동·업무(오피스텔 제외)·방송국·장례식장",
+          "source_no": 2,
+          "source_text": "시설면적 100㎡당 1대"
+        },
+        "acc": {
+          "divisor_m2": 225,
+          "label": "국립아시아문화전당(제2호·제10호 시설물)",
+          "source_no": 3,
+          "source_text": "시설면적 225㎡당 1대"
+        },
+        "neighborhood": {
+          "divisor_m2": 134,
+          "label": "제1·2종 근린생활시설·숙박",
+          "source_no": 4,
+          "source_text": "시설면적 134㎡당 1대"
+        },
+        "detached": {
+          "small_over_m2": 50,
+          "base_up_to_m2": 150,
+          "base_count": 1,
+          "over_divisor_m2": 100,
+          "label": "단독주택(다가구 제외)",
+          "source_no": 5,
+          "source_text": "시설면적 50㎡초과 150㎡이하 1대, 150㎡초과는 1대 + 초과 100㎡당 1대"
+        },
+        "housing": {
+          "per_household": 1.0,
+          "small_30_per_household": 0.5,
+          "label": "다가구·공동주택·오피스텔",
+          "source_no": 6,
+          "source_text": "「주택건설기준 등에 관한 규정」 제27조제1항 산정, 세대당 1대 미달 시 세대당 1대(전용 30㎡ 이하 0.5대) 이상"
+        },
+        "factory": {
+          "divisor_m2": 350,
+          "label": "수련시설·공장(아파트형 제외)·발전시설",
+          "source_no": 8,
+          "source_text": "시설면적 350㎡당 1대"
+        },
+        "storage": {
+          "divisor_m2": 400,
+          "label": "창고시설·학생용 기숙사",
+          "source_no": 9,
+          "source_text": "창고시설 400㎡당 1대, 학생용 기숙사 400㎡당 1대"
+        },
+        "other": {
+          "divisor_m2": 200,
+          "label": "그 밖의 건축물",
+          "source_no": 11,
+          "source_text": "시설면적 200㎡당 1대"
+        }
+      },
+      "note": "전남광주통합특별시 주차장 조례(제정 2026. 12. 24., 조례 제932호) 제25조 → 별표 2. 부칙 제2조로「광주광역시 주차장 조례」·「전라남도 주차장 설치 지원 조례」는 폐지. 제2조 적용 범위: 통합특별시 관내 전체(구 광주 자치구 + 구 전라남도 시·군). 별표 2 <비고>는 주차장법 시행령 별표 1 비고를 준용. 시·군 자체 주차장 조례(목포시·순천시·나주시 등)는 아직 미수집(5자리 키로 보강 필요). PNU 앞2자리 '46'(구 전라남도 시·군)에도 같은 통합특별시 조례를 적용.",
+      "region_key": "46",
+      "source_url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2203933",
+      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=172997813&flNm=%28%EB%B3%84%ED%91%9C+2%29+%EB%B6%80%EC%84%A4%EC%A3%BC%EC%B0%A8%EC%9E%A5%EC%84%A4%EC%B9%98%EC%9D%98+%EB%8C%80%EC%83%81%EC%8B%9C%EC%84%A4%EB%AC%BC+%EC%A2%85%EB%A5%98+%EB%B0%8F+%EC%84%A4%EC%B9%98%EA%B8%B0%EC%A4%80",
+      "parsed_from": "hwpx",
+      "parse_tool": "rhwp export-tables (법제처 flDownload.do 원본 HWPX 46,125B)",
+      "verified": true,
+      "watch_jijache": "전남광주통합특별시"
+    },
+    "50": {
+      "region_key": "50",
+      "region_name": "제주특별자치도",
+      "ordinance_name": "제주특별자치도 주차장 설치 및 관리 조례",
+      "table_label": "별표 6",
+      "table_title": "[별표 6] 부설주차장의 설치기준(제22조제1항 관련) <개정 2021.12.31., 2026.12.23.>",
+      "effective_date": "2026-12-23",
+      "promulgation": "제주특별자치도의회조례 제4403호, 2026. 12. 23., 일부개정",
+      "promulgation_date": "2026-12-23",
+      "promulgation_number": "4403",
+      "revision_type": "일부개정",
+      "mst": "2201613",
+      "flseq": "172947279",
+      "source_file_kind": "hwp",
+      "source_file_bytes": 108032,
+      "value_columns": [
+        "가 지역(행정동)",
+        "나 지역(읍·면)"
+      ],
+      "rules": {
+        "amusement": {
+          "divisor_m2": 60,
+          "label": "위락시설",
+          "source_no": 1,
+          "source_text": "가 지역 60㎡당 / 나 지역 80㎡당 1대",
+          "divisor_m2_eupmyeon": 80
+        },
+        "office": {
+          "divisor_m2": 80,
+          "label": "문화·집회·종교·판매·운수·의료·운동·업무(오피스텔 제외)·방송국·장례식장",
+          "source_no": 2,
+          "source_text": "가 지역 80㎡당 / 나 지역 100㎡당 1대",
+          "divisor_m2_eupmyeon": 100
+        },
+        "neighborhood": {
+          "divisor_m2": 120,
+          "label": "제1·2종 근린생활시설·숙박(생활숙박시설 제외)",
+          "source_no": 3,
+          "source_text": "가 지역 120㎡당 / 나 지역 150㎡당 1대",
+          "divisor_m2_eupmyeon": 150
+        },
+        "stay": {
+          "label": "생활숙박시설(1객실당 1대)",
+          "source_no": 4,
+          "source_text": "1객실당 1대"
+        },
+        "detached": {
+          "small_over_m2": 50,
+          "base_up_to_m2": 100,
+          "base_count": 1,
+          "over_divisor_m2": 65,
+          "label": "단독주택(다가구 제외)",
+          "source_no": 5,
+          "source_text": "시설면적 50㎡ 초과 100㎡ 이하 1대, 100㎡ 초과는 1대 + 초과 65㎡당 1대"
+        },
+        "housing": {
+          "per_household": 1.0,
+          "small_30_per_household": 0.7,
+          "sub": {
+            "다가구·다세대_150㎡이하": 1,
+            "다가구·다세대_150㎡초과_추가": 65,
+            "공동주택_면적당": 85,
+            "도시형생활주택_30~60㎡": 0.9,
+            "도시형생활주택_30㎡미만": 0.7,
+            "오피스텔_1실당": 1
+          },
+          "label": "다가구·다세대·공동주택·도시형생활주택·오피스텔",
+          "source_no": 6,
+          "source_text": "다가구·다세대: 150㎡ 이하 1대, 150㎡ 초과 65㎡당 1대 더함, 세대당 1대 미달 시 세대당 1대 이상 / 공동주택: 85㎡당 1대 또는 세대당 1대 중 많은 대수 / 도시형생활주택: 세대당 1대(30~60㎡ 0.9대, 30㎡ 미만 0.7대) / 오피스텔: 1실당 1대"
+        },
+        "other": {
+          "divisor_m2": 200,
+          "label": "그 밖의 건축물",
+          "source_no": 11,
+          "source_text": "시설면적 200㎡당 1대"
+        }
+      },
+      "note": "제주특별자치도 주차장 설치 및 관리 조례 제22조제1항 → 별표 6(2026. 12. 23. 개정). 표가 '가 지역(행정동)/나 지역(읍·면)' 두 열이므로 주 값은 가 지역, 나 지역은 *_eupmyeon 필드에 수록. 생활숙박시설·오피스텔은 1객실(실)당 1대. 별표 6에는 공장·수련시설·창고시설·학생용 기숙사 별도 행이 없어 11. 그 밖의 건축물(200㎡당 1대)을 적용한다. 최근 부칙 제2조: 시행 전 허가받은 원룸형 주택은 종전 [별표6] 적용.",
+      "source_url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2201613",
+      "source_file_url": "https://www.law.go.kr/LSW/flDownload.do?gubun=&flSeq=172947279&flNm=%5B%EB%B3%84%ED%91%9C+6%5D+%EB%B6%80%EC%84%A4%EC%A3%BC%EC%B0%A8%EC%9E%A5%EC%9D%98+%EC%84%A4%EC%B9%98%EA%B8%B0%EC%A4%80",
+      "parsed_from": "hwp",
+      "parse_tool": "rhwp export-tables (법제처 flDownload.do 원본 HWP 108,032B)",
+      "verified": true,
+      "watch_jijache": "제주특별자치도"
     }
   },
-  "fetched_regions_count": 1,
-  "missing_regions_note": "위 regions 에 없는 시·도/시·군은 2026-12-31 기준 미확보 — national_fallback 적용(UI 에 미확인 지역으로 표시). 매주 개정 감시에서 순차 보강."
+  "pending_regions": {
+    "31": {
+      "region_code": "31",
+      "region_name": "울산광역시",
+      "status": "pending",
+      "reason": "광역시 본청 '주차장 설치 및 관리 조례'가 법제처 현행 자치법규 검색(search_ordinances)에서 확인되지 않음(2026-12-31). 구·군 조례(중구 2181597, 남구 2197983, 동구 2194281, 북구 1998239, 울주군 2193085)는 모두 제11~13조에서 「울산광역시 주차장 설치 및 관리 조례」 별표 6을 인용하지만, 그 광역시 조례 본문·별표는 현행 목록에 없음(구 조례 별표는 주차요금·표지판·무상사용증 등이며 부설주차장 설치기준 표는 없음). 인용 대상 조례가 폐지·연혁 상태인지 추가 확인 필요.",
+      "checked_ordinances": [
+        "2181597",
+        "2197983",
+        "2194281",
+        "1998239",
+        "2193085"
+      ]
+    },
+    "41": {
+      "region_code": "41",
+      "region_name": "경기도",
+      "status": "pending",
+      "reason": "경기도 단위 '주차장 설치 및 관리 조례' 없음. 현행 도 조례는 「경기도 주차장 설치 지원 조례」(2106577)·「경기도 주차장 무료 개방 지원 조례」(1845671) 등 지원 조례뿐이며, 부설주차장 설치기준은 시·군 주차장 조례에서 정함."
+    },
+    "42": {
+      "region_code": "42",
+      "region_name": "강원특별자치도",
+      "status": "pending",
+      "reason": "강원특별자치도 단위 '주차장 설치 및 관리 조례' 없음. 현행 도 조례는 「강원특별자치도 주차장 설치 지원 조례」(1819651)·「무료 개방 지원 조례」(1821273)뿐이며 부설주차장 설치기준은 시·군 조례에서 정함."
+    },
+    "43": {
+      "region_code": "43",
+      "region_name": "충청북도",
+      "status": "pending",
+      "reason": "충청북도 단위 '주차장 설치 및 관리 조례' 없음(검색 결과 청사부설주차장 운영 조례 2083087 뿐). 부설주차장 설치기준은 시·군 조례에서 정함."
+    },
+    "44": {
+      "region_code": "44",
+      "region_name": "충청남도",
+      "status": "pending",
+      "reason": "충청남도 단위 '주차장 설치 및 관리 조례' 없음. 현행 도 조례는 무료 개방 지원·꽃지해안공원 주차장 관리·임산부 가족배려주차구역 등뿐. 부설주차장 설치기준은 시·군 조례에서 정함."
+    },
+    "45": {
+      "region_code": "45",
+      "region_name": "전북특별자치도",
+      "status": "pending",
+      "reason": "전북특별자치도 단위 '주차장 설치 및 관리 조례' 없음(무료 개방 지원 조례 1990141 뿐). 부설주차장 설치기준은 시·군 조례에서 정함."
+    },
+    "47": {
+      "region_code": "47",
+      "region_name": "경상북도",
+      "status": "pending",
+      "reason": "경상북도 단위 '주차장 설치 및 관리 조례' 없음(「경상북도 주차장 설치 지원 조례」1391596 뿐). 부설주차장 설치기준은 시·군 조례에서 정함."
+    },
+    "48": {
+      "region_code": "48",
+      "region_name": "경상남도",
+      "status": "pending",
+      "reason": "경상남도 단위 '주차장 설치 및 관리 조례' 없음(청사 민원인 전용주차장·무료 개방 주차장 지원 등뿐). 부설주차장 설치기준은 시·군 조례에서 정함."
+    }
+  },
+  "fetched_regions_count": 9,
+  "missing_regions_note": "위 regions 에 없는 시·도/시·군은 2026-12-31 기준 미확보 — national_fallback 적용(UI 에 미확인 지역으로 표시). pending_regions 에 사유 정리. 매주 개정 감시에서 순차 보강."
 }
