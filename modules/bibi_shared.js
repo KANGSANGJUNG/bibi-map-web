@@ -135,11 +135,110 @@
     return hasBatchim(word) ? withB : noB;
   }
 
+  /* ── 1-2) [2027.01.01.1] .67 — 지자체 건축 조례 단일 출처 (data/building_ordinances.json) ──────────
+     · 대지 안의 공지(건축법 제58조·시행령 제80조의2 [별표 2] + 지자체 조례 별표 4)
+     · 일조권 거리(건축법 제61조 제1항 + 지자체 조례) 및 공동주택 일조 높이·동간 거리(시행령 제86조 제3항)
+     · 파일에 없는 지역은 national_fallback(법정 최소 기준) + '조례 미확인 지역(기본값)' 표시.
+     · deck_ui 가 fetch 한 JSON 을 setData 로 넣는다 — 모듈 자체는 네트워크를 쓰지 않는다(단위 테스트 동일). */
+  var BuildingOrdinance = {
+    data: null,
+    setData: function (json) {
+      if (json && json.regions) { BuildingOrdinance.data = json; return true; }
+      return false;
+    },
+    getData: function () { return BuildingOrdinance.data; },
+    _prefixes: { "서울": "11", "부산": "26", "대구": "27", "인천": "28", "광주": "29", "대전": "30", "울산": "31", "세종": "36", "경기": "41", "강원": "42", "충북": "43", "충남": "44", "전북": "45", "전남": "46", "경북": "47", "경남": "48", "제주": "50" },
+    regionByKey: function (key) {
+      var k = String(key == null ? "" : key).trim();
+      if (!k) return null;
+      var d = BuildingOrdinance.data;
+      if (!d || !d.regions) return null;
+      if (d.regions[k]) return d.regions[k];
+      if (k.length >= 2 && d.regions[k.slice(0, 2)]) return d.regions[k.slice(0, 2)];
+      for (var nm in BuildingOrdinance._prefixes) {
+        if (k.indexOf(nm) === 0 && d.regions[BuildingOrdinance._prefixes[nm]]) return d.regions[BuildingOrdinance._prefixes[nm]];
+      }
+      return null;
+    },
+    /* opts: region 객체 · pnu · regionKey · address 중 아무거나 */
+    resolveRegion: function (opts) {
+      if (!opts) return null;
+      if (typeof opts === "string") return BuildingOrdinance.regionByKey(opts);
+      if (opts.region && typeof opts.region === "object") return opts.region;
+      if (opts.pnu) { var r1 = BuildingOrdinance.regionByKey(opts.pnu); if (r1) return r1; }
+      if (opts.regionKey) { var r2 = BuildingOrdinance.regionByKey(opts.regionKey); if (r2) return r2; }
+      if (opts.address) { var r3 = BuildingOrdinance.regionByKey(opts.address); if (r3) return r3; }
+      return null;
+    },
+    normalizeUse: function (u) {
+      var s = String(u == null ? "" : u);
+      if (/아파트|apartment/i.test(s)) return "아파트";
+      if (/연립/.test(s)) return "연립주택";
+      if (/다세대|dadase/i.test(s)) return "다세대주택";
+      if (/다가구|dahouse|단독|detached/i.test(s)) return "단독주택";
+      if (/오피스텔|officetel/i.test(s)) return "오피스텔";
+      if (/상가주택|shophouse|근린|근생|상가|neighborhood/i.test(s)) return "근린생활시설";
+      return "";
+    },
+    /* 대지 안의 공지 — 인접 대지경계선(boundary)과 건축선(도로 경계, buildingLine)을 구분해 돌려준다.
+       opts = { use, zone, urbanType, areaM2, roadSides, pnu, regionKey, address, region } */
+    noticeFor: function (opts) {
+      opts = opts || {};
+      var reg = BuildingOrdinance.resolveRegion(opts);
+      var use = opts.useNorm || BuildingOrdinance.normalizeUse(opts.use);
+      var z = String(opts.zone || "").replace(/\s+/g, "");
+      var notice = (reg && reg.notice) || null;
+      var res = {
+        boundaryM: 0.5, buildingLineM: 0.5, fallback: true, boundaryFallback: true, buildingLineFallback: true,
+        source: "national_fallback", label: "조례 미확인 지역(기본값)", ordinanceName: "", article: "「건축법 시행령」 제80조의2 [별표 2]",
+        use: use, zone: z, boundaryRule: "조례 미확인 지역(기본값) — 시행령 별표 2 최저 0.5m", buildingLineRule: "조례 미확인 지역(기본값) — 시행령 별표 2 최저 0.5m",
+        note: "조례 미확인 지역(기본값) — 관할 지자체 건축조례 별표 4 확인 필요",
+      };
+      if (reg && notice) {
+        res.source = reg.region_key; res.label = reg.ordinance_name || reg.region_name || ""; res.ordinanceName = res.label; res.article = notice.article || "";
+        res.fallback = false;
+      }
+      function pick(secName) {
+        if (!notice) return null;
+        var sec = notice[secName];
+        if (!sec || !Array.isArray(sec.rows)) return null;
+        var area = Number(opts.areaM2) || 0;
+        for (var i = 0; i < sec.rows.length; i++) {
+          var row = sec.rows[i];
+          if (row.uses && row.uses.indexOf(use) < 0) continue;
+          if (row.zone && z.indexOf(row.zone) < 0) continue;
+          if (row.exclude_zone && z.indexOf(row.exclude_zone) >= 0) continue;
+          if (row.min_area_m2 && area < row.min_area_m2) continue;
+          var m = Number(row.m) || 0;
+          if (row.urban_m != null && opts.urbanType) m = Number(row.urban_m);
+          if (row.junkongup_m != null && /준공업/.test(z)) m = Number(row.junkongup_m);
+          if (row.road3_m != null && Number(opts.roadSides) >= 3) m = Number(row.road3_m);
+          return { m: m, row: row };
+        }
+        if (sec.residual_m != null) return { m: Number(sec.residual_m), row: { key: "residual", text: secName + " 잔여 기준" } };
+        return null;
+      }
+      if (notice) {
+        var b = pick("boundary"), bl = pick("buildingLine");
+        if (b) { res.boundaryM = Math.max(0.5, Number(b.m) || 0.5); res.boundaryRule = b.row.text || ""; res.boundaryFallback = false; }
+        else { res.boundaryM = 0.5; res.boundaryRule = "조례 정함 없음 — 「건축법 시행령」 별표 2 최저 0.5m 적용"; res.boundaryFallback = true; }
+        if (bl) { res.buildingLineM = Math.max(0.5, Number(bl.m) || 0.5); res.buildingLineRule = bl.row.text || ""; res.buildingLineFallback = false; }
+        else { res.buildingLineM = 0.5; res.buildingLineRule = "조례 정함 없음 — 「건축법 시행령」 별표 2 최저 0.5m 적용"; res.buildingLineFallback = true; }
+        if (res.boundaryFallback || res.buildingLineFallback) res.note = "조례 정함 없는 용도/지역 — 시행령 별표 2 최저 0.5m 적용(관할 구청 확인 필요)";
+        else res.note = "";
+      }
+      return res;
+    },
+  };
+
   /* ── 2) 일조권 사선제한 — 「건축법」 제61조 제1항 (법률 제21880호 · 2026.11.12 시행) ──
      · 10m 이하 부분       : 정북 경계선에서 1.5m 이상
      · 10m 초과 17m 이하   : 5m 이상 (2026.11.12 신설 구간)
      · 17m 초과 부분       : 높이의 1/2 이상
-     전용주거·일반주거지역에만 적용한다. */
+     전용주거·일반주거지역에만 적용한다.
+     [2027.01.01.1] .67 A3 — 법문은 '조례로 정하는 거리' 이상이므로 지자체 조례 거리(부산 제43조:
+       10m 이하 1.5m · 10m 초과 H÷2)와 비교해 max(법 제61조① 각 호 최소, 조례 거리)를 적용한다.
+       opts = { pnu, regionKey, address, region } — 없으면 조례 미확인(법정 최소) 표시. */
   var Setback = {
     ARTICLE: "「건축법」 제61조 제1항",
     LAW: "법률 제21880호 · 2026.11.12 시행",
@@ -153,28 +252,148 @@
       if (/상업|공업|관리|농림|자연녹지|자연환경|보전|생산/.test(z)) return false;
       return /전용주거|일반주거/.test(z);
     },
-    /* 높이 h(m)인 부분이 정북 대지경계선에서 띄어야 하는 최소 거리(m) */
-    required: function (heightM, zone) {
-      var h = Number(heightM) || 0;
-      if (!Setback.zoneApplies(zone)) {
-        return { applies: false, required_m: 0, rule: "전용·일반주거지역이 아니어서 「건축법」 제61조 제1항 미적용" };
-      }
-      if (h <= 0) return { applies: true, required_m: 0, rule: "높이 없음" };
-      if (h <= 10) return { applies: true, required_m: 1.5, rule: "높이 10m 이하 부분 → 1.5m 이상" };
-      if (h <= 17) return { applies: true, required_m: 5, rule: "높이 10m 초과 17m 이하 부분 → 5m 이상" };
-      return { applies: true, required_m: Math.round(h * 50) / 100, rule: "높이 17m 초과 부분 → 높이의 1/2 (" + (Math.round(h * 50) / 100) + "m) 이상" };
+    lawMinimum: function (h) {
+      h = Number(h) || 0;
+      if (h <= 0) return 0;
+      if (h <= 10) return 1.5;
+      if (h <= 17) return 5;
+      return Math.round(h * 50) / 100;
     },
-    /* 정북 경계선에서 d(m) 떨어진 위치에서 허용되는 최대 높이(m) */
-    maxHeightAtDistance: function (d, zone) {
+    /* 조례 일조 거리 — 규칙 구조: low_le_10m · mid_10_17m · over_10m_factor · over_17m_factor */
+    ordinanceDistance: function (h, opts) {
+      var reg = BuildingOrdinance.resolveRegion(opts);
+      var dl = reg && reg.daylight;
+      if (!dl) return null;
+      h = Number(h) || 0;
+      var low = Number(dl.low_le_10m);
+      if (h <= 10) return isFinite(low) && low > 0 ? low : null;
+      if (dl.over_10m_factor != null) return Math.round(h * Number(dl.over_10m_factor) * 100) / 100;
+      if (h <= 17 && dl.mid_10_17m != null) return Number(dl.mid_10_17m);
+      if (dl.over_17m_factor != null) return Math.round(h * Number(dl.over_17m_factor) * 100) / 100;
+      return null;
+    },
+    /* 높이 h(m)인 부분이 정북 대지경계선에서 띄어야 하는 최소 거리(m) */
+    required: function (heightM, zone, opts) {
+      var h = Number(heightM) || 0;
+      var reg = BuildingOrdinance.resolveRegion(opts);
+      var ordName = reg ? (reg.ordinance_name || reg.region_name || "") : "";
+      var ordArt = reg && reg.daylight ? (reg.daylight.article || "") : "";
+      var cite = Setback.ARTICLE + (reg && ordArt ? " · " + ordName + " " + ordArt : "");
+      if (!Setback.zoneApplies(zone)) {
+        return { applies: false, required_m: 0, law_min_m: 0, ordinance_m: null, region: reg ? reg.region_name : "", ordinance_name: ordName, ordinance_article: ordArt, source: reg ? reg.region_key : "national_fallback", cite: cite,
+          rule: "전용·일반주거지역이 아니어서 「건축법」 제61조 제1항 미적용" };
+      }
+      if (h <= 0) return { applies: true, required_m: 0, law_min_m: 0, ordinance_m: null, region: reg ? reg.region_name : "", ordinance_name: ordName, ordinance_article: ordArt, source: reg ? reg.region_key : "national_fallback", cite: cite, rule: "높이 없음" };
+      var lawM = Setback.lawMinimum(h);
+      var ordM = Setback.ordinanceDistance(h, opts);
+      var req = lawM;
+      if (ordM != null && ordM > req) req = Math.round(ordM * 100) / 100;
+      var rule;
+      if (h <= 10) rule = "높이 10m 이하 부분 → " + req + "m 이상";
+      else if (h <= 17) rule = "높이 10m 초과 17m 이하 부분 → " + req + "m 이상" + (ordM != null && ordM > lawM ? " (조례 " + ordM + "m > 법정 최소 " + lawM + "m)" : "");
+      else rule = "높이 17m 초과 부분 → 높이의 1/2 (" + req + "m) 이상";
+      if (ordM != null) rule += " [" + cite + "]";
+      else rule += " [" + Setback.ARTICLE + " 법정 최소 · 조례 미확인 지역(기본값)]";
+      return { applies: true, required_m: req, law_min_m: lawM, ordinance_m: ordM, region: reg ? reg.region_name : "", ordinance_name: ordName, ordinance_article: ordArt,
+        source: reg ? reg.region_key : "national_fallback", unknownOrdinance: !reg, cite: cite, rule: rule };
+    },
+    /* 정북 경계선에서 d(m) 떨어진 위치에서 허용되는 최대 높이(m) — required() 단조함수를 역산(조례 반영) */
+    maxHeightAtDistance: function (d, zone, opts) {
       var x = Number(d) || 0;
       if (!Setback.zoneApplies(zone)) return Infinity;
       if (x < 1.5) return 0;
-      if (x < 5) return 10;
-      if (x < 8.5) return 17;
-      return 2 * x;
+      var lo = 0, hi = 600;
+      for (var i = 0; i < 80; i++) {
+        var mid = (lo + hi) / 2;
+        if (Setback.required(mid, zone, opts).required_m <= x + 1e-7) lo = mid; else hi = mid;
+      }
+      if (lo <= 10 + 1e-4) return Math.round(lo * 100) / 100;
+      if (Math.abs(lo - 17) < 0.05 && Setback.ordinanceDistance(17, opts) == null) return 17;
+      return Math.floor(lo * 100) / 100;
     },
-    ruleLine: function () {
-      return "높이 10m 이하 1.5m · 10~17m 5m · 17m 초과 높이의 1/2 (" + Setback.ARTICLE + " · " + Setback.LAW + ")";
+    ruleLine: function (opts) {
+      var reg = BuildingOrdinance.resolveRegion(opts);
+      if (reg && reg.daylight) {
+        var dl = reg.daylight;
+        var rt = dl.over_10m_factor != null
+          ? ("높이 10m 이하 " + dl.low_le_10m + "m · 10m 초과 높이의 " + dl.over_10m_factor + "배(H÷2)")
+          : ("높이 10m 이하 " + dl.low_le_10m + "m · 10~17m " + (dl.mid_10_17m || 5) + "m · 17m 초과 높이의 1/2");
+        return rt + " (" + Setback.ARTICLE + " · " + (reg.ordinance_name || reg.region_name) + " " + (dl.article || "") + " — 법정 최소와 조례 중 큰 값)";
+      }
+      return "높이 10m 이하 1.5m · 10~17m 5m · 17m 초과 높이의 1/2 (" + Setback.ARTICLE + " · " + Setback.LAW + ") · 조례 미확인 지역(기본값)";
+    },
+  };
+
+  /* ── 2-1) [2027.01.01.1] .67 A4 — 공동주택 일조 높이·동간 거리 검증 헬퍼 (「건축법」 제61조 제2항 · 시행령 제86조 제3항) ──
+     · 제1호: 공동주택 각 부분 높이 ≤ 채광창 벽면에서 인접 경계까지 수평거리 × 2배(근린상업·준주거 4배)
+              단서 — 다세대주택은 수평거리 1m 이상 + 조례 거리 이상이면 제1호 미적용(부산 조례 제43조② 1m → 1m+1m)
+     · 제2호 같은 대지 두 동 사이 — 가목/나목/다목/라목/마목 (부산 조례 제43조③ 가목·나목 1배, 정비사업 0.8배) */
+  var DaylightCheck = {
+    _same: function (opts) {
+      var reg = BuildingOrdinance.resolveRegion(opts);
+      var ss = (reg && reg.daylight && reg.daylight.same_site) || {};
+      var fb = (BuildingOrdinance.data && BuildingOrdinance.data.national_fallback && BuildingOrdinance.data.national_fallback.daylight && BuildingOrdinance.data.national_fallback.daylight.same_site) || {};
+      function pick(k, dflt) { var v = ss[k]; if (v == null) v = fb[k]; if (v == null) v = dflt; return Number(v); }
+      function pickOrd(k, dflt) { var v = ss[k]; if (v == null || v === "") return dflt; return Number(v); }
+      return { reg: reg, pick: pick, pickOrd: pickOrd };
+    },
+    coHousingHeight: function (o) {
+      o = o || {};
+      var zone = String(o.zone || "").replace(/\s+/g, "");
+      var dist = Math.max(0, Number(o.distanceM) || 0);
+      var h = Math.max(0, Number(o.heightM) || 0);
+      var isDadase = o.isDadase != null ? !!o.isDadase : /다세대/.test(String(o.use || ""));
+      var factor = /근린상업|준주거/.test(zone) ? 4 : 2;
+      var ordEx = DaylightCheck._same(o.opts || o).pick("dadase_exception_ordinance_m", 1.0);
+      var exceptNeed = Math.max(1.0, ordEx);
+      var exempt = isDadase && dist >= exceptNeed - 1e-9;
+      var maxH = Math.round(dist * factor * 100) / 100;
+      var ok = exempt || h <= maxH + 1e-6;
+      var rule = exempt
+        ? "다세대주택 단서 — 채광창 벽면 수평거리 " + dist + "m ≥ " + exceptNeed + "m(법 1m + 조례 " + ordEx + "m) → 제1호 높이 제한 미적용"
+        : (ok
+          ? "공동주택 높이 " + h + "m ≤ 수평거리 " + dist + "m × " + factor + "배 = " + maxH + "m — 기준 충족"
+          : "공동주택 높이 " + h + "m > 수평거리 " + dist + "m × " + factor + "배 = " + maxH + "m — 기준 초과(높이를 낮추거나 이격을 늘려야 함)");
+      return { applies: true, ok: ok, exempt: exempt, isDadase: isDadase, factor: factor, distanceM: dist, heightM: h, maxHeightM: maxH,
+        exceptDistanceM: exceptNeed, article: "「건축법」 제61조 제2항·시행령 제86조 제3항 제1호", rule: rule };
+    },
+    sameSite: function (o) {
+      o = o || {};
+      var kind = String(o.kind || "facing");
+      var h = Math.max(0, Number(o.lowerHeightM) || 0);
+      var cx = DaylightCheck._same(o.opts || o);
+      var isUrban = !!o.isUrban, imp = !!o.improvement;
+      var minM = 0, rule = "";
+      if (kind === "facing") {
+        /* 법정 최소: 0.5배(도시형 0.25배) — 조례 거리: 부산 1배(정비사업 0.8배). 조례 미확인은 법정 최소와 같게 본다 */
+        var lawF = isUrban ? 0.25 : 0.5;
+        var ordF = imp ? cx.pickOrd("facing_improvement_factor", lawF) : cx.pickOrd("facing_factor", lawF);
+        if (isUrban) ordF = ordF * 1.0; /* 도시형은 법 0.25배 최소가 적용 */
+        minM = Math.round(Math.max(h * lawF, h * ordF) * 100) / 100;
+        rule = "같은 대지 두 동 서로 마주보는 벽면(가목) — 낮은 건축물 높이 " + h + "m × " + Math.max(lawF, ordF) + "배 = " + minM + "m 이상(법정 최소 " + lawF + "배 · 조례 " + ordF + "배" + (imp ? " · 정비사업 0.8배" : "") + ")";
+      } else if (kind === "mainOpening") {
+        var lawO = isUrban ? 0.25 : 0.5;
+        var ordO = imp ? cx.pickOrd("main_opening_improvement_factor", lawO) : cx.pickOrd("main_opening_factor", lawO);
+        minM = Math.round(Math.max(10, h * lawO, h * ordO) * 100) / 100;
+        rule = "주된 개구부가 낮은 건축물을 향하는 경우(나목) — max(10m, 높이 " + h + "m × " + Math.max(lawO, ordO) + "배) = " + minM + "m 이상";
+      } else if (kind === "annex") {
+        minM = Math.round(h * cx.pick("annex_factor", 1.0) * 100) / 100;
+        rule = "부대시설·복리시설이 서로 마주보는 경우(다목) — 높이 " + h + "m × 1배 = " + minM + "m 이상";
+      } else if (kind === "blankWall") {
+        minM = cx.pick("blank_wall_m", 8.0);
+        rule = "채광창(0.5제곱미터 이상) 없는 벽면과 측벽이 마주보는 경우(라목) — " + minM + "m 이상";
+      } else if (kind === "sideWall") {
+        minM = cx.pick("side_wall_m", 4.0);
+        rule = "측벽과 측벽이 마주보는 경우(마목) — " + minM + "m 이상";
+      }
+      return { kind: kind, minM: minM, lowerHeightM: h, rule: rule, article: "「건축법 시행령」 제86조 제3항 제2호" };
+    },
+    sameSiteAll: function (lowerHeightM, o) {
+      o = o || {};
+      var base = { lowerHeightM: lowerHeightM, isUrban: !!o.isUrban, improvement: !!o.improvement, opts: o.opts || o };
+      return ["facing", "mainOpening", "annex", "blankWall", "sideWall"].map(function (k) {
+        var x = Object.assign({}, base, { kind: k }); return DaylightCheck.sameSite(x);
+      });
     },
   };
 
@@ -532,6 +751,8 @@
   BS.saleBasisLabel = function (isSaleType) { return isSaleType ? "분양가 기준" : "매각가 기준"; };
   BS.escapeHtml = escapeHtml;
   BS.Setback = Setback;
+  BS.BuildingOrdinance = BuildingOrdinance;
+  BS.DaylightCheck = DaylightCheck;
   BS.BuildingLedger = BuildingLedger;
   BS.SummaryBar = SummaryBar;
   BS.TooltipResizer = TooltipResizer;

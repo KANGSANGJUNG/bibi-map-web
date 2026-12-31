@@ -1,0 +1,266 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2027-01-01",
+  "description": "비비맵 사업성 분석 — 지자체 건축 조례의 대지 안의 공지(건축법 제58조·시행령 제80조의2 별표 2)와 일조권 거리(건축법 제61조·시행령 제86조) 단일 출처. 법제처 국가법령정보센터 원문 확인값만 수록(2026-12-31 감사, work/law-audit). 파일에 없는 지역은 national_fallback(법정 최소 기준)을 쓰고 UI 에 '조례 미확인 지역(기본값)'으로 표시한다. 키는 PNU 앞 2자리(시도).",
+  "keying": "PNU(19자리) 앞 2자리(시도 코드). 예: 부산광역시 = '26'",
+  "sources": {
+    "law_notice": "「건축법」 제58조 · 「건축법 시행령」 제80조의2 [별표 2](시행 2026-11-12)",
+    "law_daylight": "「건축법」 제61조 · 「건축법 시행령」 제86조(시행 2026-11-12)",
+    "busan_notice": "work/law-audit/raw/busan_bldg_byl4_tables.json (부산광역시 건축 조례 별표 4 원본 HWP 추출)",
+    "busan_daylight": "work/law-audit/raw/부산건축조례.json 제43조"
+  },
+  "national_fallback": {
+    "region_key": "NATIONAL",
+    "region_name": "전국 기본(조례 미확인)",
+    "ordinance_name": "",
+    "effective_date": "2026-11-12",
+    "parsed_from": "national_fallback",
+    "label": "조례 미확인 지역(기본값)",
+    "notice": {
+      "article": "「건축법 시행령」 제80조의2 [별표 2]",
+      "boundary_m": 0.5,
+      "building_line_m": 0.5,
+      "note": "조례 미확인 지역(기본값) — 시행령 별표 2 범위(0.5m~6m)의 최저값 0.5m. 관할 지자체 건축조례 별표 확인 필요."
+    },
+    "daylight": {
+      "article": "「건축법」 제61조 제1항",
+      "low_le_10m": 1.5,
+      "mid_10_17m": 5.0,
+      "over_17m_factor": 0.5,
+      "over_10m_factor": null,
+      "same_site": {
+        "dadase_exception_ordinance_m": 1.0,
+        "facing_factor": 0.5,
+        "facing_urban_factor": 0.25,
+        "main_opening_min_m": 10.0,
+        "main_opening_factor": 0.5,
+        "main_opening_urban_factor": 0.25,
+        "annex_factor": 1.0,
+        "blank_wall_m": 8.0,
+        "side_wall_m": 4.0
+      },
+      "note": "조례 미확인 지역(기본값) — 「건축법」 제61조 제1항·시행령 제86조 제3항 법정 최소 기준."
+    }
+  },
+  "regions": {
+    "26": {
+      "region_key": "26",
+      "region_name": "부산광역시",
+      "ordinance_name": "부산광역시 건축 조례",
+      "effective_date": "2026-02-25",
+      "promulgation": "부산광역시조례 제7894호, 2026. 2. 25., 일부개정",
+      "mst": "2112259",
+      "source_url": "https://www.law.go.kr/LSW/ordinInfoP.do?ordinSeq=2112259",
+      "parsed_from": "hwp+lawmcp",
+      "label": "부산광역시 건축 조례",
+      "notice": {
+        "article": "제39조의2·별표 4",
+        "effective_date": "2026-02-25",
+        "boundary": {
+          "rows": [
+            {
+              "key": "전용주거_비공동주택",
+              "uses": [
+                "단독주택",
+                "다가구주택",
+                "다중주택",
+                "근린생활시설",
+                "오피스텔"
+              ],
+              "zone": "전용주거",
+              "m": 1.0,
+              "text": "전용주거지역에 건축하는 건축물(공동주택 제외) 1m 이상"
+            },
+            {
+              "key": "아파트",
+              "uses": [
+                "아파트"
+              ],
+              "exclude_zone": "상업",
+              "m": 3.0,
+              "urban_m": 2.0,
+              "text": "공동주택(상업지역 제외) — 아파트 3m(도시형 생활주택 2m) 이상"
+            },
+            {
+              "key": "연립주택",
+              "uses": [
+                "연립주택"
+              ],
+              "exclude_zone": "상업",
+              "m": 1.5,
+              "text": "공동주택(상업지역 제외) — 연립주택 1.5m 이상"
+            },
+            {
+              "key": "다세대주택",
+              "uses": [
+                "다세대주택"
+              ],
+              "exclude_zone": "상업",
+              "m": 1.0,
+              "urban_m": 0.5,
+              "text": "공동주택(상업지역 제외) — 다세대주택 1m(도시형 생활주택 0.5m) 이상"
+            },
+            {
+              "key": "판매_숙박_문화_종교_1000",
+              "uses": [
+                "판매시설",
+                "숙박시설",
+                "문화및집회시설",
+                "종교시설"
+              ],
+              "min_area_m2": 1000,
+              "exclude_zone": "상업",
+              "m": 1.5,
+              "text": "바닥면적 합계 1,000㎡ 이상 판매·숙박(일반숙박 제외)·문화 및 집회(전시장·동식물원 제외)·종교시설(상업지역 제외) 1.5m 이상"
+            },
+            {
+              "key": "종합병원_운수_장례",
+              "uses": [
+                "종합병원",
+                "운수시설",
+                "장례식장"
+              ],
+              "exclude_zone": "상업",
+              "m": 1.5,
+              "text": "의료시설 중 종합병원·격리병원, 운수시설, 장례식장(상업지역 제외) 1.5m 이상"
+            },
+            {
+              "key": "공장_창고_500",
+              "uses": [
+                "공장",
+                "창고"
+              ],
+              "min_area_m2": 500,
+              "m": 1.5,
+              "junkongup_m": 1.0,
+              "text": "바닥면적 합계 500㎡ 이상 공장·창고 — 준공업지역 1m, 준공업 외 1.5m 이상"
+            },
+            {
+              "key": "위험물_200",
+              "uses": [
+                "위험물저장및처리시설"
+              ],
+              "min_area_m2": 200,
+              "m": 1.5,
+              "junkongup_m": 1.0,
+              "text": "바닥면적 합계 200㎡ 이상 위험물 저장·처리시설 — 준공업지역 1m, 준공업 외 1.5m 이상"
+            },
+            {
+              "key": "시장정비_상가",
+              "uses": [
+                "시장정비상가"
+              ],
+              "m": 2.0,
+              "road3_m": 1.5,
+              "text": "시장정비사업으로 시행하는 상가건물 — 도로 3면 이상 접함 1.5m, 2면 이하 2m 이상"
+            }
+          ],
+          "residual_m": null,
+          "note": "부산 별표 4 제2호(인접 대지경계선). 조례에 '그 밖의 건축물' 잔여 행이 없어 해당 용도(근린생활·단독주택 등 전용주거 외)는 시행령 별표 2 최저값 0.5m 적용 + 미확인 안내."
+        },
+        "buildingLine": {
+          "rows": [
+            {
+              "key": "아파트",
+              "uses": [
+                "아파트"
+              ],
+              "m": 3.0,
+              "text": "공동주택 — 아파트 3m 이상"
+            },
+            {
+              "key": "연립주택",
+              "uses": [
+                "연립주택"
+              ],
+              "m": 2.0,
+              "text": "공동주택 — 연립주택 2m 이상"
+            },
+            {
+              "key": "다세대주택",
+              "uses": [
+                "다세대주택"
+              ],
+              "m": 1.0,
+              "text": "공동주택 — 다세대주택 1m 이상"
+            },
+            {
+              "key": "판매_숙박_문화_종교_1000",
+              "uses": [
+                "판매시설",
+                "숙박시설",
+                "문화및집회시설",
+                "종교시설"
+              ],
+              "min_area_m2": 1000,
+              "m": 3.0,
+              "text": "바닥면적 합계 1,000㎡ 이상 판매·숙박(일반숙박 제외)·문화 및 집회(전시장·동식물원 제외)·종교시설 3m 이상"
+            },
+            {
+              "key": "종합병원_운수_장례",
+              "uses": [
+                "종합병원",
+                "운수시설",
+                "장례식장"
+              ],
+              "m": 3.0,
+              "text": "의료시설 중 종합병원·격리병원, 운수시설, 장례식장 3m 이상"
+            },
+            {
+              "key": "공장_창고_500",
+              "uses": [
+                "공장",
+                "창고"
+              ],
+              "min_area_m2": 500,
+              "m": 3.0,
+              "junkongup_m": 1.5,
+              "text": "바닥면적 합계 500㎡ 이상 공장·창고 — 준공업지역 1.5m, 준공업 외 3m 이상"
+            },
+            {
+              "key": "위험물_200",
+              "uses": [
+                "위험물저장및처리시설"
+              ],
+              "min_area_m2": 200,
+              "m": 1.5,
+              "junkongup_m": 1.0,
+              "text": "바닥면적 합계 200㎡ 이상 위험물 저장·처리시설 — 준공업지역 1m, 준공업 외 1.5m 이상"
+            },
+            {
+              "key": "시장정비_상가",
+              "uses": [
+                "시장정비상가"
+              ],
+              "m": 2.0,
+              "road3_m": 1.5,
+              "text": "시장정비사업 상가건물 — 도로 3면 이상 접함 1.5m, 2면 이하 2m 이상"
+            }
+          ],
+          "residual_m": null,
+          "note": "부산 별표 4 제1호(건축선으로부터). 조례에 '그 밖의 건축물' 잔여 행이 없어 근린생활 등은 시행령 별표 2 제1호 바목 최저 1m 미만 범위에서 0.5m 적용 + 미확인 안내."
+        }
+      },
+      "daylight": {
+        "article": "제43조",
+        "effective_date": "2026-02-25",
+        "law_citation_note": "조례 제43조는 삭제된 '영 제86조제1항'을 인용 중 — 현행 「건축법」 제61조 제1항과 함께 적용",
+        "low_le_10m": 1.5,
+        "over_10m_factor": 0.5,
+        "same_site": {
+          "dadase_exception_ordinance_m": 1.0,
+          "facing_factor": 1.0,
+          "facing_improvement_factor": 0.8,
+          "facing_urban_factor": null,
+          "main_opening_min_m": 10.0,
+          "main_opening_factor": 1.0,
+          "main_opening_improvement_factor": 0.8,
+          "annex_factor": 1.0,
+          "blank_wall_m": 8.0,
+          "side_wall_m": 4.0,
+          "note": "조례 제43조② 다세대 단서 조례거리 1m(수평거리 1m 이상 + 조례 1m), ③ 가목·나목 조례거리 낮은 건축물 높이의 1배(정비사업 0.8배)"
+        }
+      }
+    }
+  }
+}

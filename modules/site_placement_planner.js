@@ -4,9 +4,7 @@
  * SitePlacementPlanner — 신축 3D 배치 정석화(법정 이격 → 정북일조권 우선 남측 배치 → 북측 마당 주차)
  *
  *   1) 법정 최소 경계 이격선 (법제처 law.go.kr 원문 확인 · 2026-12-31)
- *      · 「민법」 제242조 제1항 (시행 2026.3.17, 법률 제21454호)
- *        "건물을 축조함에는 특별한 관습이 없으면 경계로부터 반미터 이상의 거리를 두어야 한다."
- *        → 인접 대지경계선에서 0.5m 이상 이격
+ *      · 인접 대지경계선·건축선 공지 최저 0.5m(조례 미확인 시) — 사법 조항 인용 없음
  *      · 「건축법」 제58조 · 「건축법 시행령」 제80조의2 [별표 2] (시행 2026.11.12)
  *        대지 안의 공지 — 지자체 건축조례가 정하는 거리(별표 2 범위 0.5m~6m) 이상
  *        → 조례 미확인 시 최소 0.5m 기본값 + 안내 문구
@@ -23,11 +21,10 @@
 (function (root) {
   "use strict";
 
-  var CIVIL_LAW = "「민법」 제242조 제1항(시행 2026.3.17 · 법률 제21454호)";
   var BUILDING_LAW = "「건축법」 제58조 · 시행령 제80조의2 [별표 2](시행 2026.11.12)";
   var DAYLIGHT_LAW = "「건축법」 제61조 제1항(시행 2026.11.12 · 법률 제21880호)";
-  var CIVIL_MIN_M = 0.5;
   var NOTICE_MIN_M = 0.5;
+  var CIVIL_MIN_M = 0.5; /* 공지 최저값(호환용) */
   var STALL_W = 2.5, STALL_D = 5.0, AISLE = 5.6, STALL_GAP = 0.15;
 
   /* ── 기하 헬퍼 (단일 출처 — deck_ui · 모듈 공용) ───────────────────────── */
@@ -222,9 +219,9 @@
     if (S && typeof S.zoneApplies === "function") { try { return !!S.zoneApplies(zone); } catch (e) {} }
     return /전용주거|일반주거/.test(String(zone || ""));
   }
-  function daylightRequiredM(heightM, zone) {
+  function daylightRequiredM(heightM, zone, opts) {
     var S = root.BibiShared && root.BibiShared.Setback;
-    if (S && typeof S.required === "function") { try { return Number(S.required(heightM, zone).required_m) || 0; } catch (e) {} }
+    if (S && typeof S.required === "function") { try { return Number(S.required(heightM, zone, opts).required_m) || 0; } catch (e) {} }
     var h = Number(heightM) || 0;
     if (h <= 0) return 0;
     if (h <= 10) return 1.5;
@@ -256,15 +253,68 @@
     this.zone = String(opts.zone || "");
     this.heightM = Math.max(0, Number(opts.heightM) || 0);
     this.roads = Array.isArray(opts.roads) ? opts.roads : null;
-    /* 민법 제242조 제1항 0.5m 와 건축법 제58조·시행령 제80조의2 [별표 2] 대지 안의 공지(조례 미확인 시 0.5m) 중 큰 값 */
-    this.civilGapM = Math.max(CIVIL_MIN_M, Number(opts.boundaryGapM) || 0);
-    this.noticeGapM = Math.max(NOTICE_MIN_M, Number(opts.buildingNoticeGapM == null ? NOTICE_MIN_M : opts.buildingNoticeGapM) || 0);
-    this.gap = Math.max(this.civilGapM, this.noticeGapM);
+    /* [2027.01.01.1] .67 B1·B2 — 대지 안의 공지를 인접 대지경계선·건축선(도로 경계)으로 구분해 지자체 조례에서 읽는다.
+       단일 출처: BibiShared.BuildingOrdinance.noticeFor() (data/building_ordinances.json + national_fallback).
+       조례 미확인 지역은 시행령 별표 2 최저 0.5m + '조례 미확인 지역(기본값)' 표시. */
+    this.use = String(opts.use || opts.useKey || "");
+    this.urbanType = !!opts.urbanType;
+    this.areaM2 = Number(opts.areaM2) || 0;
+    this.pnu = String(opts.pnu || "");
+    this.address = String(opts.address || "");
+    var BO = root.BibiShared && root.BibiShared.BuildingOrdinance;
+    this.notice = (BO && typeof BO.noticeFor === "function") ? BO.noticeFor({
+      use: this.use, zone: this.zone, urbanType: this.urbanType, areaM2: this.areaM2,
+      pnu: this.pnu, address: this.address, region: opts.region || null, roadSides: opts.roadSides,
+    }) : { boundaryM: NOTICE_MIN_M, buildingLineM: NOTICE_MIN_M, fallback: true, boundaryRule: "", buildingLineRule: "", label: "조례 미확인 지역(기본값)", ordinanceName: "", article: BUILDING_LAW, note: "조례 미확인 지역(기본값)" };
+    this.boundaryGapM = Math.max(NOTICE_MIN_M, Number(this.notice.boundaryM) || NOTICE_MIN_M, Number(opts.boundaryGapM) || 0);
+    this.buildingLineGapM = Math.max(NOTICE_MIN_M, Number(this.notice.buildingLineM) || NOTICE_MIN_M, Number(opts.buildingLineGapM) || 0);
+    /* 예전 단일 gap 필드(호환) — 실제 배치는 변별 gapForEdge() 를 쓴다 */
+    this.noticeGapM = this.boundaryGapM;
+    this.civilGapM = this.boundaryGapM;
+    this.gap = Math.max(this.boundaryGapM, this.buildingLineGapM);
+    this._edgeRoad = null;
+    this._edgeGaps = null;
     this.stallW = Number(opts.stallW) || STALL_W;
     this.stallD = Number(opts.stallD) || STALL_D;
     this.aisle = opts.aisle == null ? AISLE : Number(opts.aisle);
     this._plan = null;
   }
+
+  /* 변별 공지 gap — 도로에 접한 변은 건축선(별표 2 제1호), 그 밖의 변은 인접 대지경계선(별표 2 제2호) 기준 */
+  SitePlacementPlanner.prototype._ensureEdges = function () {
+    if (this._edgeRoad) return;
+    var n = this.parcel.length, er = [], eg = [];
+    for (var i = 0; i < n; i++) {
+      var rf = false;
+      try { rf = !!this._edgeRoadFacing(i); } catch (e) { rf = false; }
+      er.push(rf);
+      eg.push(rf ? this.buildingLineGapM : this.boundaryGapM);
+    }
+    this._edgeRoad = er;
+    this._edgeGaps = eg;
+  };
+  SitePlacementPlanner.prototype.gapForEdge = function (i) {
+    this._ensureEdges();
+    return this._edgeGaps[i] || this.boundaryGapM;
+  };
+  /* 폴리곤이 parcel 안에 있고 모든 꼭짓점·변 중점이 변별 공지 gap 이상 떨어졌는지 */
+  SitePlacementPlanner.prototype._clearsAll = function (poly) {
+    this._ensureEdges();
+    var p = this.parcel, n = (poly || []).length;
+    if (!n) return false;
+    var pts = [];
+    for (var i = 0; i < n; i++) { pts.push(poly[i]); pts.push([(poly[i][0] + poly[(i + 1) % n][0]) / 2, (poly[i][1] + poly[(i + 1) % n][1]) / 2]); }
+    for (var k = 0; k < pts.length; k++) {
+      var x = pts[k][0], y = pts[k][1];
+      if (!pointInPoly(x, y, p)) return false;
+      for (var e = 0; e < p.length; e++) {
+        var a = p[e], b = p[(e + 1) % p.length];
+        var d = pointSegDist(x, y, a[0], a[1], b[0], b[1]);
+        if (d < this._edgeGaps[e] - 1e-6) return false;
+      }
+    }
+    return true;
+  };
 
   /* 폴리곤이 parcel 안에 있고 모든 꼭짓점·변 중점이 경계에서 gap 이상 떨어졌는지 */
   SitePlacementPlanner.prototype.clearanceOf = function (poly) {
@@ -291,7 +341,7 @@
     var gap = this.gap;
     function feasible(dy) {
       var f = shiftPoly(baseFoot, 0, -dy);
-      return this.clearanceOf(f) >= gap - 1e-6;
+      return this._clearsAll(f);
     }
     if (feasible.call(this, 0) && !feasible.call(this, maxRange)) {
       var lo = 0, hi = maxRange;
@@ -337,17 +387,20 @@
     var northGap = Math.max(0, bbP.maxY - bbF.maxY);
     var southGap = Math.max(0, bbF.minY - bbP.minY);
     var applies = zoneAppliesDaylight(this.zone);
-    var reqM = (applies && this.heightM > 0) ? daylightRequiredM(this.heightM, this.zone) : 0;
+    var reqM = (applies && this.heightM > 0) ? daylightRequiredM(this.heightM, this.zone, { pnu: this.pnu, address: this.address }) : 0;
     var clearance = this.clearanceOf(foot);
+    this._ensureEdges();
+    var gapDesc = "인접 대지경계선 " + this.boundaryGapM + "m · 건축선(도로) " + this.buildingLineGapM + "m";
+    var ordLabel = this.notice.ordinanceName || this.notice.label || "";
+    var ordCite = ordLabel && !this.notice.fallback ? (ordLabel + " " + (this.notice.article || "")) : "조례 미확인 지역(기본값)";
     var rules = [
-      CIVIL_LAW + " — 인접 대지경계선에서 " + CIVIL_MIN_M + "m 이상 이격",
-      BUILDING_LAW + " — 대지 안의 공지(" + this.noticeGapM + "m 기준 · 지자체 조례 우선, 조례 미확인 시 최소 " + NOTICE_MIN_M + "m)",
+      BUILDING_LAW + " — 대지 안의 공지: " + gapDesc + " (" + ordCite + ")",
       "「건축법」 제61조 제1항 — 정북일조권 적용 시 정북방향 인접대지에서 최대한 먼 남측 배치",
     ];
     var notes = [];
     if (this.parcelApprox) notes.push("필지 경계 폴리곤이 없어 가로×세로 직사각 근사로 배치했습니다.");
     notes.push("정북일조권 적용 지역 — 건물을 남측 경계에 붙여 배치해 북측 마당 " + (Math.round(northGap * 10) / 10) + "m 확보");
-    notes.push("경계 이격 — 「민법」 제242조 제1항 0.5m · 「건축법」 제58조·시행령 제80조의2 [별표 2] 대지 안의 공지(" + this.noticeGapM + "m, 조례 우선)");
+    notes.push("경계 이격 — 「건축법」 제58조·시행령 제80조의2 [별표 2] 대지 안의 공지: " + gapDesc + " (" + ordCite + ")" + (this.notice.fallback ? " · 조례 미확인 지역(기본값)" : ""));
     if (reqM > 0) notes.push("건물 높이 " + Math.round(this.heightM * 10) / 10 + "m → 「건축법」 제61조 제1항 필요 이격 " + reqM + "m");
     this._plan = {
       foot: foot, parcel: parcel, parcelAreaM2: Math.round(areaParcel * 10) / 10,
@@ -355,7 +408,11 @@
       factor: factorUsed, scaleFactor: factorUsed, shiftSouthM: Math.round(shiftSouth * 10) / 10,
       northGap: Math.round(northGap * 10) / 10, southGap: Math.round(southGap * 10) / 10,
       minClearanceM: Math.round(clearance * 10) / 10,
-      gapM: this.gap, civilGapM: this.civilGapM, noticeGapM: this.noticeGapM,
+      gapM: this.gap, civilGapM: this.boundaryGapM, noticeGapM: this.boundaryGapM,
+      boundaryGapM: this.boundaryGapM, buildingLineGapM: this.buildingLineGapM,
+      edgeGaps: this._edgeGaps.slice(), edgeRoad: this._edgeRoad.slice(),
+      noticeOrdinance: { applied: !this.notice.fallback, source: this.notice.source, label: this.notice.label, ordinanceName: this.notice.ordinanceName, article: this.notice.article,
+        boundaryRule: this.notice.boundaryRule, buildingLineRule: this.notice.buildingLineRule, note: this.notice.note, boundaryFallback: !!this.notice.boundaryFallback, buildingLineFallback: !!this.notice.buildingLineFallback },
       zoneAppliesDaylight: applies, daylightRequiredM: reqM,
       bbox: bbF, northY: bbP.maxY, rules: rules, note: notes.join(" · "),
       parcelApprox: this.parcelApprox,
@@ -501,7 +558,7 @@
   SitePlacementPlanner.STALL_W = STALL_W;
   SitePlacementPlanner.STALL_D = STALL_D;
   SitePlacementPlanner.AISLE = AISLE;
-  SitePlacementPlanner.LAWS = { CIVIL_LAW: CIVIL_LAW, BUILDING_LAW: BUILDING_LAW, DAYLIGHT_LAW: DAYLIGHT_LAW };
+  SitePlacementPlanner.LAWS = { BUILDING_LAW: BUILDING_LAW, DAYLIGHT_LAW: DAYLIGHT_LAW };
   SitePlacementPlanner.zoneAppliesDaylight = zoneAppliesDaylight;
   SitePlacementPlanner.daylightRequiredM = daylightRequiredM;
 
