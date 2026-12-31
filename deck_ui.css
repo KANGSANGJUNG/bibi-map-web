@@ -1189,10 +1189,15 @@ html[data-theme="dark"] .deck-calc-sec.sub { background: transparent; color: #94
 
 /* ── 9번: 층별 정보 → 건물 단면도 스택 ── */
 .deck-floor-ctl {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  margin: 0 0 8px; padding: 7px 9px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px;
+  display: flex; align-items: center; gap: 5px 10px; flex-wrap: wrap;
+  margin: 0; padding: 6px 9px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px;
   background: var(--surface, #fff); font-size: 12.5px; line-height: 1.5;
 }
+.deck-ctl-seg { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+.deck-ctl-seg.deck-ctl-park { gap: 2px; }
+.deck-ctl-seg.deck-ctl-opts { gap: 4px 8px; margin-left: auto; }
+.deck-ctl-seg.deck-ctl-opts .deck-house-ctl { margin-left: 0; }
+.deck-ctl-seg.deck-ctl-opts .deck-check { margin-top: 0; }
 .deck-ctl-lbl { font-weight: 900; color: var(--ink, #0f172a); }
 .deck-ctl-btn {
   width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
@@ -1204,7 +1209,7 @@ html[data-theme="dark"] .deck-calc-sec.sub { background: transparent; color: #94
 .deck-ctl-btn:disabled { opacity: .4; cursor: not-allowed; }
 .deck-ctl-val { min-width: 46px; text-align: center; font-size: 15px; font-weight: 900; color: #1d4ed8; font-variant-numeric: tabular-nums; }
 .deck-ctl-hint { font-size: 12.5px; color: var(--ink-muted, #64748b); font-weight: 600; }
-.deck-b1-toggle { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+.deck-b1-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 800; cursor: pointer; }
 .deck-b1-toggle input { width: 16px; height: 16px; accent-color: #2563eb; }
 .deck-b1-rec { padding: 0 6px; border-radius: 999px; background: rgba(37, 99, 235, .12); color: #1d4ed8; font-size: 12.5px; font-weight: 800; }
 html[data-theme="dark"] .deck-floor-ctl { background: #1e293b; border-color: rgba(148, 163, 184, .35); }
@@ -1370,15 +1375,13 @@ html[data-theme="dark"] .deck-floor-section .deck-fs-badge { background: rgba(24
 /* ── 9번: 1층 필로티 고정 배지 ── */
 .deck-floor-use-fixed { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: rgba(100, 116, 139, .16); color: #475569; border: 1px dashed #94a3b8; white-space: nowrap; }
 html[data-theme="dark"] .deck-floor-use-fixed { background: rgba(148, 163, 184, .18); color: #cbd5e1; border-color: #64748b; }
-/* ── 11번: 🅿 법정 N대 · 방식(자동) 배지 ── */
-.deck-ctl-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.deck-ctl-row .deck-floor-ctl { flex: 1 1 auto; min-width: 0; }
-.deck-park-badge { display: inline-block; padding: 5px 9px; border-radius: 999px; border: 1px solid rgba(37, 99, 235, .35); background: rgba(37, 99, 235, .08); color: #1d4ed8; font-size: 12.5px; font-weight: 800; white-space: nowrap; line-height: 1.3; vertical-align: middle; }
+/* ── 11번: 🅿 법정 N대 · 방식 · 금액 배지 (한 줄 통합 스트립 안) ── */
+.deck-ctl-row { display: block; margin: 0 0 8px; }
+.deck-park-badge { display: inline-block; padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(37, 99, 235, .35); background: rgba(37, 99, 235, .08); color: #1d4ed8; font-size: 12.5px; font-weight: 800; white-space: nowrap; line-height: 1.35; vertical-align: middle; }
 .deck-park-badge b { font-weight: 900; }
-.deck-ctl-row .deck-tip-btn { flex: 0 0 auto; }
 html[data-theme="dark"] .deck-park-badge { background: rgba(59, 130, 246, .18); border-color: rgba(96, 165, 250, .5); color: #93c5fd; }
 @media (max-width: 560px) {
-  .deck-ctl-row .deck-floor-ctl { flex: 1 1 100%; }
+  .deck-ctl-seg.deck-ctl-opts { margin-left: 0; }
   .deck-park-badge { font-size: 12px; white-space: normal; }
 }
 /* ── 12번: 매도 정산 중앙 1열 명세서 ── */
@@ -1433,16 +1436,30 @@ html[data-theme="dark"] .deck-floor-section .deck-fs-badge-mech { background: rg
 /* ══════════════════════════════════════════════════════════════════════════
  * [2026.12.31.6] .52 — 2 · 3 · 4 · 12 · 14 · 15번 스타일
  * ══════════════════════════════════════════════════════════════════════════ */
-/* ── 2번: 3D 뷰어 도구 버튼을 아래 3D 뷰어 영역(스테이지 우상단)으로 이동 ── */
-.deck-floor-stage { position: relative; }
-.deck-floor-tools { position: absolute; right: 8px; top: 8px; z-index: 6; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 16px); pointer-events: auto; }
-.deck-floor-tools .deck-3d-tool { box-shadow: 0 1px 4px rgba(15, 23, 42, .12); }
-html[data-theme="dark"] .deck-floor-tools .deck-3d-tool { background: #1e293b; border-color: rgba(148, 163, 184, .4); color: #e2e8f0; }
-html[data-theme="dark"] .deck-floor-tools .deck-3d-tool.on { background: #2563eb; border-color: #2563eb; color: #fff; }
-@media (max-width: 560px) {
-  .deck-floor-tools { right: 6px; top: 6px; gap: 3px; }
-  .deck-floor-tools .deck-3d-tool { min-height: 26px; padding: 0 6px; font-size: 11.5px; }
+/* ── 2번 → [2026.12.31.8] .54 3번: 3D 뷰어 도구 버튼을 스테이지 우상단 오버레이 툴바로 공통화 ──
+   위(3D 조감도 · 정면/항공/북측/↺/전체 보기 · 리모델링 전후) · 아래(3D 컷어웨이 · 입체/평면/전체 보기) 모두 같은 .deck-stage-tools */
+.deck-3d-stage, .deck-floor-stage { position: relative; }
+.deck-stage-tools { position: absolute; right: 8px; top: 8px; z-index: 6; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 16px); pointer-events: auto; }
+.deck-stage-tools .deck-3d-tool { box-shadow: 0 1px 4px rgba(15, 23, 42, .12); }
+html[data-theme="dark"] .deck-stage-tools .deck-3d-tool { background: #1e293b; border-color: rgba(148, 163, 184, .4); color: #e2e8f0; }
+html[data-theme="dark"] .deck-stage-tools .deck-3d-tool.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+/* 왼쪽 배지(칩)가 오른쪽 위 툴바와 겹치지 않게: 넓으면 왼쪽 띠만 쓰고, 좁으면 툴바 아래로 내린다 */
+@media (min-width: 761px) {
+  .deck-3d-stage > .deck-3d-overlay { max-width: calc(100% - 300px); }
 }
+@media (max-width: 760px) {
+  .deck-3d-stage > .deck-3d-overlay { top: 40px; max-width: calc(100% - 16px); }
+  /* 리모델링은 전/후 토글까지 있어 툴바가 두 줄로 감기므로 배지를 그 아래로 더 내린다 */
+  .deck-3d.deck-3d-rm .deck-3d-stage > .deck-3d-overlay { top: 68px; }
+}
+@media (max-width: 560px) {
+  .deck-stage-tools { right: 6px; top: 6px; gap: 3px; }
+  .deck-stage-tools .deck-3d-tool { min-height: 26px; padding: 0 6px; font-size: 11.5px; }
+  .deck-stage-tools .deck-rm-views .deck-3d-tool { min-height: 22px; padding: 0 5px; }
+}
+/* [2026.12.31.8] .54 2번 — 아코디언 헤더(<button>) 안 inline ? 버튼(span) */
+.deck-tip-inline { cursor: help; }
+.deck-tip-inline:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 /* ── 14번: 3D 리모델링 헤더 제목 줄 / 버튼 줄 2줄 분리 ── */
 .deck-3d-head { flex-direction: column; align-items: stretch; gap: 6px; }
 .deck-3d-head .deck-acc-head-3d { flex: 1 1 auto; width: 100%; }

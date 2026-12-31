@@ -4748,11 +4748,7 @@
     });
     return { groups: groups, total: total };
   }
-  function deck3dCaseNoteInner(c) {
-    if (!c) return "";
-    var items = condItemsOf(c);
-    return esc(c.reason || "") + (items.length ? ' <span class="deck-cond-sep" aria-hidden="true">·</span> ' + condToggleHtml("3dCond", items.length, "deck3dCondList") : "");
-  }
+  /* [2026.12.31.8] .54 1번 — deck3dCaseNoteInner(중간 `추천안 — …` 요약 줄)는 삭제됨(요약 바·탭·층별 정보와 중복) */
   /* ══ [2026.12.30.6] .41 — ? 도움말 버튼 + 호버 유지 툴팁(마우스를 툴팁으로 옮겨도 유지, 텍스트 선택·복사 가능) ══ */
   /* ══ [2026.12.30.6] .41 → [2026.12.30.7] .42 — ? 도움말 툴팁: 호버 유지 + 오른쪽 위 📌 고정 핀 ══ */
   var TIP_STATE = { el: null, target: null, hideTimer: 0, pinned: false, key: "" };
@@ -4820,6 +4816,35 @@
       if (key === "rmRent") return { title: "수익 · 가치 상승", html: "· 가치 상승분 = 추정시세 " + fmtMan(rmR.estMan) + "원 × " + rmR.valueUpliftPct + "% + 증축 면적 가치 <b>+" + fmtMan(rmR.addedValueMan) + "원</b><br>· 연 임대료 <b>" + fmtMan(rmR.annualBeforeMan) + " → " + fmtMan(rmR.annualAfterMan) + "원</b><br>— 층별 용도·세부 시설·층고에 따라 층별 배분(직방 층별 실호가 우선)<br>· 수익률 = 연 임대료 ÷ 총 투자비, 회수기간 = 총 투자비 ÷ 월세 증가분" };
     }
     if (key === "rmLegal" && rmR) return { title: "법적 증축 한도", html: esc((rmR.legal && rmR.legal.shortBasis) || "") };
+    /* [2026.12.31.8] .54 2번 — 3D 조감도 ? 툴팁: 하단에 길게 떠 있던 출처 안내(예: VWorld GIS건물통합정보 실데이터(윤곽·높이·층수) 반경 80m)를 그대로 수납 */
+    if (key === "view3dSource") {
+      var srcNote = "";
+      try { srcNote = (S.viewer && S.viewer.sourceNote) || ""; } catch (eSrc) { srcNote = ""; }
+      var isRmTip = (S.purpose === "remodel");
+      var vLines = [];
+      vLines.push("<b>자료</b>: " + esc(srcNote || "VWorld GIS건물통합정보 실데이터(윤곽·높이·층수) 반경 80m"));
+      vLines.push("<b>보기</b>: " + (isRmTip ? "기존 층(회색)과 수직증축 층(앰버)을 입체로 보여 줍니다. [리모델링 전]·[리모델링 후]로 비교할 수 있습니다." : "주변 건물 윤곽·높이와 신축 건물의 층별 슬래브를 입체로 보여 줍니다."));
+      vLines.push("· 정면 · 항공 · 북측 · ↺ 버튼은 3D 화면 오른쪽 위에 있고, 드래그 회전 · 휠/핀치 줌을 쓸 수 있습니다.");
+      vLines.push("※ 건축사 정식 설계 전 참고용 개략 3D 조감도입니다.");
+      return { title: "3D 조감도 · 자료 안내", html: vLines.join("<br>") };
+    }
+    /* [2026.12.31.8] .54 1번 — 층수 스텝퍼 옆 ? 툴팁: 자동 추천 층수·최대 층수 기준(기존 한 줄 힌트) */
+    if (key === "floorLimit") {
+      if (S.purpose === "remodel" && rmR) {
+        var lgF = rmR.legal || {};
+        return { title: "수직증축 층수 한도", html: "현재 <b>" + (rmIns && rmIns.addFloors != null ? rmIns.addFloors : rmR.addFloors) + "층</b> 증축 · 최대 <b>" + (lgF.maxAdd || 0) + "개층</b> (" + (lgF.common ? "공동주택 · 「주택법 시행령」 제13조" : "일반건물 · 「건축법」 잔여 용적률·높이·일조권") + ")" +
+          (lgF.basis && lgF.basis.length ? "<br>" + lgF.basis.map(function (t) { return "· " + esc(t); }).join("<br>") : "") };
+      }
+      var snF = null;
+      try { snF = rebuildSnapshot(); } catch (eFL) { snF = null; }
+      if (snF && snF.r) {
+        var Df = snF.D || D || {};
+        var mfF = floorMaxFloors(Df, snF.base || {}, snF);
+        return { title: "층수 자동 추천 기준", html: esc(houseCtlHintText(Df, snF.base || {}, snF, mfF)) +
+          "<br>· 현재 <b>" + (snF.r.floors || 1) + "층</b> · 기본 추천 <b>" + mfF.maxLegal + "층</b> · 최대 <b>" + mfF.maxFloors + "층</b> (기본 + 2층 여유)<br>· 기본 추천 층수 = ceil(법정 용적률 ÷ 법정 건폐율)이며, 층수를 올리면 층당 바닥면적이 줄고 내리면 최대 바닥면적까지 늘어납니다." };
+      }
+      return { title: "층수 자동 추천 기준", html: "분석 값이 준비되면 추천 층수 기준을 보여 드립니다." };
+    }
     /* [2026.12.30.9] .44 — 4번: floorSummary 툴팁은 신축·리모델링 둘 다라서 아래 조기 반환(!r || !base)을 건너뛴다 */
     if ((!r || !base) && key !== "floorSummary" && key !== "parkingBadge") return { title: "도움말", html: "분석 값이 준비되면 해당 항목의 산정 근거를 보여 드립니다." };
     if (key === "loanLand") return { title: "토지대출", html: r.includeLand
@@ -5137,8 +5162,7 @@
          근거는 사업비·자금 구조의 [ⓘ 자동 산정 근거 보기]와 ? 툴팁으로 확인 */
       html += '<div class="deck-p2-grid rebuild"><div class="deck-col-left">' + tabs +
         '<div id="deck3dHost"></div>' +
-        '<div class="deck-note" id="deck3dCaseNote">' + deck3dCaseNoteInner(baseCase) + '</div>' +
-        '<div class="deck-cond-list" id="deck3dCondList" hidden>' + condListInner([{ name: baseCase.name, items: condItemsOf(baseCase) }]) + '</div>' +
+        /* [2026.12.31.8] .54 1번 — 중간 회색 요약 줄(`추천안 — …`) 완전 삭제: 탭·요약 바·층별 정보와 중복이고 입력을 바꾸면 바뀌는 문장이라 없앤다 */
         '<div id="deckFloorHost"></div>' +
         '</div><div class="deck-col-right">' +
         '<div data-deck-out="rebuild">' + outHtml("rebuild") + '</div>' +
@@ -5224,15 +5248,6 @@
       if (snap) {
         if (S.viewer && typeof S.viewer.updateProps === "function") S.viewer.updateProps();
         if (S.floorViewer && typeof S.floorViewer.update === "function") S.floorViewer.update(snap);
-      }
-      var note = document.getElementById("deck3dCaseNote");
-      if (note && S.cases) {
-        var c = S.cases.filter(function (x) { return x.key === inp("rebuild").caseKey; })[0];
-        if (c) {
-          note.innerHTML = deck3dCaseNoteInner(c);
-          var cl = document.getElementById("deck3dCondList");
-          if (cl) { cl.innerHTML = condListInner([{ name: c.name, items: condItemsOf(c) }]); cl.hidden = true; }
-        }
       }
     }
     /* [2026.12.31.5] .51 — 5번: 3D·층별 단면도 섹션 헤더 요약(층수·대안) 동기화 */
@@ -5748,6 +5763,13 @@
       if (!S.open) return;
       var k = e.key || "";
       if (k !== "Enter" && k !== " ") return;
+      /* [2026.12.31.8] .54 2번 — 아코디언 헤더 안 inline ? 버튼(span[role=button]) 키보드 열기/닫기 */
+      var ktip = e.target && e.target.closest ? e.target.closest("[data-deck-tip]" ) : null;
+      if (ktip && ktip.tagName !== "BUTTON") {
+        try { e.preventDefault(); e.stopPropagation(); } catch (eKT) {}
+        if (TIP_STATE.target === ktip && TIP_STATE.pinned) hideTipNow(); else showTip(ktip, true);
+        return;
+      }
       var chk = e.target && e.target.closest ? e.target.closest("[data-deck-casesel]") : null;
       if (chk && S.purpose === "rebuild") { try { e.preventDefault(); } catch (eP) {} toggleCaseSel(chk.getAttribute("data-deck-casesel")); return; }
       /* [2026.12.31.5] .51 — 7번: 합계 줄을 div(role=button)로 바꾸면서 Enter/Space 로도 전체 건물 보기 */
@@ -5918,24 +5940,34 @@
   /* ══════════════════════════ 3D 신축 매스 뷰어 ══════════════════════════ */
   var VIEW3D = { az: 28, el: 24, dist: 88 };
 
+  /* ── [2026.12.31.8] .54 2·3번 — 3D 뷰어 공통 헬퍼(단일 출처) ──
+     · stageToolsHtml: 3D 캔버스 안 오른쪽 위 오버레이 툴바 — 위(3D 조감도) · 아래(3D 컷어웨이) · 리모델링이 같은 클래스/모양을 쓴다.
+     · tipInlineHtml: 아코디언 헤더(<button>) 안에 들어가는 ? 버튼 — 중첩 <button> 금지라 span[role=button]. */
+  function stageToolsHtml(inner, aria) {
+    return '<div class="deck-stage-tools" role="group" aria-label="' + esc(aria || "3D 보기 도구") + '">' + inner + '</div>';
+  }
+  function tipInlineHtml(key, aria) {
+    return '<span class="deck-tip-btn deck-tip-inline" role="button" tabindex="0" data-deck-tip="' + esc(key) + '" aria-label="' + esc(aria || "설명 보기") + '" aria-expanded="false">?</span>';
+  }
+  /* [2026.12.31.8] .54 2번 — 신축·리모델링 제목을 업계 표준 명칭 `3D 조감도`로 통일(아이콘 유지 · Three.js 배지·층수/연면적 제거 · 출처는 ? 툴팁) */
+  function viewerTitleText(isRm) { return (isRm ? '🧰' : '🏗️') + ' 3D 조감도'; }
+
   function viewerHtml(remodel) {
     var isRm = !!remodel;
     var rmToggle = isRm ? ('<div class="deck-rm-views" id="deckRemodelViews" role="tablist" aria-label="리모델링 전후 비교">' +
       '<button type="button" role="tab" class="deck-3d-tool' + (S.remodelView === "before" ? " on" : "") + '" data-deck-rmview="before" aria-selected="' + (S.remodelView === "before" ? "true" : "false") + '">리모델링 전</button>' +
       '<button type="button" role="tab" class="deck-3d-tool' + (S.remodelView !== "before" ? " on" : "") + '" data-deck-rmview="after" aria-selected="' + (S.remodelView !== "before" ? "true" : "false") + '">리모델링 후</button>' +
       '</div>') : '';
-    return '<div class="deck-3d" id="deck3dBox">' +
+    var viewTools = rmToggle +
+      '<button type="button" class="deck-3d-tool" data-deck-view="front">정면</button>' +
+      '<button type="button" class="deck-3d-tool on" data-deck-view="aerial">항공</button>' +
+      '<button type="button" class="deck-3d-tool" data-deck-view="north">북측</button>' +
+      '<button type="button" class="deck-3d-tool" data-deck-view="reset" title="시점 초기화">↺</button>' +
+      '<button type="button" class="deck-3d-tool" data-deck-fs="3d" id="deck3dFsBtn" title="화면 전체로 보기">⤢ 전체 보기</button>' +
+      '<button type="button" class="deck-3d-tool deck-fs-close" data-deck-fsclose="3d" style="display:none;">✕ 닫기(원래대로)</button>';
+    return '<div class="deck-3d' + (isRm ? ' deck-3d-rm' : '') + '" id="deck3dBox">' +
       '<div class="deck-3d-head">' +
-        '<div class="deck-3d-title">' + (isRm ? '🧰 3D 리모델링 · 수직증축 매스' : '🏗️ 3D 신축 매스') + ' <span class="deck-badge blue" id="deck3dEngineBadge">Three.js</span><span class="deck-3d-sub" id="deck3dTitleMeta"></span></div>' +
-        '<div class="deck-3d-tools">' +
-          rmToggle +
-          '<button type="button" class="deck-3d-tool" data-deck-view="front">정면</button>' +
-          '<button type="button" class="deck-3d-tool on" data-deck-view="aerial">항공</button>' +
-          '<button type="button" class="deck-3d-tool" data-deck-view="north">북측</button>' +
-          '<button type="button" class="deck-3d-tool" data-deck-view="reset" title="시점 초기화">↺</button>' +
-          '<button type="button" class="deck-3d-tool" data-deck-fs="3d" id="deck3dFsBtn" title="화면 전체로 보기">⤢ 전체 보기</button>' +
-          '<button type="button" class="deck-3d-tool deck-fs-close" data-deck-fsclose="3d" style="display:none;">✕ 닫기(원래대로)</button>' +
-        '</div>' +
+        '<div class="deck-3d-title">' + viewerTitleText(isRm) + tipInlineHtml("view3dSource", "3D 조감도 자료·사용 안내") + '</div>' +
       '</div>' +
       '<div class="deck-3d-stage" id="deck3dStage">' +
         '<canvas id="deck3dCanvas"></canvas>' +
@@ -5947,6 +5979,7 @@
           '<span class="deck-3d-chip red" id="deck3dChipCut" style="display:none;"></span>' +
           '<span class="deck-3d-chip acc" id="deck3dChipParking" style="display:none;"></span>' +
         '</div>' +
+        stageToolsHtml(viewTools, "3D 조감도 시점") +
         '<span class="deck-3d-hint">드래그 회전 · 휠/핀치 줌 · 두 손가락 회전</span>' +
       '</div>' +
       '<div class="deck-3d-controls">' +
@@ -5956,7 +5989,6 @@
         '<input type="range" id="deckSolarHour" min="9" max="15" step="0.5" value="12" aria-label="태양 시간대">' +
         '<span id="deckSolarReadout">12:00</span>' +
       '</div>' +
-      '<div class="deck-3d-foot" id="deck3dNote">' + (isRm ? '무료 3D 매스 뷰어 — 기존 층(회색)과 수직증축 층(앰버)을 입체로 보여 줍니다.<br>[리모델링 전]·[리모델링 후]로 비교할 수 있습니다.' : '무료 3D 매스 뷰어 — 주변 건물 윤곽·높이와 신축 건물의 층별 슬래브를 입체로 보여 줍니다.') + '</div>' +
     '</div>';
   }
 
@@ -6473,7 +6505,6 @@
     destroyViewer();
     var isRemodel = S.purpose === "remodel";
     host.innerHTML = viewerHtml(isRemodel);
-    try { syncViewerTitle(isRemodel ? remodelSnapshot() : rebuildSnapshot()); } catch (eTtl) {}
     var D = S.D; if (!D) return;
     var p = S.p || {};
     var lat = Number(p.lat || (p.place && p.place.lat) || 35.1961) || 35.1961;
@@ -6620,12 +6651,12 @@
       } catch (eG) {}
       /* UI 칩·안내 */
       var chipSrc = document.getElementById("deck3dChipSource");
-      var note = document.getElementById("deck3dNote");
       if (chipSrc) {
         if (data && data.approximate) { chipSrc.textContent = "개략 주변 매스"; chipSrc.className = "deck-3d-chip gold"; }
         else { chipSrc.textContent = "주변 건물 " + blds.length + "동" + (roadCount > 0 ? " · 도로 " + roadCount + "개" : "") + " · 실데이터"; chipSrc.className = "deck-3d-chip"; }
       }
-      if (note) note.textContent = (data && data.note) ? data.note : "무료 3D 매스 뷰어 — 주변 건물 윤곽·높이와 신축 건물의 층별 슬래브를 입체로 보여 줍니다.";
+      /* [2026.12.31.8] .54 2번 — 하단 출처 줄 제거 → 제목 옆 ? 툴팁(view3dSource)으로 수납: 현재 출처 문구를 V.sourceNote 에 기억 */
+      if (!(data && data.loading)) V.sourceNote = (data && data.note) ? String(data.note) : (isRemodel ? "무료 3D 매스 뷰어 — 기존 층(회색)과 수직증축 층(앰버)을 입체로 보여 줍니다." : "무료 3D 매스 뷰어 — 주변 건물 윤곽·높이와 신축 건물의 층별 슬래브를 입체로 보여 줍니다.");
       if (chipSrc && data && data.loading) chipSrc.textContent = "주변 건물 불러오는 중…";
     }
     function sanitizeHeight(h) {
@@ -6723,7 +6754,6 @@
     /* ── Three.js 경로 ── */
     function startThree(THREE, renderer) {
       V.mode = "three";
-      var badge = document.getElementById("deck3dEngineBadge"); if (badge) badge.textContent = "Three.js";
       renderer.setPixelRatio(Math.min(2, global.devicePixelRatio || 1));
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -7261,7 +7291,6 @@
     function RingAvg(ring, k) { return ring.reduce(function (s, p) { return s + p[k]; }, 0) / (ring.length || 1); }
     function startCanvas2D() {
       V.mode = "canvas2d";
-      var badge = document.getElementById("deck3dEngineBadge"); if (badge) badge.textContent = "2D 아이소메트릭";
       var ctx = V.canvas.getContext("2d");
       if (!ctx) {
         var svg = document.getElementById("deck3dSvg");
@@ -7601,7 +7630,6 @@
       if (isRemodel) {
         V.inputs = inp("remodel");
         updateChips();
-        try { syncViewerTitle(remodelSnapshot()); } catch (eT1) {}
         if (V.rebuildGeometry) V.rebuildGeometry();
         V.dirty = true;
         return;
@@ -7610,7 +7638,6 @@
       base = S.cases.filter(function (x) { return x.key === inp("rebuild").caseKey; })[0] || S.cases[0];
       V.base = base; V.inputs = inp("rebuild");
       updateChips();
-      try { syncViewerTitle(rebuildSnapshot()); } catch (eT2) {}
       if (V.rebuildGeometry) V.rebuildGeometry();
       V.dirty = true;
     };
@@ -7621,18 +7648,6 @@
     updateChips();
     ensureThreeLoaded().then(function (THREE) { startEngine(THREE); });
     bindViewerControls(V, false);
-  }
-  /* [2026.12.31.2] .48 — 3번③: 3D 신축 매스 제목에 현재 층수·연면적을 표시(고정값 제거) */
-  function syncViewerTitle(snap) {
-    var el = document.getElementById("deck3dTitleMeta");
-    if (!el || !snap || !snap.r) return;
-    var r = snap.r;
-    if (snap.remodel) {
-      var gfaRm = Number(r.areaAfterPyeong) > 0 ? round1(Number(r.areaAfterPyeong) * PY) : 0;
-      el.textContent = " · 기존 " + r.existingFloors + "층 → " + (r.existingFloors + r.addFloors) + "층(증축 " + r.addFloors + "개층)" + (gfaRm > 0 ? " · 연면적 " + comma(gfaRm) + "㎡" : "");
-      return;
-    }
-    if (Number(r.gfaM2) > 0) el.textContent = " · " + r.floors + "층 · 연면적 " + comma(r.gfaM2) + "㎡ · " + round1(Number(r.gfaM2) / PY) + "평";
   }
   function show3dFallbackNote(e) {
     var host = document.getElementById("deck3dHost");
@@ -7882,23 +7897,26 @@
   }
   function floorCtlHtml(snap) {
     var D = snap.D || S.D || {};
+    /* [2026.12.31.8] .54 1번 — 층수 · 🅿 주차 · 지하1층 상가·근생을 한 줄 통합 스트립으로(모바일 wrap)
+       기존 한 줄 힌트(`법정 용적률 … → 기본 N층 · 최대 M층`)는 ? 툴팁(floorLimit · rmLegal)으로 수납 */
     if (snap.remodel) {
       var lg = (snap.r && snap.r.legal) || {};
       var maxAdd = Number(lg.maxAdd) || 0;
       var add = clamp(Number(snap.ins.addFloors) || 0, 0, maxAdd);
       return '<div class="deck-floor-ctl" id="deckFloorCtl">' +
-        '<span class="deck-ctl-lbl">수직증축 층수</span>' +
-        '<button type="button" class="deck-ctl-btn" data-deck-addfloors="-1" aria-label="증축 층수 줄이기"' + (add <= 0 ? " disabled" : "") + '>−</button>' +
-        '<span class="deck-ctl-val" id="deckFloorCtlVal">' + add + '층</span>' +
-        '<button type="button" class="deck-ctl-btn" data-deck-addfloors="1" aria-label="증축 층수 늘리기"' + (add >= maxAdd ? " disabled" : "") + '>＋</button>' +
-        '<span class="deck-ctl-hint" id="deckFloorCtlHint">0 ~ ' + maxAdd + '층(법적 상한 · ' + (lg.common ? "「주택법 시행령」 제13조" : "「건축법」 잔여 용적률·높이·일조권") + ')</span>' +
-        tipBtnHtml("rmLegal", "법적 증축 한도 설명") +
-        (lg.common ? '<label class="deck-check" id="deckStructDrawingWrap"><input type="checkbox" data-deck-field="structureDrawing" data-pk="remodel" data-fkind="check" id="deckStructureDrawing"' + (snap.ins.structureDrawing ? " checked" : "") + '> <span>신축 당시 구조도 보유</span></label>' : '') +
+        '<span class="deck-ctl-seg deck-ctl-floors">' +
+          '<span class="deck-ctl-lbl">수직증축 층수</span>' +
+          '<button type="button" class="deck-ctl-btn" data-deck-addfloors="-1" aria-label="증축 층수 줄이기"' + (add <= 0 ? " disabled" : "") + '>−</button>' +
+          '<span class="deck-ctl-val" id="deckFloorCtlVal">' + add + '층</span>' +
+          '<button type="button" class="deck-ctl-btn" data-deck-addfloors="1" aria-label="증축 층수 늘리기"' + (add >= maxAdd ? " disabled" : "") + '>＋</button>' +
+          tipBtnHtml("rmLegal", "법적 증축 한도 설명") +
+        '</span>' +
+        '<span class="deck-ctl-seg deck-ctl-park">' + parkingBadgeHtml(snap) + '</span>' +
+        (lg.common ? '<span class="deck-ctl-seg deck-ctl-opts"><label class="deck-check" id="deckStructDrawingWrap"><input type="checkbox" data-deck-field="structureDrawing" data-pk="remodel" data-fkind="check" id="deckStructureDrawing"' + (snap.ins.structureDrawing ? " checked" : "") + '> <span>신축 당시 구조도 보유</span></label></span>' : '') +
         '</div>';
     }
     var base = snap.base || {};
     var mf = floorMaxFloors(D, base, snap);
-    var legalFar = Number(D.farPct) || 0;
     var floors = Math.max(1, Math.round(Number(snap.r.floors) || Number(snap.ins.floors) || 1));
     /* [2026.12.31.5] .51 — 9번: 다가구주택 선택 시 '지하1층 상가·근생 포함' 체크박스 숨김·미적용 */
     var hInfoC = DeckCalc.houseLegalInfo(D, base);
@@ -7906,15 +7924,19 @@
     var b1t = "";
     if (b1ok) {
       var disB1 = !!(snap.r.parking && snap.r.parking.mode === "underground");
-      b1t = '<label class="deck-b1-toggle" id="deckB1Wrap" title="' + esc(snap.r.basementAllowedReason || "") + '"><input type="checkbox" data-deck-b1="1" id="deckB1Toggle"' + (snap.r.basementShop ? " checked" : "") + (disB1 ? " disabled" : "") + '> <span>지하1층 상가·근생 포함</span> <span class="deck-b1-rec">추천</span>' + tipBtnHtml("basement", "지하1층 상가·근생 설명") + '</label>';
+      b1t = '<label class="deck-b1-toggle" id="deckB1Wrap" title="' + esc(snap.r.basementAllowedReason || "") + '"><input type="checkbox" data-deck-b1="1" id="deckB1Toggle"' + (snap.r.basementShop ? " checked" : "") + (disB1 ? " disabled" : "") + '> <span>지하1층 상가·근생</span> <span class="deck-b1-rec">추천</span>' + tipBtnHtml("basement", "지하1층 상가·근생 설명") + '</label>';
     }
     return '<div class="deck-floor-ctl" id="deckFloorCtl">' +
-      '<span class="deck-ctl-lbl">층수</span>' +
-      '<button type="button" class="deck-ctl-btn" data-deck-floors="-1" aria-label="층수 줄이기"' + (floors <= 1 ? " disabled" : "") + '>−</button>' +
-      '<span class="deck-ctl-val" id="deckFloorCtlVal">' + floors + '층</span>' +
-      '<button type="button" class="deck-ctl-btn" data-deck-floors="1" aria-label="층수 늘리기"' + (floors >= mf.maxFloors ? " disabled" : "") + '>＋</button>' +
-      '<span class="deck-ctl-hint" id="deckFloorCtlHint">' + esc(houseCtlHintText(D, base, snap, mf)) + '</span>' +
-      b1t + houseCtlHtml(D, base, snap) + '</div>';
+      '<span class="deck-ctl-seg deck-ctl-floors">' +
+        '<span class="deck-ctl-lbl">층수</span>' +
+        '<button type="button" class="deck-ctl-btn" data-deck-floors="-1" aria-label="층수 줄이기"' + (floors <= 1 ? " disabled" : "") + '>−</button>' +
+        '<span class="deck-ctl-val" id="deckFloorCtlVal">' + floors + '층</span>' +
+        '<button type="button" class="deck-ctl-btn" data-deck-floors="1" aria-label="층수 늘리기"' + (floors >= mf.maxFloors ? " disabled" : "") + '>＋</button>' +
+        tipBtnHtml("floorLimit", "층수 자동 추천 기준 설명") +
+      '</span>' +
+      '<span class="deck-ctl-seg deck-ctl-park">' + parkingBadgeHtml(snap) + '</span>' +
+      (b1t || houseCtlHtml(D, base, snap) ? '<span class="deck-ctl-seg deck-ctl-opts">' + b1t + houseCtlHtml(D, base, snap) + '</span>' : '') +
+      '</div>';
   }
   function syncFloorCtl(snap) {
     if (!snap) return;
@@ -7937,8 +7959,6 @@
     if (val) val.textContent = floors + "층";
     var fm = ctl.querySelector('[data-deck-floors="-1"]'); if (fm) fm.disabled = floors <= 1;
     var fp2 = ctl.querySelector('[data-deck-floors="1"]'); if (fp2) fp2.disabled = floors >= mf.maxFloors;
-    var hint = document.getElementById("deckFloorCtlHint");
-    if (hint) hint.textContent = houseCtlHintText(D, snap.base || {}, snap, mf);
     var b1t = document.getElementById("deckB1Toggle");
     if (b1t) { b1t.checked = !!snap.r.basementShop; b1t.disabled = !!(snap.r.parking && snap.r.parking.mode === "underground"); }
     var hSum = document.getElementById("deckHouseSum");
@@ -7976,7 +7996,7 @@
     } else if (warn && warn.parentNode) warn.parentNode.removeChild(warn);
   }
   function parkingBadgeHtml(snap) {
-    /* [2026.12.30.10] .45 — 11번: 🅿 법정 N대 · 방식(자동) 배지 + ? 핀 툴팁 — 모든 대안(상가·다세대·다가구·오피스텔·리모델링) 상시 표시 */
+    /* [2026.12.30.10] .45 — 11번 → [2026.12.31.8] .54 1번: 🅿 법정 N대 · 방식 · 금액 배지 + ? 핀 툴팁 — 모든 대안(상가·다세대·다가구·오피스텔·리모델링) 상시 표시 */
     if (!snap) return "";
     var fp = snap.fp || {};
     var r = snap.r || {};
@@ -7984,25 +8004,30 @@
     if (!pk) return "";
     var count = Number(pk.count) || 0;
     var isRem = !!snap.remodel;
+    /* [2026.12.31.8] .54 1번 — `🅿 법정 N대 · 방식 · 금액`(한 줄 통합 스트립 안) · 자동 선정·리모델링 문구는 툴팁 설명으로 */
     var modeLbl = isRem ? "기존 주차 유지" : (r.parking ? r.parking.modeLabel : (fp.parkingModeLabel || ""));
-    var suffix = isRem ? "(리모델링)" : "(자동)";
-    var cost = (!isRem && r.parking && r.parking.costMan > 0) ? " · " + fmtMan(r.parking.costMan) + "원" : "";
-    return '<span class="deck-park-badge" id="deckParkBadge" data-park-count="' + count + '" data-park-mode="' + esc(isRem ? "remodel" : (r.parking ? r.parking.mode : "")) + '">🅿 법정 <b>' + count + '대</b> · ' + esc(modeLbl + suffix + cost) + '</span>' + tipBtnHtml("parkingBadge", "법정 주차·배치 방식 설명");
+    var cost = "";
+    if (!isRem) cost = (r.parking && r.parking.costMan > 0) ? " · " + fmtMan(r.parking.costMan) + "원" : " · 비용 없음";
+    return '<span class="deck-park-badge" id="deckParkBadge" data-park-count="' + count + '" data-park-mode="' + esc(isRem ? "remodel" : (r.parking ? r.parking.mode : "")) + '">🅿 법정 <b>' + count + '대</b> · ' + esc(modeLbl + cost) + '</span>' + tipBtnHtml("parkingBadge", "법정 주차·배치 방식 설명");
   }
   function floorSectionHtml(snap, selK) {
     var fp = snap.fp;
     var isAll = (selK == null);
     var selRow = isAll ? null : (fp.rows[selK] || fp.rows[0] || { label: "1층", use: "상가", areaM2: fp.floorAreaM2 });
-    var badgeTxt = isAll ? ("전체 건물 · " + fp.rows.length + "개 층 전체 보기") : (selRow.label + " · " + selRow.use + " · " + comma(selRow.areaM2) + "㎡");
     var chipTxt = isAll ? ("전체 건물 · " + fp.rows.length + "개 층") : (selRow.label + " · " + selRow.use);
     var modeTxt = isAll ? "전체 3D 입체" : "3D 컷어웨이";
+    var floorTools = '<button type="button" class="deck-3d-tool on" data-deck-floorview="3d">입체(3D)</button>' +
+      '<button type="button" class="deck-3d-tool" data-deck-floorview="plan">평면(위에서 보기)</button>' +
+      '<button type="button" class="deck-3d-tool" data-deck-fs="floor" id="deckFloorFsBtn" title="화면 전체로 보기">⤢ 전체 보기</button>' +
+      '<button type="button" class="deck-3d-tool deck-fs-close" data-deck-fsclose="floor" style="display:none;">✕ 닫기(원래대로)</button>';
     return '<div class="deck-floor-sec" id="deckFloorSec">' +
       '<div class="deck-3d-head">' +
-        '<div class="deck-3d-title">📐 층별 정보 · 3D 층별 컷어웨이 평면도 <span class="deck-badge blue" id="deckFloorSelBadge">' + esc(badgeTxt) + '</span></div>' +
+        /* [2026.12.31.8] .54 1번 — 제목 앞 중복 배지(`전체 건물 · N개 층 전체 보기`) 삭제 → 오른쪽 아코디언 요약 한 곳만 유지 */
+        '<div class="deck-3d-title">📐 층별 정보 · 3D 층별 컷어웨이 평면도</div>' +
       '</div>' +
       '<div class="deck-floor-grid">' +
         '<div class="deck-floor-table-wrap">' +
-          '<div class="deck-ctl-row">' + floorCtlHtml(snap) + parkingBadgeHtml(snap) + '</div>' +
+          '<div class="deck-ctl-row">' + floorCtlHtml(snap) + '</div>' +
           '<div id="deckFloorTableWrap">' + floorStackHtml(snap, selK) + '</div>' +
         '</div>' +
         '<div class="deck-floor-cutwrap">' +
@@ -8010,12 +8035,8 @@
           '<div class="deck-3d-stage deck-floor-stage" id="deckFloorStage">' +
             '<canvas id="deckFloorCanvas"></canvas>' +
             '<div class="deck-3d-overlay"><span class="deck-3d-chip acc" id="deckFloorChip">' + esc(chipTxt) + '</span><span class="deck-3d-chip" id="deckFloorChipMode">' + esc(modeTxt) + '</span></div>' +
-            '<div class="deck-floor-tools" role="group" aria-label="3D 보기 방식">' +
-              '<button type="button" class="deck-3d-tool on" data-deck-floorview="3d">입체(3D)</button>' +
-              '<button type="button" class="deck-3d-tool" data-deck-floorview="plan">평면(위에서 보기)</button>' +
-              '<button type="button" class="deck-3d-tool" data-deck-fs="floor" id="deckFloorFsBtn" title="화면 전체로 보기">⤢ 전체 보기</button>' +
-              '<button type="button" class="deck-3d-tool deck-fs-close" data-deck-fsclose="floor" style="display:none;">✕ 닫기(원래대로)</button>' +
-            '</div>' +
+            /* [2026.12.31.8] .54 3번 — 위 3D 조감도와 같은 공통 오버레이 툴바(stageToolsHtml/deck-stage-tools) */
+            stageToolsHtml(floorTools, "3D 보기 방식") +
             '<span class="deck-3d-hint">드래그 회전 · 휠/핀치 줌 · Shift(우클릭) 드래그 이동</span>' +
           '</div>' +
           '<div class="deck-floor-park-info" id="deckFloorParkInfo" hidden></div>' +
@@ -8593,17 +8614,14 @@
       var isAll = (k == null);
       if (!isAll && (!F.snap || !F.snap.fp.rows[k])) return;
       F.floorK = isAll ? null : Number(k); S.floorSel = F.floorK; S.floorAll = isAll;
-      var badge = document.getElementById("deckFloorSelBadge");
       var chip = document.getElementById("deckFloorChip");
       var chipMode = document.getElementById("deckFloorChipMode");
       if (isAll) {
         var fpA = F.snap.fp;
-        if (badge) badge.textContent = "전체 건물 · " + fpA.rows.length + "개 층 전체 보기";
         if (chip) chip.textContent = "전체 건물 · " + fpA.rows.length + "개 층";
         if (chipMode) chipMode.textContent = "전체 3D 입체";
       } else {
         var row = F.snap.fp.rows[F.floorK];
-        if (badge) badge.textContent = row.label + " · " + row.use + " · " + comma(row.areaM2) + "㎡";
         if (chip) chip.textContent = row.label + " · " + row.use;
         if (chipMode) chipMode.textContent = F.mode === "plan" ? "평면(위에서 보기)" : "3D 컷어웨이";
       }
@@ -8612,6 +8630,7 @@
       syncFloorCtl(F.snap);
       if (F.setFloor) F.setFloor(F.floorK);
       if (S.viewer && typeof S.viewer.setFloorSel === "function") S.viewer.setFloorSel(F.floorK);
+      try { syncAccSummaries(); } catch (eAS1) {}
       F.dirty = true;
     };
     F.update = function (snap2) {
@@ -8622,28 +8641,24 @@
       S.floorAll = (F.floorK == null);
       var tw = document.getElementById("deckFloorTableWrap");
       if (tw) tw.innerHTML = floorTableHtml(snap2, F.floorK);
-      /* [2026.12.30.10] .45 — 11번: 배지만 따로 남지 않게 층수 조절 옆 줄(층수 조절 + 🅿 주차 배지)을 통째로 다시 그린다 */
+      /* [2026.12.31.8] .54 1번 — 한 줄 통합 스트립(층수 · 주차 · 지하1층)을 통째로 다시 그린다 */
       var ctlRow = document.querySelector("#deckFloorSec .deck-ctl-row");
-      if (ctlRow) ctlRow.innerHTML = floorCtlHtml(snap2) + parkingBadgeHtml(snap2);
+      if (ctlRow) ctlRow.innerHTML = floorCtlHtml(snap2);
       syncFloorCtl(snap2);
       try {
         var Ds = snap2.D || S.D || {};
         if (snap2.remodel) { var zc = remodelZoneCase(Ds, snap2.r); syncZoneSummary(zc.bcrPct, zc.farPct, zc.gfaM2, zc.floors); }
         else { syncZoneSummary(Number(snap2.r.bcrPct) || 0, Number(snap2.r.farPct) || 0, Number(snap2.r.gfaM2) || 0, snap2.r.floors); }
-        try { syncViewerTitle(snap2); } catch (eTt3) {}
       } catch (eZs) {}
-      var badge = document.getElementById("deckFloorSelBadge");
       var chip = document.getElementById("deckFloorChip");
       var chipMode = document.getElementById("deckFloorChipMode");
       if (F.floorK == null) {
-        if (badge) badge.textContent = "전체 건물 · " + snap2.fp.rows.length + "개 층 전체 보기";
         if (chip) chip.textContent = "전체 건물 · " + snap2.fp.rows.length + "개 층";
         if (chipMode) chipMode.textContent = "전체 3D 입체";
       } else {
         var row = snap2.fp.rows[F.floorK];
-        if (badge && row) badge.textContent = row.label + " · " + row.use + " · " + comma(row.areaM2) + "㎡";
         if (chip && row) chip.textContent = row.label + " · " + row.use;
-        if (chipMode) chipMode.textContent = F.mode === "plan" ? "평면(위에서 보기)" : "3D 컷어웨이";
+        if (chipMode && row) chipMode.textContent = F.mode === "plan" ? "평면(위에서 보기)" : "3D 컷어웨이";
       }
       if (F.rebuild) F.rebuild();
       F.dirty = true;
@@ -9023,8 +9038,8 @@
       /* 3D 캡처 + 사업비 차트 */
       var cap = ctx.capture;
       var imgHtml = cap
-        ? '<div class="deck-b-img"><img src="' + cap + '" alt="3D 신축 매스 캡처"><div class="cap">현재 3D 시점 캡처 · ' + esc(r.name) + ' ' + r.floors + '층 · ' + (r.parking ? '주차 ' + esc(r.parking.modeLabel) + ' ' + r.parking.parking.count + '대 · ' : '') + (DeckCalc.zoneAppliesSetback(D.zone) ? "일조권 사선제한 적용" : "일조권 사선제한 미적용") + '</div></div>'
-        : '<div class="deck-b-box tint"><div class="deck-b-text"><b>3D 매스 도식</b> — 연면적 ' + comma(r.gfaM2) + '㎡ · ' + r.floors + '층 · 높이 ' + r.heightM + 'm<br>' + esc(r.reason) + '</div></div>';
+        ? '<div class="deck-b-img"><img src="' + cap + '" alt="3D 조감도 캡처"><div class="cap">3D 조감도 시점 캡처 · ' + esc(r.name) + ' ' + r.floors + '층 · ' + (r.parking ? '주차 ' + esc(r.parking.modeLabel) + ' ' + r.parking.parking.count + '대 · ' : '') + (DeckCalc.zoneAppliesSetback(D.zone) ? "일조권 사선제한 적용" : "일조권 사선제한 미적용") + '</div></div>'
+        : '<div class="deck-b-box tint"><div class="deck-b-text"><b>3D 조감도 도식</b> — 연면적 ' + comma(r.gfaM2) + '㎡ · ' + r.floors + '층 · 높이 ' + r.heightM + 'm<br>' + esc(r.reason) + '</div></div>';
       blocks.push(blkGrid2(imgHtml, wf));
       if (S.cases && S.cases.length) {
         var curKey = inp("rebuild").caseKey;
@@ -9353,8 +9368,8 @@
       var cap = ctx.capture, fcap = ctx.floorCapture;
       var baseC = (S.cases || []).filter(function (c) { return c.key === inputs.caseKey; })[0] || (S.cases || [])[0] || { name: r.name };
       var img3 = cap
-        ? '<div class="deck-b-img sm"><img src="' + cap + '" alt="3D 신축 매스"><div class="cap">3D 신축 매스 · ' + esc(baseC.name) + ' ' + r.floors + '층 · ' + (DeckCalc.zoneAppliesSetback(D.zone) ? "일조권 사선제한 적용" : "일조권 사선제한 미적용") + '</div></div>'
-        : '<div class="deck-b-box tint">3D 매스 캡처 없음</div>';
+        ? '<div class="deck-b-img sm"><img src="' + cap + '" alt="3D 조감도"><div class="cap">3D 조감도 · ' + esc(baseC.name) + ' ' + r.floors + '층 · ' + (DeckCalc.zoneAppliesSetback(D.zone) ? "일조권 사선제한 적용" : "일조권 사선제한 미적용") + '</div></div>'
+        : '<div class="deck-b-box tint">3D 조감도 캡처 없음</div>';
       var fRow = fp.rows[S.floorSel || 0] || fp.rows[0];
       var imgF = fcap
         ? '<div class="deck-b-img sm"><img src="' + fcap + '" alt="3D 층별 컷어웨이 평면도"><div class="cap">3D 층별 컷어웨이 평면도 · ' + esc(fRow.label + " · " + fRow.use + " · " + comma(fRow.areaM2) + "㎡") + ' · ※ 건축사 정식 설계 전 참고용 개략 배치도</div></div>'

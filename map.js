@@ -654,120 +654,20 @@ function renderMap() {
   }
 }
 
-function fmtJigaTick(v) {
-  const n = Number(v) || 0;
-  if (isPyeongUnit()) return `${Math.round(n * PYEONG_SQM).toLocaleString()}만원/평`;
-  return `${Number(n.toFixed(1)).toLocaleString()}만원/㎡`;
+/* ══ [2026.12.31.8] .54 4번 — 공시지가 추이: 비비맵 고유 디자인 공통 모듈(modules/price_trend_chart.js)에 위임 ══ */
+function jigaTrendData(p) {
+  p = p || {};
+  return { trend: p.trend, labels: p.trendLabels, officialWon: p.officialWon, officialPrice: p.officialPrice,
+    officialYm: p.officialYm, landSqm: p.landSqm, eumUrl: p.eumUrl };
 }
-
-function renderChart(trend, eumUrl, labels) {
-  if (!trend || !trend.length) {
-    const link = eumUrl ? `<button type="button" class="ext-link-btn" data-ext-url="${escapeHtml(eumUrl)}" data-ext-label="토지이음 공시지가" style="color:var(--accent);font-weight:700;">토지이음에서 공시지가 확인하기 ↗</button>` : "공시지가 데이터 없음";
-    return `<div style="padding:12px;border:1px dashed var(--border);border-radius:8px;font-size: 12.5px;color:var(--ink-muted);text-align:center;">${link}</div>`;
-  }
-  const n = trend.length;
-  const W = 280;
-  const H = 104;
-  const padL = 14;
-  const padR = 14;
-  const topY = 14;
-  const baseY = 86;
-  const plotW = W - padL - padR;
-  const plotH = baseY - topY;
-  const maxV = Math.max(...trend);
-  const minV = Math.min(...trend) * 0.65;
-  const denom = (maxV - minV) || 1;
-  const years = (labels && labels.length === n)
-    ? labels.map(y => String(y).trim())
-    : Array.from({ length: n }, (_, i) => String(2026 - (n - 1 - i)));
-  const pts = trend.map((v, i) => {
-    const x = n === 1 ? padL + plotW / 2 : padL + (i / (n - 1)) * plotW;
-    const y = baseY - ((Number(v) - minV) / denom) * plotH;
-    return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)), v: Number(v), yr: years[i], shortYr: years[i].slice(-2) };
-  });
-  const lineD = pts.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x},${pt.y}`).join(" ");
-  const areaD = `${lineD} L${pts[pts.length - 1].x},${baseY} L${pts[0].x},${baseY} Z`;
-  const lastIdx = n - 1;
-  const activePt = pts[lastIdx];
-  const stepX = n > 1 ? plotW / (n - 1) : plotW;
-  const gradId = "jigaAreaGrad_" + Math.random().toString(36).slice(2, 8);
-  const showEvery = n > 22 ? 2 : 1;
-  const xLabels = pts.map((pt, i) => {
-    const visible = (i === lastIdx) || (i % showEvery === 0);
-    const fill = i === lastIdx ? "#D96226" : "var(--ink-muted)";
-    const fw = i === lastIdx ? "800" : "500";
-    return `<text data-jiga-lbl="${i}" x="${pt.x}" y="100" text-anchor="middle" font-size="8" font-weight="${fw}" fill="${fill}" style="${visible ? "" : "opacity:0;"}">${escapeHtml(pt.shortYr)}</text>`;
-  }).join("");
-  const hits = pts.map((pt, i) => {
-    const hx = i === 0 ? 0 : pt.x - stepX / 2;
-    const hw = (i === 0 || i === lastIdx) ? (stepX / 2 + padL) : stepX;
-    return `<rect class="jiga-hit-col" data-jiga-idx="${i}" data-x="${pt.x}" data-y="${pt.y}" data-yr="${escapeHtml(pt.yr)}" data-val="${pt.v}" x="${Math.max(0, hx).toFixed(2)}" y="0" width="${hw.toFixed(2)}" height="${H}" fill="transparent"></rect>`;
-  }).join("");
-  return `
-    <div class="jiga-chart-wrap" data-jiga-chart="1" data-last-idx="${lastIdx}">
-      <svg class="chart-box" viewBox="0 0 ${W} ${H}" role="img" aria-label="연도별 개별공시지가 영역 차트">
-        <defs>
-          <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#D96226" stop-opacity="0.26"/>
-            <stop offset="100%" stop-color="#D96226" stop-opacity="0.01"/>
-          </linearGradient>
-        </defs>
-        <path d="${areaD}" fill="url(#${gradId})"/>
-        <path d="${lineD}" fill="none" stroke="#D96226" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        <line data-jiga-guide="1" x1="${activePt.x}" y1="${activePt.y}" x2="${activePt.x}" y2="${baseY}" stroke="#D96226" stroke-width="1" stroke-dasharray="2,2" opacity="0.75"/>
-        <circle data-jiga-dot="1" cx="${activePt.x}" cy="${activePt.y}" r="4.2" fill="var(--surface)" stroke="#D96226" stroke-width="2.4"/>
-        ${xLabels}
-        ${hits}
-      </svg>
-    </div>
-  `;
+function renderChart(p) {
+  if (!window.PriceTrendChart) return "";
+  return window.PriceTrendChart.render(jigaTrendData(p), { pyeong: isPyeongUnit() });
 }
-
-function bindJigaChartEvents() {
-  const wrap = document.querySelector("[data-jiga-chart='1']");
-  if (!wrap) return;
-  const guide = wrap.querySelector("[data-jiga-guide='1']");
-  const dot = wrap.querySelector("[data-jiga-dot='1']");
-  const yrEl = document.getElementById("jigaReadoutYear");
-  const valEl = document.getElementById("jigaReadoutVal");
-  const lbls = wrap.querySelectorAll("[data-jiga-lbl]");
-  const hits = wrap.querySelectorAll("[data-jiga-idx]");
-  const lastIdx = Number(wrap.getAttribute("data-last-idx"));
-
-  function setActive(idx) {
-    const col = wrap.querySelector(`[data-jiga-idx="${idx}"]`);
-    if (!col) return;
-    const x = col.getAttribute("data-x");
-    const y = col.getAttribute("data-y");
-    const yr = col.getAttribute("data-yr");
-    const val = Number(col.getAttribute("data-val"));
-    if (guide) {
-      guide.setAttribute("x1", x);
-      guide.setAttribute("x2", x);
-      guide.setAttribute("y1", y);
-    }
-    if (dot) {
-      dot.setAttribute("cx", x);
-      dot.setAttribute("cy", y);
-    }
-    if (yrEl) yrEl.textContent = `${yr}년`;
-    if (valEl) valEl.textContent = fmtJigaTick(val);
-    lbls.forEach(t => {
-      const ti = Number(t.getAttribute("data-jiga-lbl"));
-      const on = ti === idx;
-      t.setAttribute("fill", on ? "#D96226" : "var(--ink-muted)");
-      t.setAttribute("font-weight", on ? "800" : "500");
-      if (on) t.style.opacity = "1";
-    });
-  }
-
-  hits.forEach(col => {
-    const idx = Number(col.getAttribute("data-jiga-idx"));
-    col.addEventListener("mouseenter", () => setActive(idx));
-    col.addEventListener("click", () => setActive(idx));
-    col.addEventListener("touchstart", () => setActive(idx), { passive: true });
-  });
-  wrap.addEventListener("mouseleave", () => setActive(lastIdx));
+function bindJigaChartEvents(p) {
+  const host = document.getElementById("landJigaTrend");
+  if (!host || !window.PriceTrendChart) return;
+  try { window.PriceTrendChart.mount(host, jigaTrendData(p), { pyeong: isPyeongUnit() }); } catch (e) {}
 }
 
 function storeFloorLabel(f) {
@@ -3544,15 +3444,7 @@ function renderSidebar() {
       <details class="info-card land-acc" data-lacc="jiga" id="landAccJiga"${accOpen("jiga")}>
         <summary class="land-acc-head"><span>공시지가 추이</span><span class="land-acc-caret" aria-hidden="true">▾</span></summary>
         <div class="land-acc-body">
-          <div class="kv-grid">
-            <div><div class="kv-label">개별공시지가${p.officialYm ? ` (${escapeHtml(p.officialYm)})` : ""}</div><div class="kv-val">${fmtOfficial(p.officialPrice, p.officialWon)}</div></div>
-            <div><div class="kv-label">공시지가 기준 땅값 <small>대지면적 × ㎡당 공시지가</small>${isUnitHouseLand ? helpTipHtml(`<span class="vh-title">공시지가 기준 땅값 안내</span><span class="vh-row">· ${escapeHtml(p.propKind || "")}은(는) 전용면적 실거래로 매매가를 추정합니다.</span><span class="vh-row">· 위 금액은 대지 전체 땅값 참고치입니다.</span>`, "공시지가 기준 땅값 안내 보기") : ""}</div><div class="kv-val">${escapeHtml(jigaTotalTxt)}</div></div>
-          </div>
-          <div class="jiga-chart-head">
-            <h3>연도별 공시지가</h3>
-            ${(p.trend && p.trend.length) ? `<div class="jiga-chart-readout"><span class="jcr-year" id="jigaReadoutYear">${escapeHtml((p.trendLabels && p.trendLabels.length === p.trend.length ? p.trendLabels[p.trend.length - 1] : "2026"))}년</span><span class="jcr-val" id="jigaReadoutVal">${escapeHtml(fmtJigaTick(p.trend[p.trend.length - 1]))}</span></div>` : ""}
-          </div>
-          ${renderChart(p.trend, p.eumUrl, p.trendLabels)}
+          <div id="landJigaTrend">${renderChart(p)}</div>
         </div>
       </details>
       <details class="info-card land-acc" data-lacc="plan" id="landAccPlan"${accOpen("plan")}>
@@ -3574,7 +3466,7 @@ function renderSidebar() {
     `;
     bindLandAccEvents(p);
     bindLandPlanEvents();
-    bindJigaChartEvents();
+    bindJigaChartEvents(p);
     bindMapRegistryUI(p);
   } else if (appState.dtab === "building") {
     const dd = p.dongData || null;
