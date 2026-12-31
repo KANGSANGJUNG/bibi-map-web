@@ -644,8 +644,8 @@
     neighborhood: { key: "neighborhood", name: "근린생활시설", label: "근린생활시설", floorUse: "상가", bcrFactor: 1.0, farFactor: 1.0, costFactor: 1.0, saleFactor: 1.0, rentFactor: 1.0, floorsMax: 8 },
     /* [2026.12.31.13] .59 5번 — 상가/상가주택 법정 용적률 상한 해제: farFactor 0.8 → 1.0, floorsMax 5 → 20 */
     shophouse:    { key: "shophouse",    name: "상가/상가주택", label: "상가/상가주택",  floorUse: "상가", bcrFactor: 1.0, farFactor: 1.0, costFactor: 1.04, saleFactor: 0.94, rentFactor: 1.0, floorsMax: 20 },
-    dahouse:      { key: "dahouse",      name: "다가구주택",     label: "다가구주택(단독·통임대)", floorUse: "주택", bcrFactor: 1.0, farFactor: 1.0, costFactor: 1.06, saleFactor: 1.0, rentFactor: 1.0, floorsMax: 4 },
-    dadase:       { key: "dadase",       name: "다세대주택",     label: "다세대주택(공동·분양 가능)", floorUse: "주택", bcrFactor: 1.0, farFactor: 1.0, costFactor: 1.06, saleFactor: 1.02, rentFactor: 1.0, floorsMax: 4 },
+    dahouse:      { key: "dahouse",      name: "다가구주택",     label: "다가구주택(단독·통임대)", floorUse: "주택", bcrFactor: 1.0, farFactor: 1.0, costFactor: 1.06, saleFactor: 1.0, rentFactor: 1.0, floorsMax: 5 },
+    dadase:       { key: "dadase",       name: "다세대주택",     label: "다세대주택(공동·분양 가능)", floorUse: "주택", bcrFactor: 1.0, farFactor: 1.0, costFactor: 1.06, saleFactor: 1.02, rentFactor: 1.0, floorsMax: 5 },
     officetel:    { key: "officetel",    name: "오피스텔",       label: "오피스텔(업무시설·분양 가능)", floorUse: "오피스텔", bcrFactor: 1.0, farFactor: 1.0, costFactor: 1.08, saleFactor: 1.02, rentFactor: 0.95, floorsMax: 20 },
     detached:     { key: "detached",     name: "단독주택",       label: "단독주택",       floorUse: "주택", bcrFactor: 1.0, farFactor: 0.7, costFactor: 1.0, saleFactor: 0.9, rentFactor: 1.0, floorsMax: 3 },
   };
@@ -823,7 +823,8 @@
 
   /* ── 철거·신축 추천안 1안 + 대안 2~4안 (건축 가능 용도만) ─────────────── */
   /* [2026.12.30.9] .44 — 2번: 기본 추천 층수 = ceil(법정 용적률 ÷ 법정 건폐율) (유형별 floorsMax 안전 범위·일조권 후퇴 안에서)
-     [2026.12.31.13] .59 5번 — 상가/상가주택도 floorsMax 20 · farFactor 1.0 → 용도지역 법정 용적률까지 정상 설계 */
+     [2026.12.31.13] .59 5번 — 상가/상가주택도 floorsMax 20 · farFactor 1.0 → 용도지역 법정 용적률까지 정상 설계
+     [2026.12.31.20] .66 — 다가구·다세대 floorsMax 5 = 주거 4개 층 + 1층 필로티(「건축법 시행령」 별표 1 단서로 주택 층수에서 제외) */
   function recommendedFloors(D, def, ratioFloors) {
     D = D || {}; def = def || {};
     var fl = Math.max(2, Math.min(Math.max(ratioFloors, 2), def.floorsMax || 20));
@@ -1346,8 +1347,30 @@
   function remodelUnderUseFor(D, basementNo) {
     var prog = remodelProgram(D);
     var pu = prog.under && prog.under[(basementNo || 1) - 1];
-    if (pu && pu.use && FLOOR_USE_SPECS[pu.use] && pu.use !== "필로티") return pu.use;
+    if (pu && pu.use && FLOOR_USE_SPECS[pu.use] && pu.use !== "필로티" && pu.use !== "주택") return pu.use;
     return "상가";
+  }
+  /* ══ [2026.12.31.20] .66 — 지하층 '주택'(거실) 금지 ══
+     · 「건축법」 제53조 제2항(2026.11.12 시행): 단독주택·공동주택 등 대통령령으로 정하는 건축물의 지하층에는 거실을 설치할 수 없다.
+     · 「건축법 시행령」 제63조의6: 그 건축물은 단독주택·공동주택뿐 — 업무시설인 오피스텔은 해당하지 않는다(지하층 오피스텔은 선택 가능).
+     · 지하층 용도 선택지 = FLOOR_USE_CHOICES 에서 '주택'만 제외(상가·오피스텔). 이미 '주택'으로 저장된 값은
+       remodelUseAt 이 대장 용도(소매점·근생 → 상가)로 되돌리고, remodelSnapshot 이 ins.underUses 도 그렇게 정리한다. */
+  function basementUseAllowed(u) { return !!u && u !== "주택"; }
+  function remodelUnderUseChoices() {
+    return FLOOR_USE_CHOICES.filter(function (u) { return basementUseAllowed(u); });
+  }
+  function sanitizeRemodelUnderUses(D, inputs) {
+    if (!inputs || !inputs.underUses || typeof inputs.underUses !== "object") return 0;
+    var fixed = 0;
+    Object.keys(inputs.underUses).forEach(function (k) {
+      if (!/^b\d+$/.test(k)) return;
+      if (!basementUseAllowed(inputs.underUses[k])) {
+        var bn = Number(String(k).replace(/\D/g, "")) || 1;
+        inputs.underUses[k] = remodelUnderUseFor(D, bn);
+        fixed += 1;
+      }
+    });
+    return fixed;
   }
   /* ══ [2026.12.31.14] .60 3번 — 건물 연수(년) — 건축물대장 경과연수(ageYears) 우선, 없으면 사용승인일 기준 ══ */
   function remodelAgeYears(D) {
@@ -1467,7 +1490,8 @@
         groundUses.push((pu && pu.use && FLOOR_USE_SPECS[pu.use]) ? pu.use : remodelFloorUseFor(D, _gi));
       }
       (_prog.under || []).forEach(function (u) {
-        var uu = (u && u.use && FLOOR_USE_SPECS[u.use] && u.use !== "필로티") ? u.use : "상가";
+        /* [2026.12.31.20] .66 — 지하층은 '주택' 불가(「건축법」 제53조 제2항 · 시행령 제63조의6) → 대장 용도 우선, 없으면 상가 */
+        var uu = (u && u.use && FLOOR_USE_SPECS[u.use] && u.use !== "필로티" && basementUseAllowed(u.use)) ? u.use : remodelUnderUseFor(D, (u && u.floor) || 1);
         underUses["b" + u.floor] = uu;
       });
     }
@@ -1597,7 +1621,8 @@
     if (isUnder) {
       var key = typeof idx === "string" ? idx : ("b" + Math.abs(idx));
       var uu = inputs && inputs.underUses && inputs.underUses[key];
-      if (uu && FLOOR_USE_SPECS[uu]) return uu;
+      /* [2026.12.31.20] .66 — 지하층은 주택 불가(「건축법」 제53조 제2항 · 시행령 제63조의6): 저장값이 '주택'이면 대장 용도로 되돌려 계산한다 */
+      if (uu && FLOOR_USE_SPECS[uu] && basementUseAllowed(uu)) return uu;
       return remodelUnderUseFor(D, Number(String(key).replace(/\D/g, "")) || 1);
     }
     if (inputs && Array.isArray(inputs.floorUses) && inputs.floorUses[idx] && FLOOR_USE_SPECS[inputs.floorUses[idx]]) return inputs.floorUses[idx];
@@ -2854,7 +2879,23 @@
     var hInfo = houseLegalInfo(D, base);
     var hType = houseTypeFor(inputs.houseType);
     var households = null;
-    function calcHouseholds(resFloors) {
+    /* ══ [2026.12.31.20] .66 — 다가구·다세대 주차 해법(사용자 선택 A안) + 필로티 층수 제외 ══
+       · 「건축법 시행령」 별표 1 단서(2026.11.12 시행): 1층 전부 또는 일부를 필로티 구조로 해 주차장으로 쓰고 나머지를
+         주택 외 용도로 쓰는 경우 그 층은 '주택의 층수'에서 제외 → 주거 4개 층 + 필로티 1층 = 지상 5층까지.
+       · 법정 주차대수가 1층 필로티 실배치 용량을 넘으면 기계식으로 넘어가지 않고, 층당 호실 수(세대 수)를 줄여 필로티 안에서 맞춘다.
+       · 층당 1세대(1호)로도 용량을 넘으면 그때만 경고 배지(parkCapShort) — 기계식 타워 매립·1층 면적 차감은 하지 않는다. */
+    function housePilotisCapacity() {
+      if (!(Number(land) >= 100)) return { ok: false, cap: 0, reason: "대지 100㎡ 미만" };
+      var feasBig = null;
+      try { feasBig = parkingFeasibility(siteRef, 999); } catch (e) { feasBig = null; }
+      if (!feasBig) return { ok: false, cap: 0, reason: "" };
+      if ((Number(feasBig.shortM) || 0) < 7) return { ok: false, cap: 0, reason: "필지 폭 7m 미만" };
+      var cap = Number(feasBig.pilotis && feasBig.pilotis.cap) || 0;
+      return { ok: cap > 0, cap: cap, reason: cap > 0 ? "" : "1층 필로티 실배치 용량 0대" };
+    }
+    var hhParkCap = hInfo.active ? housePilotisCapacity() : { ok: false, cap: 0, reason: "" };
+    function calcHouseholds(resFloors, opts) {
+      opts = opts || {};
       var rf = Math.max(0, Math.round(Number(resFloors) || 0));
       if (!rf) return null;
       var fArea = round1(plate.floorAreaRaw || plate.floorAreaM2 || footprint);
@@ -2865,10 +2906,23 @@
         var maxPer = Math.floor(hInfo.maxHouseholds / rf);
         if (per > maxPer) { per = Math.max(1, maxPer); capApplied = true; }
       }
+      /* [2026.12.31.20] .66 — 주차 기준 세대 수 상한(A안): 법정 주차대수 ≤ 1층 필로티 실배치 용량(parkCap) */
+      var pCap = Math.max(0, Number(opts.parkCap) || 0);
+      var parkCapApplied = false;
+      function hhParkCount(perN) {
+        var trial = { total: perN * rf, exclM2: hType.excl, typeName: hType.nm, perFloor: perN, usedFloors: rf,
+          supplyM2: round2(hType.excl / HOUSE_EXCL_RATIO) };
+        return Number((estimateParkingHouseholds(trial, parkOrd) || {}).count) || 0;
+      }
+      if (pCap > 0) {
+        while (per > 1 && hhParkCount(per) > pCap) { per -= 1; parkCapApplied = true; }
+      }
       var total = per * rf;
+      var parkCapShort = !!(pCap > 0 && hhParkCount(per) > pCap);   /* 1세대/층으로도 용량 초과 — 경고 배지 */
       return { active: true, isDahouse: hInfo.isDahouse, isDadase: hInfo.isDadase, typeKey: hType.k, typeName: hType.nm,
         exclM2: hType.excl, supplyM2: round2(hType.excl / HOUSE_EXCL_RATIO), floorAreaM2: fArea, usableM2: round1(usable),
         perFloor: per, usedFloors: rf, total: total, capApplied: capApplied, maxHouseholds: hInfo.maxHouseholds,
+        parkCap: pCap, parkCapApplied: parkCapApplied, parkCapShort: parkCapShort,
         floorCap: hInfo.floorCap, areaLimitM2: hInfo.areaLimitM2, exclRatio: HOUSE_EXCL_RATIO };
     }
     function calcParkNow(eb1) {
@@ -2885,17 +2939,39 @@
     var park;
     var resolved;
     if (hInfo.active) {
-      /* [2026.12.31.5] .51 — 10번: 세대당 주차 조례 연동(전용 30㎡ 이하 0.5대/세대 · 초과 1대/세대) — 1층 필로티면 거주 층수는 floors-1 */
-      var hhP0 = calcHouseholds(floors);
-      var pkH0 = estimateParkingHouseholds(hhP0, parkOrd);
-      var rsH0 = resolveParkingMode("auto", pkH0, siteRef);
-      households = hhP0; park = pkH0; resolved = rsH0;
-      if (rsH0.mode === "pilotis" && floors > 1) {
-        var hhP1 = calcHouseholds(floors - 1);
+      /* [2026.12.31.5] .51 — 10번: 세대당 주차 조례 연동(전용 30㎡ 이하 0.5대/세대 · 초과 1대/세대)
+         [2026.12.31.20] .66 — 1층 필로티(주차장 + 주택 외 용도)는 주택 층수에서 제외 → 거주 층수 = floors - 1 (최대 4개 층).
+            법정 주차대수는 필로티 실배치 용량 안에서 세대 수(층당 호실)를 줄여 맞춘다(A안) — 기계식 전환 없음. */
+      var hhPilotis = null, pkPilotis = null, rsPilotis = null;
+      if (floors > 1 && hhParkCap.ok) {
+        var hhP1 = calcHouseholds(floors - 1, { parkCap: hhParkCap.cap });
         if (hhP1 && hhP1.total > 0) {
           var pkH1 = estimateParkingHouseholds(hhP1, parkOrd);
           var rsH1 = resolveParkingMode("auto", pkH1, siteRef);
-          if (rsH1.mode === "pilotis") { households = hhP1; park = pkH1; resolved = rsH1; }
+          if (rsH1.mode === "pilotis") { hhPilotis = hhP1; pkPilotis = pkH1; rsPilotis = rsH1; }
+        }
+      }
+      if (rsPilotis) {
+        households = hhPilotis; park = pkPilotis; resolved = rsPilotis;
+      } else {
+        var hhP0 = calcHouseholds(floors);
+        var pkH0 = estimateParkingHouseholds(hhP0, parkOrd);
+        var rsH0 = resolveParkingMode("auto", pkH0, siteRef);
+        households = hhP0; park = pkH0; resolved = rsH0;
+        if (rsH0.mode === "mechanical" && hhParkCap.ok && floors > 1) {
+          /* 다가구·다세대는 기계식으로 넘어가지 않는다 — 필로티가 기하적으로 가능하면 층당 1세대까지 줄인 필로티 설계를 유지
+             (용량이 모자라면 parkCapShort 경고 배지로 알린다). */
+          var hhP2 = calcHouseholds(floors - 1, { parkCap: hhParkCap.cap });
+          if (hhP2 && hhP2.total > 0) {
+            var pkH2 = estimateParkingHouseholds(hhP2, parkOrd);
+            var rsH2 = resolveParkingMode("auto", pkH2, siteRef);
+            households = hhP2; park = pkH2;
+            resolved = (rsH2.mode === "pilotis") ? rsH2 : {
+              mode: "pilotis", modeLabel: parkingModeLabel("pilotis"), auto: true, feas: rsH2.feas, requested: "auto",
+              shortCap: true,
+              reason: "1층 필로티(주차) — 필로티 실배치 용량 " + hhParkCap.cap + "대보다 법정 주차 " + (pkH2.count || 0) + "대가 많아 세대 수 조정이 필요합니다",
+            };
+          }
         }
       }
     } else {
@@ -3034,13 +3110,17 @@
             + ((_feasP.pilotis && _feasP.pilotis.mode === "rear_alley") ? " · 뒤쪽 이면도로 직접 진입형" : ""))) : "",
       /* [2026.12.31.11] .57 — 부분 필로티 계획(앞 상가 + 뒤 필로티 주차, 좌표 포함) — calcRebuild·3D 조감도·층별 컷어웨이 공용 */
       partialPilotis: partialPilotis || null,
-      /* [2026.12.31.5] .51 — 9·10번: 층당 호실 자동 설계·법정 상한 + 5번: 기계식 타워 1층 매립 여부 */
+      /* [2026.12.31.5] .51 — 9·10번: 층당 호실 자동 설계·법정 상한 + 5번: 기계식 타워 1층 매립 여부
+         [2026.12.31.20] .66 — 기계식 타워 '건물 내 매립 + 1층 면적 차감'은 1층에 상가/근생(주택 외 용도)이 있는 유형
+         (상가/상가주택·오피스텔 등)에만 적용한다. 다가구·다세대는 기계식이 잡혀도 매립·차감 없음(옥외 타워 배치도 하지 않음 — 안내만). */
       households: households,
       houseLegal: hInfo.active ? hInfo : null,
       legalFloorCap: hInfo.active ? ((resolved.mode === "pilotis") ? (HOUSE_FLOOR_CAP + 1) : HOUSE_FLOOR_CAP) : 0,
       legalCapApplied: !!(inputs && inputs._legalClamp),
-      mechEmbedded: resolved.mode === "mechanical",
-      mechExclM2: resolved.mode === "mechanical" ? MECH_TOWER_EXCL_M2 : 0,
+      mechEmbedded: !hInfo.active && resolved.mode === "mechanical",
+      mechExclM2: (!hInfo.active && resolved.mode === "mechanical") ? MECH_TOWER_EXCL_M2 : 0,
+      housePilotisCap: hInfo.active ? hhParkCap.cap : 0,
+      houseParkCapShort: !!(households && households.parkCapShort),
     };
   }
 
@@ -3481,6 +3561,8 @@
     remodelDefaults: remodelDefaults, calcRemodel: calcRemodel,
     applyTargetLoanDefaults: applyTargetLoanDefaults,
     isCommonHousingKind: isCommonHousingKind, remodelExistingFloors: remodelExistingFloors, remodelFloorUse: remodelFloorUse, remodelFloorUseFor: remodelFloorUseFor,
+    /* [2026.12.31.20] .66 — 지하층 '주택' 금지(단일 출처) */
+    basementUseAllowed: basementUseAllowed, remodelUnderUseChoices: remodelUnderUseChoices, sanitizeRemodelUnderUses: sanitizeRemodelUnderUses,
     remodelLegalLimit: remodelLegalLimit, remodelFloorProgram: remodelFloorProgram,
     buyholdDefaults: buyholdDefaults, calcBuyhold: calcBuyhold,
     flipDefaults: flipDefaults, calcFlip: calcFlip,
@@ -8153,7 +8235,9 @@
             var rsp = roadLabelSprite("P ▼ 지하주차장 진입로", rp.cx, -rp.cy);
             if (rsp) parkingGroup.add(rsp);
           }
-          if (res.mode === "mechanical" && parkLayout.tower) {
+          /* [2026.12.31.20] .66 — 다가구·다세대는 기계식 타워를 3D에 그리지 않는다(매립·옥외 타워 모두 금지 — 안내 문구만) */
+          var _isHouse3d = !!(res.parking && res.parking.households && res.parking.households.active);
+          if (res.mode === "mechanical" && parkLayout.tower && !_isHouse3d) {
             var tw = parkLayout.tower;
             var tring = rectCorners(tw.cx, tw.cy, tw.ang, tw.size, tw.size);
             var tg2 = extrude(tring, 0, tw.h);
@@ -8720,6 +8804,8 @@
   function remodelSnapshot() {
     var D = S.D; if (!D) return null;
     var ins = inp("remodel");
+    /* [2026.12.31.20] .66 — 지하층에 '주택'이 저장돼 있으면(리모델링 초기 자동 세팅 포함) 대장 용도로 되돌린다 */
+    if (ins) { try { sanitizeRemodelUnderUses(D, ins); } catch (eRmU) {} }
     /* [2026.12.30.7] .42 — 7번: 불가(blocked) 세부 시설 선택값은 auto로 안전 복귀(저장값 포함) */
     if (ins && Array.isArray(ins.floorFacilities)) { var sfr = DeckCalc.sanitizeFacilities(D, ins.floorFacilities); for (var sri = 0; sri < sfr.length; sri++) ins.floorFacilities[sri] = sfr[sri]; }
     var r = DeckCalc.calcRemodel(ins, D);
@@ -8750,9 +8836,12 @@
   function floorUseSelectHtml(k, use, label) {
     /* [2026.12.30.10] .45 — 9번: 자동 주차로 1층이 필로티로 고정된 경우 활성 select 대신 비활성 고정 배지로 표시 */
     if (use === "필로티") return '<span class="deck-floor-use-fixed" data-use="필로티" data-floor-locked="1" aria-label="' + esc(label) + ' 용도 — 필로티(주차) 고정" aria-disabled="true">필로티(주차)</span>';
-    var opts = DeckCalc.FLOOR_USE_CHOICES.map(function (u) { return '<option value="' + esc(u) + '"' + (u === use ? " selected" : "") + '>' + esc(u) + '</option>'; }).join("");
-    if (DeckCalc.FLOOR_USE_CHOICES.indexOf(use) < 0) opts += '<option value="' + esc(use) + '" selected disabled>' + esc(use === "필로티" ? "필로티(주차)" : use) + '</option>';
-    return '<select class="deck-floor-use" data-deck-flooruse="' + k + '" aria-label="' + esc(label) + ' 용도">' + opts + '</select>';
+    /* [2026.12.31.20] .66 — 지하층(b1…) 용도 선택에서는 '주택'을 뺀다(「건축법」 제53조 제2항 · 시행령 제63조의6 — 오피스텔은 가능) */
+    var isUnder = (typeof k === "string" && /^b\d+$/.test(k));
+    var choices = isUnder ? DeckCalc.remodelUnderUseChoices() : DeckCalc.FLOOR_USE_CHOICES;
+    var opts = choices.map(function (u) { return '<option value="' + esc(u) + '"' + (u === use ? " selected" : "") + '>' + esc(u) + '</option>'; }).join("");
+    if (choices.indexOf(use) < 0) opts += '<option value="' + esc(use) + '" selected disabled>' + esc(use === "필로티" ? "필로티(주차)" : use) + '</option>';
+    return '<select class="deck-floor-use" data-deck-flooruse="' + k + '"' + (isUnder ? ' data-basement-no-house="1" title="「건축법」 제53조 제2항 — 지하층에는 주택(거실)을 둘 수 없습니다(오피스텔은 가능)"' : '') + ' aria-label="' + esc(label) + ' 용도">' + opts + '</select>';
   }
   function floorFacSelectHtml(k, curRaw, facOpts, label) {
     var usable = facOpts || [];
@@ -8925,14 +9014,19 @@
     var opts = (DeckCalc.HOUSE_TYPES || []).map(function (t) {
       return '<option value="' + t.k + '"' + (t.k === hType.k ? " selected" : "") + '>' + esc(t.nm + "(" + areaLabel("전용", t.excl) + ")") + '</option>';
     }).join("");
+    var _hpw = !!(snap && snap.r && snap.r.households && snap.r.households.parkCapShort);
     return '<span class="deck-house-ctl" id="deckHouseCtl"><label class="deck-ctl-lbl" for="deckHouseType">세대 타입</label>' +
       '<select id="deckHouseType" class="deck-house-sel" data-deck-housetype="1" aria-label="세대 타입">' + opts + '</select>' +
-      '<span class="deck-house-sum" id="deckHouseSum">' + esc(houseSumText(snap)) + '</span></span>';
+      '<span class="deck-house-sum" id="deckHouseSum">' + esc(houseSumText(snap)) + '</span>' +
+      (_hpw ? '<span class="deck-badge amber deck-house-parkwarn" id="deckHouseParkWarn" role="alert" title="법정 주차대수를 1층 필로티 실배치 용량 안으로 맞추려면 층당 1세대(1호) 미만으로 줄여야 합니다 — 세대 타입을 바꾸거나 대지를 늘려야 합니다">⚠ 법정 주차 대수 초과 — 세대 수 조정 불가</span>' : '') + '</span>';
   }
   function houseSumText(snap) {
     var hh = snap && snap.r && snap.r.households;
     if (!hh || !hh.total) return "";
-    return "층당 " + hh.perFloor + "세대 × " + hh.usedFloors + "개층 = " + hh.total + "세대 (" + areaLabel("전용", hh.exclM2) + " · 전용률 82%)" + (hh.capApplied ? " · 19세대 상한 자동 조정" : "");
+    return "층당 " + hh.perFloor + "세대 × " + hh.usedFloors + "개층 = " + hh.total + "세대 (" + areaLabel("전용", hh.exclM2) + " · 전용률 82%)"
+      + (hh.capApplied ? " · 19세대 상한 자동 조정" : "")
+      + (hh.parkCapApplied ? " · 주차 기준 자동 조정(1층 필로티 " + hh.parkCap + "대 이하)" : "")
+      + (hh.parkCapShort ? " · ⚠ 법정 주차 대수 초과 — 세대 수 조정 불가" : "");
   }
   /* ══ [2026.12.31.14] .60 3번 — 실무 권장 상한 초과 경고 배지(막지 않고 사유 안내) ══ */
   function rmAddWarnHtml(lg, add) {
@@ -9321,6 +9415,8 @@
         var pk = (fpp.parking && fpp.parking.parking) ? fpp.parking.parking : (rp && rp.parking ? rp.parking : null);
         var count = pk ? (Number(pk.count) || 0) : 0;
         var mode = rp ? rp.mode : (fpp.parkingMode || "");
+        /* [2026.12.31.20] .66 — 다가구·다세대는 기계식 타워를 3D 단면도에 그리지 않는다(안내 문구만) */
+        var _isHousePk = !!(sn.r && sn.r.households && sn.r.households.active);
         var isParkFloor = !!(row && (row.use === "필로티" || row.use === "주차장"));
         /* [2026.12.31.11] .57 — 부분 필로티 1층(상가 행): 실제 부분 배치 주차칸만 그린다(앞쪽은 상가 상면) */
         if (row && Number(row.index) === 0 && !isParkFloor && (mode === "pilotis" || count > 0)) {
@@ -9363,7 +9459,7 @@
           placed = stalls.length;
           var pl = pLabelSprite("P " + placed + "/" + count + "대");
           if (pl) { var pw3 = localToWorld(cenP, angP, coreP.u - cwP * 0.9, coreP.v + cdP * 0.35); pl.position.set(pw3[0], zLine + 2.7, -pw3[1]); group.add(pl); }
-        } else if (mode === "mechanical") {
+        } else if (mode === "mechanical" && !_isHousePk) {
           var tcx = localToWorld(cenP, angP, coreP.u - cwP * 1.2, coreP.v - cdP * 0.9);
           var floorsN = Math.max(2, Math.ceil((count || 2) / 2));
           var th = Math.min(12, floorsN * 3.0);
