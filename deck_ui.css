@@ -1563,3 +1563,43 @@ html[data-theme="dark"] .deck-draft-reset { background: #1e293b; border-color: r
   .deck-floor-section .deck-fs-leftcol { flex: 1 1 100%; }
   .deck-draft-bar { margin-left: 0; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * [2026.12.31.13] .59 — 1·2·6·7·8·9번 스타일
+ * ══════════════════════════════════════════════════════════════════════════ */
+/* 1번 — 공사기간 ? 단계별 기준표(인허가 / 철거·시공 / 사용승인) */
+.deck-tip-table { width: 100%; border-collapse: collapse; margin: 5px 0 6px; font-size: 12px; line-height: 1.45; }
+.deck-tip-table th, .deck-tip-table td { border: 1px solid rgba(148, 163, 184, .45); padding: 3px 6px; text-align: left; vertical-align: top; }
+.deck-tip-table th { background: rgba(37, 99, 235, .10); font-weight: 800; white-space: nowrap; }
+.deck-tip-table td:first-child { font-weight: 800; white-space: nowrap; }
+.deck-tip-table td:nth-child(2) { white-space: nowrap; text-align: right; }
+html[data-theme="dark"] .deck-tip-table th { background: rgba(37, 99, 235, .25); }
+html[data-theme="dark"] .deck-tip-table th, html[data-theme="dark"] .deck-tip-table td { border-color: rgba(148, 163, 184, .35); }
+
+/* 7번 — 신축비·리모델링 수리비 보조 문구: 아랫줄이 아니라 제목 바로 옆 한 줄 */
+/* 7번 — 좁은 폭: 제목+보조 문구는 한 줄을 다 쓰고 금액은 다음 줄 오른쪽으로(보조 문구가 제목에서 떨어지지 않는다) */
+.deck-calc-row.has-inline-basis { flex-wrap: wrap; }
+.deck-calc-row.has-inline-basis > span { min-width: 0; }
+.deck-calc-row.has-inline-basis > b.v { flex: 0 0 auto; margin-left: auto; }
+.deck-calc-row .deck-cost-sub-inline { display: inline; font-size: 12px; font-weight: 700; color: var(--ink-muted, #64748b); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.deck-calc-row .deck-cost-sub-inline .deck-cost-sub { display: inline; font-size: 12px; font-weight: 700; color: var(--ink-muted, #64748b); }
+
+/* 6번 — 3D 오버레이 툴바(특히 × 닫기(원래대로)): 좁은 분할 폭에서도 텍스트가 우측 밖으로 잘리지 않게 */
+.deck-stage-tools { box-sizing: border-box; right: 8px; top: 8px; padding: 2px; gap: 4px; row-gap: 4px; column-gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 12px); min-width: 0; }
+.deck-stage-tools .deck-3d-tool { box-sizing: border-box; flex: 0 1 auto; max-width: 100%; padding: 0 8px; overflow: visible; text-overflow: clip; }
+.deck-stage-tools .deck-fs-close { flex: 0 0 auto; }
+@media (max-width: 760px) {
+  .deck-stage-tools { right: 6px; top: 6px; padding: 2px; gap: 3px; max-width: calc(100% - 10px); }
+}
+@media (max-width: 560px) {
+  .deck-stage-tools .deck-3d-tool { padding: 0 6px; }
+}
+
+/* 8번 — 1층 초록 배지를 2번째 줄(보증금/월세 왼쪽)에 놓아 2줄 레이아웃으로 정리(층 행 높이를 다른 층과 동일하게) */
+.deck-floor-section .floor-line2.has-partial { justify-content: space-between; align-items: center; gap: 3px 10px; flex-wrap: wrap; text-align: left; }
+.deck-floor-section .floor-line2.has-partial .deck-fs-partial-line { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.deck-floor-section .floor-line2.has-partial .deck-fs-money { margin-left: auto; }
+@media (max-width: 900px) {
+  .deck-floor-section .floor-line2.has-partial { justify-content: flex-start; }
+  .deck-floor-section .floor-line2.has-partial .deck-fs-money { margin-left: auto; }
+}

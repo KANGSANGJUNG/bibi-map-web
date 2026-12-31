@@ -258,14 +258,9 @@
         value: areaLead(exG),
         sub: exU > 0 ? "지하 " + areaLead(exU) + " 별도" : (b1 > 0 ? "지하 주차·공용 제외" : ""),
       });
-      /* ④ 보증금 · 월세 (또는 분양가 / 리모델링 월세) */
+      /* ④ 보증금 · 월세 (또는 분양가) — [2026.12.31.13] .59 9번: 리모델링도 신축과 100% 같은 `보증금 · 월세` 병기 */
       var moneyCell;
-      if (isRm) {
-        moneyCell = {
-          k: "money", label: "월세(후)",
-          value: fmtMan(spec.monthlyMan) + "원/월", sub: "리모델링 후 층별 합계",
-        };
-      } else if (spec.hideRent) {
+      if (spec.hideRent) {
         moneyCell = {
           k: "money", label: "예상 분양가",
           value: (Number(spec.saleTotalMan) > 0 ? fmtMan(spec.saleTotalMan) + "원" : "-"),
@@ -273,8 +268,8 @@
         };
       } else {
         var parts = "보증금 " + fmtMan(spec.depositMan) + " / 월세 " + fmtMan(spec.monthlyMan);
-        var sub = "";
-        if (!spec.hideSale && Number(spec.saleTotalMan) > 0) sub = "분양가 " + fmtMan(spec.saleTotalMan) + "원";
+        var sub = isRm ? "리모델링 후 층별 합계" : "";
+        if (!isRm && !spec.hideSale && Number(spec.saleTotalMan) > 0) sub = "분양가 " + fmtMan(spec.saleTotalMan) + "원";
         moneyCell = { k: "money", label: "보증금 · 월세", value: parts, sub: sub };
       }
       cells.push(moneyCell);

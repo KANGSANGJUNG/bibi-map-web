@@ -16,6 +16,9 @@
 (function (root) {
   "use strict";
   var PY = 3.305785;
+  /* ══ [2026.12.31.13] .59 3번 — 지하1층 상가·근생 가치 계수(지상 상가 신축단가 대비) ══
+     지하 상가는 임대료 계수(0.35)와 같은 수준으로 건물 가치에 반영한다(0원 누락 방지). */
+  var BASEMENT_VALUE_COEF = 0.35;
   function comma(n) {
     return String(Math.round(Math.abs(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   }
@@ -86,6 +89,10 @@
         total += (a / PY) * this._officialUnit(u);
         counted += a;
       }
+      /* [2026.12.31.13] .59 3번 — 지하1층 상가·근생 면적을 건물 가치에 적정 반영(기존 0원 누락) */
+      var bArea = Math.max(0, Number(spec.basementAreaM2) || 0);
+      var bCoef = spec.basementCoef != null ? Number(spec.basementCoef) : BASEMENT_VALUE_COEF;
+      if (bArea > 0 && bCoef > 0) total += (bArea / PY) * this._officialUnit("상가") * bCoef;
       if (total > 0 && counted > 0) return Math.round(total);
     }
     var gfaPyeong = Number(spec.gfaPyeong) || (Number(spec.gfaM2) || 0) / PY;
@@ -164,7 +171,11 @@
     var landEst = this._landEstimate();
     var bldNew = this.newBuildingValue({
       gfaM2: spec.gfaM2, gfaPyeong: gfaPyeong, floorUses: spec.floorUses, floorAreasM2: spec.floorAreasM2,
+      basementAreaM2: spec.basementAreaM2, basementCoef: spec.basementCoef,
     });
+    var bAreaOut = Math.max(0, Number(spec.basementAreaM2) || 0);
+    var bCoefOut = spec.basementCoef != null ? Number(spec.basementCoef) : BASEMENT_VALUE_COEF;
+    var basementValue = (bAreaOut > 0 && bCoefOut > 0) ? Math.round((bAreaOut / PY) * this._officialUnit("상가") * bCoefOut) : 0;
     var primary = Math.round(landEst + bldNew);
     var monthly = Number(spec.monthlyRentMan) || 0;
     var annualRent = Math.round(monthly * 12);
@@ -180,12 +191,15 @@
     out.methodLabel = primary > 0 ? "신축(경과연수 0년) 기준" : (incomeValue > 0 ? "수익환원 기준" : "표본 부족");
     out.landEstMan = landEst;
     out.bldNewMan = bldNew;
+    out.basementAreaM2 = bAreaOut;
+    out.basementValueMan = basementValue;
     out.noiMan = noi;
     out.capRatePct = Math.round(capRate * 100) / 100;
     out.incomeValueMan = incomeValue;
     var linesL = [];
     linesL.push("적용 방식: 매물분석 추정가 엔진 신축(경과연수 0년) 기준 — 토지 추정가 + 신축 건물 가치");
     linesL.push("토지 추정가 " + comma(landEst) + "만원 + 신축 건물 가치 " + comma(bldNew) + "만원 = " + comma(primary) + "만원");
+    if (basementValue > 0) linesL.push("지하1층 상가·근생 " + comma(Math.round(bAreaOut)) + "㎡(" + comma(Math.round(bAreaOut / PY * 10) / 10) + "평) × " + comma(this._officialUnit("상가")) + "만원/평 × 지하 가치 계수 " + bCoefOut + " = +" + comma(basementValue) + "만원 포함");
     if (incomeValue > 0) linesL.push("수익환원 교차검증: NOI " + comma(noi) + "만원 ÷ 환원율 " + out.capRatePct + "% = " + comma(incomeValue) + "만원 (" + capFrom + ")");
     else linesL.push("수익환원 교차검증: 임대 표본 없음 (월세 0원)");
     linesL.push("임의 할인(×0.75) 없음 — 구축 실거래 단순 비례식 삭제");
@@ -193,6 +207,7 @@
     return out;
   };
 
+  SaleValueEstimator.BASEMENT_VALUE_COEF = BASEMENT_VALUE_COEF;
   root.SaleValueEstimator = SaleValueEstimator;
   if (root.BibiShared) root.BibiShared.SaleValueEstimator = SaleValueEstimator;
   if (typeof module !== "undefined" && module.exports) module.exports = SaleValueEstimator;

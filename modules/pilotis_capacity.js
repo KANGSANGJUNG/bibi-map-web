@@ -270,6 +270,41 @@
   }
   function _round1(v) { return Math.round(Number(v) * 10) / 10; }
   function _round2(v) { return Math.round(Number(v) * 100) / 100; }
+  /* ══ [2026.12.31.13] .59 6번 — RC 필로티 구조 기둥 대칭 그리드(단일 출처) ══
+     · 한국 RC 필로티 실무: 주차 2대 단위(약 5.3~6.0m) 간격 — 양 끝 모서리 + 주차칸 사이 경계선
+       (주차칸 한가운데를 피한다). 앞쪽 경계선(상가/필로티 분할선) ↔ 뒤쪽 이면도로 변을 같은 u 격자로 대칭 배치.
+     · 꼭짓점 판정 허용오차 COL_TOL 0.05m (기존 1e-6 때문에 회전 필지 꼭짓점 1개가 누락되던 버그 수정) */
+  var COL_TOL = 0.05, COL_MAX_SPACING = 6.0;
+  function _columnGridUs(uMin, uMax, stalls, fr) {
+    var us = (stalls || []).map(function (s) { return s.cx * fr.u[0] + s.cy * fr.u[1]; }).sort(function (a, b) { return a - b; });
+    var cols = [uMin];
+    /* 주차 2대 단위 경계 — us[1]|us[2], us[3]|us[4] … 사이 중간선(주차칸 중심이 아님) */
+    for (var i = 2; i < us.length; i += 2) {
+      var b = (us[i - 1] + us[i]) / 2;
+      if (b - cols[cols.length - 1] > 0.5 && uMax - b > 0.5) cols.push(b);
+    }
+    cols.push(uMax);
+    /* 간격이 6.0m를 넘는 구간은 주차칸 경계에 맞춰 보강 */
+    var out = [cols[0]];
+    for (var k = 1; k < cols.length; k++) {
+      var a = out[out.length - 1], c = cols[k], span = c - a;
+      if (span > COL_MAX_SPACING + COL_TOL) {
+        var n = Math.ceil(span / COL_MAX_SPACING);
+        for (var q = 1; q < n; q++) {
+          var ideal = a + span * q / n, best = ideal, bd = 1e9;
+          for (var j = 1; j < us.length; j++) {
+            var cb = (us[j - 1] + us[j]) / 2;
+            if (cb <= a + 0.5 || cb >= c - 0.5) continue;
+            var dd = Math.abs(cb - ideal);
+            if (dd < bd) { bd = dd; best = cb; }
+          }
+          out.push(best);
+        }
+      }
+      out.push(c);
+    }
+    return out;
+  }
   /* 로컬 (u,v) 프레임 — u = 건물 벽면 방향(도로와 직각에 가까운 쪽), v = 전면(대로변) 방향(+v 가 앞쪽) */
   function _partialFrame(foot, front) {
     var G = _geom();
@@ -445,21 +480,44 @@
       for (var i = 0; i < seen.length; i++) if (Math.hypot(seen[i][0] - p[0], seen[i][1] - p[1]) < 0.6) return;
       seen.push(p); colPts.push(p);
     }
-    var boundaryU = [];
-    rearLp.forEach(function (p) { if (Math.abs(p[1] - splitV) < 1e-6) boundaryU.push(p[0]); });
-    boundaryU.sort(function (a, b) { return a - b; });
-    if (boundaryU.length >= 2) {
-      var b0 = boundaryU[0], b1 = boundaryU[boundaryU.length - 1];
-      var nCol = Math.max(1, Math.round((b1 - b0) / 4.5));
-      for (var ci = 0; ci <= nCol; ci++) addCol(b0 + (b1 - b0) * ci / nCol, splitV);
+    /* [2026.12.31.13] .59 6번 — 앞쪽 경계선 ↔ 뒤쪽 이면도로 변 대칭 기둥 그리드(허용오차 COL_TOL 0.05m) */
+    var boundaryU = [], rearU = [];
+    rearLp.forEach(function (p) {
+      if (Math.abs(p[1] - splitV) <= COL_TOL) boundaryU.push(p[0]);
+    });
+    /* 뒤쪽 이면도로 변 = 뒷쪽(최소 v)에 놓인 꼭지 간 선 — 미세하게 기울어진 변도 꼭짓점(선 거리 ≤ COL_TOL 0.05m)으로 판정
+       (기존: |v-vMin| < 1e-6 으로 한 꼭짓점만 잡혀 기둥 1개가 누락되던 버그) */
+    var rearEdge = null;
+    for (var rei = 0; rei < rearLp.length; rei++) {
+      var rpa = rearLp[rei], rpb = rearLp[(rei + 1) % rearLp.length];
+      var rmV = (rpa[1] + rpb[1]) / 2;
+      if (!rearEdge || rmV < rearEdge.midV) rearEdge = { a: rpa, b: rpb, midV: rmV };
     }
-    rearLp.forEach(function (p) { if (Math.abs(p[1] - vMin) < 1e-6) addCol(p[0], vMin + 0.35); });
+    if (rearEdge) {
+      var eax = rearEdge.a[0], eay = rearEdge.a[1], ebx = rearEdge.b[0], eby = rearEdge.b[1];
+      var elen = Math.hypot(ebx - eax, eby - eay) || 1;
+      rearLp.forEach(function (p) {
+        var dist = Math.abs((ebx - eax) * (eay - p[1]) - (eax - p[0]) * (eby - eay)) / elen;
+        if (dist <= COL_TOL) rearU.push(p[0]);
+      });
+    }
+    boundaryU.sort(function (a, b) { return a - b; });
+    rearU.sort(function (a, b) { return a - b; });
+    var colGrid = { front: [], rear: [] };
+    if (boundaryU.length >= 2) {
+      colGrid.front = _columnGridUs(boundaryU[0], boundaryU[boundaryU.length - 1], stalls, fr);
+      colGrid.front.forEach(function (u) { addCol(u, splitV); });
+    }
+    if (rearU.length >= 2) {
+      colGrid.rear = _columnGridUs(rearU[0], rearU[rearU.length - 1], stalls, fr);
+      colGrid.rear.forEach(function (u) { addCol(u, vMin + 0.35); });
+    }
     var frontShopPoly = _toWorld(frontLp, fr), rearPilotisPoly = _toWorld(rearLp, fr);
     return {
       applies: true, required: required, stallCount: stalls.length, stalls: stalls,
       ang: fr.ang, u: fr.u, v: fr.v, bands: bandsOut,
       depthM: _round1(depth), widthM: _round1(W), footDepthM: _round1(D), frontDepthM: _round1(frontDepth), splitV: _round1(splitV),
-      frontShopPoly: frontShopPoly, rearPilotisPoly: rearPilotisPoly, columnPoints: colPts,
+      frontShopPoly: frontShopPoly, rearPilotisPoly: rearPilotisPoly, columnPoints: colPts, columnGrid: colGrid,
       frontShopAreaM2: _round1(frontArea), rearPilotisAreaM2: _round1(rearArea), footprintAreaM2: _round1(footArea),
       frontShopRatio: footArea > 0 ? _round2(frontArea / footArea) : 0,
       mainRoad: { name: (found.main.r && found.main.r.name) || "대로변", widthM: _round1(found.main.r && found.main.r.width) },
