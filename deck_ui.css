@@ -530,7 +530,12 @@ html[data-theme="dark"] .deck-floor-sec { background: linear-gradient(180deg, #1
 html[data-theme="dark"] .deck-3d.deck-fs, html[data-theme="dark"] .deck-floor-sec.deck-fs { background: #0f172a; }
 .deck-3d.deck-fs .deck-3d-stage { flex: 1 1 auto; height: auto; min-height: 0; }
 .deck-3d.deck-fs .deck-3d-foot { display: none; }
-.deck-floor-sec.deck-fs .deck-floor-grid { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); overflow: hidden; }
+/* [2026.12.31.15] .61 1번 — 전체 보기 왼쪽 층 목록(#deckFloorTableWrap)만 독립 세로 스크롤 · 오른쪽 3D 뷰어 고정 */
+.deck-floor-sec.deck-fs > .deck-acc-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.deck-floor-sec.deck-fs .deck-floor-grid { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; overflow: hidden; }
+.deck-floor-sec.deck-fs .deck-floor-table-wrap { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: hidden; }
+.deck-floor-sec.deck-fs .deck-floor-table-wrap > .deck-ctl-row { flex: 0 0 auto; }
+.deck-floor-sec.deck-fs #deckFloorTableWrap { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; padding-right: 2px; }
 .deck-floor-sec.deck-fs .deck-floor-cutwrap { display: flex; flex-direction: column; min-height: 0; }
 .deck-floor-sec.deck-fs .deck-floor-stage { height: calc(100dvh - 150px); min-height: 0; flex: 0 0 auto; }
 .deck-fs-close { border-color: #f59e0b !important; color: #92400e !important; background: rgba(245, 158, 11, .12) !important; }
@@ -1612,26 +1617,38 @@ html[data-theme="dark"] .deck-cc-sub { color: #94a3b8; }
 }
 .deck-cases-cards { display: none; }
 .deck-table .deck-nw { white-space: nowrap; }
-@media (max-width: 680px) {
-  .deck-cases-table-wrap { display: none; }
-  .deck-cases-cards { display: flex; flex-direction: column; gap: 8px; }
-  .deck-case-card { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 9px 11px; background: var(--surface, #fff); }
-  .deck-case-card.sel { border-color: rgba(37, 99, 235, .55); background: rgba(37, 99, 235, .06); }
-  .deck-cc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13.5px; margin-bottom: 6px; word-break: keep-all; }
-  .deck-cc-head .deck-cc-name { flex: 1 0 100%; font-weight: 800; font-size: 13px; color: var(--ink, #0f172a); word-break: keep-all; }
-  .deck-cc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 4px 0; font-size: 12.8px; border-top: 1px dashed var(--border, #e2e8f0); line-height: 1.45; }
-  .deck-cc-l { color: var(--ink-muted, #64748b); font-weight: 700; flex: 0 0 auto; white-space: nowrap; }
-  .deck-cc-v { text-align: right; font-weight: 800; min-width: 0; word-break: keep-all; }
-  .deck-cc-v .deck-cc-sub { display: block; font-weight: 700; }
-  html[data-theme="dark"] .deck-case-card { border-color: rgba(148, 163, 184, .3); background: #0f172a; }
-  html[data-theme="dark"] .deck-case-card.sel { background: rgba(37, 99, 235, .2); }
-  html[data-theme="dark"] .deck-cc-row { border-top-color: rgba(148, 163, 184, .22); }
-}
+/* [2026.12.31.15] .61 2번 — 카드 컴포넌트 스타일은 표↔카드 표시 토글(미디어·컨테이너 쿼리)과 분리해 단일 정의 */
+.deck-case-card { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 9px 11px; background: var(--surface, #fff); }
+.deck-case-card.sel { border-color: rgba(37, 99, 235, .55); background: rgba(37, 99, 235, .06); }
+.deck-cc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13.5px; margin-bottom: 6px; word-break: keep-all; }
+.deck-cc-head .deck-cc-name { flex: 1 0 100%; font-weight: 800; font-size: 13px; color: var(--ink, #0f172a); word-break: keep-all; }
+.deck-cc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 4px 0; font-size: 12.8px; border-top: 1px dashed var(--border, #e2e8f0); line-height: 1.45; }
+.deck-cc-l { color: var(--ink-muted, #64748b); font-weight: 700; flex: 0 0 auto; white-space: nowrap; }
+.deck-cc-v { text-align: right; font-weight: 800; min-width: 0; word-break: keep-all; }
+.deck-cc-v .deck-cc-sub { display: block; font-weight: 700; }
+html[data-theme="dark"] .deck-case-card { border-color: rgba(148, 163, 184, .3); background: #0f172a; }
+html[data-theme="dark"] .deck-case-card.sel { background: rgba(37, 99, 235, .2); }
+html[data-theme="dark"] .deck-cc-row { border-top-color: rgba(148, 163, 184, .22); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .deck-case-card { border-color: rgba(148, 163, 184, .3); background: #0f172a; }
   :root:not([data-theme="light"]) .deck-case-card.sel { background: rgba(37, 99, 235, .2); }
   :root:not([data-theme="light"]) .deck-cc-row { border-top-color: rgba(148, 163, 184, .22); }
 }
+/* [2026.12.31.15] .61 2번 — 표↔카드 전환: ① 뷰포트 ≤900px(갤럭시 폴드 펼침·모바일·좁은 창) ② 패널 실폭 ≤900px(컨테이너 쿼리 · 좁은 PC 창) */
+@media (max-width: 900px) {
+  .deck-cases-table-wrap { display: none; }
+  .deck-cases-cards { display: flex; flex-direction: column; gap: 8px; }
+}
+@supports (container-type: inline-size) {
+  .deck-panel.deck-cases-panel { container-type: inline-size; container-name: deckcases; }
+  @container deckcases (max-width: 900px) {
+    .deck-cases-table-wrap { display: none; }
+    .deck-cases-cards { display: flex; flex-direction: column; gap: 8px; }
+  }
+}
+/* [2026.12.31.15] .61 2번 — 넓은 표에서 배지(`적자 · 손실 최소 안`)·규모 텍스트가 낱글자로 쪼개지지 않게 */
+#deckCasesTable .deck-badge { white-space: nowrap; word-break: keep-all; }
+#deckCasesTable th { white-space: nowrap; word-break: keep-all; }
 
 /* ══ [2026.12.31.14] .60 1·2·3·4번 — 리모델링 층별개요 참고 라벨 · 실무 권장 상한 경고 배지 ══ */
 .deck-fs-badge-ref { background: rgba(15, 118, 110, .10); color: #0f766e; border-color: rgba(15, 118, 110, .35); }

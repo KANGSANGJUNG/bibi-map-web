@@ -5233,7 +5233,7 @@
       return '<tr class="' + (it.sel ? "sel" : "") + (it.deficit ? " deficit" : "") + '"><td><b>' + esc(it.tag) + '</b> <span class="deck-badge ' + it.badgeCls + '">' + esc(it.status) + '</span>' +
         (it.sel ? ' <span class="deck-badge blue">✓ 선택</span>' : '') + it.extraBadges +
         '<br>' + esc(it.name) + '</td>' +
-        '<td>' + esc(it.scaleTxt) + '</td>' +
+        '<td><span class="deck-nw">' + esc(it.scaleTxt) + '</span></td>' +
         '<td class="r"><span class="deck-nw">' + esc(it.totalTxt) + '</span></td>' +
         '<td class="r"><span class="deck-nw">' + esc(it.saleTxt) + '</span><br><span class="deck-cc-sub">' + esc(it.saleLbl) + '</span></td>' +
         '<td class="r">' + (it.profitTxt !== "-" ? '<span class="deck-nw"><b class="' + it.profitCls + '">' + esc(it.profitTxt) + '</b></span><br><span class="deck-cc-sub">' + esc(it.profitLabel) + '</span>' : '-') + '</td>' +
@@ -5252,7 +5252,8 @@
         '</div>';
     }).join("");
     var banner = comp.allDeficit ? '<div class="deck-note warn" id="deckCasesDeficitBanner">⚠ ' + esc(comp.banner) + '</div>' : "";
-    return '<div class="deck-panel"><h4>📐 추천안 · 대안 비교</h4>' + banner +
+    /* [2026.12.31.15] .61 2번 — 컨테이너 쿼리(.deck-cases-panel ≤900px)로 카드 전환하는 비교 패널 */
+    return '<div class="deck-panel deck-cases-panel" id="deckCases"><h4>📐 추천안 · 대안 비교</h4>' + banner +
       '<div class="deck-table-scroll deck-cases-table-wrap"><table class="deck-table" id="deckCasesTable"><thead><tr><th>안</th><th>규모</th><th class="r">총사업비</th><th class="r">매각가 / 분양가</th><th class="r">예상 수익</th><th class="r">운영 / 분양 지표</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<div class="deck-cases-cards" id="deckCasesCards">' + cards + '</div></div>';
   }
@@ -9859,7 +9860,7 @@
         if (chipMode) chipMode.textContent = F.mode === "plan" ? "평면(위에서 보기)" : "3D 컷어웨이";
       }
       var tw = document.getElementById("deckFloorTableWrap");
-      if (tw) tw.innerHTML = floorTableHtml(F.snap, F.floorK);
+      if (tw) { var keepTopK = tw.scrollTop; tw.innerHTML = floorTableHtml(F.snap, F.floorK); if (keepTopK > 0) tw.scrollTop = keepTopK; }
       syncFloorCtl(F.snap);
       if (F.setFloor) F.setFloor(F.floorK);
       if (S.viewer && typeof S.viewer.setFloorSel === "function") S.viewer.setFloorSel(F.floorK);
@@ -9873,7 +9874,7 @@
       S.floorSel = F.floorK;
       S.floorAll = (F.floorK == null);
       var tw = document.getElementById("deckFloorTableWrap");
-      if (tw) tw.innerHTML = floorTableHtml(snap2, F.floorK);
+      if (tw) { var keepTopU = tw.scrollTop; tw.innerHTML = floorTableHtml(snap2, F.floorK); if (keepTopU > 0) tw.scrollTop = keepTopU; }
       /* [2026.12.31.8] .54 1번 — 한 줄 통합 스트립(층수 · 주차 · 지하1층)을 통째로 다시 그린다 */
       var ctlRow = document.querySelector("#deckFloorSec .deck-ctl-row");
       if (ctlRow) ctlRow.innerHTML = floorCtlHtml(snap2);
