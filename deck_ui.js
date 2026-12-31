@@ -32,6 +32,39 @@
   function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
   function clamp(n, a, b) { return Math.max(a, Math.min(b, Number(n) || 0)); }
   function comma(n) { return String(Math.round(Math.abs(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+
+  /* ══ [2026.12.31.10] .56 — 신축·리모델링 기본 대출 정책 = 공통 모듈 LoanDefaults 단일 출처 ══
+     · 상수(DEFAULT_LTV_PCT 70 · LAND_SPREAD_PP 1.0 · CONST_SPREAD_PP 1.5)와 대상자별 기본값은
+       modules/loan_defaults.js 에만 있다. index.html 이 deck_ui.js 보다 먼저 로드한다.
+     · 모듈 없이 단독 로드되는 단위 테스트 하네스용 최소 폴백만 여기 둔다(같은 상수). */
+  var LOAN_DEFAULTS_SHIM = null;
+  function loanDefaults() {
+    if (global.LoanDefaults && typeof global.LoanDefaults.policyFor === "function") return global.LoanDefaults;
+    if (LOAN_DEFAULTS_SHIM) return LOAN_DEFAULTS_SHIM;
+    var LTV = 70, LAND_PP = 1.0, CONST_PP = 1.5, FALLBACK = 4.9;
+    var r2 = function (n) { var v = Number(n); return isFinite(v) ? Math.round((v + 1e-9) * 100) / 100 : 0; };
+    var eff = function (b) { var v = Number(b); return (isFinite(v) && v > 0) ? r2(v) : FALLBACK; };
+    var pol = function (t, b) {
+      var own = String(t || "") === "owner", base = eff(b), live = isFinite(Number(b)) && Number(b) > 0;
+      return { target: own ? "owner" : "buyer", baseRate: base, liveBase: live, ltvPct: LTV, landSpreadPp: LAND_PP, constSpreadPp: CONST_PP,
+        rebuild: { landLoanLtv: own ? 0 : LTV, landLoanRate: r2(base + LAND_PP), bldLoanRatio: LTV, bldLoanRate: r2(base + CONST_PP) },
+        remodel: { loanRatio: LTV, loanRate: r2(base + CONST_PP) } };
+    };
+    var apply = function (ins, keys, vals, b, opts) {
+      ins = ins || {}; var tc = (opts && opts.force) ? {} : ((ins._touched && typeof ins._touched === "object") ? ins._touched : {});
+      for (var i = 0; i < keys.length; i++) if (!tc[keys[i]]) ins[keys[i]] = vals[keys[i]];
+      ins._loanBase = eff(b); ins._loanLiveBase = isFinite(Number(b)) && Number(b) > 0; return ins;
+    };
+    LOAN_DEFAULTS_SHIM = {
+      DEFAULT_LTV_PCT: LTV, LAND_SPREAD_PP: LAND_PP, CONST_SPREAD_PP: CONST_PP, FALLBACK_BASE_RATE: FALLBACK,
+      round2: r2, policyFor: pol,
+      applyRebuild: function (ins, t, b, o) { return apply(ins, ["landLoanLtv", "landLoanRate", "bldLoanRatio", "bldLoanRate"], pol(t, b).rebuild, b, o); },
+      applyRemodel: function (ins, t, b, o) { return apply(ins, ["loanRatio", "loanRate"], pol(t, b).remodel, b, o); },
+      syncRebuild: function (ins, t, b) { if (!ins || ins._loanBase == null) return false; var p = pol(t, b); if (Number(ins._loanBase) === p.baseRate) { ins._loanLiveBase = p.liveBase; return false; } this.applyRebuild(ins, t, b); return true; },
+      syncRemodel: function (ins, t, b) { if (!ins || ins._loanBase == null) return false; var p = pol(t, b); if (Number(ins._loanBase) === p.baseRate) { ins._loanLiveBase = p.liveBase; return false; } this.applyRemodel(ins, t, b); return true; },
+    };
+    return LOAN_DEFAULTS_SHIM;
+  }
   /* 만원 단위 금액 → "1억 2,345만" */
   function fmtMan(v) {
     var n = Number(v) || 0;
@@ -749,7 +782,8 @@
     var isResidential = /주거지역/.test(zone) && !/준주거/.test(zone);
     var isCommercial = /상업|준주거|업무/.test(zone) || !zone;
     var landMan = Number(D.landEstMan || 0) || Math.round(Number(D.estTotalMan || 0) * 0.8);
-    var rate = Number(D.baseRate || 0) || 4.9;
+    /* [2026.12.31.10] .56 — 대안 카드의 대출 개요도 공통 LoanDefaults 정책(기본 70% · base+1.0/+1.5%p) 단일 출처 */
+    var lpol = loanDefaults().policyFor("buyer", D.baseRate);
     var demoUnit = demolitionUnitFor(D.bld);
     var demoMan = D.bld && D.bld.exists ? Math.round(D.bld.totArea * demoUnit) : 0;
 
@@ -771,9 +805,9 @@
       var design = Math.round(cc * 0.055);
       var contingency = Math.round(cc * 0.03);
       var months = floors <= 3 ? 10 : (floors <= 5 ? 14 : (floors <= 7 ? 18 : 24));
-      var landLoan = Math.round(landMan * 0.5);
-      var bldLoan = Math.round(cc * 0.8);
-      var interest = Math.round(landLoan * (rate + 1.0) / 100 * months / 12 + bldLoan * (rate + 1.5) / 100 * months / 12 * 0.5);
+      var landLoan = Math.round(landMan * lpol.rebuild.landLoanLtv / 100);
+      var bldLoan = Math.round(cc * lpol.rebuild.bldLoanRatio / 100);
+      var interest = Math.round(landLoan * lpol.rebuild.landLoanRate / 100 * months / 12 + bldLoan * lpol.rebuild.bldLoanRate / 100 * months / 12 * 0.5);
       var total = landMan + cc + demoMan + design + contingency + interest;
       var monthly = rentUnit > 0 ? Math.round(rentUnit * gfaPy * (rentFactor || 1)) : 0;
       var deposit = depUnit > 0 ? Math.round(depUnit * gfaPy * (rentFactor || 1)) : 0;
@@ -849,8 +883,13 @@
   function rebuildDefaults(D, cases, opts) {
     cases = cases || recommendCases(D);
     var c = cases[0];
-    var rate = Number(D.baseRate || 0) || 4.9;
     var target = (opts && opts.target) || "buyer";
+    /* [2026.12.31.10] .56 — 대상자별 기본 대출 정책(공통 LoanDefaults 단일 출처):
+       주인 = 토지대출 OFF(0%) + 건축대출 70%, 매수인 = 토지 70% + 건축 70%,
+       금리 = 금감원 주담대 평균(baseRate) + 토지·매입 1.0%p / 건축·공사비 1.5%p */
+    var LD = loanDefaults();
+    var pol = LD.policyFor(target, D.baseRate);
+    var landEst0 = Number(D.landEstMan || 0) || Math.round(Number(D.estTotalMan || 0) * 0.8);
     return {
       caseKey: c.key, floors: c.floors, floorHeightM: c.floorHeightM,
       /* [2026.12.30.7] .42 — 2번: 토지비 토글 제거 — 주인은 항상 제외(false), 매수인은 항상 포함(true) */
@@ -864,10 +903,12 @@
       parkingMode: "auto", underParkingUnitMan: PARKING_UNIT_COST.underground, mechParkingUnitMan: PARKING_UNIT_COST.mechanical,
       demolitionMan: c.demolitionMan, constructionMan: c.constructionMan,
       designPct: 5.5, contingencyPct: 3.0, months: c.periodMonths,
-      landLoanLtv: 50, landLoanRate: round2(rate + 1.0), landLoanMan: c.landLoanMan,
-      bldLoanRatio: 80, bldLoanRate: round2(rate + 1.5), bldLoanMan: c.bldLoanMan,
+      landLoanLtv: pol.rebuild.landLoanLtv, landLoanRate: pol.rebuild.landLoanRate,
+      landLoanMan: Math.round(Math.max(0, landEst0) * pol.rebuild.landLoanLtv / 100),
+      bldLoanRatio: pol.rebuild.bldLoanRatio, bldLoanRate: pol.rebuild.bldLoanRate,
+      bldLoanMan: Math.round(Math.max(0, Number(c.constructionMan) || 0) * pol.rebuild.bldLoanRatio / 100),
       saleValueMan: c.saleValueMan, monthlyRentMan: c.monthlyRentMan, depositMan: c.depositMan,
-      setbackOn: true, _touched: {},
+      setbackOn: true, _touched: {}, _loanBase: pol.baseRate, _loanLiveBase: pol.liveBase,
     };
   }
   function calcRebuild(inputs, D, cases) {
@@ -905,19 +946,21 @@
     var askMan = 0;
     var landAskApplied = false;
     /* [2026.12.30.6] .41 — 대출은 금액 직접 입력 대신 비율(%) 기준 자동 산정:
-       · 토지대출 = 반영 토지가(토지 추정시세 또는 주인 호가) × 대출비율 landLoanLtv% (기본 50%)
-       · 건축대출 = 신축비 × 대출비율 bldLoanRatio% (기본 80%)
+       · 토지대출 = 반영 토지가(토지 추정시세 또는 주인 호가) × 대출비율 landLoanLtv%
+       · 건축대출 = 신축비 × 대출비율 bldLoanRatio%
+       [2026.12.31.10] .56 — 기본값(대출비율 70% · 대상자별 토지대출 ON/OFF · 금리 가산)은 공통 LoanDefaults 단일 출처
        토지가·호가·신축비·층수·대안이 바뀌면 매번 다시 계산된다 */
-    var landLoanLtv = clamp(num(inputs.landLoanLtv, 50), 0, 100);
-    var bldLoanRatio = clamp(num(inputs.bldLoanRatio, 80), 0, 100);
+    var _lpol = loanDefaults().policyFor(inputs._target || "buyer", D.baseRate);
+    var landLoanLtv = clamp(num(inputs.landLoanLtv, _lpol.rebuild.landLoanLtv), 0, 100);
+    var bldLoanRatio = clamp(num(inputs.bldLoanRatio, _lpol.rebuild.bldLoanRatio), 0, 100);
     /* [2026.12.30.9] .44 — 1번: 주인(토지비 제외)도 보유 토지를 담보로 토지대출(기본 LTV 50%)을 일으킨다.
        토지 취득비(landCostIn)는 주인이면 총사업비에서 그대로 제외하되, 보유 토지 담보대출은 건축자금 조달
        (대출 합계·건설기간 이자·자기자본)에 매수인과 똑같이 연결한다. 조달 필요액(총사업비 − 건축대출)을
        넘으면 필요액까지만 적용해 자기자본이 음수가 되거나 대출이 사업비를 초과하지 않게 한다. */
     var landLoanMax = Math.round(Math.max(0, landEst) * landLoanLtv / 100);
     var bldLoan = Math.round(Math.max(0, construction) * bldLoanRatio / 100);
-    var landRate = Math.max(0, num(inputs.landLoanRate, 5.9));
-    var bldRate = Math.max(0, num(inputs.bldLoanRate, 6.4));
+    var landRate = Math.max(0, num(inputs.landLoanRate, _lpol.rebuild.landLoanRate));
+    var bldRate = Math.max(0, num(inputs.bldLoanRate, _lpol.rebuild.bldLoanRate));
     var parkingCost = pp.costMan;
     var landCostIn = includeLand ? landEst : 0;
     /* [2026.12.30.7] .42 — 10번: 지하1층 상가·근생 공사비(굴착·방수 지상 대비 1.25배) + 200㎡ 이상 직통계단 2개소 의무 비용 */
@@ -1180,11 +1223,12 @@
     out.shortBasis = "「건축법」 한도(잔여 용적률·높이·일조권) — 최대 " + mx + "개층";
     return out;
   }
-  function remodelDefaults(D) {
+  function remodelDefaults(D, opts) {
     var areaPyeong = D.bld && D.bld.exists && D.bld.totArea > 0 ? round1(D.bld.totArea / PY) : round1(Math.max(1, D.landAreaM2 * 0.5 / PY));
     var rentUnit = D.rentYield && D.rentYield.available ? D.rentYield.unitRentManPy : 0;
     var rentBefore = rentUnit > 0 ? Math.round(rentUnit * areaPyeong) : (D.rentMarket && D.rentMarket.available ? D.rentMarket.monthlyRentMan : 0);
-    var rate = Number(D.baseRate || 0) || 4.9;
+    /* [2026.12.31.10] .56 — 리모델링도 신축과 같은 공통 LoanDefaults 정책: 공사비 대출 기본 70% · 금리 주담대 평균 + 1.5%p */
+    var pol = loanDefaults().policyFor((opts && opts.target) || "buyer", D.baseRate);
     var costPerPy = D.propKind === "상가" || D.propKind === "상업·업무" ? 75 : 85;
     var repair = Math.round(areaPyeong * costPerPy);
     var extUnit = (D.costMidMan > 0 && D.gfaPyeong > 0) ? Math.round(D.costMidMan / D.gfaPyeong) : Math.round(((Number(D.costUnitPyLow || 0) + Number(D.costUnitPyHigh || 0)) / 2) || 650);
@@ -1192,9 +1236,9 @@
       areaPyeong: areaPyeong, costPerPyeong: costPerPy, repairMan: repair,
       addFloors: 0, addCostPerPyeong: extUnit, structureDrawing: false,
       valueUpliftPct: 12, rentBeforeMan: rentBefore, rentUpliftPct: 15,
-      months: 4, loanRatio: 40, loanRate: round2(rate + 1.0),
+      months: 4, loanRatio: pol.remodel.loanRatio, loanRate: pol.remodel.loanRate,
       floorUses: null, floorFacilities: null,
-      setbackOn: true,
+      setbackOn: true, _touched: {}, _loanBase: pol.baseRate, _loanLiveBase: pol.liveBase,
     };
   }
   function calcRemodel(inputs, D) {
@@ -1225,10 +1269,12 @@
     var addUnit = Math.max(0, num(inputs.addCostPerPyeong, 650));
     var extension = Math.round(addAreaPy * addUnit);
     var months = clamp(num(inputs.months, 4), 1, 36);
-    /* [2026.12.30.7] .42 — 13번: 리모델링 대출은 대출비율(%) × (수리비+증축비)로 자동 계산 */
-    var loanRatio = clamp(num(inputs.loanRatio, 40), 0, 100);
+    /* [2026.12.30.7] .42 — 13번: 리모델링 대출은 대출비율(%) × (수리비+증축비)로 자동 계산
+       [2026.12.31.10] .56 — 기본 대출비율 70% · 금리 주담대 평균 + 1.5%p (공통 LoanDefaults 단일 출처) */
+    var _rpol = loanDefaults().policyFor(inputs._target || "buyer", D.baseRate);
+    var loanRatio = clamp(num(inputs.loanRatio, _rpol.remodel.loanRatio), 0, 100);
     var loan = Math.round((repair + extension) * loanRatio / 100);
-    var rate = Math.max(0, num(inputs.loanRate, 5.9));
+    var rate = Math.max(0, num(inputs.loanRate, _rpol.remodel.loanRate));
     var interest = Math.round(loan * rate / 100 * months / 12);
     var rentBefore = Math.max(0, num(inputs.rentBeforeMan, 0));
     var rentUpliftPct = num(inputs.rentUpliftPct, 0);
@@ -2936,6 +2982,23 @@
     return { headline: headline, lines: lines.slice(0, 4), tone: tone };
   }
 
+  /* [2026.12.31.10] .56 — 대상자(주인↔매수인) 전환 시 기본 대출 정책 재세팅(공통 LoanDefaults).
+     사용자가 직접 고친 필드(_touched)는 그대로 둔다. 대안별로 기억해 둔 입력(caseInputs)도 함께 갱신 */
+  function applyTargetLoanDefaults(inputsMap, caseInputs, target, D) {
+    var LD = loanDefaults();
+    var base = (D && D.baseRate) || 0;
+    inputsMap = inputsMap || {};
+    if (inputsMap.rebuild) LD.applyRebuild(inputsMap.rebuild, target, base);
+    if (inputsMap.remodel) LD.applyRemodel(inputsMap.remodel, target, base);
+    if (caseInputs && typeof caseInputs === "object") {
+      Object.keys(caseInputs).forEach(function (k) {
+        var ci = caseInputs[k];
+        if (ci && ci !== inputsMap.rebuild) LD.applyRebuild(ci, target, base);
+      });
+    }
+    return inputsMap;
+  }
+
   var DeckCalc = {
     PY: PY, FLOOR_H: FLOOR_H, PARAPET_H: PARAPET_H, FLOOR_PROFILES: FLOOR_PROFILES,
     floorProfileFor: floorProfileFor, firstFloorHFor: firstFloorHFor, buildingHeight: buildingHeight,
@@ -2974,6 +3037,7 @@
     normalizeData: normalizeData, recommendCases: recommendCases, demolitionUnitFor: demolitionUnitFor,
     rebuildDefaults: rebuildDefaults, calcRebuild: calcRebuild,
     remodelDefaults: remodelDefaults, calcRemodel: calcRemodel,
+    applyTargetLoanDefaults: applyTargetLoanDefaults,
     isCommonHousingKind: isCommonHousingKind, remodelExistingFloors: remodelExistingFloors, remodelFloorUse: remodelFloorUse, remodelFloorUseFor: remodelFloorUseFor,
     remodelLegalLimit: remodelLegalLimit, remodelFloorProgram: remodelFloorProgram,
     buyholdDefaults: buyholdDefaults, calcBuyhold: calcBuyhold,
@@ -3176,7 +3240,7 @@
       var keys0 = (S.cases || []).map(function (c) { return c.key; });
       S.selectedCases = (Array.isArray(S.selectedCases) ? S.selectedCases : []).filter(function (k) { return keys0.indexOf(k) >= 0; });
       if (!S.selectedCases.length) S.selectedCases = keys0.slice();
-    } else if (purpose === "remodel") S.inputs.remodel = DeckCalc.remodelDefaults(D);
+    } else if (purpose === "remodel") S.inputs.remodel = DeckCalc.remodelDefaults(D, { target: S.target });
     else if (purpose === "buyhold") S.inputs.buyhold = DeckCalc.buyholdDefaults(D);
     else if (purpose === "flip") S.inputs.flip = DeckCalc.flipDefaults(D);
     else if (purpose === "live") S.inputs.live = DeckCalc.liveDefaults(D);
@@ -3345,10 +3409,29 @@
     return !!lp;
   }
 
+  /* [2026.12.31.10] .56 — 금감원 주담대 평균 금리(baseRate)가 바뀌면 기본 대출 정책으로 채운 입력의
+     손대지 않은 금리·비율만 다시 채운다. 사용자가 직접 고친 값(_touched)은 유지. 바뀐 목적이 있으면 true */
+  function syncLoanPolicyWithRates() {
+    if (!S.D) return false;
+    var LD = loanDefaults();
+    var base = S.D.baseRate;
+    var changed = false;
+    if (S.inputs.rebuild && LD.syncRebuild(S.inputs.rebuild, S.target, base)) changed = true;
+    if (S.inputs.remodel && LD.syncRemodel(S.inputs.remodel, S.target, base)) changed = true;
+    if (S.caseInputs && typeof S.caseInputs === "object") {
+      Object.keys(S.caseInputs).forEach(function (k) {
+        var ci = S.caseInputs[k];
+        if (ci && ci !== S.inputs.rebuild && LD.syncRebuild(ci, S.target, base)) changed = true;
+      });
+    }
+    return changed;
+  }
   function refreshData() {
     if (!S.open) return;
     try { var rv = (typeof H.getRegistry === "function" ? H.getRegistry(S.p) : null); S.regSummary = rv ? (rv.summary || rv) : null; S.regOwners = ownersOfSummary(S.regSummary); } catch (e) {}
     S.D = buildD();
+    /* [2026.12.31.10] .56 — 금감원 주담대 평균 금리가 늦게 도착하거나 실패로 바뀌면 손대지 않은 대출 금리·비율을 새 기준금리로 다시 채운다 */
+    try { syncLoanPolicyWithRates(); } catch (eLR) {}
     /* [2026.12.30.2] 37번 — 유형 판별이 뒤늦게 확정되면 가능한 목적 전체 자동 체크(사용자가 손대지 않은 경우만) */
     if (S.D && !S._purposesTouched && S.step === 1) {
       var ftR = feasibilityTypeOf(S.D);
@@ -3994,16 +4077,46 @@
     });
   }
   function loanLandBaseText(r) {
-    /* [2026.12.30.9] .44 — 1번: 주인·매수인 모두 보유/매입 토지를 담보로 토지대출(기본 LTV 50%)을 일으킨다 */
+    /* [2026.12.30.9] .44 — 1번: 주인·매수인 모두 보유/매입 토지를 담보로 토지대출을 일으킨다
+       [2026.12.31.10] .56 — 대출비율 0%면 '미사용'으로 표시(주인 기본 정책 = 토지대출 OFF) */
+    if (!(Number(r.landLoanLtv) > 0)) return r.includeLand ? "토지대출 미사용 (대출비율 0%)" : "주인 기본 — 토지대출 미사용 (대출비율 0%)";
     var base = (r.landAskApplied ? "주인 호가 " : "토지 추정시세 ") + fmtMan(r.landEstMan) + "원 × " + r.landLoanLtv + "%";
     if (r.includeLand) return base;
     return base + " · 보유 토지 담보대출" + (r.landLoanCapped ? " (조달 필요액 " + fmtMan(r.landLoanMan) + "원까지 적용)" : "");
   }
   function loanBldBaseText(r) { return "신축비 " + fmtMan(r.constructionMan) + "원 × " + r.bldLoanRatio + "%"; }
+  function loanBadgeText(r) {
+    return (Number(r.landLoanLtv) > 0 ? "토지대출 " + r.landLoanLtv + "%" : "토지대출 0% (미사용)") + " · 건축대출 " + r.bldLoanRatio + "%";
+  }
   function loanInterestBaseText(r, ins) {
-    var lr = Math.max(0, num(ins && ins.landLoanRate, 5.9));
-    var br = Math.max(0, num(ins && ins.bldLoanRate, 6.4));
+    /* [2026.12.31.10] .56 — 금리 폴백도 공통 LoanDefaults 단일 출처 */
+    var lpol = loanDefaults().policyFor((ins && ins._target) || S.target || "buyer", (S.D && S.D.baseRate) || 0);
+    var lr = Math.max(0, num(ins && ins.landLoanRate, lpol.rebuild.landLoanRate));
+    var br = Math.max(0, num(ins && ins.bldLoanRate, lpol.rebuild.bldLoanRate));
     return "토지 " + fmtMan(r.landLoanEffMan) + "원 × " + lr + "% + 건축 " + fmtMan(r.bldLoanMan) + "원 × " + br + "%(기성고 50%) · " + r.months + "개월";
+  }
+  function spreadPpText(v) { var n = Number(v); return (isFinite(n) ? n : 0).toFixed(1); }
+  /* [2026.12.31.10] .56 — 신축·리모델링 대출 섹션 ? 툴팁(고정 핀) : 기준 금리 출처·실패, 실무 가산금리, 대출 비율 70%, 리모델링 안내 */
+  function loanPolicyTipHtml() {
+    var D = S.D || {};
+    var LD = loanDefaults();
+    var pol = LD.policyFor(S.target, D.baseRate);
+    var isRm = (S.purpose === "remodel");
+    var tgt = targetName(pol.target);
+    var lines = [];
+    var baseLine = pol.liveBase
+      ? "금감원 주택담보대출 평균 금리 <b>" + rateF2(pol.baseRate) + "%</b> (금융감독원 금융상품통합비교공시 · 금융상품한눈에)"
+      : "기본 참고 금리 <b>" + rateF2(pol.baseRate) + "%</b> — 금감원 주담대 금리를 불러오지 못해 기본값을 적용했습니다";
+    lines.push("<b>기준 금리</b>: " + baseLine);
+    lines.push("<b>실무 가산금리</b>: 토지·매입 <b>+" + spreadPpText(LD.LAND_SPREAD_PP) + "%p</b> · 건축·공사비 <b>+" + spreadPpText(LD.CONST_SPREAD_PP) + "%p</b> — 1금융권 대지·기성고 대출 실무 수준이며 직접 수정할 수 있습니다");
+    lines.push("<b>대출 비율</b>: 기본 <b>" + LD.DEFAULT_LTV_PCT + "%</b> — " + (isRm ? "리모델링 수리비·증축비 공사비 대출" : "주인은 공사비만 / 매수인은 토지·매입 + 공사비") + ". 실제 1금융권 대지 LTV는 <b>40~60%</b>로 보수적일 수 있습니다");
+    var curTxt;
+    if (isRm) curTxt = "리모델링 대출 <b>" + pol.remodel.loanRatio + "%</b> · 연 <b>" + rateF2(pol.remodel.loanRate) + "%</b>";
+    else if (pol.target === "owner") curTxt = "토지대출 <b>0% (미사용)</b> · 건축대출 <b>" + pol.rebuild.bldLoanRatio + "%</b> · 연 <b>" + rateF2(pol.rebuild.bldLoanRate) + "%</b>";
+    else curTxt = "토지대출 <b>" + pol.rebuild.landLoanLtv + "%</b> · 연 <b>" + rateF2(pol.rebuild.landLoanRate) + "%</b> · 건축대출 <b>" + pol.rebuild.bldLoanRatio + "%</b> · 연 <b>" + rateF2(pol.rebuild.bldLoanRate) + "%</b>";
+    lines.push("<b>현재 기본값(" + (isRm ? "리모델링" : tgt) + ")</b>: " + curTxt + " — 화면에서 바꾸면 그 값이 우선합니다");
+    lines.push("<span class=\"deck-tip-fine\">리모델링: 기존 건물 담보 추가대출(감정가 − 기존 대출)로 조달하면 건축대출보다 금리가 낮을 수 있어요.</span>");
+    return lines.join("<br>");
   }
   function loanPanelHtml(inputs) {
     var D = S.D || {};
@@ -4012,10 +4125,10 @@
     var landRate = ins.landLoanRate != null ? ins.landLoanRate : "";
     var bldRate = ins.bldLoanRate != null ? ins.bldLoanRate : "";
     var monthsV = ins.months != null ? ins.months : r.months;
-    /* [2026.12.30.9] .44 — 1번: 주인(토지비 제외)일 때도 토지대출 줄을 숨기지 않는다(기본 50% 동일) */
+    /* [2026.12.30.9] .44 — 1번: 주인(토지비 제외)일 때도 토지대출 줄을 숨기지 않는다 */
     var landHidden = false;
     return '<div class="deck-loan-list" id="deckLoanList">' +
-      '<span class="deck-badge blue" id="deckLoanBadge" style="align-self:flex-start;">' + (landHidden ? "건축대출 " + r.bldLoanRatio + "%" : "토지대출 " + r.landLoanLtv + "% · 건축대출 " + r.bldLoanRatio + "%") + '</span>' +
+      '<span class="deck-badge blue" id="deckLoanBadge" style="align-self:flex-start;">' + loanBadgeText(r) + '</span>' +
       '<div class="deck-loan-row" id="deckLoanLandRow"' + (landHidden ? ' hidden' : '') + '>' +
         '<div class="deck-loan-label">토지대출 ' + tipBtnHtml("loanLand", "토지대출 설명") + '</div>' +
         '<label class="deck-loan-cell"><span>금리 <small>(%)</small></span><input type="number" inputmode="decimal" step="0.01" min="0" data-deck-field="landLoanRate" data-pk="rebuild" data-fkind="num" id="deckLandLoanRate" value="' + esc(String(landRate)) + '"></label>' +
@@ -4087,7 +4200,7 @@
     /* [2026.12.30.9] .44 — 1번: 주인(토지비 제외)도 보유 토지 담보대출 줄을 항상 표시한다 */
     if (landRow) landRow.hidden = false;
     var badge = document.getElementById("deckLoanBadge");
-    if (badge) badge.textContent = "토지대출 " + r.landLoanLtv + "% · 건축대출 " + r.bldLoanRatio + "%";
+    if (badge) badge.textContent = loanBadgeText(r);
     var la = document.getElementById("deckLandLoanAmt"); if (la) la.textContent = fmtMan(r.landLoanMan) + "원";
     var lb = document.getElementById("deckLandLoanBase"); if (lb) lb.textContent = loanLandBaseText(r);
     var ba = document.getElementById("deckBldLoanAmt"); if (ba) ba.textContent = fmtMan(r.bldLoanMan) + "원";
@@ -4261,7 +4374,7 @@
     var landTxt = r.includeLand
       ? ((r.landAskApplied ? "주인 호가 " : "토지 추정시세 ") + fmtMan(r.landEstMan) + "원 × " + landPct + "%")
       : ("주인(토지 취득비 제외) · 보유 토지 추정시세 " + fmtMan(r.landEstMan) + "원 × " + landPct + "%" + (r.landLoanCapped ? " → 조달 필요액 " + fmtMan(r.landLoanMan) + "원까지 적용" : ""));
-    rows.push({ label: "대출 (비율 자동)", value: "토지 " + fmtMan(r.landLoanEffMan) + "원 + 건축 " + fmtMan(r.bldLoanMan) + "원 · 이자 " + fmtMan(r.interestMan) + "원", basis: landTxt + " · 건축 신축비 " + fmtMan(r.constructionMan) + "원 × " + bldPct + "% · 금리 연 " + (ins.landLoanRate != null ? ins.landLoanRate : 5.9) + "% / " + (ins.bldLoanRate != null ? ins.bldLoanRate : 6.4) + "% × " + r.months + "개월(건축대출 기성고 평균 50%)" });
+    rows.push({ label: "대출 (비율 자동)", value: "토지 " + fmtMan(r.landLoanEffMan) + "원 + 건축 " + fmtMan(r.bldLoanMan) + "원 · 이자 " + fmtMan(r.interestMan) + "원", basis: landTxt + " · 건축 신축비 " + fmtMan(r.constructionMan) + "원 × " + bldPct + "% · 금리 연 " + (ins.landLoanRate != null ? ins.landLoanRate : loanDefaults().policyFor(ins._target || "buyer", D.baseRate).rebuild.landLoanRate) + "% / " + (ins.bldLoanRate != null ? ins.bldLoanRate : loanDefaults().policyFor(ins._target || "buyer", D.baseRate).rebuild.bldLoanRate) + "% × " + r.months + "개월(건축대출 기성고 평균 50%)" });
     var pk = r.parking.parking;
     rows.push({ label: "주차 대수", value: "법정 " + pk.count + "대", basis: "주차장법 시행령 [별표 1](시행 2026. 8. 28.) — " + pk.label + " " + pk.basis + (pk.approx ? " · 주거 유형은 전용률 70% 기준 참고치" : "") + ". " + pk.local_note });
     var feas = r.parking.resolved.feas || {};
@@ -4812,7 +4925,10 @@
       if (key === "rmLegal") return { title: "법적 증축 한도", html: "📜 최대 <b>" + (lgR.maxAdd || 0) + "개층</b> (" + (lgR.common ? "공동주택 · 「주택법 시행령」 제13조" : "일반건물 · 「건축법」 잔여 용적률·높이·일조권") + ")<br>" +
         (lgR.basis || []).map(function (t) { return "· " + esc(t); }).join("<br>") + "<br>· 구조안전진단 통과 및 관할 구청 건축심의·허가가 필요합니다." };
       if (key === "rmCost") return { title: "투자비 자동 산정", html: "· 기존 수리비 = 연면적 <b>" + rmR.areaPyeong + "평</b> × 수선 단가 <b>" + rmR.costPerPyeong + "만원/평</b><br>· 증축비 = 층당 " + rmR.floorAreaPyeong + "평 × " + rmR.addFloors + "개층 × <b>" + comma(rmR.addCostPerPyeong) + "만원/평</b>(신축 참고 단가)<br>· 가치 상승률 <b>" + rmR.valueUpliftPct + "%</b> · 월세 인상률 <b>" + rmR.rentUpliftPct + "%</b> 모두 자동 적용<br>— 값은 [ⓘ 자동 산정 근거 보기] 표에서 확인하세요." };
-      if (key === "rmLoan") return { title: "리모델링 대출", html: "대출금액 = (수리비 <b>" + fmtMan(rmR.repairMan) + "원</b> + 증축비 <b>" + fmtMan(rmR.extensionMan) + "원</b>) × 대출비율 <b>" + rmR.loanRatio + "%</b> = <b>" + fmtMan(rmR.loanMan) + "원</b><br>금리를 바꾸면 [금리 보기]에서 금감원 주담대 금리를 골라 바로 적용할 수 있습니다." };
+      if (key === "rmLoan") {
+        var _rmPol = loanDefaults().policyFor(S.target, D.baseRate);
+        return { title: "리모델링 대출", html: "대출금액 = (수리비 <b>" + fmtMan(rmR.repairMan) + "원</b> + 증축비 <b>" + fmtMan(rmR.extensionMan) + "원</b>) × 대출비율 <b>" + rmR.loanRatio + "%</b> = <b>" + fmtMan(rmR.loanMan) + "원</b><br>기본값: 대출비율 <b>" + _rmPol.remodel.loanRatio + "%</b> · 금리 <b>연 " + rateF2(_rmPol.remodel.loanRate) + "%</b>(금감원 주담대 평균 + " + spreadPpText(loanDefaults().CONST_SPREAD_PP) + "%p) — 화면에서 직접 바꿀 수 있고, [금리 보기]에서 금감원 주담대 금리 상품을 골라 바로 적용할 수도 있습니다." };
+      }
       if (key === "rmMonths") return { title: "공사기간", html: "현재 <b>" + rmR.months + "개월</b> 기준으로 공사기간 이자 <b>" + fmtMan(rmR.interestMan) + "원</b>을 계산합니다.<br>기간이 바뀌면 이자·총 투자비·자기자본이 바로 다시 계산됩니다." };
       if (key === "rmRent") return { title: "수익 · 가치 상승", html: "· 가치 상승분 = 추정시세 " + fmtMan(rmR.estMan) + "원 × " + rmR.valueUpliftPct + "% + 증축 면적 가치 <b>+" + fmtMan(rmR.addedValueMan) + "원</b><br>· 연 임대료 <b>" + fmtMan(rmR.annualBeforeMan) + " → " + fmtMan(rmR.annualAfterMan) + "원</b><br>— 층별 용도·세부 시설·층고에 따라 층별 배분(직방 층별 실호가 우선)<br>· 수익률 = 연 임대료 ÷ 총 투자비, 회수기간 = 총 투자비 ÷ 월세 증가분" };
     }
@@ -4846,18 +4962,22 @@
       }
       return { title: "층수 자동 추천 기준", html: "분석 값이 준비되면 추천 층수 기준을 보여 드립니다." };
     }
+    /* [2026.12.31.10] .56 — 신축·리모델링 대출 섹션 제목 ? 툴팁(기준 금리·가산금리·70%·리모델링 안내) — 조기 반환보다 먼저 */
+    if (key === "loanPolicy") return { title: "🏦 대출 · 금리 자동 설정 기준", html: loanPolicyTipHtml() };
     /* [2026.12.30.9] .44 — 4번: floorSummary 툴팁은 신축·리모델링 둘 다라서 아래 조기 반환(!r || !base)을 건너뛴다 */
     if ((!r || !base) && key !== "floorSummary" && key !== "parkingBadge") return { title: "도움말", html: "분석 값이 준비되면 해당 항목의 산정 근거를 보여 드립니다." };
-    if (key === "loanLand") return { title: "토지대출", html: r.includeLand
-      ? ("대출금액 = " + esc(loanLandBaseText(r)) + " → <b>" + fmtMan(r.landLoanMan) + "원</b><br>토지 추정시세 × 대출비율(기본 50%)로 자동 계산합니다.")
-      : ("주인(토지 취득비 제외)도 보유 토지를 담보로 토지대출을 일으킵니다 — " + esc(loanLandBaseText(r)) + " → <b>" + fmtMan(r.landLoanMan) + "원</b><br>토지 취득비 자체는 총사업비에서 빼지만, 이 대출금은 건축자금 조달·대출 합계·건설기간 이자·자기자본에 매수인과 똑같이 반영합니다.<br>조달 필요액(총사업비 − 건축대출)을 넘으면 그 필요액까지만 적용합니다.") };
-    if (key === "loanBld") return { title: "건축대출", html: "대출금액 = " + esc(loanBldBaseText(r)) + " → <b>" + fmtMan(r.bldLoanMan) + "원</b><br>신축비 × 대출비율(기본 80%)로 자동 계산하고,<br>건설기간 이자는 기성고 평균 50%를 적용합니다." };
+    if (key === "loanLand") {
+      if (!(Number(r.landLoanLtv) > 0)) return { title: "토지대출", html: "<b>토지대출 미사용 (대출비율 0%)</b> — 주인 기본 정책은 건축대출만 사용합니다." + (r.includeLand ? "" : "<br>매수인으로 바꾸면 토지 추정시세 × 70%로 토지대출이 자동 설정됩니다.") + "<br>토지대출이 필요하면 대출비율을 직접 입력하세요." };
+      if (r.includeLand) return { title: "토지대출", html: "대출금액 = " + esc(loanLandBaseText(r)) + " → <b>" + fmtMan(r.landLoanMan) + "원</b><br>토지 추정시세 × 대출비율(기본 " + loanDefaults().DEFAULT_LTV_PCT + "%)로 자동 계산합니다. 금리는 금감원 주담대 평균 + " + spreadPpText(loanDefaults().LAND_SPREAD_PP) + "%p(실무 가산) 기본값입니다." };
+      return { title: "토지대출", html: "주인(토지 취득비 제외)도 보유 토지를 담보로 토지대출을 일으킵니다 — " + esc(loanLandBaseText(r)) + " → <b>" + fmtMan(r.landLoanMan) + "원</b><br>토지 취득비 자체는 총사업비에서 빼지만, 이 대출금은 건축자금 조달·대출 합계·건설기간 이자·자기자본에 매수인과 똑같이 반영합니다.<br>조달 필요액(총사업비 − 건축대출)을 넘으면 그 필요액까지만 적용합니다." };
+    }
+    if (key === "loanBld") return { title: "건축대출", html: "대출금액 = " + esc(loanBldBaseText(r)) + " → <b>" + fmtMan(r.bldLoanMan) + "원</b><br>신축비 × 대출비율(기본 " + loanDefaults().DEFAULT_LTV_PCT + "%)로 자동 계산하고,<br>건설기간 이자는 기성고 평균 50%를 적용합니다. 금리는 금감원 주담대 평균 + " + spreadPpText(loanDefaults().CONST_SPREAD_PP) + "%p(실무 가산) 기본값입니다." };
     if (key === "loanMonths") return { title: "공사기간", html: "현재 <b>" + r.months + "개월</b> 기준으로 건설기간 이자를 계산합니다.<br>공사기간이 바뀌면 이자·총사업비·자기자본이 바로 다시 계산됩니다." };
     if (key === "land") return { title: "토지가", html: (r.includeLand ? ("토지 추정시세 " + fmtMan(r.landEstMan) + "원이 반영됐습니다.") : "토지가 — 제외(기존 소유): 토지 매입비를 계산에서 뺍니다.") + "<br>매수인은 토지가(매입가)가 총사업비에 포함되고,<br>주인은 토지 매입비를 제외합니다." };
     if (key === "demolition") return { title: "철거비", html: esc(r.basisDemolition) };
     if (key === "construction") return { title: "신축비", html: esc(r.basisConstruction) };
     if (key === "design") return { title: "설계·인허가 · 예비비", html: "신축비 " + fmtMan(r.constructionMan) + "원 × 설계·인허가 " + clamp(num(ins.designPct, 5.5), 0, 30) + "%(기본 5.5%) + 예비비 " + clamp(num(ins.contingencyPct, 3.0), 0, 30) + "%(기본 3.0%)로 자동 계산합니다." };
-    if (key === "interest") return { title: "건설기간 이자", html: "토지 " + fmtMan(r.landLoanEffMan) + "원 × 연 " + (ins.landLoanRate != null ? ins.landLoanRate : 5.9) + "% + 건축 " + fmtMan(r.bldLoanMan) + "원 × 연 " + (ins.bldLoanRate != null ? ins.bldLoanRate : 6.4) + "%(기성고 50%) × " + r.months + "개월 ÷ 12 = <b>" + fmtMan(r.interestMan) + "원</b>" };
+    if (key === "interest") { var _iPol = loanDefaults().policyFor(ins._target || "buyer", D.baseRate); return { title: "건설기간 이자", html: "토지 " + fmtMan(r.landLoanEffMan) + "원 × 연 " + (ins.landLoanRate != null ? ins.landLoanRate : _iPol.rebuild.landLoanRate) + "% + 건축 " + fmtMan(r.bldLoanMan) + "원 × 연 " + (ins.bldLoanRate != null ? ins.bldLoanRate : _iPol.rebuild.bldLoanRate) + "%(기성고 50%) × " + r.months + "개월 ÷ 12 = <b>" + fmtMan(r.interestMan) + "원</b>" }; }
     /* [2026.12.30.10] .45 — 11번: 🅿 주차 요약 배지 옆 ? 툴팁 — 자동 선정 이유·법령 기준·옥외/필로티/기계식/지하 가능 여부
        [2026.12.31.6] .52 12번 — 주차 도움말을 딱 5줄(기준 / 계산 / 배치 / 가능 / 비용) + 맨 아래 작고 흐린 1줄 규정 메모로 개편 */
     if (key === "parkingBadge") {
@@ -5167,7 +5287,7 @@
         '<div id="deckFloorHost"></div>' +
         '</div><div class="deck-col-right">' +
         '<div data-deck-out="rebuild">' + outHtml("rebuild") + '</div>' +
-        '<div class="deck-panel" id="deckLoanPanel" style="margin-top:9px;"><h4>🏦 대출 · 금리 설정</h4><div id="deckLoanPanelBody">' + loanPanelHtml(S.inputs.rebuild) + '</div></div>' +
+        '<div class="deck-panel" id="deckLoanPanel" style="margin-top:9px;"><h4>🏦 대출 · 금리 설정 ' + tipInlineHtml("loanPolicy", "대출·금리 자동 설정 기준 설명") + '</h4><div id="deckLoanPanelBody">' + loanPanelHtml(S.inputs.rebuild) + '</div></div>' +
         '</div></div>' +
         '<div data-deck-out="rebuildCases" style="margin-top:10px;">' + rebuildCasesTable() + '</div>';
     } else if (purpose === "remodel") {
@@ -5181,7 +5301,7 @@
         '<div id="deckFloorHost"></div>' +
         '</div><div class="deck-col-right">' +
         '<div data-deck-out="remodel">' + outHtml("remodel") + '</div>' +
-        '<div class="deck-panel" id="deckLoanPanel" style="margin-top:9px;"><h4>🏦 대출 · 금리 설정</h4><div id="deckLoanPanelBody">' + remodelLoanPanelHtml(insRm) + '</div></div>' +
+        '<div class="deck-panel" id="deckLoanPanel" style="margin-top:9px;"><h4>🏦 대출 · 금리 설정 ' + tipInlineHtml("loanPolicy", "대출·금리 자동 설정 기준 설명") + '</h4><div id="deckLoanPanelBody">' + remodelLoanPanelHtml(insRm) + '</div></div>' +
         '</div></div>';
     } else if (purpose === "sell") {
       /* [2026.12.30.10] .45 — 12번: 매도 정산 중앙 1열(780px) 명세서 — KPI 1줄 → 3칸 입력 바 → 정산 명세표 */
@@ -5474,6 +5594,9 @@
           insT.includeLand = !(S.target === "owner");
         }
         if (S.target === "owner" && insT) insT.includeLand = false;
+        /* [2026.12.31.10] .56 — 대상자를 바꾸면 신축·리모델링 기본 대출 정책을 다시 세팅(주인: 건축대출만 / 매수인: 토지+건축).
+           사용자가 직접 수정한 비율·금리는 _touched 로 보존된다 */
+        try { DeckCalc.applyTargetLoanDefaults(S.inputs, S.caseInputs, S.target, S.D); } catch (eTL) {}
         render(); return;
       }
       var go = t.closest("[data-deck-goto]");
