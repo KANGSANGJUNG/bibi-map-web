@@ -936,3 +936,226 @@ def list_all_listings_admin():
         l["owner_office"] = u.get("office_name") or ""
         l["owner_email"] = u.get("email") or ""
     return listings
+
+
+# ── [2026.12.31.4] .50 — 실거래 주변 캐시(nearby_trades_cache) 영구 저장소 ─────────────────────
+#   · 선택 테이블 nearby_trades_cache 가 있으면 사용하고, 없으면(PGRST205/404) app_settings 폴백에 저장한다.
+#   · 값은 gzip+base64 문자열(payload_b64). 메타(ts·atime·바이트·core·region)는 컬럼, 폴백에서는 인덱스 키에 둔다.
+#   · 여기 함수들은 실패해도 예외를 내지 않고 None/False 를 돌려준다(캐시는 없어도 조회가 그대로 동작해야 함).
+NEARBY_TABLE = "nearby_trades_cache"
+NEARBY_SETTINGS_PREFIX = "nbkt-"
+NEARBY_SETTINGS_INDEX_KEY = "nbkt__index"
+_NEARBY_TABLE_RETRY_SEC = 600
+_nearby_missing_until = 0.0
+
+
+def _nearby_table_ok() -> bool:
+    return time.time() >= _nearby_missing_until
+
+
+def _mark_nearby_missing():
+    global _nearby_missing_until
+    _nearby_missing_until = time.time() + _NEARBY_TABLE_RETRY_SEC
+
+
+def nearby_cache_backend() -> str:
+    return "table" if _nearby_table_ok() else "settings"
+
+
+def _nb_meta_from_row(r, k=None):
+    return {
+        "k": str(k if k is not None else (r.get("k") or "")),
+        "ts": float(r.get("ts") or 0),
+        "atime": float(r.get("atime") or 0),
+        "rb": int(r.get("raw_bytes") or 0),
+        "sb": int(r.get("stored_bytes") or 0),
+        "core": bool(r.get("is_core")),
+        "rg": str(r.get("region") or ""),
+    }
+
+
+def _nb_settings_index_read() -> dict:
+    try:
+        rows = _req("GET", "app_settings", params={"select": "v", "k": f"eq.{NEARBY_SETTINGS_INDEX_KEY}", "limit": "1"})
+        if rows:
+            idx = json.loads(rows[0].get("v") or "{}")
+            if isinstance(idx, dict):
+                return idx
+    except Exception:
+        pass
+    return {}
+
+
+def _nb_settings_index_write(idx: dict) -> bool:
+    try:
+        _req(
+            "POST", "app_settings",
+            params={"on_conflict": "k"},
+            json_body={"k": NEARBY_SETTINGS_INDEX_KEY, "v": json.dumps(idx, ensure_ascii=False)},
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+        return True
+    except Exception:
+        return False
+
+
+def nearby_cache_list_meta() -> list:
+    """[{k, ts, atime, rb, sb, core, rg}] — payload 는 읽지 않는다."""
+    if _nearby_table_ok():
+        try:
+            rows = _req("GET", NEARBY_TABLE, params={"select": "k,ts,atime,raw_bytes,stored_bytes,is_core,region"})
+            return [_nb_meta_from_row(r) for r in (rows or []) if isinstance(r, dict)]
+        except SupabaseError as e:
+            if _is_missing_table_error(e):
+                _mark_nearby_missing()
+            else:
+                return []
+        except Exception:
+            return []
+    idx = _nb_settings_index_read()
+    out = []
+    for k, m in idx.items():
+        if isinstance(m, dict):
+            out.append({
+                "k": str(k),
+                "ts": float(m.get("ts") or 0),
+                "atime": float(m.get("atime") or 0),
+                "rb": int(m.get("rb") or 0),
+                "sb": int(m.get("sb") or 0),
+                "core": bool(m.get("core")),
+                "rg": str(m.get("rg") or ""),
+            })
+    return out
+
+
+def nearby_cache_get(k: str):
+    """{payload, ts, atime, raw_bytes, stored_bytes, is_core, region} 또는 None."""
+    k = str(k or "")
+    if not k:
+        return None
+    if _nearby_table_ok():
+        try:
+            rows = _req(
+                "GET", NEARBY_TABLE,
+                params={"select": "payload_b64,ts,atime,raw_bytes,stored_bytes,is_core,region", "k": f"eq.{k}", "limit": "1"},
+            )
+            if not rows:
+                return None
+            r = rows[0] if isinstance(rows[0], dict) else {}
+            return {
+                "payload": r.get("payload_b64") or "",
+                "ts": float(r.get("ts") or 0),
+                "atime": float(r.get("atime") or 0),
+                "raw_bytes": int(r.get("raw_bytes") or 0),
+                "stored_bytes": int(r.get("stored_bytes") or 0),
+                "is_core": bool(r.get("is_core")),
+                "region": str(r.get("region") or ""),
+            }
+        except SupabaseError as e:
+            if _is_missing_table_error(e):
+                _mark_nearby_missing()
+            else:
+                return None
+        except Exception:
+            return None
+    try:
+        rows = _req(
+            "GET", "app_settings",
+            params={"select": "v", "k": f"eq.{NEARBY_SETTINGS_PREFIX}{k}", "limit": "1"},
+        )
+        if not rows:
+            return None
+        env = json.loads(rows[0].get("v") or "{}")
+        if not isinstance(env, dict):
+            return None
+        return {
+            "payload": env.get("p") or "",
+            "ts": float(env.get("ts") or 0),
+            "atime": float(env.get("atime") or 0),
+            "raw_bytes": int(env.get("rb") or 0),
+            "stored_bytes": int(env.get("sb") or 0),
+            "is_core": bool(env.get("core")),
+            "region": str(env.get("rg") or ""),
+        }
+    except Exception:
+        return None
+
+
+def nearby_cache_put(k: str, payload_b64: str, ts: float, atime: float, raw_bytes: int, stored_bytes: int, is_core: bool, region: str = "") -> bool:
+    k = str(k or "")
+    if not k:
+        return False
+    row = {
+        "k": k, "payload_b64": payload_b64, "ts": float(ts), "atime": float(atime),
+        "raw_bytes": int(raw_bytes), "stored_bytes": int(stored_bytes),
+        "is_core": bool(is_core), "region": str(region or ""),
+    }
+    if _nearby_table_ok():
+        try:
+            _req(
+                "POST", NEARBY_TABLE, params={"on_conflict": "k"}, json_body=row,
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
+            return True
+        except SupabaseError as e:
+            if _is_missing_table_error(e):
+                _mark_nearby_missing()
+            else:
+                return False
+        except Exception:
+            return False
+    meta = {"ts": row["ts"], "atime": row["atime"], "rb": row["raw_bytes"], "sb": row["stored_bytes"],
+            "core": 1 if row["is_core"] else 0, "rg": row["region"]}
+    env = {"p": payload_b64, **meta}
+    try:
+        _req(
+            "POST", "app_settings", params={"on_conflict": "k"},
+            json_body={"k": f"{NEARBY_SETTINGS_PREFIX}{k}", "v": json.dumps(env, ensure_ascii=False)},
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+    except Exception:
+        return False
+    idx = _nb_settings_index_read()
+    idx[k] = meta
+    _nb_settings_index_write(idx)
+    return True
+
+
+def nearby_cache_delete_many(keys) -> int:
+    ks = [str(x) for x in (keys or []) if x]
+    if not ks:
+        return 0
+    if _nearby_table_ok():
+        try:
+            _req(
+                "DELETE", NEARBY_TABLE,
+                params={"k": "in.(" + ",".join(ks) + ")"}, prefer="return=minimal",
+            )
+            return len(ks)
+        except SupabaseError as e:
+            if _is_missing_table_error(e):
+                _mark_nearby_missing()
+            else:
+                return 0
+        except Exception:
+            return 0
+    idx = _nb_settings_index_read()
+    for k in ks:
+        try:
+            _req("DELETE", "app_settings", params={"k": f"eq.{NEARBY_SETTINGS_PREFIX}{k}"}, prefer="return=minimal")
+        except Exception:
+            pass
+        idx.pop(k, None)
+    _nb_settings_index_write(idx)
+    return len(ks)
+
+
+def list_office_addresses() -> list:
+    """활성 사용자(관리자 우선)의 사무소 주소 — 주력 권역 사전 적재 중심 결정용."""
+    try:
+        rows = _req("GET", "users", params={"select": "id,role,status,office_addr", "status": "eq.active", "order": "id.desc"})
+    except Exception:
+        return []
+    out = [r for r in (rows or []) if isinstance(r, dict)]
+    out.sort(key=lambda r: (0 if (r.get("role") == "admin") else 1, -int(r.get("id") or 0)))
+    return out

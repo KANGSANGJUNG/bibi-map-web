@@ -1,12 +1,15 @@
 import base64
 import collections
 import contextvars
+import gzip
+import hmac
 import html as html_lib
 import io
 import json
 import math
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -2009,7 +2012,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.31.3"
+APP_VERSION = "2026.12.31.4"
 
 
 @app.get("/healthz")
@@ -2762,20 +2765,24 @@ def _jibun_from_pnu(pnu: str) -> str:
         return ""
 
 
-def _fintate_parcel_bundle(pnu: str):
-    """19자리 PNU → {"rows": [해제 제외 실거래], "cancelled": [해제(취소) 거래]} (7일 캐시).
-    [2026.12.29.5] 해제(취소) 거래를 버리지 않고 따로 모아 두어 추정시세 비교사례에서 실제로 제외된 건수를 센다."""
+def _fintate_parcel_bundle_ex(pnu: str):
+    """19자리 PNU → (bundle, ok, source).
+    bundle = {"rows": [해제 제외 실거래], "cancelled": [해제(취소) 거래]} (7일 캐시).
+    [2026.12.29.5] 해제(취소) 거래를 버리지 않고 따로 모아 두어 추정시세 비교사례에서 실제로 제외된 건수를 센다.
+    [2026.12.31.4] .50 — 실패(타임아웃·429·비정상 응답)와 정상 빈 응답을 구분하기 위해 ok/source 를 함께 돌려준다.
+      source: "cache"(SQLite 캐시) · "http"(이번에 외부 응답 200) · "fail"(실패 — 캐시 금지)."""
+    empty = {"rows": [], "cancelled": []}
     if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
-        return {"rows": [], "cancelled": []}
+        return empty, False, "fail"
     key = f"fintate_trades3:{pnu}"
     hit = _cache_read(key, FINTATE_TTL_SEC)
     if hit is not None:
         if isinstance(hit, dict):
-            return {"rows": hit.get("rows") or [], "cancelled": hit.get("cancelled") or []}
+            return {"rows": hit.get("rows") or [], "cancelled": hit.get("cancelled") or []}, True, "cache"
         # 이전 버전 캐시(리스트) 호환 — 해제 여부 없이 정상 거래만 저장돼 있음
-        return {"rows": hit, "cancelled": []}
+        return {"rows": hit, "cancelled": []}, True, "cache"
     if _fintate_rate_limited():
-        return {"rows": [], "cancelled": []}
+        return empty, False, "fail"
     try:
         r = requests.get(
             "https://fintate.com/api/map/parcel-trades",
@@ -2785,15 +2792,15 @@ def _fintate_parcel_bundle(pnu: str):
         )
         if r.status_code == 429:
             _fintate_mark_rate_limited()
-            return {"rows": [], "cancelled": []}
+            return empty, False, "fail"
         if r.status_code != 200:
-            return {"rows": [], "cancelled": []}
+            return empty, False, "fail"
         data = r.json()
     except Exception:
-        return {"rows": [], "cancelled": []}
+        return empty, False, "fail"
     rows = data.get("rows") if isinstance(data, dict) else None
     if not isinstance(rows, list):
-        return {"rows": [], "cancelled": []}
+        return empty, False, "fail"
     slim = []
     cancelled = []
     for row in rows:
@@ -2826,7 +2833,12 @@ def _fintate_parcel_bundle(pnu: str):
             continue
         slim.append(slim_row)
     _cache_write(key, {"rows": slim, "cancelled": cancelled})
-    return {"rows": slim, "cancelled": cancelled}
+    return {"rows": slim, "cancelled": cancelled}, True, "http"
+
+
+def _fintate_parcel_bundle(pnu: str):
+    """19자리 PNU → {"rows": [해제 제외 실거래], "cancelled": [해제(취소) 거래]} (7일 캐시)."""
+    return _fintate_parcel_bundle_ex(pnu)[0]
 
 
 def _fintate_parcel_trades(pnu: str):
@@ -2933,6 +2945,434 @@ FINTATE_NEARBY_TYPE = {
     "연립·다세대": "ROW_HOUSE",
     "오피스텔": "OFFICETEL",
 }
+
+# ── [2026.12.31.4] .50 — 핀테이트 주변 실거래(반경 500m) 격자 버킷 캐시 + 주력 권역 사전 적재 ──────────
+#   · 셀(0.0025°×0.0030°, 약 280m) 중심 반경 750m bbox 로 dots 를 받아 두고, 다거래 필지 확장(셀 중심 가까운 30곳)까지
+#     버킷 하나에 담는다. 조회 지점은 버킷 dots 중 정확히 반경 500m 이내만 다시 걸러 쓰므로 조회 결과는 지점 기준 그대로다.
+#   · 저장: Supabase nearby_trades_cache(있으면) → app_settings 폴백 → Supabase 없으면 로컬 SQLite(live_cache). 값은 gzip+base64.
+#   · TTL 7일 · 최대 150버킷 · 핵심 권역(is_core) 30버킷 보호 · 총 저장 용량 8MB 상한(LRU 자동 삭제).
+#   · 실패(타임아웃·429·비정상 응답)는 버킷에 저장하지 않는다.
+NEARBY_CACHE_TTL_SEC = 7 * 86400
+NEARBY_CACHE_MAX_BUCKETS = 150
+NEARBY_CACHE_CORE_MAX = 30
+NEARBY_CACHE_MAX_BYTES = 8 * 1024 * 1024
+NEARBY_CACHE_MAX_BUCKET_BYTES = 400 * 1024
+NEARBY_CACHE_L1_MAX = 32
+NEARBY_CACHE_CELL_LAT = 0.0025
+NEARBY_CACHE_CELL_LNG = 0.0030
+NEARBY_CACHE_FETCH_RADIUS_M = 750   # 반경 500m + 셀 반대각선(약 194m) + 여유
+NEARBY_CACHE_BUNDLE_PICK = 30
+NEARBY_CACHE_BUNDLE_WORKERS = 10
+NEARBY_CACHE_REC_V = 1
+
+_NB_REC_LOCK = threading.RLock()
+_NB_L1 = collections.OrderedDict()   # key -> {"rec", "ts", "atime"}
+_NB_REG = None                       # key -> {"ts","atime","rb","sb","core","rg"}
+_NB_REG_TS = 0.0
+_NB_REG_TTL = 300.0
+
+
+def _nb_cell_key(pt, lat, lng):
+    """좌표 → (버킷 키, 셀 중심 lat, lng). 키는 ASCII 만 쓴다(예: ROW_HOUSE_14080_43021)."""
+    latf = float(lat); lngf = float(lng)
+    i = int(math.floor(latf / NEARBY_CACHE_CELL_LAT))
+    j = int(math.floor(lngf / NEARBY_CACHE_CELL_LNG))
+    clat = round((i + 0.5) * NEARBY_CACHE_CELL_LAT, 7)
+    clng = round((j + 0.5) * NEARBY_CACHE_CELL_LNG, 7)
+    return f"{pt}_{i}_{j}", clat, clng
+
+
+def _nb_mode():
+    try:
+        return "supabase" if supabase_store.is_enabled() else "local"
+    except Exception:
+        return "local"
+
+
+def _nb_local_index_read():
+    try:
+        conn = get_db()
+        try:
+            row = conn.execute("SELECT payload FROM live_cache WHERE key = ?", ("nbkt___index",)).fetchone()
+        finally:
+            conn.close()
+        if row:
+            idx = json.loads(row[0] or "{}")
+            if isinstance(idx, dict):
+                return idx
+    except Exception:
+        pass
+    return {}
+
+
+def _nb_local_index_write(idx):
+    try:
+        with _CACHE_WRITE_LOCK:
+            conn = get_db()
+            try:
+                conn.execute(
+                    "INSERT OR REPLACE INTO live_cache (key, payload, ts) VALUES (?, ?, ?)",
+                    ("nbkt___index", json.dumps(idx, ensure_ascii=False), time.time()),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        return True
+    except Exception:
+        return False
+
+
+def _nb_store_get(key):
+    if _nb_mode() == "supabase":
+        try:
+            return supabase_store.nearby_cache_get(key)
+        except Exception:
+            return None
+    try:
+        conn = get_db()
+        try:
+            row = conn.execute("SELECT payload FROM live_cache WHERE key = ?", (f"nbkt-{key}",)).fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return None
+        env = json.loads(row[0] or "{}")
+        if not isinstance(env, dict):
+            return None
+        return {"payload": env.get("p") or "", "ts": float(env.get("ts") or 0), "atime": float(env.get("atime") or 0),
+                "raw_bytes": int(env.get("rb") or 0), "stored_bytes": int(env.get("sb") or 0),
+                "is_core": bool(env.get("core")), "region": str(env.get("rg") or "")}
+    except Exception:
+        return None
+
+
+def _nb_store_put(key, b64, meta):
+    if _nb_mode() == "supabase":
+        try:
+            return bool(supabase_store.nearby_cache_put(
+                key, b64, meta["ts"], meta["atime"], meta["rb"], meta["sb"], meta["core"], meta["rg"]))
+        except Exception:
+            return False
+    env = {"p": b64, "ts": meta["ts"], "atime": meta["atime"], "rb": meta["rb"], "sb": meta["sb"],
+           "core": 1 if meta["core"] else 0, "rg": meta["rg"]}
+    try:
+        with _CACHE_WRITE_LOCK:
+            conn = get_db()
+            try:
+                conn.execute(
+                    "INSERT OR REPLACE INTO live_cache (key, payload, ts) VALUES (?, ?, ?)",
+                    (f"nbkt-{key}", json.dumps(env, ensure_ascii=False), meta["ts"]),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+    except Exception:
+        return False
+    idx = _nb_local_index_read()
+    idx[key] = {"ts": meta["ts"], "atime": meta["atime"], "rb": meta["rb"], "sb": meta["sb"],
+                "core": bool(meta["core"]), "rg": meta["rg"]}
+    _nb_local_index_write(idx)
+    return True
+
+
+def _nb_store_delete_many(keys):
+    ks = [str(x) for x in (keys or []) if x]
+    if not ks:
+        return 0
+    if _nb_mode() == "supabase":
+        try:
+            return int(supabase_store.nearby_cache_delete_many(ks) or 0)
+        except Exception:
+            return 0
+    try:
+        with _CACHE_WRITE_LOCK:
+            conn = get_db()
+            try:
+                for k in ks:
+                    conn.execute("DELETE FROM live_cache WHERE key = ?", (f"nbkt-{k}",))
+                conn.commit()
+            finally:
+                conn.close()
+    except Exception:
+        pass
+    idx = _nb_local_index_read()
+    for k in ks:
+        idx.pop(k, None)
+    _nb_local_index_write(idx)
+    return len(ks)
+
+
+def _nb_list_meta():
+    if _nb_mode() == "supabase":
+        try:
+            return supabase_store.nearby_cache_list_meta() or []
+        except Exception:
+            return []
+    idx = _nb_local_index_read()
+    out = []
+    for k, m in idx.items():
+        if isinstance(m, dict):
+            out.append({"k": str(k), "ts": float(m.get("ts") or 0), "atime": float(m.get("atime") or 0),
+                        "rb": int(m.get("rb") or 0), "sb": int(m.get("sb") or 0),
+                        "core": bool(m.get("core")), "rg": str(m.get("rg") or "")})
+    return out
+
+
+def _nb_registry(force=False):
+    """전체 버킷 메타 레지스트리(메모리 캐시 300초). 저장소가 비어 있으면 {}."""
+    global _NB_REG, _NB_REG_TS
+    with _NB_REC_LOCK:
+        now = time.time()
+        if _NB_REG is None or force or (now - _NB_REG_TS) > _NB_REG_TTL:
+            reg = {}
+            try:
+                for row in _nb_list_meta():
+                    k = str(row.get("k") or row.get("key") or "")
+                    if not k:
+                        continue
+                    reg[k] = {"ts": float(row.get("ts") or 0), "atime": float(row.get("atime") or 0),
+                              "rb": int(row.get("rb") if row.get("rb") is not None else (row.get("raw_bytes") or 0)),
+                              "sb": int(row.get("sb") if row.get("sb") is not None else (row.get("stored_bytes") or 0)),
+                              "core": bool(row.get("core") if row.get("core") is not None else row.get("is_core")),
+                              "rg": str(row.get("rg") or row.get("region") or "")}
+            except Exception:
+                reg = _NB_REG or {}
+            _NB_REG = reg
+            _NB_REG_TS = now
+        return _NB_REG
+
+
+def _nb_reg_reset():
+    """테스트·진단용 — 메모리 레지스트리/ L1 비우기."""
+    global _NB_REG, _NB_REG_TS
+    with _NB_REC_LOCK:
+        _NB_L1.clear()
+        _NB_REG = None
+        _NB_REG_TS = 0.0
+
+
+def _nb_enforce_caps(keep=None):
+    """만료·core 상한(30)·전체 150버킷·총 저장 8MB 상한을 강제한다. 축출된 키 목록을 돌려준다."""
+    reg = _nb_registry()
+    now = time.time()
+    evicted = []
+
+    def _drop(k):
+        reg.pop(k, None)
+        _NB_L1.pop(k, None)
+        evicted.append(k)
+
+    for k in [k for k, m in list(reg.items()) if (now - float(m.get("ts") or 0)) > NEARBY_CACHE_TTL_SEC]:
+        _drop(k)
+    core_keys = [k for k, m in reg.items() if m.get("core")]
+    while len(core_keys) > NEARBY_CACHE_CORE_MAX:
+        pool = [k for k in core_keys if k != keep]
+        if not pool:
+            break
+        victim = min(pool, key=lambda x: (float(reg[x].get("atime") or 0), float(reg[x].get("ts") or 0)))
+        core_keys.remove(victim)
+        _drop(victim)
+
+    def _over():
+        total_b = sum(int(m.get("sb") or 0) for m in reg.values())
+        return len(reg) > NEARBY_CACHE_MAX_BUCKETS or total_b > NEARBY_CACHE_MAX_BYTES
+
+    while _over():
+        noncore = [k for k in reg if not reg[k].get("core") and k != keep]
+        pool = noncore if noncore else [k for k in reg if k != keep]
+        if not pool:
+            break
+        victim = min(pool, key=lambda x: (float(reg[x].get("atime") or 0), float(reg[x].get("ts") or 0)))
+        _drop(victim)
+    if evicted:
+        _nb_store_delete_many(evicted)
+    return evicted
+
+
+def _nb_global_stats():
+    try:
+        reg = _nb_registry()
+        sb = sum(int(m.get("sb") or 0) for m in reg.values())
+        rb = sum(int(m.get("rb") or 0) for m in reg.values())
+        return {"count": len(reg), "core_count": sum(1 for m in reg.values() if m.get("core")),
+                "stored_bytes": sb, "raw_bytes": rb, "size_kb": round(sb / 1024.0, 1), "raw_kb": round(rb / 1024.0, 1)}
+    except Exception:
+        return {"count": 0, "core_count": 0, "stored_bytes": 0, "raw_bytes": 0, "size_kb": 0.0, "raw_kb": 0.0}
+
+
+def _nb_bucket_get(key):
+    """버킷 하나 읽기 → (rec 또는 None, layer: memory|storage|miss). 7일 지난 버킷은 자동 삭제·무시."""
+    now = time.time()
+    with _NB_REC_LOCK:
+        hit = _NB_L1.get(key)
+        if hit:
+            if now - float(hit.get("ts") or 0) <= NEARBY_CACHE_TTL_SEC:
+                _NB_L1.move_to_end(key)
+                hit["atime"] = now
+                reg = _nb_registry()
+                m = reg.get(key)
+                if m:
+                    m["atime"] = now
+                return hit["rec"], "memory"
+            _NB_L1.pop(key, None)
+    env = _nb_store_get(key)
+    if not env:
+        reg = _nb_registry()
+        if key in reg:
+            reg.pop(key, None)
+        return None, "miss"
+    ts = float(env.get("ts") or 0)
+    if now - ts > NEARBY_CACHE_TTL_SEC or not env.get("payload"):
+        try:
+            _nb_store_delete_many([key])
+            _nb_registry().pop(key, None)
+        except Exception:
+            pass
+        return None, "miss"
+    try:
+        raw = gzip.decompress(base64.b64decode(str(env["payload"]).encode("ascii")))
+        rec = json.loads(raw.decode("utf-8"))
+    except Exception:
+        return None, "miss"
+    if not isinstance(rec, dict):
+        return None, "miss"
+    with _NB_REC_LOCK:
+        _NB_L1[key] = {"rec": rec, "ts": ts, "atime": now}
+        while len(_NB_L1) > NEARBY_CACHE_L1_MAX:
+            _NB_L1.popitem(last=False)
+        reg = _nb_registry()
+        reg[key] = {"ts": ts, "atime": now, "rb": int(env.get("raw_bytes") or 0),
+                    "sb": int(env.get("stored_bytes") or 0), "core": bool(env.get("is_core")),
+                    "rg": str(env.get("region") or "")}
+    return rec, "storage"
+
+
+def _nb_bucket_save(rec, is_core=None, region=None):
+    """버킷 저장 — gzip+base64, 상한(150버킷/8MB/core 30) 강제. 실패해도 예외 없이 결과 dict."""
+    try:
+        key = str((rec or {}).get("key") or "")
+        if not key:
+            return {"saved": False, "reason": "nokey"}
+        reg = _nb_registry()
+        prev = reg.get(key) or {}
+        if is_core is None:
+            is_core = bool(prev.get("core"))
+        if region is None:
+            region = str(prev.get("rg") or "")
+        rec = dict(rec)
+        rec["is_core"] = bool(is_core)
+        rec["region"] = str(region or "")
+        rec["atime"] = time.time()
+        raw = json.dumps(rec, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        gz = gzip.compress(raw, 6)
+        b64 = base64.b64encode(gz).decode("ascii")
+        rb = len(raw); sb = len(b64)
+        if sb > NEARBY_CACHE_MAX_BUCKET_BYTES:
+            return {"saved": False, "reason": "too_big", "stored_bytes": sb, "raw_bytes": rb}
+        meta = {"ts": float(rec.get("ts") or time.time()), "atime": rec["atime"], "rb": rb, "sb": sb,
+                "core": bool(is_core), "rg": str(region or "")}
+        # 저장·축출은 직렬화(폴백 인덱스 read-modify-write 경합 방지) — RLock 이라 안에서 registry 접근 가능
+        with _NB_REC_LOCK:
+            ok = _nb_store_put(key, b64, meta)
+            if not ok:
+                return {"saved": False, "reason": "store_failed", "stored_bytes": sb, "raw_bytes": rb}
+            reg[key] = meta
+            _NB_L1[key] = {"rec": rec, "ts": meta["ts"], "atime": meta["atime"]}
+            _NB_L1.move_to_end(key)
+            while len(_NB_L1) > NEARBY_CACHE_L1_MAX:
+                _NB_L1.popitem(last=False)
+            evicted = _nb_enforce_caps(keep=key)
+        return {"saved": True, "stored_bytes": sb, "raw_bytes": rb, "evicted": evicted, "stats": _nb_global_stats()}
+    except Exception as e:  # noqa: BLE001
+        return {"saved": False, "reason": "error:" + type(e).__name__}
+
+
+def _nb_prune_bundle(bundle, prop_kind):
+    """버킷에 담을 묶음 거래 정리 — 이 유형·최근 7년 행만, 사용하는 필드만 남긴다(용량 최소화)."""
+    fields = ("propertyType", "dealDate", "dealAmount", "dealArea", "exclusiveArea", "totalArea", "platArea",
+              "ledgerSiteArea", "ledgerFloorArea", "floorNo", "houseType", "buildingUse", "complexName", "canceledAt")
+    min_ymd = f"{time.localtime().tm_year - 7:04d}-01-01"
+
+    def _row(r):
+        if not isinstance(r, dict):
+            return None
+        if FINTATE_KIND_BY_TYPE.get(r.get("propertyType") or "") != prop_kind:
+            return None
+        dd = str(r.get("dealDate") or "")[:10]
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", dd) or dd < min_ymd:
+            return None
+        return {k: r.get(k) for k in fields if k in r}
+
+    rows = [x for x in (_row(r) for r in (bundle or {}).get("rows") or []) if x]
+    canc = [x for x in (_row(r) for r in (bundle or {}).get("cancelled") or []) if x]
+    return {"rows": rows, "cancelled": canc}
+
+
+def _fintate_bbox_dots(pt, lat, lng, radius):
+    """핀테이트 dots 를 지정 반경 bbox 로 직접 받아 요약 목록으로 → (slim, ok, http_ms).
+    실패(429·비정상 응답·타임아웃)는 ok=False — 버킷에 저장하지 않는다."""
+    if _fintate_rate_limited():
+        return [], False, 0
+    try:
+        lat = float(lat); lng = float(lng)
+    except Exception:
+        return [], False, 0
+    if not (-90 < lat < 90 and -180 < lng < 180):
+        return [], False, 0
+    dlat = radius / 111320.0
+    dlng = radius / (111320.0 * max(0.2, math.cos(math.radians(lat))))
+    t0 = time.time()
+    try:
+        r = requests.get(
+            FINTATE_DOTS_URL,
+            params={
+                "minLat": round(lat - dlat, 6), "maxLat": round(lat + dlat, 6),
+                "minLon": round(lng - dlng, 6), "maxLon": round(lng + dlng, 6),
+                "dealKind": "TRADE", "propertyType": pt, "limit": 8000,
+            },
+            headers={"User-Agent": "BibiMapExplorer/1.0", "Accept": "application/json"},
+            timeout=2.5,
+        )
+        if r.status_code == 429:
+            _fintate_mark_rate_limited()
+            return [], False, 0
+        if r.status_code != 200:
+            return [], False, 0
+        data = r.json()
+    except Exception:
+        return [], False, 0
+    ms = int(round((time.time() - t0) * 1000))
+    dots = data.get("dots") if isinstance(data, dict) else None
+    if not isinstance(dots, list):
+        return [], False, 0
+    slim = []
+    for x in dots:
+        if not isinstance(x, dict):
+            continue
+        if x.get("propertyType") != pt:
+            continue
+        if x.get("dealKind") not in (None, "", "TRADE"):
+            continue
+        pnu = str(x.get("pnu") or "")
+        if len(pnu) != 19 or not pnu.isdigit():
+            continue
+        d = str(x.get("dealDate") or "")
+        if len(d) < 10:
+            continue
+        try:
+            amt = float(x.get("dealAmount") or 0)
+            if amt <= 0:
+                continue
+        except Exception:
+            continue
+        slim.append({
+            "pnu": pnu, "lat": x.get("lat"), "lon": x.get("lon"),
+            "structureType": x.get("structureType") or "",
+            "dealDate": d[:10], "dealAmount": amt,
+            "area": float(x.get("area") or 0), "landArea": float(x.get("landArea") or 0),
+            "dealCount": x.get("dealCount"),
+        })
+    return slim, True, ms
 
 
 def _haversine_m(lat1, lng1, lat2, lng2):
@@ -3587,19 +4027,59 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
             pass
     return out
 
-def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out=None):
+def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out=None, stats_out=None):
     """핀테이트 주변 dots → 이 앱의 유사거래 항목(반경 500m 이내·동일 유형만).
+    [2026.12.31.4] .50 — 격자 버킷 캐시(7일·최대 150버킷·8MB 상한)를 먼저 본다.
+      · 버킷에는 셀 중심 반경 750m bbox dots 와 셀 중심 기준 가까운 다거래 필지 30곳의 전체 거래(최근 7년)가 들어 있다.
+      · 조회 결과는 지점 기준 그대로 — 버킷 dots 중 정확히 반경 500m 이내만 걸러 쓴다(버킷 적중 시 외부 호출 0회).
+      · 실패(타임아웃·429·비정상 응답) 응답은 버킷에 저장하지 않는다.
+    stats_out(dict) 이 있으면 캐시 적중·외부 호출 수·크기 통계를 담는다.
 
     · 토지·단독주택: 콘마켓 유사거래와 같이 대지면적(landArea)을 area·land_extent 로 쓴다.
     · 상업·업무: area 는 건물면적(dots.area), land_extent 는 대지면적(dots.landArea).
       집합상가는 호(구분소유) 단위 거래라 필지 전체 대지면적과 비교할 수 없어 제외한다.
     · 공시지가 배수 계산에 필요한 price_won·land_extent·deal_ymd·lat·lng 를 함께 담는다.
     """
+    st = stats_out if isinstance(stats_out, dict) else {}
+    st.update({"hit": False, "layer": "miss", "key": "", "ext_calls": 0, "dots_calls": 0,
+               "bundles_live": 0, "bundles_live_fail": 0, "dots": 0, "items": 0,
+               "saved": False, "stored_bytes": 0, "ms": 0})
+    _t0 = time.time()
     if prop_kind not in FINTATE_NEARBY_TYPE:
         return []
+    try:
+        latf = float(lat); lngf = float(lng)
+    except Exception:
+        return []
+    if not (-90 < latf < 90 and -180 < lngf < 180):
+        return []
+    pt = FINTATE_NEARBY_TYPE.get(prop_kind) or ""
+    key, clat, clng = _nb_cell_key(pt, latf, lngf)
+    st["key"] = key
+    force = _is_force_refresh()
+    rec = None
+    if not force:
+        rec, layer = _nb_bucket_get(key)
+        if rec is not None:
+            st["hit"] = True
+            st["layer"] = layer
+    fetched_now = False
+    if rec is not None:
+        dots = rec.get("dots") or []
+    else:
+        dots_slim, ok, _dms = _fintate_bbox_dots(pt, clat, clng, NEARBY_CACHE_FETCH_RADIUS_M)
+        st["dots_calls"] = 1
+        st["ext_calls"] += 1
+        st["dots_ok"] = bool(ok)
+        if not ok:
+            st["ms"] = int(round((time.time() - _t0) * 1000))
+            return []
+        dots = dots_slim
+        rec = {"v": NEARBY_CACHE_REC_V, "pt": pt, "key": key, "clat": round(clat, 6), "clng": round(clng, 6),
+               "r": NEARBY_CACHE_FETCH_RADIUS_M, "ts": time.time(), "dots": dots, "bundles": {}}
+        fetched_now = True
+    st["dots"] = len(dots)
     out = []
-    dots = _fintate_nearby_dots(lat, lng, prop_kind)
-    multi_cands = []
     for x in dots:
         pnu = x.get("pnu") or ""
         if target_pnu and pnu == target_pnu:
@@ -3609,7 +4089,7 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
         m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str(x.get("dealDate") or ""))
         if not m:
             continue
-        dist = _haversine_m(lat, lng, x.get("lat"), x.get("lon"))
+        dist = _haversine_m(latf, lngf, x.get("lat"), x.get("lon"))
         if dist is None or dist <= 1.0 or dist > FINTATE_NEARBY_RADIUS_M:
             continue
         won = float(x.get("dealAmount") or 0)
@@ -3620,11 +4100,6 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
         if prop_kind == "토지" and b_area > 0 and land_area > 0 and b_area < land_area * 0.9:
             # 지목 도로 등 특수 필지의 저가 지분거래(거래면적 < 대지면적) 이상치 제외
             continue
-        try:
-            if int(x.get("dealCount") or 0) > 1:
-                multi_cands.append((dist, pnu, x.get("lat"), x.get("lon")))
-        except Exception:
-            pass
         jibun = _jibun_from_pnu(pnu)
         same_dong = bool(target_pnu) and len(target_pnu) == 19 and pnu[:10] == target_pnu[:10]
         if prop_kind == "상업·업무":
@@ -3662,29 +4137,66 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
         if area > 0:
             item["unit_man_py"] = int(round((won / 10000) / (area / PY_SQM)))
         out.append(item)
-    # dots 는 필지마다 최신 거래 1건만 주므로, 거리가 가까운 다거래 필지는 필지 전체 거래(최근 7년)를 붙여
-    # 누락된 최근 거래(예: 사직동 107-22 주변 사직동 58-22의 2023·2021년 거래)까지 비교사례에 반영한다.
-    multi_cands.sort(key=lambda t: t[0])
-    pick = []
-    seen_m = set()
-    for dist, pnu, dlat, dlon in multi_cands:
-        if pnu in seen_m:
+    # dots 는 필지마다 최신 거래 1건만 주므로, 다거래 필지는 필지 전체 거래(최근 7년)를 붙여 누락된 최근 거래까지
+    # 비교사례에 반영한다. [2026.12.31.4] .50 — 후보를 셀(버킷) 중심 기준 가까운 30곳으로 고정해
+    #   같은 버킷(같은 동네 다른 지번 포함) 재조회 시 외부 호출 0회로 같은 결과를 낸다.
+    cand_center = []
+    seen_c = set()
+    for x in dots:
+        pnu = x.get("pnu") or ""
+        if not pnu or pnu in seen_c:
             continue
-        seen_m.add(pnu)
-        pick.append((dist, pnu, dlat, dlon))
-        if len(pick) >= 30:
-            break
+        if prop_kind == "상업·업무" and (x.get("structureType") or "") == "집합":
+            continue
+        try:
+            if int(x.get("dealCount") or 0) <= 1:
+                continue
+        except Exception:
+            continue
+        dc = _haversine_m(clat, clng, x.get("lat"), x.get("lon"))
+        if dc is None or dc > FINTATE_NEARBY_RADIUS_M + 250:
+            continue
+        seen_c.add(pnu)
+        cand_center.append((dc, pnu, x.get("lat"), x.get("lon")))
+    cand_center.sort(key=lambda t: t[0])
+    pick = cand_center[:NEARBY_CACHE_BUNDLE_PICK]
+    bundles = rec.get("bundles")
+    if not isinstance(bundles, dict):
+        bundles = {}
+        rec["bundles"] = bundles
+    missing = [p[1] for p in pick if p[1] not in bundles]
+    changed = False
+    if missing:
+        def _fetch_one(_p):
+            _b, _ok, _src = _fintate_parcel_bundle_ex(_p)
+            return _p, _b, _ok, _src
+        results = []
+        try:
+            # [2026.12.31.4] .50 — 실측 6스레드 2.3초 → 10스레드 1.4초(모두 200)
+            with ThreadPoolExecutor(max_workers=NEARBY_CACHE_BUNDLE_WORKERS) as ex:
+                results = list(ex.map(_fetch_one, missing))
+        except Exception:
+            results = []
+        for _p, _b, _ok, _src in results:
+            if _src == "http":
+                st["ext_calls"] += 1
+            if _ok:
+                if _src == "http":
+                    st["bundles_live"] += 1
+                bundles[_p] = _nb_prune_bundle(_b, prop_kind)
+                changed = True
+            else:
+                st["bundles_live_fail"] += 1
     if pick:
         have = {(t.get("f_pnu"), t.get("deal_ymd"), int(round(float(t.get("price_won") or 0)))) for t in out}
-        try:
-            # [2026.12.31.2] .48 — 실측 4스레드 3.5~4.2초(병렬 상한 3.5초에 걸려 시세 보류 빈발) → 6스레드로 완화
-            with ThreadPoolExecutor(max_workers=6) as ex:
-                bundle_map = dict(zip([p[1] for p in pick], ex.map(lambda p: _fintate_parcel_bundle(p[1]), pick)))
-        except Exception:
-            bundle_map = {}
         min_ymd = f"{time.localtime().tm_year - 7:04d}-01-01"
-        for dist, pnu, dlat, dlon in pick:
-            bundle = bundle_map.get(pnu) or {}
+        for _cdist, pnu, dlat, dlon in pick:
+            dist = _haversine_m(latf, lngf, dlat, dlon)
+            if dist is None or dist > FINTATE_NEARBY_RADIUS_M:
+                continue
+            if target_pnu and pnu == target_pnu:
+                continue
+            bundle = bundles.get(pnu) or {}
             # [2026.12.29.5] 이 필지 추정시세 비교사례 후보 중 해제(취소)로 제외된 거래를 센다
             if cancel_out is not None:
                 for crow in bundle.get("cancelled") or []:
@@ -3758,6 +4270,13 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
                 out.append(it2)
                 have.add((pnu, dd, int(round(w2))))
     out.sort(key=lambda t: (float(t.get("dist_m") or 0), str(t.get("deal_ymd") or "")))
+    st["items"] = len(out)
+    if fetched_now or changed:
+        res = _nb_bucket_save(rec)
+        st["saved"] = bool(res.get("saved"))
+        st["stored_bytes"] = int(res.get("stored_bytes") or 0)
+        st["save_reason"] = res.get("reason") or ""
+    st["ms"] = int(round((time.time() - _t0) * 1000))
     return out
 
 
@@ -4063,6 +4582,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     live_exact = []
     live_rent_exact = []
     ft_cancel = []  # [2026.12.29.5] 추정시세 비교사례 후보 중 해제(취소)로 제외된 거래
+    ft_stats = {}  # [2026.12.31.4] .50 — ft_nearby 버킷 캐시 적중·외부 호출 수 통계
 
     # 1) 직방: PNU → 아파트 단지 → 실거래 (독립 호출은 백그라운드로 먼저 시작)
     if prop_kind in ("", "아파트"):
@@ -4119,7 +4639,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if prop_kind == "아파트" and danji_id:
         _parallel_submit(pool, futs, "zb_full", zigbang_rt_prices_full, danji_id, "sales", 100)
     if pnu_ok and lat is not None and lng is not None and prop_kind in FINTATE_NEARBY_TYPE:
-        _parallel_submit(pool, futs, "ft_nearby", _fintate_nearby_items, lat, lng, prop_kind, umd, pnu, ft_cancel)
+        _parallel_submit(pool, futs, "ft_nearby", _fintate_nearby_items, lat, lng, prop_kind, umd, pnu, ft_cancel, stats_out=ft_stats)
     if pnu_ok and lat is not None and lng is not None and prop_kind in ("상업·업무", "토지", "단독주택", "공장·창고"):
         _parallel_submit(pool, futs, "cm_similar", _cm_fetch_similar, pnu, lat, lng,
                          CM_ICON_BY_KIND.get(prop_kind, "all"), 500, 50)
@@ -4340,7 +4860,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
                 ft_similar = []
         else:
             try:
-                ft_similar = _fintate_nearby_items(lat, lng, prop_kind, umd, pnu, ft_cancel) or []
+                ft_similar = _fintate_nearby_items(lat, lng, prop_kind, umd, pnu, ft_cancel, stats_out=ft_stats) or []
             except Exception:
                 ft_similar = []
     ft_had = bool(ft_similar)
@@ -4571,6 +5091,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "ft_cancelled_count": len(ft_cancel),
         "ft_cancelled": ft_cancel,
         "live_timing": dict(futs.get("__timing__") or {}),
+        "nearby_stats": dict(ft_stats),
         "live_partial": _live_partial,
         "live_partial_sources": _live_partial_sources,
     }
@@ -10593,7 +11114,20 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         # 건축물대장으로 유형이 확정되면(또는 나대지+핀테이트 공적자료로 토지가 확실하면) 토지이음 응답을 기다리지 않고
         # 실거래 외부 호출(핀테이트 필지거래·주변거래·콘마켓 유사거래)을 먼저 출발시킨다.
         # 아파트는 직방 단지 목록(_zigbang_on_danjis)이 먼저 필요해 기존 순서를 유지한다.
-        _pk_early = prop_kind
+        # [2026.12.31.4] .50 — '공동주택' 주용도 건물(연립·다세대·오피스텔)이 '아파트'로 분류돼 조기 출발이 막히던
+        #   문제 수정: 이미 손에 있는 층별현황으로 유형을 먼저 세분해 두고(추가 네트워크 호출 없음),
+        #   아파트가 아니면 즉시 실거래 보강을 토지이음과 동시에 출발시킨다. 실제 아파트는 기존 순서 유지.
+        _early_kind = prop_kind
+        if prop_kind:
+            try:
+                _rk, _rb = _refine_prop_kind_by_floors(
+                    prop_kind, building, pnu_pre, floors=floors, detail=None, detail_checked=True,
+                )
+                if _rk:
+                    _early_kind = _rk
+            except Exception:
+                _early_kind = prop_kind
+        _pk_early = _early_kind
         _pk_guessed = False
         if not _pk_early and _is_vacant_land_building(building) and fintate_detail is not None:
             _fl = fintate_detail.get("land") or {}
@@ -10602,7 +11136,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
                 _pk_guessed = True
         if _pk_early and _pk_early != "아파트" and len(pnu_pre) == 19 and pnu_pre.isdigit():
             _ctx_aug = ctx
-            if _pk_early != prop_kind:
+            if _pk_guessed:
                 _tm = dict(ctx.get("trades_meta") or {})
                 _tm["prop_kind"] = _pk_early
                 _ctx_aug = dict(ctx)
@@ -10610,7 +11144,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
                 _ctx_aug["trades_meta"] = _tm
             _cv = contextvars.copy_context()
             _early_aug = {
-                "started": time.time(), "guessed": _pk_guessed, "ctx_prop_kind": prop_kind,
+                "started": time.time(), "guessed": _pk_guessed, "ctx_prop_kind": prop_kind, "kind": _pk_early,
                 "fut": _p2_pool.submit(
                     _cv.run, augment_with_live_trades, _ctx_aug, pnu_pre, found["lat"], found["lng"],
                     land=None, umd=umd, hint_kind="", danji_items=[], building=building, floors=floors,
@@ -10619,12 +11153,15 @@ def _lookup_pipeline(q, host_url="", lazy=False):
                 ),
             }
             _sub_t["aug_early"] = 1
+            _sub_t["aug_early_kind"] = _pk_early
+            _sub_t["aug_early_refined"] = 1 if _early_kind != prop_kind else 0
 
         # 토지이음(land) 응답 — 위 건축물대장·실거래 호출과 동시에 진행 중이었다.
         try:
             land = _f_eum.result(timeout=12.0)
         except Exception:
             land = None
+        _eum_done_ts = time.time()
         _sub_t["eum_ms"] = int(round((time.time() - _te) * 1000))
         if isinstance(land, dict):
             _apply_zone_law_fallback_limits(land)
@@ -10779,8 +11316,17 @@ def _lookup_pipeline(q, host_url="", lazy=False):
                 aug = _early_aug["fut"].result(timeout=LIVE_CALL_TIMEOUT_SEC + 4.0)
             except Exception:
                 aug = None
-            _sub_t["aug_wait_ms"] = int(round((time.time() - _ta) * 1000))
+            _ta_end = time.time()
+            _sub_t["aug_wait_ms"] = int(round((_ta_end - _ta) * 1000))
             _sub_t["aug_ms"] = _sub_t["aug_wait_ms"]
+            # [2026.12.31.4] .50 — 조기 aug 가 토지이음(eum) 종료 전에 실제로 겹쳐 진행된 벽시계 시간(절감량)
+            try:
+                _aug_started = float(_early_aug.get("started") or 0)
+                if _aug_started and _eum_done_ts:
+                    _sub_t["aug_early_overlap_ms"] = int(round(max(0.0, min(_ta_end, _eum_done_ts) - _aug_started) * 1000))
+                    _sub_t["aug_early_total_ms"] = int(round(max(0.0, _ta_end - _aug_started) * 1000))
+            except Exception:
+                pass
             if aug is None:
                 # 스레드 실행이 예외로 끝난 드문 경우 — 기존 방식으로 한 번 더 조회
                 _ta = time.time()
@@ -10792,7 +11338,9 @@ def _lookup_pipeline(q, host_url="", lazy=False):
                 _sub_t["aug_ms"] = int(round((time.time() - _ta) * 1000))
         else:
             # [2026.12.29.6] lazy=1 첫 조회에서는 유형 미확정("")일 때 직방 단지 동기 호출을 건너뛴다(느린 외부 대기 제거)
-            if prop_kind == "아파트":
+            # [2026.12.31.4] .50 — 층별 주용도로 세분한 유형(_early_kind) 기준으로 판단해, 연립·다세대로 밝혀진
+            #   공동주택 건물에 직방 단지 목록(약 0.6초)을 불필요하게 호출하지 않는다.
+            if _early_kind == "아파트":
                 _ensure_danji_items()
             _ta = time.time()
             aug = augment_with_live_trades(
@@ -11036,6 +11584,9 @@ def _lookup_pipeline(q, host_url="", lazy=False):
     except Exception:
         pass
     payload["_timing"].update({"step1_ms": _tmarks["step1_ms"], "step2_ms": _tmarks["step2_ms"], "step3_ms": _tmarks["step3_ms"], "step4_ms": _tmarks["step4_ms"], "total_ms": int(round((time.time() - t_all) * 1000)), "sub": dict(_sub_t), "live": dict(aug.get("live_timing") or {})})
+    # [2026.12.31.4] .50 — 주변 실거래 버킷 캐시 진단값(적중 여부·외부 호출 수·전체 크기/버킷 수)
+    _nb_stats = dict(aug.get("nearby_stats") or {}) if isinstance(aug.get("nearby_stats"), dict) else {}
+    _nb_global = _nb_global_stats()
     # [2026.12.31.2] .48 — /api/lookup 응답의 가벼운 진단 필드(구간별 실측 ms). 캐시 히트는 _swr_annotate 가 swr_hit=True 를 덧붙인다.
     payload["timings_ms"] = {
         "step1": _tmarks["step1_ms"], "step2": _tmarks["step2_ms"], "step3": _tmarks["step3_ms"], "step4": _tmarks["step4_ms"],
@@ -11043,6 +11594,18 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "eum": _sub_t.get("eum_ms"), "building": _sub_t.get("building_ms"),
         "fintate_detail": _sub_t.get("fintate_detail_ms"), "aug": _sub_t.get("aug_ms"),
         "aug_early": _sub_t.get("aug_early", 0),
+        "aug_early_kind": _sub_t.get("aug_early_kind", ""),
+        "aug_early_refined": int(_sub_t.get("aug_early_refined", 0) or 0),
+        "aug_early_overlap_ms": int(_sub_t.get("aug_early_overlap_ms", 0) or 0),
+        "aug_early_total_ms": int(_sub_t.get("aug_early_total_ms", 0) or 0),
+        "nearby_cache_hit": bool(_nb_stats.get("hit")),
+        "nearby_cache_layer": _nb_stats.get("layer") or "",
+        "nearby_cache_bucket": _nb_stats.get("key") or "",
+        "nearby_cache_ext_calls": int(_nb_stats.get("ext_calls") or 0),
+        "nearby_cache_bundles_live": int(_nb_stats.get("bundles_live") or 0),
+        "nearby_cache_size_kb": _nb_global.get("size_kb", 0.0),
+        "nearby_cache_count": _nb_global.get("count", 0),
+        "nearby_cache_core_count": _nb_global.get("core_count", 0),
         "valuation_skipped_partial": bool(_valuation_skipped_partial),
         "live": dict(aug.get("live_timing") or {}),
     }
@@ -12480,6 +13043,561 @@ def admin_put_settings():
         return jsonify(ok=True, settings=_app_settings_public())
     finally:
         _close_db(conn)
+
+
+# ── [2026.12.31.4] .50 — 주력 권역(로그인 사무소 기준 인접 시·군·구) 주변 실거래 사전 적재 ─────────────
+#   · 로그인 사무소의 첫 지도 초기 위치 로직(office_addr → 좌표)을 그대로 재사용해 중심을 잡고,
+#     주변 3·7km 링의 역지오코딩으로 걸쳐 있는 시·군·구(본인 구 + 인접 4~6곳)를 찾는다.
+#   · 각 구 대표 좌표 × 주거래 유형 5종 = 최대 30버킷(is_core=True)을 순차·저부하로 미리 채운다.
+#   · 실행 인증: 관리자 세션 / CRON_SECRET 헤더 / 앱 내부 토큰(X-Warm-Token) 중 하나만(무인증 401·비관리자 403).
+#   · 앱은 시작 직후(기본 75초 후)와 하루 중 core 버킷이 20시간 넘게 오래되면 새벽 창(03~07시)에 자동 갱신한다.
+NEARBY_WARM_PACE_SEC = float(os.environ.get("NEARBY_WARM_PACE_SEC") or 0.4)
+NEARBY_WARM_REFRESH_SEC = 20 * 3600
+NEARBY_WARM_TYPES = ("상업·업무", "토지", "단독주택", "연립·다세대", "오피스텔")
+NEARBY_WARM_DEFAULT_ADDR = "부산광역시 동래구 사직동 98-8"
+NEARBY_WARM_MAX_BUCKETS = NEARBY_CACHE_CORE_MAX  # 30
+_WARM_STATE_LOCK = threading.Lock()
+_WARM_STATE = {"running": False, "started_at": 0.0, "finished_at": 0.0, "office_addr": "", "center": None,
+               "own_district": "", "districts": [], "total": 0, "done": 0, "fresh": 0, "warmed": 0, "failed": 0,
+               "rate_limited": False, "items": [], "probes_before": [], "probes_after": [], "error": "",
+               "trigger": "", "cache": {}}
+_WARM_PLAN_CACHE = {"addr": "", "ts": 0.0, "plan": None}
+_WARM_AUTO = {"last_try": 0.0, "boot_checked": False}
+_WARM_PROBES_BEFORE = (("사직동 62-9", "부산광역시 동래구 사직동 62-9"), ("사직동 98-8", "부산광역시 동래구 사직동 98-8"))
+_WARM_PROBES_AFTER = (("사직동 62-9", "부산광역시 동래구 사직동 62-9"), ("사직동 60-46", "부산광역시 동래구 사직동 60-46"),
+                      ("사직동 98-8", "부산광역시 동래구 사직동 98-8"))
+
+
+def _sigungu_from_jibun(addr):
+    """'부산 동래구 사직동 98-8' → '부산 동래구' (시·군·구 묶음 이름)."""
+    toks = str(addr or "").split()
+    if not toks:
+        return ""
+    if len(toks) == 1:
+        return toks[0]
+    sido_short = re.sub(r"(특별자치시|특별자치도|광역시|특별시|도|시)$", "", toks[0])
+    sig = ""
+    for t in toks[1:4]:
+        if t.endswith(("구", "군")) or t.endswith("시"):
+            sig = t
+            break
+    return (sido_short + " " + sig).strip() if sig else sido_short
+
+
+def _nearby_ring_points(lat, lng, radii_m=(3000, 7000), bearings=8):
+    pts = []
+    for r in radii_m:
+        for k in range(bearings):
+            ang = 2 * math.pi * k / bearings
+            dy = r * math.cos(ang)
+            dx = r * math.sin(ang)
+            pts.append((lat + dy / 111320.0, lng + dx / (111320.0 * max(0.2, math.cos(math.radians(lat))))))
+    return pts
+
+
+def _nearby_core_plan(office_addr="", lat=None, lng=None, types=None, use_cache=True):
+    """주력 권역 계획 — {office_addr, center, own_district, districts, buckets}."""
+    now = time.time()
+    key_addr = str(office_addr or "").strip()
+    cp = _WARM_PLAN_CACHE
+    use_c = bool(use_cache and key_addr and lat is None and lng is None)
+    if use_c and cp.get("plan") and cp.get("addr") == key_addr and (now - float(cp.get("ts") or 0)) < 7 * 86400:
+        return cp["plan"]
+    center = None
+    if lat is not None and lng is not None:
+        try:
+            center = {"lat": float(lat), "lng": float(lng), "source": "param"}
+        except Exception:
+            center = None
+    if center is None and key_addr:
+        try:
+            g = _maps_geocode_kr(key_addr)
+        except Exception:
+            g = None
+        if g:
+            center = {"lat": float(g["lat"]), "lng": float(g["lng"]), "source": g.get("source") or "geocode"}
+    if center is None:
+        center = {"lat": 35.196113, "lng": 129.064294, "source": "default_sajik"}
+    clat, clng = center["lat"], center["lng"]
+    own = ""
+    try:
+        rev = _kakao_reverse_jibun(clat, clng)
+        own = _sigungu_from_jibun((rev or {}).get("jibun") or "")
+    except Exception:
+        own = ""
+    if not own and key_addr:
+        own = _sigungu_from_jibun(key_addr)
+    # 주변에 걸쳐 있는 시·군·구 — 3·7km 링 16표본 역지오코딩
+    groups = {}
+    for slat, slng in _nearby_ring_points(clat, clng):
+        try:
+            rv = _kakao_reverse_jibun(slat, slng)
+        except Exception:
+            rv = None
+        sg = _sigungu_from_jibun((rv or {}).get("jibun") or "")
+        if not sg:
+            continue
+        d = _haversine_m(clat, clng, slat, slng) or 0.0
+        g = groups.setdefault(sg, {"name": sg, "lat_sum": 0.0, "lng_sum": 0.0, "n": 0, "min_m": d})
+        g["lat_sum"] += slat
+        g["lng_sum"] += slng
+        g["n"] += 1
+        g["min_m"] = min(g["min_m"], d)
+    others = []
+    for sg, g in groups.items():
+        if own and sg == own:
+            continue
+        others.append({"name": sg, "lat": round(g["lat_sum"] / g["n"], 6),
+                       "lng": round(g["lng_sum"] / g["n"], 6), "dist_m": int(round(g["min_m"]))})
+    others.sort(key=lambda x: x["dist_m"])
+    districts = [{"name": own or "사무소 주변", "lat": round(float(clat), 6), "lng": round(float(clng), 6), "dist_m": 0, "own": True}]
+    for o in others[:5]:
+        districts.append({"name": o["name"], "lat": o["lat"], "lng": o["lng"], "dist_m": o["dist_m"], "own": False})
+    if len(districts) < 6:
+        for slat, slng in _nearby_ring_points(clat, clng, radii_m=(1200,), bearings=8):
+            if len(districts) >= 6:
+                break
+            if any(abs(d["lat"] - slat) < 0.001 and abs(d["lng"] - slng) < 0.001 for d in districts):
+                continue
+            districts.append({"name": f"{own or '사무소 주변'} 주변", "lat": round(slat, 6), "lng": round(slng, 6),
+                              "dist_m": int(round(_haversine_m(clat, clng, slat, slng) or 0)), "own": False})
+    kinds = list(types or NEARBY_WARM_TYPES)
+    buckets = []
+    seen = set()
+    for d in districts:
+        for kind in kinds:
+            if kind not in FINTATE_NEARBY_TYPE:
+                continue
+            pt = FINTATE_NEARBY_TYPE[kind]
+            bkey, bclat, bclng = _nb_cell_key(pt, d["lat"], d["lng"])
+            if bkey in seen:
+                continue
+            seen.add(bkey)
+            buckets.append({"key": bkey, "pt": pt, "prop_kind": kind, "district": d["name"],
+                            "clat": bclat, "clng": bclng})
+            if len(buckets) >= NEARBY_WARM_MAX_BUCKETS:
+                break
+        if len(buckets) >= NEARBY_WARM_MAX_BUCKETS:
+            break
+    plan = {"office_addr": key_addr, "center": center, "own_district": own, "districts": districts, "buckets": buckets}
+    if use_c:
+        try:
+            cp.update({"addr": key_addr, "ts": now, "plan": plan})
+        except Exception:
+            pass
+    return plan
+
+
+def _warm_one_bucket(b, force=False):
+    """버킷 하나 적재 — 셀 중심 750m dots + 셀 중심 기준 다거래 필지 30곳 거래. 20시간 이내 버킷은 건너뛴다."""
+    t0 = time.time()
+    key = b["key"]
+    pt = b["pt"]
+    district = b.get("district") or ""
+    prop_kind = FINTATE_KIND_BY_TYPE.get(pt, "")
+    rec, _layer = _nb_bucket_get(key)
+    now = time.time()
+    if rec is not None and not force and (now - float(rec.get("ts") or 0)) <= NEARBY_WARM_REFRESH_SEC:
+        meta = (_nb_registry().get(key) or {})
+        if not meta.get("core"):
+            # 일반 조회가 먼저 만든 버킷 — 다시 받지 않고 core 로 승격만 한다
+            saved = _nb_bucket_save(rec, is_core=True, region=district)
+            return {"key": key, "pt": pt, "prop_kind": prop_kind, "district": district, "status": "fresh",
+                    "promoted": bool(saved.get("saved")), "dots": len(rec.get("dots") or []),
+                    "bundles": len(rec.get("bundles") or {}), "stored_bytes": int(saved.get("stored_bytes") or 0),
+                    "ms": int(round((time.time() - t0) * 1000))}
+        return {"key": key, "pt": pt, "prop_kind": prop_kind, "district": district, "status": "fresh",
+                "dots": len(rec.get("dots") or []), "bundles": len(rec.get("bundles") or {}),
+                "stored_bytes": int(meta.get("sb") or 0), "ms": int(round((time.time() - t0) * 1000))}
+    dots, ok, _dms = _fintate_bbox_dots(pt, b["clat"], b["clng"], NEARBY_CACHE_FETCH_RADIUS_M)
+    if not ok:
+        return {"key": key, "pt": pt, "prop_kind": prop_kind, "district": district,
+                "status": "failed", "reason": "dots_fetch", "ms": int(round((time.time() - t0) * 1000))}
+    rec = {"v": NEARBY_CACHE_REC_V, "pt": pt, "key": key, "clat": round(float(b["clat"]), 6),
+           "clng": round(float(b["clng"]), 6), "r": NEARBY_CACHE_FETCH_RADIUS_M, "ts": time.time(),
+           "dots": dots, "bundles": {}}
+    cand = []
+    seen = set()
+    for x in dots:
+        pnu = x.get("pnu") or ""
+        if not pnu or pnu in seen:
+            continue
+        if prop_kind == "상업·업무" and (x.get("structureType") or "") == "집합":
+            continue
+        try:
+            if int(x.get("dealCount") or 0) <= 1:
+                continue
+        except Exception:
+            continue
+        d = _haversine_m(b["clat"], b["clng"], x.get("lat"), x.get("lon"))
+        if d is None or d > FINTATE_NEARBY_RADIUS_M + 250:
+            continue
+        seen.add(pnu)
+        cand.append((d, pnu))
+    cand.sort(key=lambda t: t[0])
+    pick = [p for _d, p in cand[:NEARBY_CACHE_BUNDLE_PICK]]
+    live_ok = 0
+    live_fail = 0
+    from_cache = 0
+    if pick:
+        def _fetch_one(_p):
+            _b, _ok, _src = _fintate_parcel_bundle_ex(_p)
+            return _p, _b, _ok, _src
+        try:
+            with ThreadPoolExecutor(max_workers=NEARBY_CACHE_BUNDLE_WORKERS) as ex:
+                results = list(ex.map(_fetch_one, pick))
+        except Exception:
+            results = []
+        for _p, _b, _ok, _src in results:
+            if _ok:
+                if _src == "cache":
+                    from_cache += 1
+                else:
+                    live_ok += 1
+                rec["bundles"][_p] = _nb_prune_bundle(_b, prop_kind)
+            else:
+                live_fail += 1
+    saved = _nb_bucket_save(rec, is_core=True, region=district)
+    return {"key": key, "pt": pt, "prop_kind": prop_kind, "district": district,
+            "status": "warmed" if saved.get("saved") else "save_failed",
+            "reason": saved.get("reason") or "", "dots": len(dots), "bundles": len(rec["bundles"]),
+            "bundles_live": live_ok, "bundles_cache": from_cache, "bundles_failed": live_fail,
+            "stored_bytes": int(saved.get("stored_bytes") or 0), "raw_bytes": int(saved.get("raw_bytes") or 0),
+            "ms": int(round((time.time() - t0) * 1000))}
+
+
+def _warm_probe_lookup(q):
+    """사전 적재 전/후 자가 조회 — 사용자 첫 조회와 같은 _lookup_pipeline(lazy) 코드 경로로 timings_ms 를 기록."""
+    t0 = time.time()
+    payload = None
+    err = ""
+    try:
+        for kind, data in _lookup_pipeline(q, "http://127.0.0.1", lazy=True):
+            if kind == "done":
+                payload = data
+            elif kind == "error":
+                err = str((data or {}).get("error") or "error")
+                break
+    except Exception as e:  # noqa: BLE001
+        err = type(e).__name__ + ": " + str(e)[:120]
+    tm = (payload or {}).get("timings_ms") or {}
+    keys = ("step1", "step2", "step3", "step4", "total", "eum", "building", "fintate_detail", "aug",
+            "aug_early", "aug_early_kind", "aug_early_refined", "aug_early_overlap_ms", "aug_early_total_ms",
+            "nearby_cache_hit", "nearby_cache_layer", "nearby_cache_bucket", "nearby_cache_ext_calls",
+            "nearby_cache_bundles_live", "nearby_cache_size_kb", "nearby_cache_count", "nearby_cache_core_count")
+    return {"addr": q, "ok": bool(payload and payload.get("ok")), "error": err,
+            "ms": int(round((time.time() - t0) * 1000)),
+            "prop_kind": (payload or {}).get("prop_kind") or "",
+            "timings_ms": {k: tm.get(k) for k in keys if k in tm},
+            "live": tm.get("live") or {},
+            "partial_blocked": bool((payload or {}).get("partial_blocked")),
+            "partial_sources": list((payload or {}).get("partial_sources") or [])}
+
+
+def _warm_execute(st, plan, force=False, max_buckets=None, do_probes=True):
+    buckets = list(plan.get("buckets") or [])
+    limit = len(buckets) if not max_buckets else min(len(buckets), max(0, int(max_buckets)))
+    try:
+        if do_probes:
+            pb = []
+            for label, q in _WARM_PROBES_BEFORE:
+                r = _warm_probe_lookup(q)
+                r["label"] = label
+                pb.append(r)
+            with _WARM_STATE_LOCK:
+                st["probes_before"] = pb
+        waits = 0
+        i = 0
+        while i < limit:
+            if _fintate_rate_limited():
+                if waits < 3:
+                    waits += 1
+                    with _WARM_STATE_LOCK:
+                        st["rate_limited"] = True
+                        st["waiting_sec"] = FINTATE_BAN_SEC + 1
+                    time.sleep(FINTATE_BAN_SEC + 1)
+                    with _WARM_STATE_LOCK:
+                        st.pop("waiting_sec", None)
+                    continue
+                with _WARM_STATE_LOCK:
+                    st["rate_limited"] = True
+                    st["error"] = "fintate_rate_limited"
+                break
+            r = _warm_one_bucket(buckets[i], force=force)
+            with _WARM_STATE_LOCK:
+                st["done"] = int(st.get("done") or 0) + 1
+                if r.get("status") == "fresh":
+                    st["fresh"] = int(st.get("fresh") or 0) + 1
+                elif r.get("status") == "warmed":
+                    st["warmed"] = int(st.get("warmed") or 0) + 1
+                else:
+                    st["failed"] = int(st.get("failed") or 0) + 1
+                st.setdefault("items", []).append(r)
+                st["cache"] = _nb_global_stats()
+            i += 1
+            if i < limit:
+                time.sleep(NEARBY_WARM_PACE_SEC)
+        if do_probes:
+            pa = []
+            for label, q in _WARM_PROBES_AFTER:
+                r = _warm_probe_lookup(q)
+                r["label"] = label
+                pa.append(r)
+            with _WARM_STATE_LOCK:
+                st["probes_after"] = pa
+    except Exception as e:  # noqa: BLE001
+        with _WARM_STATE_LOCK:
+            st["error"] = type(e).__name__ + ": " + str(e)[:160]
+    finally:
+        with _WARM_STATE_LOCK:
+            st["running"] = False
+            st["finished_at"] = time.time()
+            st.pop("waiting_sec", None)
+            st["cache"] = _nb_global_stats()
+        try:
+            app.logger.info("[nearby_warm] done=%s warmed=%s fresh=%s failed=%s rate_limited=%s cache=%s",
+                            st.get("done"), st.get("warmed"), st.get("fresh"), st.get("failed"),
+                            st.get("rate_limited"), json.dumps(st.get("cache") or {}, ensure_ascii=False))
+        except Exception:
+            pass
+
+
+def _warm_office_from_db(conn=None):
+    """활성 사용자(관리자 우선)의 사무소 주소 — 첫 지도 초기 위치(office_addr)와 같은 값."""
+    rows = []
+    try:
+        if supabase_store.is_enabled():
+            rows = supabase_store.list_office_addresses()
+        else:
+            c = conn or _get_listings_db()
+            try:
+                rows = [dict(r) for r in c.execute(
+                    "SELECT id, role, status, office_addr FROM users WHERE status = 'active' "
+                    "ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, id DESC").fetchall()]
+            finally:
+                if conn is None:
+                    _close_db(c)
+    except Exception:
+        rows = []
+    for r in rows:
+        a = str((r or {}).get("office_addr") or "").strip()
+        if a:
+            return a
+    return ""
+
+
+def _warm_public_state():
+    with _WARM_STATE_LOCK:
+        st = dict(_WARM_STATE)
+        st["items"] = list(st.get("items") or [])
+        st["probes_before"] = list(st.get("probes_before") or [])
+        st["probes_after"] = list(st.get("probes_after") or [])
+        st["districts"] = list(st.get("districts") or [])
+        st["cache"] = dict(st.get("cache") or {})
+        st["center"] = dict(st.get("center") or {}) if isinstance(st.get("center"), dict) else st.get("center")
+        st.pop("waiting_sec", None)
+        return st
+
+
+def _warm_start(office_addr="", lat=None, lng=None, force=False, max_buckets=None, types=None, trigger="api",
+                do_probes=True, sync=False):
+    global _WARM_STATE
+    with _WARM_STATE_LOCK:
+        if _WARM_STATE.get("running"):
+            return _WARM_STATE
+    addr = str(office_addr or "").strip()
+    if lat is None or lng is None:
+        if not addr:
+            try:
+                addr = _warm_office_from_db() or ""
+            except Exception:
+                addr = ""
+        if not addr:
+            addr = NEARBY_WARM_DEFAULT_ADDR
+    plan = _nearby_core_plan(addr, lat=lat, lng=lng, types=types, use_cache=(lat is None and lng is None))
+    st = {"running": True, "started_at": time.time(), "finished_at": 0.0, "office_addr": addr,
+          "center": plan.get("center"), "own_district": plan.get("own_district") or "",
+          "districts": [{"name": d["name"], "lat": d["lat"], "lng": d["lng"], "dist_m": d.get("dist_m", 0)}
+                        for d in (plan.get("districts") or [])],
+          "total": len(plan.get("buckets") or []), "done": 0, "fresh": 0, "warmed": 0, "failed": 0,
+          "rate_limited": False, "items": [], "probes_before": [], "probes_after": [], "error": "",
+          "trigger": trigger, "force": bool(force), "cache": _nb_global_stats()}
+    _WARM_AUTO["last_try"] = time.time()
+    with _WARM_STATE_LOCK:
+        _WARM_STATE = st
+    if sync:
+        _warm_execute(st, plan, force=force, max_buckets=max_buckets, do_probes=do_probes)
+        return st
+    try:
+        threading.Thread(target=_warm_execute, args=(st, plan),
+                         kwargs={"force": force, "max_buckets": max_buckets, "do_probes": do_probes},
+                         daemon=True, name="nearby-warm").start()
+    except Exception as e:  # noqa: BLE001
+        with _WARM_STATE_LOCK:
+            st["running"] = False
+            st["error"] = "thread_start_failed:" + type(e).__name__
+    return st
+
+
+def _warm_auth():
+    """(ok, kind, err_response) — 관리자 세션 → CRON_SECRET 헤더 → 앱 내부 토큰(X-Warm-Token). 무인증은 그대로 401."""
+    conn = _get_listings_db()
+    try:
+        u, err = _require_admin(conn)
+    except Exception:
+        u, err = None, (jsonify(ok=False, error="login_required", code="UNAUTH"), 401)
+    finally:
+        _close_db(conn)
+    if u:
+        return True, "admin", None
+    try:
+        sup = request.headers.get("X-Cron-Secret") or ""
+        envsec = (os.environ.get("CRON_SECRET") or "").strip()
+        if envsec and sup and hmac.compare_digest(str(sup), str(envsec)):
+            return True, "cron_secret", None
+        tok = str(_app_setting_get("warm_internal_token", "") or "")
+        supt = request.headers.get("X-Warm-Token") or ""
+        if tok and supt and hmac.compare_digest(str(supt), tok):
+            return True, "warm_token", None
+    except Exception:
+        pass
+    return False, "", err
+
+
+def _nearby_autowarm_due():
+    now = time.time()
+    if now - float(_WARM_AUTO.get("last_try") or 0) < 6 * 3600:
+        return False, None
+    try:
+        addr = _warm_office_from_db() or NEARBY_WARM_DEFAULT_ADDR
+    except Exception:
+        addr = NEARBY_WARM_DEFAULT_ADDR
+    try:
+        plan = _nearby_core_plan(addr)
+    except Exception:
+        return False, None
+    buckets = plan.get("buckets") or []
+    if not buckets:
+        return False, plan
+    try:
+        reg = _nb_registry(force=True)
+    except Exception:
+        reg = {}
+    missing = 0
+    oldest = now
+    for b in buckets:
+        m = reg.get(b["key"])
+        ts = float((m or {}).get("ts") or 0)
+        oldest = min(oldest, ts)
+        if not m or not m.get("core") or (now - ts) > NEARBY_WARM_REFRESH_SEC:
+            missing += 1
+    if missing <= 0:
+        return False, plan
+    hour = time.gmtime(now + 9 * 3600).tm_hour
+    if not _WARM_AUTO.get("boot_checked"):
+        return True, plan
+    if 3 <= hour <= 7 or (now - oldest) > 28 * 3600:
+        return True, plan
+    return False, plan
+
+
+def _nearby_autowarm_loop():
+    try:
+        time.sleep(float(os.environ.get("NEARBY_AUTOWARM_DELAY_SEC") or 75))
+    except Exception:
+        time.sleep(75)
+    while True:
+        try:
+            due, _plan = _nearby_autowarm_due()
+            if due and not _WARM_STATE.get("running"):
+                _WARM_AUTO["boot_checked"] = True
+                _warm_start(trigger="auto", do_probes=True)
+                t_wait = time.time()
+                while _WARM_STATE.get("running") and (time.time() - t_wait) < 900:
+                    time.sleep(3)
+            _WARM_AUTO["boot_checked"] = True
+        except Exception:
+            pass
+        time.sleep(600)
+
+
+@app.route("/api/admin/warm_nearby_cache", methods=["POST"])
+def admin_warm_nearby_cache():
+    """[2026.12.31.4] .50 — 주력 권역(사무소 기준 인접 시·군·구) 주변 실거래 사전 적재 시작.
+    관리자 세션·CRON_SECRET(X-Cron-Secret)·앱 내부 토큰(X-Warm-Token) 중 하나만. 기본은 백그라운드 실행."""
+    ok, kind, err = _warm_auth()
+    if not ok:
+        return err
+    b = request.get_json(silent=True) or {}
+    office_addr = str(b.get("office_addr") or "").strip()
+    try:
+        lat = _clean_coord(b.get("lat")) if b.get("lat") not in (None, "") else None
+        lng = _clean_coord(b.get("lng")) if b.get("lng") not in (None, "") else None
+    except Exception:
+        lat, lng = None, None
+    force = _setting_truthy(b.get("force")) if "force" in b else False
+    try:
+        max_buckets = _clean_int(b.get("max_buckets")) if b.get("max_buckets") not in (None, "") else None
+    except Exception:
+        max_buckets = None
+    types = b.get("types") if isinstance(b.get("types"), list) else None
+    sync = _setting_truthy(b.get("sync")) if "sync" in b else False
+    do_probes = True if "probes" not in b else _setting_truthy(b.get("probes"))
+    st = _warm_start(office_addr=office_addr, lat=lat, lng=lng, force=force, max_buckets=max_buckets, types=types,
+                     trigger="api:" + kind, do_probes=do_probes, sync=sync)
+    return jsonify(ok=True, started=bool(st.get("running")), warm=_warm_public_state())
+
+
+@app.route("/api/admin/warm_nearby_cache/status", methods=["GET"])
+def admin_warm_nearby_cache_status():
+    ok, _kind, err = _warm_auth()
+    if not ok:
+        return err
+    return jsonify(ok=True, warm=_warm_public_state(), cache=_nb_global_stats())
+
+
+@app.post("/api/admin/warm_nearby_cache/token")
+def admin_warm_nearby_cache_token():
+    """관리자 전용 — 스케줄러용 내부 토큰 발급/회전(app_settings warm_internal_token). 응답은 관리자 세션에만."""
+    conn = _get_listings_db()
+    try:
+        _admin, err = _require_admin(conn)
+        if err:
+            return err
+    finally:
+        _close_db(conn)
+    tok = secrets.token_urlsafe(24)
+    if not _app_setting_set("warm_internal_token", tok):
+        return jsonify(ok=False, error="토큰을 저장하지 못했습니다."), 500
+    try:
+        _APP_SETTINGS_CACHE.pop("warm_internal_token", None)
+    except Exception:
+        pass
+    return jsonify(ok=True, token=tok, header="X-Warm-Token")
+
+
+@app.get("/api/nearby_cache_diag")
+def nearby_cache_diag():
+    """[2026.12.31.4] .50 — 주변 실거래 버킷 캐시 공개 진단(읽기 전용·개인정보 없음).
+    버킷 수·용량·주력 권역 적재 상태·대표 지번 자가 조회 수치만 돌려준다(무인증 허용, /api/ocr_diag 와 같은 공개 진단)."""
+    reg = _nb_registry()
+    now = time.time()
+    buckets = []
+    for k, m in sorted(reg.items(), key=lambda kv: (0 if kv[1].get("core") else 1, str(kv[0]))):
+        buckets.append({"key": k, "core": bool(m.get("core")), "region": m.get("rg") or "",
+                        "age_sec": int(max(0, now - float(m.get("ts") or 0))),
+                        "size_kb": round(int(m.get("sb") or 0) / 1024.0, 1),
+                        "raw_kb": round(int(m.get("rb") or 0) / 1024.0, 1)})
+    try:
+        backend = ("supabase:" + supabase_store.nearby_cache_backend()) if supabase_store.is_enabled() else "local"
+    except Exception:
+        backend = "unknown"
+    return jsonify(ok=True, version=APP_VERSION, backend=backend,
+                   cache=dict(_nb_global_stats(), max_buckets=NEARBY_CACHE_MAX_BUCKETS, core_max=NEARBY_CACHE_CORE_MAX,
+                              max_bytes=NEARBY_CACHE_MAX_BYTES, ttl_sec=NEARBY_CACHE_TTL_SEC,
+                              cell={"lat": NEARBY_CACHE_CELL_LAT, "lng": NEARBY_CACHE_CELL_LNG,
+                                    "fetch_radius_m": NEARBY_CACHE_FETCH_RADIUS_M}),
+                   warm=_warm_public_state(), buckets=buckets)
 
 
 @app.patch("/api/admin/users/<int:uid>")
@@ -14339,6 +15457,16 @@ def _broker_index_warmup():
 if os.environ.get("BROKER_INDEX_AUTOWARM", "1").strip().lower() not in ("0", "false", "no", "off"):
     try:
         threading.Thread(target=_broker_index_warmup, name="broker-index-warmup", daemon=True).start()
+    except Exception:
+        pass
+
+
+# [2026.12.31.4] .50 — 주력 권역 주변 실거래 사전 적재 자동 실행
+#   · 시작 75초 뒤 첫 점검(캐시가 비어 있거나 core 버킷이 20시간 넘게 오래됐으면 새벽 시간대와 무관하게 1회 적재).
+#   · 이후 10분마다 점검하되 새벽 03~07시(또는 28시간 이상 오래됨)에만 갱신한다 — 외부 사이트 부하를 피한다.
+if os.environ.get("NEARBY_AUTOWARM", "1").strip().lower() not in ("0", "false", "no", "off"):
+    try:
+        threading.Thread(target=_nearby_autowarm_loop, name="nearby-autowarm", daemon=True).start()
     except Exception:
         pass
 

@@ -126,6 +126,21 @@ CREATE TABLE IF NOT EXISTS public.user_identities (
 CREATE INDEX IF NOT EXISTS idx_user_identities_user
     ON public.user_identities (user_id);
 
+-- [2026.12.31.4] .50 — 주변 실거래 7일 임시 캐시(선택 테이블)
+--   · 이 테이블이 없어도 앱은 app_settings 폴백(k='nbkt-…', 인덱스 'nbkt__index')으로 배포 즉시 동작한다.
+--   · 이 DDL로 테이블이 생기면 앱이 자동으로 이 테이블을 사용한다(다음 조회부터).
+--   · payload_b64 = 버킷 JSON(gzip+base64). TTL 7일 · 최대 150버킷 · core 30버킷 · 총 8MB 상한은 앱 코드가 강제.
+CREATE TABLE IF NOT EXISTS public.nearby_trades_cache (
+    k TEXT PRIMARY KEY,
+    payload_b64 TEXT NOT NULL DEFAULT '',
+    ts DOUBLE PRECISION NOT NULL DEFAULT 0,
+    atime DOUBLE PRECISION NOT NULL DEFAULT 0,
+    raw_bytes BIGINT NOT NULL DEFAULT 0,
+    stored_bytes BIGINT NOT NULL DEFAULT 0,
+    is_core BOOLEAN NOT NULL DEFAULT FALSE,
+    region TEXT NOT NULL DEFAULT ''
+);
+
 -- 보안: 서비스 롤 키(서버 전용)만 접근하도록 RLS 활성화
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
@@ -134,3 +149,4 @@ ALTER TABLE public.listings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.analysis_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_identities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.nearby_trades_cache ENABLE ROW LEVEL SECURITY;
