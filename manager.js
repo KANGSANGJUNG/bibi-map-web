@@ -288,7 +288,45 @@ function helpTipHtml(innerHtml, aria) {
    · 호버 = 열림(버튼을 벗어나면 200ms 후 닫힘) / 클릭 = 고정 / 📌 핀 = 고정 토글
    · 다시 핀 클릭 · 바깥 클릭 · Esc · 다른 ? 열기 → 닫힘 · 스크롤·리사이즈 시 ? 버튼 추적 */
 (function initBibiHelpTip() {
-  const ST = { box: null, target: null, hideTimer: 0, pinned: false };
+  const ST = { box: null, target: null, hideTimer: 0, pinned: false, key: "", resizing: false };
+  /* ══ [2026.12.31.5] .51 — 6번: ? 풍선도움말 PC 폭 조절(resize: horizontal) + 항목(key)별 폭 localStorage 기억 ══ */
+  const TIP_W_KEY = "bibi_tip_w_v1", TIP_W_MIN = 280, TIP_W_MAX = 680;
+  function tipWStore() { try { const o = JSON.parse(localStorage.getItem(TIP_W_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (e) { return {}; } }
+  function tipWSave(k, w) { if (!k) return; try { const o = tipWStore(); o[k] = Math.max(TIP_W_MIN, Math.min(TIP_W_MAX, Math.round(Number(w) || 0))); localStorage.setItem(TIP_W_KEY, JSON.stringify(o)); } catch (e) {} }
+  function tipIsNarrow() { return (window.innerWidth || document.documentElement.clientWidth || 0) <= 640; }
+  function tipKeyOf(btn) {
+    try {
+      const wrap = btn.closest(".val-help");
+      const bub = wrap ? wrap.querySelector(".val-help-bubble .vh-title") : null;
+      const title = bub ? String(bub.textContent || "").trim().slice(0, 30) : "";
+      const host = btn.closest("[id]");
+      return "mgr:" + (host && host.id ? host.id : "tip") + "|" + (title || String(btn.getAttribute("aria-label") || "").slice(0, 30));
+    } catch (e) { return "mgr:tip"; }
+  }
+  function applyTipWidth(el, key) {
+    if (!el) return;
+    if (tipIsNarrow()) { el.style.width = "92vw"; el.style.maxWidth = "92vw"; el.style.minWidth = "0"; return; }
+    const w = key ? Number(tipWStore()[key]) || 0 : 0;
+    el.style.minWidth = TIP_W_MIN + "px";
+    if (w >= TIP_W_MIN) { el.style.maxWidth = "min(" + TIP_W_MAX + "px, 92vw)"; el.style.width = Math.min(TIP_W_MAX, w) + "px"; }
+    else { el.style.maxWidth = "min(460px, 90vw)"; el.style.width = ""; }
+    if (false) el.style.width = Math.min(TIP_W_MAX, w) + "px"; else el.style.width = "";
+  }
+  function tipResizeStart(el, ev) {
+    if (!el || tipIsNarrow()) return;
+    const r = el.getBoundingClientRect();
+    const cx = (ev.clientX != null ? ev.clientX : (ev.touches && ev.touches[0] ? ev.touches[0].clientX : -1));
+    const cy = (ev.clientY != null ? ev.clientY : (ev.touches && ev.touches[0] ? ev.touches[0].clientY : -1));
+    if (cx < 0 || cy < 0) return;
+    if (cx >= r.right - 18 && cy >= r.bottom - 18) { el.style.maxWidth = "min(" + TIP_W_MAX + "px, 92vw)"; ST.resizing = true; }
+    else ST.resizing = false;
+  }
+  function tipResizeEnd(el) {
+    if (!el || tipIsNarrow()) return;
+    if (ST.resizing && ST.key) { const w = el.getBoundingClientRect().width; if (w >= TIP_W_MIN) { tipWSave(ST.key, w); applyTipWidth(el, ST.key); } }
+    ST.resizing = false;
+    if (ST.target) { try { place(ST.target); } catch (e) {} }
+  }
   function ensureBox() {
     if (ST.box && document.body && document.body.contains(ST.box)) return ST.box;
     let el = document.getElementById("bibiHelpTipBox");
@@ -299,6 +337,11 @@ function helpTipHtml(innerHtml, aria) {
       el.setAttribute("role", "tooltip");
       el.addEventListener("mouseenter", () => { if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; } });
       el.addEventListener("mouseleave", () => { if (!ST.pinned) scheduleHide(200); });
+      /* [2026.12.31.5] .51 — 6번: 모서리 드래그 폭 조절 → 드래그 종료 시 그 항목(key) 폭 기억 */
+      el.addEventListener("pointerdown", ev => tipResizeStart(el, ev));
+      el.addEventListener("pointerup", () => tipResizeEnd(el));
+      el.addEventListener("mouseup", () => tipResizeEnd(el));
+      el.addEventListener("touchend", () => tipResizeEnd(el));
       el.addEventListener("click", ev => {
         const pb = ev.target && ev.target.closest ? ev.target.closest("[data-bibi-tip-pin]") : null;
         if (!pb) return;
@@ -355,6 +398,8 @@ function helpTipHtml(innerHtml, aria) {
     el.classList.add("open");
     el.classList.toggle("pinned", !!pinned);
     ST.target = btn; ST.pinned = !!pinned;
+    ST.key = tipKeyOf(btn);
+    applyTipWidth(el, ST.key);
     if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
     try { btn.setAttribute("aria-expanded", "true"); } catch (e) {}
     place(btn);
@@ -405,7 +450,7 @@ function helpTipHtml(innerHtml, aria) {
     const k = e.key || e.keyCode;
     if (k === "Escape" || k === "Esc" || k === 27) { if (ST.target) hideNow(); }
   });
-  window.addEventListener("resize", () => { if (ST.target && ST.box && ST.box.classList.contains("open")) show(ST.target, ST.pinned); });
+  window.addEventListener("resize", () => { if (ST.target && ST.box && ST.box.classList.contains("open")) { applyTipWidth(ST.box, ST.key); show(ST.target, ST.pinned); } });
   window.addEventListener("scroll", () => { followTarget(); }, { capture: true, passive: true });
   window.__bibiHelpTip = {
     hide: hideNow,
@@ -735,7 +780,9 @@ function fitAllMarkers(list) {
   }
   const bounds = new kakao.maps.LatLngBounds();
   pts.forEach(it => bounds.extend(new kakao.maps.LatLng(it.lat, it.lng)));
-  STATE.map.setBounds(bounds, 60, 60, 60, 60);
+  /* [2026.12.31.5] .51 — 1번: 모바일/좁은 PC(<= 860px) 상하 분할에서는 지도 여백 40px 로 전체 핀을 한눈에 맞춘다 */
+  const fitPad = (window.innerWidth || 9999) <= 860 ? 40 : 60;
+  STATE.map.setBounds(bounds, fitPad, fitPad, fitPad, fitPad);
 }
 
 /* ── [2026.12.30.4] .39 — 매물관리 첫 진입 지도 위치 자동 맞춤 ────────────────────
@@ -1307,11 +1354,8 @@ async function initKakaoMap() {
         if (initAddr) {
           STATE._didInitialMapCenter = true; /* 초기 3·4단 자동 맞춤이 선택 물건을 덮어쓰지 않게 */
           document.getElementById("mapAddrInput").value = initAddr;
-          if (window.innerWidth <= 860) {
-            document.getElementById("app").setAttribute("data-mtab", "map");
-            document.querySelectorAll("[data-mtab-btn]").forEach(x => x.classList.toggle("active", x.dataset.mtabBtn === "map"));
-            setTimeout(() => STATE.map.relayout(), 80);
-          }
+          /* [2026.12.31.5] .51 — 1번: 상하 분할 전환으로 지도는 항상 보인다(탭 전환 불필요) — 지도 높이만 재계산 */
+          if (window.innerWidth <= 860) { setTimeout(() => STATE.map.relayout(), 80); }
           setTimeout(() => searchMapAddress(initAddr), 120);
         }
       });
@@ -3487,6 +3531,21 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  /* [2026.12.31.5] .51 — 11건: 상하분할·드래그높이·부번자동완성·층별용도추천·기계식 타워 매립·툴팁 통일·합계 ? 이동·분양 KPI·다가구/다세대 법정상한·호실 자동설계·30일 장기캐시 */
+  { ver: "2026.12.31.5", date: "2026-12-31", title: ".51 — 매물관리 상하분할 · 지도 높이 드래그 · 주소 부번 보조 · 상가 층별 용도 추천 · 기계식 타워 매립 · ? 도움말 통일 · 분양 KPI · 다가구·다세대 상한/호실 · 30일 장기 캐시", items: [
+    "매물관리 모바일/좁은 PC(<=860px)를 목록↔지도 탭 전환 대신 위 지도 + 아래 매물 목록 상하 분할로 바꾸고, [전체] 버튼 핀 맞춤 여백을 40px로 조정했습니다",
+    "매물관리·매물분석 상하 분할에 드래그 손잡이를 추가했습니다(지도 22~72vh, 드래그 종료 시 카카오 지도 relayout, 두 번 탭하면 기본 높이 복귀, 높이 localStorage 기억)",
+    "주소 자동완성에서 카카오 결과가 없거나 본번까지만 친 입력(예: 용이동 662)이면 VWorld 보조 1회(1.2초)로 하위 부번(662-8) 후보를 보여 줍니다",
+    "상가/상가주택 기본 층별 용도를 기존 건물 건축물대장 층별 구조 → 주변 상가 건물의 가장 흔한 구조 → 전 층 상가 순으로 추천합니다",
+    "기계식 주차타워가 필지 밖으로 빠지지 않게 대로 반대편(건물 뒤쪽)에 배치하고, 건물 내 매립 시 1층 상가 면적·보증금·월세에서 입출고구 30㎡를 차감합니다. 3D 헤더 층수 요약도 즉시 동기화합니다",
+    "? 풍선도움말을 라이트/다크 모드에 맞춰 색 전환하고 PC에서 드래그로 폭 조절(280~680px) + 항목별 폭 기억, 주차 도움말은 같은 기준 층을 묶어 5~6줄로 압축했습니다(1,800만원 쉼표 수정)",
+    "합계 ? 버튼을 '합계' 글자 옆으로 옮겨 가로 스크롤을 없앴고, 합계 안내를 6~7줄로 압축해 현재 층별 용도와 동적으로 맞췄습니다",
+    "다세대주택 등 분양형 KPI 4장을 총사업비 · 예상 총분양가 · 예상 분양 수익(ROE·이익률) · 예상 세대수/평당 분양가로 개편하고 보증금/월세 KPI 숫자 여백을 보강했습니다",
+    "다가구·다세대주택에 건축법 시행령 별표 1(2026.11.12 시행) 상한을 적용했습니다 — 주택 4개 층 이하(1층 필로티+비주거 시 5층) · 1개 동 1,000㎡ 미만 · 다가구 19세대 이하, 다가구는 지하 상가 체크박스 숨김",
+    "다가구·다세대 세대 타입(원룸 23㎡·1.5룸 33㎡·투룸 45㎡·쓰리룸 60㎡)을 고르면 층당 세대수·세대당 주차(전용 30㎡ 이하 0.5대, 초과 1대)·수익(다세대 분양가 합계, 다가구 보증금·월세 합계)을 자동 계산합니다",
+    "토지이음·개별공시지가·좌표/필지경계 결과를 30일 장기 캐시(Supabase, 총 12MB 상한)에 저장하고 timings_ms에 eum_cache_hit·pnu_cache_hit·price_cache_hit를 표시합니다",
+    "자산 버전을 2026.12.31.5로 일괄 갱신했습니다",
+  ] },
   { ver: "2026.12.31.4", date: "2026-12-31", title: ".50 — 조회 속도·실거래 캐시 (조기 출발 원인 수정 · 주변 실거래 7일 임시 캐시 · 주력 권역 사전 적재)", items: [
     "연립·다세대 건물의 실거래 보강이 토지이음 응답을 기다린 뒤에야 출발하던 문제를 고쳤습니다 — 건축물대장 주용도가 '공동주택'이면 아파트로 분류돼 조기 출발이 막혔는데, 층별 주용도로 유형을 먼저 세분해(연립·다세대 등) 유형이 확인되는 즉시 토지이음과 동시에 실거래 조회를 출발시킵니다. 사직동 62-9 실측에서 조기 출발(aug_early)이 0에서 1로 바뀌고, 겹쳐 진행된 시간(aug_early_overlap_ms)이 응답 진단값에 표시됩니다",
     "핀테이트 주변 실거래(반경 500m)를 약 280m 격자 버킷으로 7일 동안 임시 저장합니다 — 같은 동네 다른 지번을 조회해도 외부 호출 0회로 즉시 응답하고, 7일이 지나면 자동 삭제됩니다. 최대 150버킷 · 총 저장 용량 8MB 상한을 넘으면 오래 안 쓴 버킷부터 자동 삭제하며, 실패·부분 응답은 저장하지 않습니다",
@@ -6898,8 +6957,10 @@ document.getElementById("btnCopyAd").addEventListener("click", async () => {
     toast("광고 문구를 복사했어요!");
   }
 });
+/* [2026.12.31.5] .51 — 1번: 매물관리 모바일 상하 분할 전환(지도 항상 표시) — 기존 목록/지도 탭 전환은 더 이상 쓰지 않는다 */
 document.querySelectorAll("[data-mtab-btn]").forEach(b => {
   b.addEventListener("click", () => {
+    if (document.getElementById("mgrHSplitter")) return;
     document.getElementById("app").setAttribute("data-mtab", b.dataset.mtabBtn);
     document.querySelectorAll("[data-mtab-btn]").forEach(x => x.classList.toggle("active", x === b));
     if (b.dataset.mtabBtn === "map" && STATE.map) {
@@ -8089,3 +8150,74 @@ function maybeOpenAddFromQuery() {
 })();
 
 checkAuthAndLoad();
+
+
+/* ══ [2026.12.31.5] .51 — 2번: 매물관리 지도 ↔ 목록 드래그 높이 조절(<= 860px 상하 분할) ══
+   · 터치·마우스 드래그로 지도 높이 22vh ~ 72vh 자유 조절(기본 43vh) · 높이 비율 localStorage 기억
+   · 드래그 종료 시 카카오 지도 relayout() 자동 호출 · 두 번 탭/두 번 클릭 시 기본 높이 복귀 */
+(function initMgrHeightSplit() {
+  const KEY = "bibi_mgr_map_ratio_v1", DEF_VH = 43, MIN_VH = 22, MAX_VH = 72;
+  function ws() { return document.querySelector(".workspace"); }
+  function pane() { return document.querySelector(".map-pane"); }
+  function sp() { return document.getElementById("mgrHSplitter"); }
+  function narrow() { return (window.innerWidth || document.documentElement.clientWidth || 0) <= 860; }
+  function curVh() { const r = pane() ? pane().getBoundingClientRect() : null; const h = window.innerHeight || 700; return r && h > 0 ? (r.height / h) * 100 : DEF_VH; }
+  function applyVh(vh, persist) {
+    vh = Math.max(MIN_VH, Math.min(MAX_VH, Math.round(Number(vh) * 10) / 10));
+    const w = ws(); if (!w) return;
+    if (!narrow()) { w.style.removeProperty("--mgr-map-h"); return; }
+    w.style.setProperty("--mgr-map-h", vh + "vh");
+    if (persist !== false) { try { localStorage.setItem(KEY, String(vh)); } catch (e) {} }
+  }
+  function relayoutMap() {
+    try { if (STATE && STATE.map && typeof STATE.map.relayout === "function") STATE.map.relayout(); } catch (e) {}
+  }
+  let drag = null, lastTouchEnd = 0;
+  function startAt(y) { drag = { y0: y, vh0: curVh(), moved: false }; const s = sp(); if (s) s.classList.add("dragging"); }
+  function moveTo(y, ev) {
+    if (!drag) return;
+    const dy = y - drag.y0;
+    if (Math.abs(dy) > 2) drag.moved = true;
+    applyVh(drag.vh0 + (dy / (window.innerHeight || 700)) * 100, false);
+    if (ev && ev.cancelable) { try { ev.preventDefault(); } catch (e0) {} }
+  }
+  function endAt() {
+    if (!drag) return;
+    const moved = drag.moved; drag = null;
+    const s = sp(); if (s) s.classList.remove("dragging");
+    if (moved) { applyVh(curVh(), true); relayoutMap(); }
+  }
+  function resetDefault() { applyVh(DEF_VH, true); relayoutMap(); }
+  function init() {
+    const s = sp();
+    if (!s) return;
+    try { const saved = Number(localStorage.getItem(KEY) || 0); if (saved >= MIN_VH && saved <= MAX_VH) applyVh(saved, false); } catch (e) {}
+    s.addEventListener("pointerdown", function (ev) {
+      if (!narrow()) return;
+      try { s.setPointerCapture(ev.pointerId); } catch (e0) {}
+      startAt(ev.clientY); ev.preventDefault();
+    });
+    s.addEventListener("pointermove", function (ev) { if (drag) moveTo(ev.clientY, ev); });
+    s.addEventListener("pointerup", function () { endAt(); });
+    s.addEventListener("pointercancel", function () { endAt(); });
+    s.addEventListener("touchstart", function (ev) { if (drag || !ev.touches || !ev.touches[0]) return; startAt(ev.touches[0].clientY); }, { passive: true });
+    s.addEventListener("touchmove", function (ev) { if (drag && ev.touches && ev.touches[0]) moveTo(ev.touches[0].clientY, ev); }, { passive: false });
+    s.addEventListener("touchend", function () {
+      if (lastTouchEnd && Date.now() - lastTouchEnd < 320) { resetDefault(); lastTouchEnd = 0; endAt(); return; }
+      lastTouchEnd = Date.now(); endAt();
+    });
+    s.addEventListener("dblclick", function (ev) { ev.preventDefault(); resetDefault(); });
+    s.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); resetDefault(); return; }
+      if (ev.key === "ArrowUp") { ev.preventDefault(); applyVh(curVh() - 5, true); relayoutMap(); }
+      if (ev.key === "ArrowDown") { ev.preventDefault(); applyVh(curVh() + 5, true); relayoutMap(); }
+    });
+    window.addEventListener("resize", function () {
+      if (narrow()) { try { const saved = Number(localStorage.getItem(KEY) || 0); applyVh(saved >= MIN_VH && saved <= MAX_VH ? saved : curVh(), false); } catch (e1) {} }
+      else { const w = ws(); if (w) w.style.removeProperty("--mgr-map-h"); }
+      relayoutMap();
+    });
+    window.__bibiMgrHeightSplit = { getVh: curVh, setVh: function (v) { applyVh(v, true); relayoutMap(); }, reset: resetDefault, relayout: relayoutMap };
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+})();

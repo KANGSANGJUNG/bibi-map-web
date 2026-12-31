@@ -1167,7 +1167,7 @@ def _kakao_keyword_candidates(query: str, limit: int = 5):
 # 입지조건·비선호시설(카카오 Local) 헬퍼는 legal_api.py (2026.12.27.5 2단계 분리)
 
 
-def _vworld_geocode(query: str, address_type: str = "PARCEL"):
+def _vworld_geocode(query: str, address_type: str = "PARCEL", timeout: float = 5):
     """VWorld 주소좌표 API(PARCEL=지번, ROAD=도로명). VWORLD_API_KEY가 있을 때만."""
     if not VWORLD_API_KEY:
         return None
@@ -1185,7 +1185,7 @@ def _vworld_geocode(query: str, address_type: str = "PARCEL"):
                 "format": "json",
                 "errorformat": "json",
             },
-            timeout=5,
+            timeout=timeout,
         )
         d = r.json()
         resp = d.get("response") or {}
@@ -1753,6 +1753,51 @@ def _addr_suggest_dedupe(items, q=""):
     return out
 
 
+# [2026.12.31.5] .51 — 3번: 주소 자동완성 부번(자번) 보조 — 카카오 결과가 0건이거나 본번까지만 친 입력일 때만 VWorld 1회 보조
+_ADDR_SUGGEST_BUN_RE = re.compile(r"(?:동|읍|면|리)\s*(?:산\s*)?\d{1,4}$")
+_ADDR_REGION_RE = re.compile(r"^\s*([가-힣]+(?:특별시|광역시|특별자치시|도))\s*([가-힣]+(?:시|군|구))?")
+_ADDR_LAST_REGION = {"prefix": ""}
+
+
+def _addr_suggest_region_prefix(q, fallback=False):
+    m = _ADDR_REGION_RE.match(str(q or ""))
+    if m:
+        pref = (m.group(1) + (" " + m.group(2) if m.group(2) else "")).strip()
+        if not fallback:
+            _ADDR_LAST_REGION["prefix"] = pref
+        return pref
+    return (_ADDR_LAST_REGION.get("prefix") or "") if fallback else ""
+
+
+def _addr_suggest_vw_needed(q, addr_list, kw_list):
+    """VWorld 보조가 필요한 경우 — 카카오 주소·키워드 0건이거나 '동/읍/면/리 + 숫자'(부번 '-' 없음) 입력."""
+    if not q:
+        return ""
+    if not addr_list and not kw_list:
+        return "zero"
+    if _ADDR_SUGGEST_BUN_RE.search(q):
+        return "bun"
+    return ""
+
+
+def _addr_suggest_vworld_fallback(q):
+    """짧은 타임아웃(1.2초) 1회 보조 조회 — 시·도가 없는 짧은 입력은 최근 확인된 지역 접두어를 붙여 보낸다.
+    VWorld getcoord 는 refine 으로 본번(662)을 실제 하위 부번(662-8)으로 바꿔 돌려준다."""
+    if not VWORLD_API_KEY:
+        return None
+    short = str(q or "").strip()
+    pref = _addr_suggest_region_prefix(short, fallback=True)
+    qq = short if (not pref or short.startswith(pref)) else (pref + " " + short)
+    try:
+        g = _vworld_geocode(qq, "PARCEL", timeout=1.2)
+    except Exception:
+        g = None
+    if g and g.get("address"):
+        _addr_suggest_region_prefix(g.get("address"))
+        return g
+    return None
+
+
 def _addr_suggest_build(q):
     """[2026.12.31.2] .48 — 카카오 주소·키워드 전용 고속 자동완성.
     타이핑 중에는 VWorld 지번/도로명 조회(_vworld_geocode)를 기다리지 않는다(응답이 메일 단위로 자주 늦어
@@ -1819,6 +1864,29 @@ def _addr_suggest_build(q):
             "sub": f"{kind} 주소 · 사직동 내장 지번좌표", "lat": c.get("lat"), "lng": c.get("lng"),
             "source": "사직동 내장 지번좌표",
         })
+    # [2026.12.31.5] .51 — 3번: 카카오 0건 또는 본번까지만 친 입력('용이동 662')이면 VWorld 1회 보조(1.2초)
+    #   → refine 된 하위 부번('용이동 662-8') 후보를 붙인다. 평소 타이핑은 기존 카카오 전용 그대로.
+    _vw_kind = _addr_suggest_vw_needed(q, addr_list, kw_list)
+    _vw_hit = None
+    if _vw_kind:
+        try:
+            _vw_hit = _addr_suggest_vworld_fallback(q)
+        except Exception:
+            _vw_hit = None
+        if _vw_hit:
+            _vw_addr = str(_vw_hit.get("address") or "").strip()
+            if _vw_addr:
+                items.append({
+                    "title": _vw_addr, "address": _vw_addr, "name": "", "kind": "지번",
+                    "sub": "지번 주소 · VWorld 보조 조회",
+                    "lat": _vw_hit.get("lat"), "lng": _vw_hit.get("lng"), "source": "VWorld",
+                })
+    # 성공한 카카오 주소의 시·도+시·군·구 접두어를 기억(다음 부번 보조 조회에 사용, 1회 호출 유지)
+    for _it in addr_list:
+        _a = str(_it.get("address") or "")
+        if _ADDR_REGION_RE.match(_a):
+            _addr_suggest_region_prefix(_a)
+            break
     items = _addr_suggest_dedupe(items, q)
     # 관련도 높은 순(동점이면 지번·도로명 주소를 장소보다 앞에)
     kind_rank = {"지번": 0, "도로명": 1, "장소": 2}
@@ -2012,7 +2080,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.31.4"
+APP_VERSION = "2026.12.31.5"
 
 
 @app.get("/healthz")
@@ -3306,6 +3374,351 @@ def _nb_prune_bundle(bundle, prop_kind):
     rows = [x for x in (_row(r) for r in (bundle or {}).get("rows") or []) if x]
     canc = [x for x in (_row(r) for r in (bundle or {}).get("cancelled") or []) if x]
     return {"rows": rows, "cancelled": canc}
+
+
+# ── [2026.12.31.5] .51 — 11번: 토지이음(eum) · 개별공시지가(price) · 좌표·필지경계(pnu) 30일 장기 캐시 ──
+#   · .50 주변 실거래 버킷 캐시와 같은 인프라(gzip+base64 · Supabase 전용 테이블 → app_settings 폴백 → 로컬 SQLite).
+#   · TTL 30일 · 총 500항목 · 총 저장 용량 12MB 상한(LRU 자동 삭제, 세 종류 합산 관리) · 실패·부분 응답은 저장하지 않는다.
+LONG_CACHE_TTL_SEC = 30 * 86400
+LONG_CACHE_MAX_ITEMS = 500
+LONG_CACHE_MAX_BYTES = 12 * 1024 * 1024
+LONG_CACHE_MAX_ITEM_BYTES = 300 * 1024
+LONG_CACHE_L1_MAX = 128
+
+_LC_REC_LOCK = threading.RLock()
+_LC_L1 = collections.OrderedDict()
+_LC_REG = None
+_LC_REG_TS = 0.0
+_LC_REG_TTL = 300.0
+_LC_HIT_COUNTER = {"pnu": 0, "eum": 0, "price": 0}
+_LC_HIT_LOCK = threading.Lock()
+
+
+def _lc_key(kind, key):
+    return f"{str(kind or '').strip()}:{str(key or '').strip()}"
+
+
+def _lc_count_hit(kind):
+    try:
+        with _LC_HIT_LOCK:
+            if kind in _LC_HIT_COUNTER:
+                _LC_HIT_COUNTER[kind] += 1
+    except Exception:
+        pass
+
+
+def _lc_hits_snapshot():
+    try:
+        with _LC_HIT_LOCK:
+            return dict(_LC_HIT_COUNTER)
+    except Exception:
+        return {}
+
+
+def _lc_mode():
+    try:
+        return "supabase" if supabase_store.is_enabled() else "local"
+    except Exception:
+        return "local"
+
+
+def _lc_local_index_read():
+    try:
+        conn = get_db()
+        try:
+            row = conn.execute("SELECT payload FROM live_cache WHERE key = ?", ("plc___index",)).fetchone()
+        finally:
+            conn.close()
+        if row:
+            idx = json.loads(row[0] or "{}")
+            if isinstance(idx, dict):
+                return idx
+    except Exception:
+        pass
+    return {}
+
+
+def _lc_local_index_write(idx):
+    try:
+        with _CACHE_WRITE_LOCK:
+            conn = get_db()
+            try:
+                conn.execute(
+                    "INSERT OR REPLACE INTO live_cache (key, payload, ts) VALUES (?, ?, ?)",
+                    ("plc___index", json.dumps(idx, ensure_ascii=False), time.time()),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        return True
+    except Exception:
+        return False
+
+
+def _lc_store_get(k):
+    if _lc_mode() == "supabase":
+        try:
+            return supabase_store.long_cache_get(k)
+        except Exception:
+            return None
+    try:
+        conn = get_db()
+        try:
+            row = conn.execute("SELECT payload FROM live_cache WHERE key = ?", (f"plc-{k}",)).fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return None
+        env = json.loads(row[0] or "{}")
+        if not isinstance(env, dict):
+            return None
+        return {"payload": env.get("p") or "", "ts": float(env.get("ts") or 0), "atime": float(env.get("atime") or 0),
+                "raw_bytes": int(env.get("rb") or 0), "stored_bytes": int(env.get("sb") or 0), "region": str(env.get("rg") or "")}
+    except Exception:
+        return None
+
+
+def _lc_store_put(k, b64, meta):
+    if _lc_mode() == "supabase":
+        try:
+            return bool(supabase_store.long_cache_put(k, b64, meta["ts"], meta["atime"], meta["rb"], meta["sb"], meta["rg"]))
+        except Exception:
+            return False
+    env = {"p": b64, "ts": meta["ts"], "atime": meta["atime"], "rb": meta["rb"], "sb": meta["sb"], "rg": meta["rg"]}
+    try:
+        with _CACHE_WRITE_LOCK:
+            conn = get_db()
+            try:
+                conn.execute(
+                    "INSERT OR REPLACE INTO live_cache (key, payload, ts) VALUES (?, ?, ?)",
+                    (f"plc-{k}", json.dumps(env, ensure_ascii=False), meta["ts"]),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+    except Exception:
+        return False
+    idx = _lc_local_index_read()
+    idx[k] = {"ts": meta["ts"], "atime": meta["atime"], "rb": meta["rb"], "sb": meta["sb"], "rg": meta["rg"]}
+    _lc_local_index_write(idx)
+    return True
+
+
+def _lc_store_delete_many(keys):
+    ks = [str(x) for x in (keys or []) if x]
+    if not ks:
+        return 0
+    if _lc_mode() == "supabase":
+        try:
+            return int(supabase_store.long_cache_delete_many(ks) or 0)
+        except Exception:
+            return 0
+    try:
+        with _CACHE_WRITE_LOCK:
+            conn = get_db()
+            try:
+                for k in ks:
+                    conn.execute("DELETE FROM live_cache WHERE key = ?", (f"plc-{k}",))
+                conn.commit()
+            finally:
+                conn.close()
+    except Exception:
+        pass
+    idx = _lc_local_index_read()
+    for k in ks:
+        idx.pop(k, None)
+    _lc_local_index_write(idx)
+    return len(ks)
+
+
+def _lc_list_meta():
+    if _lc_mode() == "supabase":
+        try:
+            return supabase_store.long_cache_list_meta() or []
+        except Exception:
+            return []
+    idx = _lc_local_index_read()
+    out = []
+    for k, m in idx.items():
+        if isinstance(m, dict):
+            out.append({"k": str(k), "ts": float(m.get("ts") or 0), "atime": float(m.get("atime") or 0),
+                        "rb": int(m.get("rb") or 0), "sb": int(m.get("sb") or 0), "rg": str(m.get("rg") or "")})
+    return out
+
+
+def _lc_registry(force=False):
+    global _LC_REG, _LC_REG_TS
+    with _LC_REC_LOCK:
+        now = time.time()
+        if _LC_REG is None or force or (now - _LC_REG_TS) > _LC_REG_TTL:
+            reg = {}
+            try:
+                for row in _lc_list_meta():
+                    k = str(row.get("k") or row.get("key") or "")
+                    if not k:
+                        continue
+                    reg[k] = {"ts": float(row.get("ts") or 0), "atime": float(row.get("atime") or 0),
+                              "rb": int(row.get("rb") if row.get("rb") is not None else (row.get("raw_bytes") or 0)),
+                              "sb": int(row.get("sb") if row.get("sb") is not None else (row.get("stored_bytes") or 0)),
+                              "rg": str(row.get("rg") or row.get("region") or "")}
+            except Exception:
+                reg = _LC_REG or {}
+            _LC_REG = reg
+            _LC_REG_TS = now
+        return _LC_REG
+
+
+def _lc_reset():
+    """테스트·진단용 — 장기 캐시 메모리(L1·레지스트리·적중 카운터) 비우기."""
+    global _LC_REG, _LC_REG_TS
+    with _LC_REC_LOCK:
+        _LC_L1.clear()
+        _LC_REG = None
+        _LC_REG_TS = 0.0
+    with _LC_HIT_LOCK:
+        for _k in list(_LC_HIT_COUNTER.keys()):
+            _LC_HIT_COUNTER[_k] = 0
+
+
+def _lc_enforce_caps(keep=None):
+    reg = _lc_registry()
+    now = time.time()
+    evicted = []
+
+    def _drop(k):
+        reg.pop(k, None)
+        _LC_L1.pop(k, None)
+        evicted.append(k)
+
+    for k in [k for k, m in list(reg.items()) if (now - float(m.get("ts") or 0)) > LONG_CACHE_TTL_SEC]:
+        _drop(k)
+
+    def _over():
+        total_b = sum(int(m.get("sb") or 0) for m in reg.values())
+        return len(reg) > LONG_CACHE_MAX_ITEMS or total_b > LONG_CACHE_MAX_BYTES
+
+    while _over():
+        pool = [k for k in reg if k != keep]
+        if not pool:
+            break
+        victim = min(pool, key=lambda x: (float(reg[x].get("atime") or 0), float(reg[x].get("ts") or 0)))
+        _drop(victim)
+    if evicted:
+        _lc_store_delete_many(evicted)
+    return evicted
+
+
+def _lc_global_stats():
+    try:
+        reg = _lc_registry()
+        by_kind = {}
+        for k, m in reg.items():
+            kd = str(k).split(":", 1)[0]
+            b = by_kind.setdefault(kd, {"count": 0, "stored_bytes": 0})
+            b["count"] += 1
+            b["stored_bytes"] += int(m.get("sb") or 0)
+        sb = sum(int(m.get("sb") or 0) for m in reg.values())
+        rb = sum(int(m.get("rb") or 0) for m in reg.values())
+        return {"count": len(reg), "stored_bytes": sb, "raw_bytes": rb,
+                "size_kb": round(sb / 1024.0, 1), "raw_kb": round(rb / 1024.0, 1), "by_kind": by_kind,
+                "max_items": LONG_CACHE_MAX_ITEMS, "max_bytes": LONG_CACHE_MAX_BYTES, "ttl_sec": LONG_CACHE_TTL_SEC}
+    except Exception:
+        return {"count": 0, "stored_bytes": 0, "raw_bytes": 0, "size_kb": 0.0, "raw_kb": 0.0, "by_kind": {},
+                "max_items": LONG_CACHE_MAX_ITEMS, "max_bytes": LONG_CACHE_MAX_BYTES, "ttl_sec": LONG_CACHE_TTL_SEC}
+
+
+def _lc_get(kind, key, count_hit=True, _depth=0):
+    """장기 캐시 읽기 — TTL 30일 이내 레코드의 payload(dict) 사본을 돌려준다. 없으면 None."""
+    if _is_force_refresh():
+        return None
+    k = _lc_key(kind, key)
+    if k.endswith(":"):
+        return None
+    now = time.time()
+    with _LC_REC_LOCK:
+        hit = _LC_L1.get(k)
+        if hit:
+            if now - float(hit.get("ts") or 0) <= LONG_CACHE_TTL_SEC:
+                _LC_L1.move_to_end(k)
+                hit["atime"] = now
+                m = _lc_registry().get(k)
+                if m:
+                    m["atime"] = now
+                if count_hit:
+                    _lc_count_hit(kind)
+                try:
+                    return json.loads(json.dumps(hit.get("payload"), ensure_ascii=False))
+                except Exception:
+                    return None
+            _LC_L1.pop(k, None)
+    env = _lc_store_get(k)
+    if not env:
+        reg = _lc_registry()
+        if k in reg:
+            reg.pop(k, None)
+        return None
+    ts = float(env.get("ts") or 0)
+    if now - ts > LONG_CACHE_TTL_SEC or not env.get("payload"):
+        try:
+            _lc_store_delete_many([k])
+            _lc_registry().pop(k, None)
+            if _depth < 2:
+                return _lc_get(kind, key, count_hit=count_hit, _depth=_depth + 1)
+        except Exception:
+            pass
+        return None
+    try:
+        raw = gzip.decompress(base64.b64decode(str(env["payload"]).encode("ascii")))
+        rec = json.loads(raw.decode("utf-8"))
+    except Exception:
+        return None
+    payload = rec.get("payload") if isinstance(rec, dict) else rec
+    if not isinstance(payload, dict):
+        return None
+    with _LC_REC_LOCK:
+        _LC_L1[k] = {"payload": payload, "ts": ts, "atime": now}
+        while len(_LC_L1) > LONG_CACHE_L1_MAX:
+            _LC_L1.popitem(last=False)
+        reg = _lc_registry()
+        reg[k] = {"ts": ts, "atime": now, "rb": int(env.get("raw_bytes") or 0),
+                  "sb": int(env.get("stored_bytes") or 0), "rg": str(env.get("region") or "")}
+    if count_hit:
+        _lc_count_hit(kind)
+    try:
+        return json.loads(json.dumps(payload, ensure_ascii=False))
+    except Exception:
+        return None
+
+
+def _lc_put(kind, key, payload):
+    """장기 캐시 저장 — gzip+base64, 총 500항목·12MB 상한 강제. 실패해도 예외 없이 결과 dict."""
+    try:
+        k = _lc_key(kind, key)
+        if k.endswith(":") or not isinstance(payload, dict):
+            return {"saved": False, "reason": "invalid"}
+        now = time.time()
+        rec = {"k": k, "kind": str(kind), "ts": now, "payload": payload}
+        raw = json.dumps(rec, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        gz = gzip.compress(raw, 6)
+        b64 = base64.b64encode(gz).decode("ascii")
+        rb = len(raw); sb = len(b64)
+        if sb > LONG_CACHE_MAX_ITEM_BYTES:
+            return {"saved": False, "reason": "too_big", "stored_bytes": sb, "raw_bytes": rb}
+        meta = {"ts": now, "atime": now, "rb": rb, "sb": sb, "rg": str(kind)}
+        with _LC_REC_LOCK:
+            ok = _lc_store_put(k, b64, meta)
+            if not ok:
+                return {"saved": False, "reason": "store_failed", "stored_bytes": sb, "raw_bytes": rb}
+            reg = _lc_registry()
+            reg[k] = meta
+            _LC_L1[k] = {"payload": payload, "ts": now, "atime": now}
+            _LC_L1.move_to_end(k)
+            while len(_LC_L1) > LONG_CACHE_L1_MAX:
+                _LC_L1.popitem(last=False)
+            evicted = _lc_enforce_caps(keep=k)
+        return {"saved": True, "stored_bytes": sb, "raw_bytes": rb, "evicted": evicted, "stats": _lc_global_stats()}
+    except Exception as e:  # noqa: BLE001
+        return {"saved": False, "reason": "error:" + type(e).__name__}
 
 
 def _fintate_bbox_dots(pt, lat, lng, radius):
@@ -5206,15 +5619,19 @@ def _fetch_eum_jiga_rows(pnu: str):
 
 
 def _jiga_rows_cached(pnu: str):
-    """PNU별 연도별 개별공시지가 (cache.db live_cache 30일 캐시)."""
+    """PNU별 연도별 개별공시지가 — [2026.12.31.5] .51: Supabase 30일 장기 캐시 우선(없으면 로컬 SQLite 캐시)."""
     if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
         return []
+    hit_lc = _lc_get("price", pnu)
+    if isinstance(hit_lc, dict) and isinstance(hit_lc.get("rows"), list) and hit_lc.get("rows"):
+        return [dict(x) for x in hit_lc["rows"] if isinstance(x, dict)]
     key = f"eum_jiga:{pnu}"
     hit = _cache_read(key, JIGA_TTL_SEC)
     if hit is not None:
         return hit.get("rows") or []
     rows = _fetch_eum_jiga_rows(pnu)
     if rows:
+        _lc_put("price", pnu, {"rows": rows})
         _cache_write(key, {"rows": rows})
     return rows
 
@@ -7591,7 +8008,7 @@ def get_bcode_for_address(addr: str):
     return None
 
 
-def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
+def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = "", stats=None):
     # [2026.12.29.10] 리(里) 단위 주소는 지역 검색이 면(面) 법정동코드(예: 둔포면 4420036000)를 돌려줘
     #   엉뚱한 PNU로 토지이음을 조회하게 된다 → 좌표·지번으로 확인한 필지 PNU의 법정동코드(bcode_hint)를 우선한다.
     hint_bc = bcode_hint if (isinstance(bcode_hint, str) and len(bcode_hint) == 10 and bcode_hint.isdigit()) else ""
@@ -7606,22 +8023,39 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
     ji = (parts[1] if len(parts) > 1 else "0").zfill(4)
     land_gbn = "2" if re.search(r"(?:동|읍|면|리)" + _DONG_GA + r"\s*산", query + " " + (resolved_addr or "")) else "1"
     pnu = f"{bcode}{land_gbn}{bun}{ji}"
+    # [2026.12.31.5] .51 — 11번: 토지이음(eum) 30일 장기 캐시 — 완전 응답(지목·면적·용도지역·공시지가 모두 있고 핀테이트 폴백 아님)만 저장한다
+    _eum_stat = stats if isinstance(stats, dict) else None
+    if _eum_stat is not None and "eum_cache_hit" not in _eum_stat:
+        _eum_stat["eum_cache_hit"] = False
+    _eum_c = _lc_get("eum", pnu)
+    if isinstance(_eum_c, dict) and _eum_c.get("jimok") and _eum_c.get("area") and _eum_c.get("zone") and _eum_c.get("official_won"):
+        if _eum_stat is not None:
+            _eum_stat["eum_cache_hit"] = True
+        return _eum_c
+    _price_c = _lc_get("price", pnu)
+    _price_rows_cached = None
+    if isinstance(_price_c, dict) and isinstance(_price_c.get("rows"), list) and _price_c.get("rows"):
+        _price_rows_cached = _price_c["rows"]
+        if _eum_stat is not None:
+            _eum_stat["price_cache_hit"] = True
     _jiga_pool = None
     _jiga_fut = None
     try:
         # [2026.12.30.4] .39 — 개별공시지가 연도별(luLandDetYearAjax)은 PNU 만 있으면 되므로
         #   토지이음 메인 페이지(순차 1차 요청)와 병렬로 먼저 출발시킨다(순차 대기 약 0.4~1초 절약).
-        try:
-            _jiga_pool = ThreadPoolExecutor(max_workers=1)
-            _jiga_fut = _jiga_pool.submit(
-                requests.get,
-                "https://www.eum.go.kr/web/ar/lu/luLandDetYearAjax.jsp",
-                params={"pnu": pnu},
-                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.eum.go.kr/web/ar/lu/luLandDet.jsp"},
-                timeout=6,
-            )
-        except Exception:
-            _jiga_fut = None
+        # [2026.12.31.5] .51 — 공시지가 30일 장기 캐시에 있으면 외부 호출을 하지 않는다.
+        if _price_rows_cached is None:
+            try:
+                _jiga_pool = ThreadPoolExecutor(max_workers=1)
+                _jiga_fut = _jiga_pool.submit(
+                    requests.get,
+                    "https://www.eum.go.kr/web/ar/lu/luLandDetYearAjax.jsp",
+                    params={"pnu": pnu},
+                    headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.eum.go.kr/web/ar/lu/luLandDet.jsp"},
+                    timeout=6,
+                )
+            except Exception:
+                _jiga_fut = None
         params = {
             "mode": "search",
             "selSido": pnu[:2],
@@ -7666,22 +8100,28 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
 
         # Fetch year-by-year official land price (개별공시지가)
         jiga_rows = []
-        try:
-            rj = _jiga_fut.result(timeout=2.5) if _jiga_fut is not None else requests.get(
-                "https://www.eum.go.kr/web/ar/lu/luLandDetYearAjax.jsp",
-                params={"pnu": pnu},
-                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.eum.go.kr/web/ar/lu/luLandDet.jsp"},
-                timeout=6,
-            )
-            if rj.status_code == 200:
-                raw_rows = re.findall(r"<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>", rj.text, re.S)
-                for ym_raw, p_raw in raw_rows:
-                    ym_clean = re.sub(r"<[^>]+>|\s+", " ", ym_raw).strip()
-                    p_digits = re.sub(r"[^\d]", "", p_raw)
-                    if ym_clean and p_digits:
-                        jiga_rows.append({"ym": ym_clean, "won": int(p_digits)})
-        except Exception:
-            pass
+        if _price_rows_cached is not None:
+            jiga_rows = [dict(x) for x in _price_rows_cached if isinstance(x, dict)]
+        else:
+            try:
+                rj = _jiga_fut.result(timeout=2.5) if _jiga_fut is not None else requests.get(
+                    "https://www.eum.go.kr/web/ar/lu/luLandDetYearAjax.jsp",
+                    params={"pnu": pnu},
+                    headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.eum.go.kr/web/ar/lu/luLandDet.jsp"},
+                    timeout=6,
+                )
+                if rj.status_code == 200:
+                    raw_rows = re.findall(r"<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>", rj.text, re.S)
+                    for ym_raw, p_raw in raw_rows:
+                        ym_clean = re.sub(r"<[^>]+>|\s+", " ", ym_raw).strip()
+                        p_digits = re.sub(r"[^\d]", "", p_raw)
+                        if ym_clean and p_digits:
+                            jiga_rows.append({"ym": ym_clean, "won": int(p_digits)})
+            except Exception:
+                pass
+            if jiga_rows:
+                # [2026.12.31.5] .51 — 공시지가 30일 장기 캐시 저장(응답 성공·행 있을 때만)
+                _lc_put("price", pnu, {"rows": jiga_rows})
         try:
             if _jiga_pool is not None:
                 _jiga_pool.shutdown(wait=False)
@@ -7717,7 +8157,7 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
             if used_fb:
                 fallback_note = FINTATE_LAND_FALLBACK_NOTE
 
-        return {
+        out = {
             "pnu": pnu,
             "loc": loc_out,
             "jimok": jimok_out,
@@ -7731,6 +8171,11 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = ""):
             "fallback_note": fallback_note,
             "eum_url": f"https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?mode=search&selSido={pnu[:2]}&selSgg={pnu[2:5]}&selUmd={pnu[5:8]}&selRi={pnu[8:10]}&landGbn={pnu[10]}&bobn={pnu[11:15]}&bubn={pnu[15:19]}&pnu={pnu}",
         }
+        # [2026.12.31.5] .51 — 토지이음 30일 장기 캐시 저장: 완전 응답(지목·면적·용도지역·공시지가 있고 폴백 아님)만
+        if (out.get("jimok") and out.get("area") and out.get("zone") and out.get("official_won")
+                and not out.get("fallback_note") and isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+            _lc_put("eum", pnu, out)
+        return out
     except Exception:
         return None
 
@@ -10967,29 +11412,52 @@ def _lookup_pipeline(q, host_url="", lazy=False):
     # [2026.12.29.6] 단계별·외부 호출별 실제 ms 타이밍(병목 식별용 로그)
     _tmarks = {"step1_ms": 0, "step2_ms": 0, "step3_ms": 0, "step4_ms": 0}
     _sub_t = {}
+    # [2026.12.31.5] .51 — 11번: 장기 캐시 적중 카운터 스냅샷(price_cache_hit 판정용)
+    _lc_h0 = _lc_hits_snapshot()
 
     # ── ① 좌표 · 필지 경계 ─────────────────────────────────────────────
     t0 = time.time()
-    places = run_maps_lookup(q)
-    if not places:
-        yield ("error", {"ok": False, "error": "해당 주소의 좌표를 찾지 못했습니다.", "_status": 404})
-        return
-    found = dict(places[0])
-    # 도로명 주소(로·길) 조회이거나 지번/PNU가 비면, 좌표로 역지오코딩해 지번 주소 + PNU를 먼저 확보한다.
-    road_like = _is_road_name_address(q) or _is_road_name_address(found.get("address") or "")
-    if road_like or not extract_jibun(found.get("address") or ""):
-        rev = _kakao_reverse_jibun(found.get("lat"), found.get("lng"))
-        if rev and rev.get("jibun"):
-            found["road_address"] = rev.get("road") or (found.get("address") if road_like else "")
-            found["address"] = rev["jibun"]
-            if rev.get("pnu"):
-                found["pnu"] = rev["pnu"]
-    places = [found] + [p for p in places[1:]]
-    # 필지 경계(VWorld 연속지적도) — quick_parcel 과 같은 헬퍼
-    vw = _vworld_parcel_at(found.get("lat"), found.get("lng"), host_url) if found.get("lat") is not None else {}
-    polygons = vw.get("polygons") or []
-    if not found.get("pnu") and vw.get("pnu"):
-        found["pnu"] = vw["pnu"]
+    _pnu_ckey = _normalize_lookup_query(q) or str(q or "").strip()
+    _pnu_hit_flag = False
+    _pnu_cached = _lc_get("pnu", _pnu_ckey) if _pnu_ckey else None
+    if (isinstance(_pnu_cached, dict) and isinstance(_pnu_cached.get("found"), dict)
+            and _pnu_cached.get("polygons") and _pnu_cached["found"].get("lat") is not None
+            and len(str(_pnu_cached["found"].get("pnu") or "")) == 19):
+        # [2026.12.31.5] .51 — 좌표·필지경계 30일 장기 캐시 적중(지오코딩·VWorld 필지경계 호출 0회)
+        found = dict(_pnu_cached["found"])
+        places = [found] + [dict(p) for p in (_pnu_cached.get("places") or []) if isinstance(p, dict)]
+        polygons = _pnu_cached.get("polygons") or []
+        _pnu_hit_flag = True
+    else:
+        places = run_maps_lookup(q)
+        if not places:
+            yield ("error", {"ok": False, "error": "해당 주소의 좌표를 찾지 못했습니다.", "_status": 404})
+            return
+        found = dict(places[0])
+        # 도로명 주소(로·길) 조회이거나 지번/PNU가 비면, 좌표로 역지오코딩해 지번 주소 + PNU를 먼저 확보한다.
+        road_like = _is_road_name_address(q) or _is_road_name_address(found.get("address") or "")
+        if road_like or not extract_jibun(found.get("address") or ""):
+            rev = _kakao_reverse_jibun(found.get("lat"), found.get("lng"))
+            if rev and rev.get("jibun"):
+                found["road_address"] = rev.get("road") or (found.get("address") if road_like else "")
+                found["address"] = rev["jibun"]
+                if rev.get("pnu"):
+                    found["pnu"] = rev["pnu"]
+        places = [found] + [p for p in places[1:]]
+        # 필지 경계(VWorld 연속지적도) — quick_parcel 과 같은 헬퍼
+        vw = _vworld_parcel_at(found.get("lat"), found.get("lng"), host_url) if found.get("lat") is not None else {}
+        polygons = vw.get("polygons") or []
+        if not found.get("pnu") and vw.get("pnu"):
+            found["pnu"] = vw["pnu"]
+        # [2026.12.28.2] 주소 지번과 지오코딩 PNU 불일치 보정 — 범어동 665-3 조회에 이웃 678-3(학교) PNU가 내려와
+        #   다른 필지 건축물대장·토지이음이 붙던 문제. 주소 글자(지번·산 여부)를 기준으로 번지만 바로잡는다.
+        _addr_jb0 = extract_jibun(found.get("address") or "") or extract_jibun(q)
+        _addr_san0 = _is_san_jibun_text(found.get("address") or "") or _is_san_jibun_text(q)
+        found["pnu"] = _reconcile_pnu_with_jibun(found.get("pnu") or "", _addr_jb0, _addr_san0)
+        # [2026.12.31.5] .51 — 완전한 결과(좌표·필지경계·PNU 19자리)만 30일 장기 캐시에 저장(실패·부분 응답 미저장)
+        if (found.get("lat") is not None and found.get("lng") is not None and polygons
+                and isinstance(found.get("pnu"), str) and len(found["pnu"]) == 19 and found["pnu"].isdigit()):
+            _lc_put("pnu", _pnu_ckey, {"found": found, "places": places, "polygons": polygons})
     # [2026.12.28.2] 주소 지번과 지오코딩 PNU 불일치 보정 — 범어동 665-3 조회에 이웃 678-3(학교) PNU가 내려와
     #   다른 필지 건축물대장·토지이음이 붙던 문제. 주소 글자(지번·산 여부)를 기준으로 번지만 바로잡는다.
     addr_jb = extract_jibun(found.get("address") or "") or extract_jibun(q)
@@ -11041,6 +11509,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         _f_eum = _p2_pool.submit(
             fetch_eum_land, found["address"], q,
             bcode_hint=((found.get("pnu") or "")[:10] if len(found.get("pnu") or "") == 19 else ""),
+            stats=_sub_t,
         )
         if not building and len(pnu_pre) == 19 and pnu_pre.isdigit():
             _f_ftd = _p2_pool.submit(_fintate_parcel_detail, pnu_pre)
@@ -11214,7 +11683,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
             land["road_ownership"] = None
     else:
         _te = time.time()
-        land = fetch_eum_land(found["address"], q, bcode_hint=((found.get("pnu") or "")[:10] if len(found.get("pnu") or "") == 19 else ""))
+        land = fetch_eum_land(found["address"], q, bcode_hint=((found.get("pnu") or "")[:10] if len(found.get("pnu") or "") == 19 else ""), stats=_sub_t)
         _sub_t["eum_ms"] = int(round((time.time() - _te) * 1000))
         if isinstance(land, dict):
             # 토지이음 장애로 조례 상한을 못 받아도 법제처 원문으로 확인한 국토계획법 시행령 기본 상한을 참고값으로 내려준다.
@@ -11606,6 +12075,10 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "nearby_cache_size_kb": _nb_global.get("size_kb", 0.0),
         "nearby_cache_count": _nb_global.get("count", 0),
         "nearby_cache_core_count": _nb_global.get("core_count", 0),
+        # [2026.12.31.5] .51 — 11번: 토지이음·공시지가·좌표/필지경계 30일 장기 캐시 적중 여부
+        "eum_cache_hit": bool(_sub_t.get("eum_cache_hit", False)),
+        "pnu_cache_hit": bool(_pnu_hit_flag),
+        "price_cache_hit": bool(_sub_t.get("price_cache_hit", False) or (_lc_hits_snapshot().get("price", 0) > _lc_h0.get("price", 0))),
         "valuation_skipped_partial": bool(_valuation_skipped_partial),
         "live": dict(aug.get("live_timing") or {}),
     }
@@ -13597,7 +14070,33 @@ def nearby_cache_diag():
                               max_bytes=NEARBY_CACHE_MAX_BYTES, ttl_sec=NEARBY_CACHE_TTL_SEC,
                               cell={"lat": NEARBY_CACHE_CELL_LAT, "lng": NEARBY_CACHE_CELL_LNG,
                                     "fetch_radius_m": NEARBY_CACHE_FETCH_RADIUS_M}),
+                   long_cache=_lc_public_diag(),
                    warm=_warm_public_state(), buckets=buckets)
+
+
+def _lc_public_diag():
+    """[2026.12.31.5] .51 — 11번: 장기 캐시(토지이음·공시지가·좌표/필지경계) 공개 진단값(개인정보·payload 없음)."""
+    try:
+        backend = ("supabase:" + supabase_store.long_cache_backend()) if supabase_store.is_enabled() else "local"
+    except Exception:
+        backend = "unknown"
+    return dict(_lc_global_stats(), backend=backend, hits=_lc_hits_snapshot(),
+                max_items=LONG_CACHE_MAX_ITEMS, max_bytes=LONG_CACHE_MAX_BYTES, ttl_sec=LONG_CACHE_TTL_SEC)
+
+
+@app.get("/api/long_cache_diag")
+def long_cache_diag():
+    """[2026.12.31.5] .51 — 11번: 30일 장기 캐시(토지이음·공시지가·좌표/필지경계) 읽기 전용 공개 진단."""
+    reg = _lc_registry()
+    now = time.time()
+    kinds = {}
+    for k, m in reg.items():
+        kd = str(k).split(":", 1)[0]
+        b = kinds.setdefault(kd, {"count": 0, "size_kb": 0.0, "max_age_sec": 0})
+        b["count"] += 1
+        b["size_kb"] = round(b["size_kb"] + int(m.get("sb") or 0) / 1024.0, 1)
+        b["max_age_sec"] = max(b["max_age_sec"], int(max(0, now - float(m.get("ts") or 0))))
+    return jsonify(ok=True, version=APP_VERSION, long_cache=_lc_public_diag(), kinds=kinds)
 
 
 @app.patch("/api/admin/users/<int:uid>")

@@ -141,6 +141,19 @@ CREATE TABLE IF NOT EXISTS public.nearby_trades_cache (
     region TEXT NOT NULL DEFAULT ''
 );
 
+-- [2026.12.31.5] .51 — 토지이음·개별공시지가·좌표/필지경계 30일 장기 캐시(선택 테이블)
+--   · 이 테이블이 없어도 앱_settings 폴백(k='plc-…', 인덱스 'plc__index')으로 배포 즉시 동작한다.
+--   · payload_b64 = 캐시 JSON(gzip+base64). TTL 30일 · 총 500항목 · 총 12MB 상한은 앱 코드가 강제.
+CREATE TABLE IF NOT EXISTS public.parcel_long_cache (
+    k TEXT PRIMARY KEY,
+    payload_b64 TEXT NOT NULL DEFAULT '',
+    ts DOUBLE PRECISION NOT NULL DEFAULT 0,
+    atime DOUBLE PRECISION NOT NULL DEFAULT 0,
+    raw_bytes BIGINT NOT NULL DEFAULT 0,
+    stored_bytes BIGINT NOT NULL DEFAULT 0,
+    region TEXT NOT NULL DEFAULT ''
+);
+
 -- 보안: 서비스 롤 키(서버 전용)만 접근하도록 RLS 활성화
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
@@ -150,3 +163,4 @@ ALTER TABLE public.analysis_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_identities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.nearby_trades_cache ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.parcel_long_cache ENABLE ROW LEVEL SECURITY;

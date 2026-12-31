@@ -12764,7 +12764,46 @@ function syncKakaoMapDark() {
    · 호버 = 열림(버튼을 벗어나면 200ms 후 닫힘) / 클릭 = 고정 / 📌 핀 = 고정 토글
    · 다시 핀 클릭 · 바깥 클릭 · Esc · 다른 ? 열기 → 닫힘 */
 (function initBibiHelpTip() {
-  const ST = { box: null, target: null, hideTimer: 0, pinned: false };
+  const ST = { box: null, target: null, hideTimer: 0, pinned: false, key: "", resizing: false };
+  /* ══ [2026.12.31.5] .51 — 6번: ? 풍선도움말 PC 폭 조절(resize: horizontal) + 항목(key)별 폭 localStorage 기억 ══
+     · 기본 max-width min(460px, 90vw) · PC 280px ~ min(680px, 92vw) · 조절한 그 항목(key)만 기억 · 폰(<=640px) 92vw 자동 */
+  const TIP_W_KEY = "bibi_tip_w_v1", TIP_W_MIN = 280, TIP_W_MAX = 680;
+  function tipWStore() { try { const o = JSON.parse(localStorage.getItem(TIP_W_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (e) { return {}; } }
+  function tipWSave(k, w) { if (!k) return; try { const o = tipWStore(); o[k] = Math.max(TIP_W_MIN, Math.min(TIP_W_MAX, Math.round(Number(w) || 0))); localStorage.setItem(TIP_W_KEY, JSON.stringify(o)); } catch (e) {} }
+  function tipIsNarrow() { return (window.innerWidth || document.documentElement.clientWidth || 0) <= 640; }
+  function tipKeyOf(btn) {
+    try {
+      const wrap = btn.closest(".val-help");
+      const bub = wrap ? wrap.querySelector(".val-help-bubble .vh-title") : null;
+      const title = bub ? String(bub.textContent || "").trim().slice(0, 30) : "";
+      const host = btn.closest("[id]");
+      return (host && host.id ? host.id : "tip") + "|" + (title || String(btn.getAttribute("aria-label") || "").slice(0, 30));
+    } catch (e) { return "tip"; }
+  }
+  function applyTipWidth(el, key) {
+    if (!el) return;
+    if (tipIsNarrow()) { el.style.width = "92vw"; el.style.maxWidth = "92vw"; el.style.minWidth = "0"; return; }
+    const w = key ? Number(tipWStore()[key]) || 0 : 0;
+    el.style.minWidth = TIP_W_MIN + "px";
+    if (w >= TIP_W_MIN) { el.style.maxWidth = "min(" + TIP_W_MAX + "px, 92vw)"; el.style.width = Math.min(TIP_W_MAX, w) + "px"; }
+    else { el.style.maxWidth = "min(460px, 90vw)"; el.style.width = ""; }
+    if (false) el.style.width = Math.min(TIP_W_MAX, w) + "px"; else el.style.width = "";
+  }
+  function tipResizeStart(el, ev) {
+    if (!el || tipIsNarrow()) return;
+    const r = el.getBoundingClientRect();
+    const cx = (ev.clientX != null ? ev.clientX : (ev.touches && ev.touches[0] ? ev.touches[0].clientX : -1));
+    const cy = (ev.clientY != null ? ev.clientY : (ev.touches && ev.touches[0] ? ev.touches[0].clientY : -1));
+    if (cx < 0 || cy < 0) return;
+    if (cx >= r.right - 18 && cy >= r.bottom - 18) { el.style.maxWidth = "min(" + TIP_W_MAX + "px, 92vw)"; ST.resizing = true; }
+    else ST.resizing = false;
+  }
+  function tipResizeEnd(el) {
+    if (!el || tipIsNarrow()) return;
+    if (ST.resizing && ST.key) { const w = el.getBoundingClientRect().width; if (w >= TIP_W_MIN) { tipWSave(ST.key, w); applyTipWidth(el, ST.key); } }
+    ST.resizing = false;
+    if (ST.target) { try { place(ST.target); } catch (e) {} }
+  }
   function ensureBox() {
     if (ST.box && document.body && document.body.contains(ST.box)) return ST.box;
     let el = document.getElementById("bibiHelpTipBox");
@@ -12775,6 +12814,11 @@ function syncKakaoMapDark() {
       el.setAttribute("role", "tooltip");
       el.addEventListener("mouseenter", () => { if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; } });
       el.addEventListener("mouseleave", () => { if (!ST.pinned) scheduleHide(200); });
+      /* [2026.12.31.5] .51 — 6번: 모서리 드래그로 폭 조절 → 드래그 종료 시 그 항목(key) 폭 기억 */
+      el.addEventListener("pointerdown", ev => tipResizeStart(el, ev));
+      el.addEventListener("pointerup", () => tipResizeEnd(el));
+      el.addEventListener("mouseup", () => tipResizeEnd(el));
+      el.addEventListener("touchend", () => tipResizeEnd(el));
       el.addEventListener("click", ev => {
         const pb = ev.target && ev.target.closest ? ev.target.closest("[data-bibi-tip-pin]") : null;
         if (!pb) return;
@@ -12832,6 +12876,8 @@ function syncKakaoMapDark() {
     el.classList.add("open");
     el.classList.toggle("pinned", !!pinned);
     ST.target = btn; ST.pinned = !!pinned;
+    ST.key = tipKeyOf(btn);
+    applyTipWidth(el, ST.key);
     if (ST.hideTimer) { clearTimeout(ST.hideTimer); ST.hideTimer = 0; }
     try { btn.setAttribute("aria-expanded", "true"); } catch (e) {}
     place(btn);
@@ -12886,11 +12932,94 @@ function syncKakaoMapDark() {
     const k = e.key || e.keyCode;
     if (k === "Escape" || k === "Esc" || k === 27) { if (ST.target) hideNow(); }
   });
-  window.addEventListener("resize", () => { if (ST.target && ST.box && ST.box.classList.contains("open")) show(ST.target, ST.pinned); });
+  window.addEventListener("resize", () => { if (ST.target && ST.box && ST.box.classList.contains("open")) { applyTipWidth(ST.box, ST.key); show(ST.target, ST.pinned); } });
   /* [2026.12.30.10] .45 — 2번: 스크롤(어느 스크롤 컨테이너든 capture)하면 열려 있는 풍선이 ? 버튼을 따라간다 */
   window.addEventListener("scroll", () => { followTarget(); }, { capture: true, passive: true });
   window.__bibiHelpTip = {
     hide: hideNow,
     state: () => ({ open: !!(ST.box && ST.box.classList.contains("open")), pinned: ST.pinned, hasTarget: !!ST.target }),
   };
+})();
+
+
+/* ══ [2026.12.31.5] .51 — 2번: 지도 ↔ 아래 패널 드래그 높이 조절(모바일/좁은 PC <= 860px, 매물분석 /map) ══
+   · 터치(touch/pointer)·마우스 드래그로 지도 높이 22vh ~ 72vh 자유 조절(기본 43vh) · 높이 비율 localStorage 기억
+   · 드래그 종료 시 카카오 지도 relayout() 자동 호출 · 두 번 탭/두 번 클릭(또는 키보드 Enter) 시 기본 높이 복귀 */
+(function initMapHeightSplit() {
+  const KEY = "bibi_map_m_h_v1", DEF_VH = 43, MIN_VH = 22, MAX_VH = 72;
+  function ws() { return document.querySelector(".workspace"); }
+  function stage() { return document.querySelector(".map-stage"); }
+  function sp() { return document.getElementById("mapHSplitter"); }
+  function narrow() { return (window.innerWidth || document.documentElement.clientWidth || 0) <= 860; }
+  function curVh() {
+    const r = stage() ? stage().getBoundingClientRect() : null;
+    const h = window.innerHeight || 700;
+    return r && h > 0 ? (r.height / h) * 100 : DEF_VH;
+  }
+  function applyVh(vh, persist) {
+    vh = Math.max(MIN_VH, Math.min(MAX_VH, Math.round(Number(vh) * 10) / 10));
+    const w = ws(), st = stage();
+    if (!w || !st) return;
+    if (!narrow()) { w.style.removeProperty("--map-m-h"); return; }
+    w.style.setProperty("--map-m-h", vh + "vh");
+    if (persist !== false) { try { localStorage.setItem(KEY, String(vh)); } catch (e) {} }
+  }
+  function relayoutMap() {
+    try { if (window.kakaoState && kakaoState.map && typeof kakaoState.map.relayout === "function" && (kakaoState.active || kakaoState.map)) { kakaoState.map.relayout(); return; } } catch (e) {}
+    try { if (window.compKakaoMap && typeof compKakaoMap.relayout === "function") compKakaoMap.relayout(); } catch (e2) {}
+    try { if (typeof renderLocalMap === "function") renderLocalMap(); } catch (e3) {}
+  }
+  let drag = null, lastTap = 0, lastTouchEnd = 0;
+  function startAt(y) { drag = { y0: y, vh0: curVh(), moved: false }; const s = sp(); if (s) s.classList.add("dragging"); }
+  function moveTo(y, ev) {
+    if (!drag) return;
+    const dy = y - drag.y0;
+    if (Math.abs(dy) > 2) drag.moved = true;
+    const next = drag.vh0 + (dy / (window.innerHeight || 700)) * 100;
+    applyVh(next, false);
+    if (ev && ev.cancelable) { try { ev.preventDefault(); } catch (e0) {} }
+  }
+  function endAt() {
+    if (!drag) return;
+    const moved = drag.moved; drag = null;
+    const s = sp(); if (s) s.classList.remove("dragging");
+    if (moved) { applyVh(curVh(), true); relayoutMap(); }
+  }
+  function resetDefault() { applyVh(DEF_VH, true); sp() && sp().classList.remove("dragging"); relayoutMap(); }
+  function init() {
+    const s = sp();
+    if (!s) return;
+    try { const saved = Number(localStorage.getItem(KEY) || 0); if (saved >= MIN_VH && saved <= MAX_VH) applyVh(saved, false); } catch (e) {}
+    s.addEventListener("pointerdown", function (ev) {
+      if (!narrow()) return;
+      try { s.setPointerCapture(ev.pointerId); } catch (e0) {}
+      startAt(ev.clientY);
+      ev.preventDefault();
+    });
+    s.addEventListener("pointermove", function (ev) { if (drag) moveTo(ev.clientY, ev); });
+    s.addEventListener("pointerup", function () { endAt(); });
+    s.addEventListener("pointercancel", function () { endAt(); });
+    s.addEventListener("touchstart", function (ev) { if (drag || !ev.touches || !ev.touches[0]) return; startAt(ev.touches[0].clientY); }, { passive: true });
+    s.addEventListener("touchmove", function (ev) { if (drag && ev.touches && ev.touches[0]) moveTo(ev.touches[0].clientY, ev); }, { passive: false });
+    s.addEventListener("touchend", function () {
+      if (lastTouchEnd && Date.now() - lastTouchEnd < 320) { resetDefault(); lastTouchEnd = 0; endAt(); return; }
+      lastTouchEnd = Date.now(); endAt();
+    });
+    s.addEventListener("mousedown", function (ev) { if (drag || !narrow()) return; startAt(ev.clientY); });
+    window.addEventListener("mousemove", function (ev) { if (drag) moveTo(ev.clientY, ev); });
+    window.addEventListener("mouseup", function () { if (drag) endAt(); });
+    s.addEventListener("dblclick", function (ev) { ev.preventDefault(); resetDefault(); });
+    s.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); resetDefault(); return; }
+      if (ev.key === "ArrowUp") { ev.preventDefault(); applyVh(curVh() - 5, true); relayoutMap(); }
+      if (ev.key === "ArrowDown") { ev.preventDefault(); applyVh(curVh() + 5, true); relayoutMap(); }
+    });
+    window.addEventListener("resize", function () {
+      if (narrow()) { try { const saved = Number(localStorage.getItem(KEY) || 0); if (saved >= MIN_VH && saved <= MAX_VH) applyVh(saved, false); else applyVh(curVh(), false); } catch (e1) {} }
+      else { const w = ws(); if (w) w.style.removeProperty("--map-m-h"); }
+      relayoutMap();
+    });
+    window.__bibiMapHeightSplit = { getVh: curVh, setVh: function (v) { applyVh(v, true); relayoutMap(); }, reset: resetDefault, relayout: relayoutMap };
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

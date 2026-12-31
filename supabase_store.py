@@ -1150,6 +1150,188 @@ def nearby_cache_delete_many(keys) -> int:
     return len(ks)
 
 
+# ── [2026.12.31.5] .51 — 11번: 토지이음·공시지가·좌표/필지경계 30일 장기 캐시(parcel_long_cache) 영구 저장소 ─────
+#   · .50 nearby_trades_cache 와 같은 구조(선택 테이블 → 없으면 app_settings 폴백 'plc-' prefix + 'plc__index')
+#   · 값은 gzip+base64(payload_b64). 실패해도 예외 없이 None/False 반환(캐시는 조회 정확도에 영향 없음).
+LONG_TABLE = "parcel_long_cache"
+LONG_SETTINGS_PREFIX = "plc-"
+LONG_SETTINGS_INDEX_KEY = "plc__index"
+_LONG_TABLE_RETRY_SEC = 600
+_long_missing_until = 0.0
+
+
+def _long_table_ok() -> bool:
+    return time.time() >= _long_missing_until
+
+
+def _mark_long_missing():
+    global _long_missing_until
+    _long_missing_until = time.time() + _LONG_TABLE_RETRY_SEC
+
+
+def long_cache_backend() -> str:
+    return "table" if _long_table_ok() else "settings"
+
+
+def _lc_settings_index_read() -> dict:
+    try:
+        rows = _req("GET", "app_settings", params={"select": "v", "k": f"eq.{LONG_SETTINGS_INDEX_KEY}", "limit": "1"})
+        if rows:
+            idx = json.loads(rows[0].get("v") or "{}")
+            if isinstance(idx, dict):
+                return idx
+    except Exception:
+        pass
+    return {}
+
+
+def _lc_settings_index_write(idx: dict) -> bool:
+    try:
+        _req(
+            "POST", "app_settings",
+            params={"on_conflict": "k"},
+            json_body={"k": LONG_SETTINGS_INDEX_KEY, "v": json.dumps(idx, ensure_ascii=False)},
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+        return True
+    except Exception:
+        return False
+
+
+def long_cache_list_meta() -> list:
+    """[{k, ts, atime, rb, sb, rg}] — payload 는 읽지 않는다."""
+    if _long_table_ok():
+        try:
+            rows = _req("GET", LONG_TABLE, params={"select": "k,ts,atime,raw_bytes,stored_bytes,region"})
+            out = []
+            for r in (rows or []):
+                if not isinstance(r, dict):
+                    continue
+                out.append({"k": str(r.get("k") or ""), "ts": float(r.get("ts") or 0), "atime": float(r.get("atime") or 0),
+                            "rb": int(r.get("raw_bytes") or 0), "sb": int(r.get("stored_bytes") or 0),
+                            "rg": str(r.get("region") or "")})
+            return out
+        except SupabaseError as e:
+            if _is_missing_table_error(e):
+                _mark_long_missing()
+            else:
+                return []
+        except Exception:
+            return []
+    idx = _lc_settings_index_read()
+    out = []
+    for k, m in idx.items():
+        if isinstance(m, dict):
+            out.append({"k": str(k), "ts": float(m.get("ts") or 0), "atime": float(m.get("atime") or 0),
+                        "rb": int(m.get("rb") or 0), "sb": int(m.get("sb") or 0), "rg": str(m.get("rg") or "")})
+    return out
+
+
+def long_cache_get(k: str):
+    """{payload, ts, atime, raw_bytes, stored_bytes, region} 또는 None."""
+    k = str(k or "")
+    if not k:
+        return None
+    if _long_table_ok():
+        try:
+            rows = _req(
+                "GET", LONG_TABLE,
+                params={"select": "payload_b64,ts,atime,raw_bytes,stored_bytes,region", "k": f"eq.{k}", "limit": "1"},
+            )
+            if not rows:
+                return None
+            r = rows[0] if isinstance(rows[0], dict) else {}
+            return {
+                "payload": r.get("payload_b64") or "", "ts": float(r.get("ts") or 0), "atime": float(r.get("atime") or 0),
+                "raw_bytes": int(r.get("raw_bytes") or 0), "stored_bytes": int(r.get("stored_bytes") or 0),
+                "region": str(r.get("region") or ""),
+            }
+        except SupabaseError as e:
+            if _is_missing_table_error(e):
+                _mark_long_missing()
+            else:
+                return None
+        except Exception:
+            return None
+    try:
+        rows = _req(
+            "GET", "app_settings",
+            params={"select": "v", "k": f"eq.{LONG_SETTINGS_PREFIX}{k}", "limit": "1"},
+        )
+        if not rows:
+            return None
+        env = json.loads(rows[0].get("v") or "{}")
+        if not isinstance(env, dict):
+            return None
+        return {
+            "payload": env.get("p") or "", "ts": float(env.get("ts") or 0), "atime": float(env.get("atime") or 0),
+            "raw_bytes": int(env.get("rb") or 0), "stored_bytes": int(env.get("sb") or 0),
+            "region": str(env.get("rg") or ""),
+        }
+    except Exception:
+        return None
+
+
+def long_cache_put(k: str, payload_b64: str, ts: float, atime: float, raw_bytes: int, stored_bytes: int, region: str = "") -> bool:
+    k = str(k or "")
+    if not k:
+        return False
+    row = {"k": k, "payload_b64": payload_b64, "ts": float(ts), "atime": float(atime),
+           "raw_bytes": int(raw_bytes), "stored_bytes": int(stored_bytes), "region": str(region or "")}
+    if _long_table_ok():
+        try:
+            _req("POST", LONG_TABLE, params={"on_conflict": "k"}, json_body=row,
+                 prefer="resolution=merge-duplicates,return=minimal")
+            return True
+        except SupabaseError as e:
+            if _is_missing_table_error(e):
+                _mark_long_missing()
+            else:
+                return False
+        except Exception:
+            return False
+    meta = {"ts": row["ts"], "atime": row["atime"], "rb": row["raw_bytes"], "sb": row["stored_bytes"], "rg": row["region"]}
+    env = {"p": payload_b64, **meta}
+    try:
+        _req(
+            "POST", "app_settings", params={"on_conflict": "k"},
+            json_body={"k": f"{LONG_SETTINGS_PREFIX}{k}", "v": json.dumps(env, ensure_ascii=False)},
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+    except Exception:
+        return False
+    idx = _lc_settings_index_read()
+    idx[k] = meta
+    _lc_settings_index_write(idx)
+    return True
+
+
+def long_cache_delete_many(keys) -> int:
+    ks = [str(x) for x in (keys or []) if x]
+    if not ks:
+        return 0
+    if _long_table_ok():
+        try:
+            _req("DELETE", LONG_TABLE, params={"k": "in.(" + ",".join(ks) + ")"}, prefer="return=minimal")
+            return len(ks)
+        except SupabaseError as e:
+            if _is_missing_table_error(e):
+                _mark_long_missing()
+            else:
+                return 0
+        except Exception:
+            return 0
+    idx = _lc_settings_index_read()
+    for k in ks:
+        try:
+            _req("DELETE", "app_settings", params={"k": f"eq.{LONG_SETTINGS_PREFIX}{k}"}, prefer="return=minimal")
+        except Exception:
+            pass
+        idx.pop(k, None)
+    _lc_settings_index_write(idx)
+    return len(ks)
+
+
 def list_office_addresses() -> list:
     """활성 사용자(관리자 우선)의 사무소 주소 — 주력 권역 사전 적재 중심 결정용."""
     try:
