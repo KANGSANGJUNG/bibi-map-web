@@ -2,6 +2,7 @@ import base64
 import collections
 import contextvars
 import gzip
+import hashlib
 import hmac
 import html as html_lib
 import io
@@ -498,6 +499,16 @@ def _fintate_parcel_detail(pnu):
     _FINTATE_DETAIL_FAIL.pop(pnu, None)
     _cache_write(key, slim)
     return slim
+
+
+def _fintate_parcel_detail_retry(pnu):
+    """[2026.12.31.18] .64 — 실패 메모(_FINTATE_DETAIL_FAIL)를 지우고 1회만 다시 조회한다.
+    429 차단 중이면 _fintate_parcel_detail 이 네트워크 호출 없이 바로 None 을 돌려준다."""
+    try:
+        _FINTATE_DETAIL_FAIL.pop(pnu, None)
+    except Exception:
+        pass
+    return _fintate_parcel_detail(pnu)
 
 
 def _fintate_ymd(v):
@@ -1559,7 +1570,7 @@ def run_maps_lookup(query: str):
     cache_key = f"ko3:{q}"
     conn = get_db()
     row = None
-    if not _is_force_refresh():
+    if not _is_cache_bypass():
         row = conn.execute("SELECT payload FROM geocode_cache WHERE query = ?", (cache_key,)).fetchone()
     if row:
         conn.close()
@@ -2264,7 +2275,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.31.17"
+APP_VERSION = "2026.12.31.18"
 
 
 @app.get("/healthz")
@@ -2761,6 +2772,10 @@ def parcel_trades():
     _partial_sources = list(aug.get("live_partial_sources") or [])
     if _partial_blocked:
         valuation = _partial_blocked_valuation(_partial_sources)
+    elif isinstance(valuation, dict) and valuation.get("partial_blocked"):
+        # [2026.12.31.18] .64 — 작업2 보류 가드(계산 도중 사실 자료 조회 실패)
+        _partial_blocked = True
+        _partial_sources = list(valuation.get("partial_sources") or []) or ["valuation"]
     if lat is not None and lng is not None:
         if prop_kind in ("아파트", "") and danji_items is None:
             danji_items = _zigbang_on_danjis(lat, lng)
@@ -2828,8 +2843,14 @@ CM_KIND_BY_ICON = {
 }
 
 
-# [2026.12.27.8] ↻ 새로고침(refresh=1) — 요청 단위 contextvar 로 캐시 읽기만 우회한다(다른 동시 요청 영향 없음)
+# [2026.12.27.8] ↻ 새로고침(refresh=1) — 요청 단위 contextvar(다른 동시 요청 영향 없음)
+# [2026.12.31.18] .64 — refresh=1 의미를 둘로 나눈다:
+#   · _FORCE_REFRESH : '최종 조회 결과' 캐시(SWR = _swr_get)만 건너뛰고 조회 파이프라인을 다시 계산한다.
+#                      토지이음·핀테이트 건축물대장·공시지가·좌표·주변거래 버킷 같은 '사실 자료' 캐시는 그대로 재사용한다
+#                      → 새로고침과 일반 조회의 추정시세가 같아지고 외부 호출이 크게 줄어 빠르다.
+#   · _CACHE_BYPASS  : 사실 자료 캐시까지 모두 우회하는 진짜 강제 재조회(토지이용계획 상세·행위제한 탭 등).
 _FORCE_REFRESH = contextvars.ContextVar("bibi_force_refresh", default=False)
+_CACHE_BYPASS = contextvars.ContextVar("bibi_cache_bypass", default=False)
 
 
 def _is_force_refresh() -> bool:
@@ -2839,13 +2860,20 @@ def _is_force_refresh() -> bool:
         return False
 
 
+def _is_cache_bypass() -> bool:
+    try:
+        return bool(_CACHE_BYPASS.get())
+    except Exception:
+        return False
+
+
 def _cache_read(key: str, ttl: float):
     """live_cache(SQLite)에서 TTL 이내의 응답을 읽는다.
 
-    [2026.12.27.8] /api/lookup?refresh=1 요청(contextvar) 동안에는 캐시를 건너뛰어
-    새로 조회하고, 호출부의 _cache_write 로 최신 값을 다시 캐시에 쓴다.
+    [2026.12.31.18] .64 — 사실 자료 캐시는 _CACHE_BYPASS(진짜 강제 재조회)에서만 건너뛴다.
+    refresh=1(↻)은 SWR 최종 결과만 다시 계산하고 이 캐시는 재사용한다.
     """
-    if _is_force_refresh():
+    if _is_cache_bypass():
         return None
     try:
         conn = get_db()
@@ -3577,6 +3605,22 @@ _LC_REG_TTL = 300.0
 _LC_HIT_COUNTER = {"pnu": 0, "eum": 0, "price": 0, "act": 0}
 _LC_HIT_LOCK = threading.Lock()
 
+# [2026.12.31.18] .64 — 조회 결과 캐시(SWR)를 장기 캐시(parcel_long_cache)에 kind="swr" 로 영구 저장한다.
+#   · 재배포·재기동으로 로컬 SQLite(lookup_swr.sqlite3)·메모리가 비어도 12시간 신선 캐시가 살아 있게 한다.
+#   · 키는 "swr:<sha1>" — 주소 문자열의 한글·공백·특수문자·길이를 저장소 키로 쓰지 않는다.
+#   · 사실 자료 캐시(pnu·eum·price·act)의 500항목/12MB 상한과 서로 밀어내지 않도록 swr 은 자체 상한으로 따로 관리한다.
+_LC_SWR_PREFIX = "swr:"
+_SWR_LC_MAX_ITEMS = 60
+_SWR_LC_MAX_BYTES = 4 * 1024 * 1024
+
+
+def _lc_is_swr_key(k):
+    return str(k or "").startswith(_LC_SWR_PREFIX)
+
+
+def _lc_swr_key(key):
+    return hashlib.sha1(str(key or "").encode("utf-8")).hexdigest()
+
 
 def _lc_key(kind, key):
     return f"{str(kind or '').strip()}:{str(key or '').strip()}"
@@ -3765,6 +3809,9 @@ def _lc_reset():
 
 
 def _lc_enforce_caps(keep=None):
+    """장기 캐시 상한 강제 — 사실 자료 캐시(pnu·eum·price·act)와 SWR 영구 캐시(swr:)는 상한을 따로 센다.
+    [2026.12.31.18] .64 — swr 항목이 500항목/12MB 사실 자료 캐시를 밀어내지 않게 분리하고,
+    swr 자체는 _SWR_LC_MAX_ITEMS·_SWR_LC_MAX_BYTES 로 LRU 정리한다."""
     reg = _lc_registry()
     now = time.time()
     evicted = []
@@ -3778,15 +3825,28 @@ def _lc_enforce_caps(keep=None):
         _drop(k)
 
     def _over():
-        total_b = sum(int(m.get("sb") or 0) for m in reg.values())
-        return len(reg) > LONG_CACHE_MAX_ITEMS or total_b > LONG_CACHE_MAX_BYTES
+        fact = [m for k, m in reg.items() if not _lc_is_swr_key(k)]
+        total_b = sum(int(m.get("sb") or 0) for m in fact)
+        return len(fact) > LONG_CACHE_MAX_ITEMS or total_b > LONG_CACHE_MAX_BYTES
 
     while _over():
-        pool = [k for k in reg if k != keep]
+        pool = [k for k in reg if k != keep and not _lc_is_swr_key(k)]
         if not pool:
             break
         victim = min(pool, key=lambda x: (float(reg[x].get("atime") or 0), float(reg[x].get("ts") or 0)))
         _drop(victim)
+
+    def _swr_over():
+        swr = [m for k, m in reg.items() if _lc_is_swr_key(k)]
+        return len(swr) > _SWR_LC_MAX_ITEMS or sum(int(m.get("sb") or 0) for m in swr) > _SWR_LC_MAX_BYTES
+
+    while _swr_over():
+        pool = [k for k in reg if k != keep and _lc_is_swr_key(k)]
+        if not pool:
+            break
+        victim = min(pool, key=lambda x: (float(reg[x].get("atime") or 0), float(reg[x].get("ts") or 0)))
+        _drop(victim)
+
     if evicted:
         _lc_store_delete_many(evicted)
     return evicted
@@ -3801,19 +3861,30 @@ def _lc_global_stats():
             b = by_kind.setdefault(kd, {"count": 0, "stored_bytes": 0})
             b["count"] += 1
             b["stored_bytes"] += int(m.get("sb") or 0)
-        sb = sum(int(m.get("sb") or 0) for m in reg.values())
-        rb = sum(int(m.get("rb") or 0) for m in reg.values())
-        return {"count": len(reg), "stored_bytes": sb, "raw_bytes": rb,
+        # [2026.12.31.18] .64 — count/stored_bytes 는 사실 자료 캐시 상한 대상만 센다(swr 은 별도 필드).
+        fact = [m for k, m in reg.items() if not _lc_is_swr_key(k)]
+        swr = [m for k, m in reg.items() if _lc_is_swr_key(k)]
+        sb = sum(int(m.get("sb") or 0) for m in fact)
+        rb = sum(int(m.get("rb") or 0) for m in fact)
+        swr_sb = sum(int(m.get("sb") or 0) for m in swr)
+        swr_rb = sum(int(m.get("rb") or 0) for m in swr)
+        return {"count": len(fact), "stored_bytes": sb, "raw_bytes": rb,
                 "size_kb": round(sb / 1024.0, 1), "raw_kb": round(rb / 1024.0, 1), "by_kind": by_kind,
+                "swr": {"count": len(swr), "stored_bytes": swr_sb, "raw_bytes": swr_rb,
+                        "size_kb": round(swr_sb / 1024.0, 1), "max_items": _SWR_LC_MAX_ITEMS, "max_bytes": _SWR_LC_MAX_BYTES},
                 "max_items": LONG_CACHE_MAX_ITEMS, "max_bytes": LONG_CACHE_MAX_BYTES, "ttl_sec": LONG_CACHE_TTL_SEC}
     except Exception:
         return {"count": 0, "stored_bytes": 0, "raw_bytes": 0, "size_kb": 0.0, "raw_kb": 0.0, "by_kind": {},
+                "swr": {"count": 0, "stored_bytes": 0, "raw_bytes": 0, "size_kb": 0.0,
+                        "max_items": _SWR_LC_MAX_ITEMS, "max_bytes": _SWR_LC_MAX_BYTES},
                 "max_items": LONG_CACHE_MAX_ITEMS, "max_bytes": LONG_CACHE_MAX_BYTES, "ttl_sec": LONG_CACHE_TTL_SEC}
 
 
 def _lc_get(kind, key, count_hit=True, _depth=0):
-    """장기 캐시 읽기 — TTL 30일 이내 레코드의 payload(dict) 사본을 돌려준다. 없으면 None."""
-    if _is_force_refresh():
+    """장기 캐시 읽기 — TTL 30일 이내 레코드의 payload(dict) 사본을 돌려준다. 없으면 None.
+    [2026.12.31.18] .64 — refresh=1(↻)은 SWR 최종 결과만 다시 계산하고 이 30일 사실 자료 캐시는 재사용한다.
+    _CACHE_BYPASS(진짜 강제 재조회)에서만 건너뛴다."""
+    if _is_cache_bypass():
         return None
     k = _lc_key(kind, key)
     if k.endswith(":"):
@@ -4653,7 +4724,8 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
     pt = FINTATE_NEARBY_TYPE.get(prop_kind) or ""
     key, clat, clng = _nb_cell_key(pt, latf, lngf)
     st["key"] = key
-    force = _is_force_refresh()
+    # [2026.12.31.18] .64 — refresh=1(↻)은 주변거래 버킷 캐시도 재사용한다(진짜 강제 재조회만 우회).
+    force = _is_cache_bypass()
     rec = None
     if not force:
         rec, layer = _nb_bucket_get(key)
@@ -5777,8 +5849,10 @@ def _weighted_pct(pairs, p: float):
     return float(ps[-1][0])
 
 
-def _fetch_eum_jiga_rows(pnu: str):
-    """토지이음 연도별 개별공시지가: [{ym: '2026/01', won: 3301000}, ...] 연도 오름차순."""
+def _fetch_eum_jiga_rows_ex(pnu: str):
+    """토지이음 연도별 개별공시지가 → (rows, ok).
+    [2026.12.31.18] .64 — ok=False 는 조회 실패(타임아웃·비200·네트워크 오류), ok=True & rows=[] 는 공시지가 자료 없음.
+    조회 실패를 '자료 없음'으로 섞으면 비교사례가 조용히 빠져 추정시세가 달라진다(작업2 보류 가드)."""
     rows = []
     try:
         r = requests.get(
@@ -5790,34 +5864,47 @@ def _fetch_eum_jiga_rows(pnu: str):
             },
             timeout=3.5,
         )
-        if r.status_code == 200:
-            for ym_raw, p_raw in re.findall(r"<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>", r.text, re.S):
-                ym_clean = re.sub(r"<[^>]+>|\s+", " ", ym_raw).strip()
-                p_digits = re.sub(r"[^\d]", "", p_raw)
-                if ym_clean and p_digits:
-                    rows.append({"ym": ym_clean, "won": int(p_digits)})
+        if r.status_code != 200:
+            return [], False
+        for ym_raw, p_raw in re.findall(r"<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>", r.text, re.S):
+            ym_clean = re.sub(r"<[^>]+>|\s+", " ", ym_raw).strip()
+            p_digits = re.sub(r"[^\d]", "", p_raw)
+            if ym_clean and p_digits:
+                rows.append({"ym": ym_clean, "won": int(p_digits)})
     except Exception:
-        return []
+        return [], False
     rows.sort(key=lambda x: x["ym"])
-    return rows
+    return rows, True
+
+
+def _fetch_eum_jiga_rows(pnu: str):
+    """토지이음 연도별 개별공시지가: [{ym: '2026/01', won: 3301000}, ...] 연도 오름차순."""
+    return _fetch_eum_jiga_rows_ex(pnu)[0]
+
+
+def _jiga_rows_cached_status(pnu: str):
+    """PNU별 연도별 개별공시지가 → (rows, failed).
+    [2026.12.31.5] .51: Supabase 30일 장기 캐시 우선(없으면 로컬 SQLite 캐시).
+    [2026.12.31.18] .64 — failed=True 는 토지이음 조회 자체가 실패한 경우(공시지가 자료 없음과 구분)."""
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+        return [], False
+    hit_lc = _lc_get("price", pnu)
+    if isinstance(hit_lc, dict) and isinstance(hit_lc.get("rows"), list) and hit_lc.get("rows"):
+        return [dict(x) for x in hit_lc["rows"] if isinstance(x, dict)], False
+    key = f"eum_jiga:{pnu}"
+    hit = _cache_read(key, JIGA_TTL_SEC)
+    if hit is not None:
+        return (hit.get("rows") or []), False
+    rows, ok = _fetch_eum_jiga_rows_ex(pnu)
+    if rows:
+        _lc_put("price", pnu, {"rows": rows})
+        _cache_write(key, {"rows": rows})
+    return rows, (not ok and not rows)
 
 
 def _jiga_rows_cached(pnu: str):
     """PNU별 연도별 개별공시지가 — [2026.12.31.5] .51: Supabase 30일 장기 캐시 우선(없으면 로컬 SQLite 캐시)."""
-    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
-        return []
-    hit_lc = _lc_get("price", pnu)
-    if isinstance(hit_lc, dict) and isinstance(hit_lc.get("rows"), list) and hit_lc.get("rows"):
-        return [dict(x) for x in hit_lc["rows"] if isinstance(x, dict)]
-    key = f"eum_jiga:{pnu}"
-    hit = _cache_read(key, JIGA_TTL_SEC)
-    if hit is not None:
-        return hit.get("rows") or []
-    rows = _fetch_eum_jiga_rows(pnu)
-    if rows:
-        _lc_put("price", pnu, {"rows": rows})
-        _cache_write(key, {"rows": rows})
-    return rows
+    return _jiga_rows_cached_status(pnu)[0]
 
 
 def _fintate_land_fallback(pnu: str):
@@ -5916,11 +6003,14 @@ def _fintate_land_backfill(land, pnu):
             "eum_url": _land_eum_url(pnu),
         }
     filled = False
+    filled_official = False
     for k in FINTATE_LAND_FALLBACK_KEYS:
         v = fb.get(k)
         if v not in (None, "", 0) and cur.get(k) in (None, "", 0):
             cur[k] = v
             filled = True
+            if k == "official_won":
+                filled_official = True
     if not filled:
         return land, False
     # 토지이음 조회가 엉뚱한 PNU(면 코드 등)로 비어 있던 경우도 좌표·지번으로 확인한 PNU로 바로잡는다.
@@ -5929,6 +6019,9 @@ def _fintate_land_backfill(land, pnu):
     if not cur.get("fallback_note"):
         cur["fallback_note"] = FINTATE_LAND_FALLBACK_NOTE
     cur["from_fintate_land"] = True
+    # [2026.12.31.18] .64 — 공시지가가 토지이음이 아닌 핀테이트 폴백값이면 표시(추정시세 보류 가드용).
+    if filled_official:
+        cur["official_won_fallback"] = True
     return cur, True
 
 
@@ -6000,6 +6093,7 @@ def _eum_basic_cached(pnu: str):
         if not out.get("official_won") and fb.get("official_won"):
             out["official_won"] = fb["official_won"]
             out["official_ym"] = fb.get("official_ym") or ""
+            out["official_won_fallback"] = True
         if fb.get("from_fintate"):
             out["fallback_source"] = "fintate"
     if out.get("area") and out.get("official_won") and not out.get("fallback_source"):
@@ -6501,12 +6595,16 @@ def _comp_bld_est_at_year(detail, deal_year, unit_won_m2):
     return total_bld
 
 
-def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind, building, now_year, shop_house=None):
+def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind, building, now_year, shop_house=None, diag=None):
     """적산법(독립 토지 추정 + 건물 원가법 합산):
     비교사례 각각의 (매매가 − 거래 당시 감가 건물가) ÷ 거래연도 공시지가 총액으로 순수 토지 배수를 구하고,
     대상 토지 추정치(대상 공시지가 총액 × 순수 토지 배수 중앙값) + 대상 건물 추정치(원가법)로 합산한다.
     고층·고용적률 건물이 주변 저층 배수 중앙값 때문에 과소평가·토지 0.65배로 왜곡되는 문제를 해결한다.
+    [2026.12.31.18] .64 — 비교사례 건축물대장 조회 실패(None)를 '정상 제외'로 섞지 않는다.
+      1회 재시도 후에도 실패하면 diag['blocked']=True 를 세우고 None 을 돌려준다(호출부가 partial_blocked 로 보류).
     """
+    diag = diag if isinstance(diag, dict) else {}
+    diag.clear()
     if prop_kind == "토지" or not building or not kept_recs:
         return None
     if not target_jiga or not target_area or target_area <= 0:
@@ -6543,8 +6641,13 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
     # 비교사례의 핀테이트 건축물대장을 병렬 조회(캐시 우선, 없으면 3초 타임아웃)
     pnu_list = []
     seen_p = set()
+    skipped_invalid = 0
     for r in kept_recs:
-        p = (r.get("c") or {}).get("pnu") or ""
+        c = r.get("c") or {}
+        p = c.get("pnu") or ""
+        if float(c.get("price") or 0) <= 0 or float(c.get("land_extent") or 0) <= 0 or float(r.get("jiga") or 0) <= 0:
+            skipped_invalid += 1  # 가격·면적·공시지가 0 — 정상 제외
+            continue
         if len(p) == 19 and p.isdigit() and p not in seen_p:
             seen_p.add(p)
             pnu_list.append(p)
@@ -6557,34 +6660,57 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
                         detail_map[p] = det
         except Exception:
             pass
+    # [2026.12.31.18] .64 — 조회 실패(None)는 '정상 제외'가 아니다: 1회 재시도 후에도 실패하면 보류한다.
+    det_failed = [p for p in pnu_list if p not in detail_map]
+    if det_failed:
+        try:
+            with ThreadPoolExecutor(max_workers=min(8, len(det_failed))) as ex:
+                for p, det in zip(det_failed, ex.map(_fintate_parcel_detail_retry, det_failed)):
+                    if det is not None:
+                        detail_map[p] = det
+        except Exception:
+            pass
+    det_failed = [p for p in pnu_list if p not in detail_map]
+    diag.update({"comp_total": len(kept_recs), "comp_pnu_count": len(pnu_list),
+                 "det_failed_count": len(det_failed), "det_failed": det_failed[:12]})
+    if det_failed:
+        diag["blocked"] = True
+        diag["sources"] = ["summation_detail"]
+        return None
 
     land_pairs = []
-    skipped = 0
+    skipped_no_pnu = 0
+    skipped_implied = 0
+    skipped_ratio = 0
     for r in kept_recs:
         c = r.get("c") or {}
         p = c.get("pnu") or ""
-        det = detail_map.get(p)
-        if det is None:
-            skipped += 1
-            continue
         price = float(c.get("price") or 0)
         ext = float(c.get("land_extent") or 0)
         jiga = float(r.get("jiga") or 0)
         if price <= 0 or ext <= 0 or jiga <= 0:
-            skipped += 1
+            continue  # skipped_invalid 에서 이미 셈
+        if not (len(p) == 19 and p.isdigit()):
+            skipped_no_pnu += 1  # 비교사례 PNU 미확인 — 정상 제외
             continue
+        det = detail_map.get(p)
+        if det is None:
+            continue  # 위 det_failed 가드에서 이미 보류 처리
         ym = str(c.get("deal_ym") or "")
         deal_year = int(ym[:4]) if len(ym) >= 4 and ym[:4].isdigit() else int(now_year)
         comp_bld = _comp_bld_est_at_year(det, deal_year, unit_won_m2)
         implied_land = price - comp_bld
         if implied_land <= 0:
-            skipped += 1
+            skipped_implied += 1
             continue
         lr = implied_land / (jiga * ext)
         if 0.6 <= lr <= 6.0:
             land_pairs.append((lr, float(r.get("weight") or 1.0)))
         else:
-            skipped += 1
+            skipped_ratio += 1
+    skipped = skipped_invalid + skipped_no_pnu + skipped_implied + skipped_ratio
+    diag.update({"land_pairs": len(land_pairs), "skipped_invalid": skipped_invalid,
+                 "skipped_no_pnu": skipped_no_pnu, "skipped_implied": skipped_implied, "skipped_ratio": skipped_ratio})
 
     if len(land_pairs) < 3:
         return None
@@ -6625,6 +6751,9 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
         "land_ratio_high": round(land_q3, 2),
         "land_comp_count": len(land_pairs),
         "land_comp_skipped": skipped,
+        "land_comp_skipped_detail": {"invalid": skipped_invalid, "no_pnu": skipped_no_pnu,
+                                     "implied_land": skipped_implied, "ratio": skipped_ratio},
+        "land_det_failed_count": 0,
         "land_share_pct": land_share,
         "bld_est": int(bld_est),
         "bld_unit_sqm": int(round(bld_est / tot_area)),
@@ -6851,11 +6980,13 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
     # ---- 공시지가 배수 비교 (상업·업무 · 토지) ----
     target_jiga = None
     target_jiga_ym = ""
+    # [2026.12.31.18] .64 — 대상 공시지가가 토지이음이 아닌 핀테이트 폴백값이면 그 값으로 추정시세를 확정하지 않는다(보류).
+    target_jiga_fallback = bool((land or {}).get("official_won_fallback"))
     if land and land.get("official_won"):
         target_jiga = int(land["official_won"])
         target_jiga_ym = land.get("official_ym") or ""
     if target_jiga is None and target_pnu:
-        trows = _jiga_rows_cached(target_pnu)
+        trows, _tfail = _jiga_rows_cached_status(target_pnu)
         if trows:
             target_jiga = trows[-1]["won"]
             target_jiga_ym = trows[-1]["ym"]
@@ -6867,6 +6998,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         if not target_jiga and basic.get("official_won"):
             target_jiga = int(basic["official_won"])
             target_jiga_ym = basic.get("official_ym") or ""
+            if basic.get("official_won_fallback"):
+                target_jiga_fallback = True
         if target_area <= 0 and basic.get("area"):
             target_area = float(basic["area"])
 
@@ -6890,6 +7023,10 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             "target_lat": target_lat, "target_lng": target_lng, "shop_house": shop_house or None,
             "disclaimer": disclaimer,
         }
+
+    # [2026.12.31.18] .64 — 대상 공시지가를 토지이음에서 못 받아 폴백값으로 메워진 경우는 숫자를 확정하지 않고 보류한다.
+    if target_jiga_fallback:
+        return _partial_blocked_valuation(["target_jiga"])
 
     bcode = ""
     if isinstance(target_pnu, str) and len(target_pnu) == 19 and target_pnu.isdigit():
@@ -7016,6 +7153,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             else:
                 resolved.append(c)
         jiga_map = {}
+        jiga_failed_map = {}
         if resolved:
             _rp = list(dict.fromkeys(c["pnu"] for c in resolved))
             try:
@@ -7023,14 +7161,17 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                 # [2026.12.31.2] .48 — ① 뒤에서 적산법(_compute_summation_valuation)이 다시 조회할 비교사례 핀테이트 건축물대장을
                 #   미리 받아 두고(순차 2차 대기 제거 · 7일 캐시 재사용), ② 토지이음(공시지가)과 핀테이트(건축물대장)는
                 #   서로 다른 호스트라 각각 전용 풀로 동시에 출발시킨다(한 풀을 나눠 쓰면 배치가 두 번 돌아 2배 느림).
+                # [2026.12.31.18] .64 — 공시지가 조회 실패(타임아웃·비200)를 '자료 없음'과 구분해 jiga_failed_map 에 남긴다.
                 with ThreadPoolExecutor(max_workers=12) as ex_jiga, ThreadPoolExecutor(max_workers=12) as ex_det:
-                    _f_jiga = {p: ex_jiga.submit(_jiga_rows_cached, p) for p in _rp}
+                    _f_jiga = {p: ex_jiga.submit(_jiga_rows_cached_status, p) for p in _rp}
                     _f_det = {p: ex_det.submit(_fintate_parcel_detail, p) for p in _rp}
                     for p in _rp:
                         try:
-                            jiga_map[p] = _f_jiga[p].result()
+                            _rows, _failed = _f_jiga[p].result()
                         except Exception:
-                            jiga_map[p] = []
+                            _rows, _failed = [], True
+                        jiga_map[p] = _rows or []
+                        jiga_failed_map[p] = bool(_failed) and not jiga_map[p]
                     for p in _rp:
                         try:
                             _f_det[p].result()
@@ -7039,14 +7180,20 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             except Exception:
                 for c in resolved:
                     if c["pnu"] not in jiga_map:
-                        jiga_map[c["pnu"]] = _jiga_rows_cached(c["pnu"])
+                        try:
+                            _rows, _failed = _jiga_rows_cached_status(c["pnu"])
+                        except Exception:
+                            _rows, _failed = [], True
+                        jiga_map[c["pnu"]] = _rows or []
+                        jiga_failed_map[c["pnu"]] = bool(_failed) and not jiga_map[c["pnu"]]
         for c in resolved:
             rows = jiga_map.get(c["pnu"]) or []
             ym = c["deal_ym"]
             year = ym[:4]
             jiga, jiga_ym, used_year = _jiga_at_year(rows, year)
             rec = {
-                "c": c, "no_jiga": not bool(jiga), "jiga": jiga, "jiga_ym": jiga_ym,
+                "c": c, "no_jiga": not bool(jiga), "jiga_failed": bool(jiga_failed_map.get(c["pnu"])) and not rows,
+                "jiga": jiga, "jiga_ym": jiga_ym,
                 "used_year": used_year, "age": _age_years(c),
             }
             if jiga:
@@ -7130,6 +7277,13 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                 break
 
     no_jiga = sum(1 for r in records if r.get("no_jiga"))
+    no_jiga_failed = sum(1 for r in records if r.get("jiga_failed"))
+    # [2026.12.31.18] .64 — 비교사례 공시지가 '조회 실패'를 자료 없음으로 섞지 않는다:
+    #   선택 창 안에 조회 실패 사례가 하나라도 있으면 그 값으로 추정시세를 확정하지 않는다(보류 · SWR 미저장).
+    _fail_window = float(sel["years"]) if sel else 99999.0
+    _jiga_failed_in_window = sum(1 for r in records if r.get("jiga_failed") and float(r.get("age") or 0) <= _fail_window)
+    if _jiga_failed_in_window > 0:
+        return _partial_blocked_valuation(["comp_jiga"])
     if not sel:
         dr_all = sum(1 for r in records if (not r.get("no_jiga")) and r.get("ratio_out"))
         ds_all = sum(1 for r in records if (not r.get("no_jiga")) and (not r.get("ratio_out")) and r.get("special"))
@@ -7141,7 +7295,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             "ok": False, "method": "jiga_ratio", "badge": "추정시세 산정 보류",
             "reason": reason, "dropped_count": dr_all + ds_all, "comp_count": 0,
             "val_excluded_cancelled": int(val_excluded_cancelled or 0),
-            "candidate_count": probed, "no_jiga_count": no_jiga,
+            "candidate_count": probed, "no_jiga_count": no_jiga, "no_jiga_failed_count": no_jiga_failed,
             "target_jiga": target_jiga, "target_jiga_ym": target_jiga_ym, "target_area": round(target_area, 1),
             "disclaimer": disclaimer,
             "target_lat": target_lat, "target_lng": target_lng, "shop_house": shop_house or None,
@@ -7249,7 +7403,11 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             + common_txt + " 콘마켓 평당가는 건물면적 기준이라 참고로만 표시합니다."
         )
     legacy_est_total = est_total
-    summation = _compute_summation_valuation(sel["kept"], target_jiga, target_area, prop_kind, building, now_tm.tm_year, shop_house=shop_house)
+    _sum_diag = {}
+    summation = _compute_summation_valuation(sel["kept"], target_jiga, target_area, prop_kind, building, now_tm.tm_year, shop_house=shop_house, diag=_sum_diag)
+    if _sum_diag.get("blocked"):
+        # [2026.12.31.18] .64 — 비교사례 건축물대장을 끝내 못 받아 적산법 값을 확정할 수 없다 → 보류(호출부가 partial_blocked 로 처리)
+        return _partial_blocked_valuation(_sum_diag.get("sources") or ["summation_detail"])
     if summation:
         summation["legacy_ratio_total"] = int(legacy_est_total)
         summation["legacy_ratio_median"] = round(med, 2)
@@ -7439,6 +7597,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         "val_excluded_cancelled": int(val_excluded_cancelled or 0),
         "grade_excluded_count": sel["grade_excluded"],
         "no_jiga_count": no_jiga,
+        "no_jiga_failed_count": no_jiga_failed,
         "basis": basis,
         "note": note,
         "disclaimer": disclaimer,
@@ -8322,6 +8481,8 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = "", stats=N
         road_side_out = None
         fallback_note = None
         fb_ym = None
+        # [2026.12.31.18] .64 — 공시지가가 핀테이트 폴백값인지 따로 표시한다(추정시세 보류 가드용).
+        official_won_fallback = False
         if not area_val or not jimok_out or not zone_out or not cur_won:
             fb = _fintate_land_fallback(pnu)
             used_fb = False
@@ -8335,6 +8496,7 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = "", stats=N
                 zone_out = fb["zone"]; used_fb = True
             if not cur_won and fb.get("official_won"):
                 cur_won = fb["official_won"]; used_fb = True
+                official_won_fallback = True
                 fb_ym = fb.get("official_ym") or ""
             if fb.get("road_side"):
                 road_side_out = fb["road_side"]
@@ -8350,6 +8512,7 @@ def fetch_eum_land(resolved_addr: str, query: str, bcode_hint: str = "", stats=N
             "road_side": road_side_out,
             "official_won": cur_won,
             "official_ym": jiga_rows[-1]["ym"] if jiga_rows else (fb_ym or None),
+            "official_won_fallback": bool(official_won_fallback),
             "trend": trend_man if len(trend_man) >= 2 else None,
             "trend_labels": trend_labels if len(trend_labels) >= 2 else None,
             "fallback_note": fallback_note,
@@ -8838,7 +9001,8 @@ def _land_act_data(pnu):
       · 법제처 조례 매칭이 미완료(ordinance_meta_pending)인 응답은 장기 캐시에 넣지 않는다(15분 SQLite만).
     → (dict, status) 형태로 돌려준다."""
     now = time.time()
-    force = _is_force_refresh()
+    # [2026.12.31.18] .64 — refresh=1(↻)은 행위제한 30일 캐시도 재사용한다(진짜 강제 재조회만 우회).
+    force = _is_cache_bypass()
 
     def _lc_usable(d):
         return (isinstance(d, dict) and d.get("ok") and isinstance(d.get("items"), list) and len(d.get("items")) > 0
@@ -9802,12 +9966,13 @@ def land_plan_detail():
     """토지 탭 「토지이용계획」 상세: 지역·지구등 전체 + 조례 건폐율·용적률 상한 + 신축 가능 규모·예상 건축비.
     [2026.12.28.4] refresh=1 이면 이번 요청만 캐시를 우회해 다시 조회한다(↻ 새로고침)."""
     refresh = _arg_truthy(request.args.get("refresh"))
-    token = _FORCE_REFRESH.set(True) if refresh else None
+    # [2026.12.31.18] .64 — 토지이용계획 상세는 refresh=1 이면 토지이음·조례를 실제로 다시 받아야 하므로 사실 자료 캐시까지 우회한다.
+    token = _CACHE_BYPASS.set(True) if refresh else None
     try:
         return _land_plan_detail_impl()
     finally:
         if token is not None:
-            _FORCE_REFRESH.reset(token)
+            _CACHE_BYPASS.reset(token)
 
 
 def _land_plan_detail_impl():
@@ -11489,6 +11654,33 @@ def _swr_mem_put(key, ent):
                 _LOOKUP_SWR_MEM.pop(oldest, None)
 
 
+def _swr_lc_store_key(q, lazy):
+    """SWR 항목 → 장기 캐시(parcel_long_cache) kind="swr" 키(sha1). 재배포 후에도 신선 캐시 유지(작업3)."""
+    return _lc_swr_key(_swr_key(q, lazy))
+
+
+def _swr_lc_read(q, lazy):
+    """장기 캐시에 영구 저장된 SWR 항목 → {ts, payload, ctx} 또는 None.
+    partial 응답은 어떤 경우에도 돌려주지 않는다(_swr_put 의 partial skip 규칙 유지)."""
+    try:
+        rec = _lc_get("swr", _swr_lc_store_key(q, lazy), count_hit=False)
+    except Exception:
+        rec = None
+    if not isinstance(rec, dict):
+        return None
+    payload = rec.get("payload")
+    if not isinstance(payload, dict) or not payload.get("ok"):
+        return None
+    if payload.get("partial_blocked") or payload.get("live_partial"):
+        return None
+    try:
+        ts = float(rec.get("ts") or 0)
+    except Exception:
+        ts = 0.0
+    ctx = rec.get("ctx") if isinstance(rec.get("ctx"), dict) else None
+    return {"ts": ts, "payload": payload, "ctx": ctx}
+
+
 def _swr_get(q, lazy):
     key = _swr_key(q, lazy)
     now = time.time()
@@ -11511,6 +11703,23 @@ def _swr_get(q, lazy):
                 return ent
     except Exception:
         pass
+    # [2026.12.31.18] .64 — 로컬 SQLite·메모리가 비었으면(재배포·재기동) 장기 캐시의 영구 SWR 을 본다
+    try:
+        ent = _swr_lc_read(q, lazy)
+    except Exception:
+        ent = None
+    if ent and (now - float(ent.get("ts") or 0)) <= _LOOKUP_SWR_STALE_SEC:
+        _swr_mem_put(key, ent)
+        return ent
+    if ent:
+        # 7일(stale) 넘은 영구 SWR 항목은 정리한다(자리만 차지하지 않게).
+        try:
+            _dk = _lc_key("swr", _swr_lc_store_key(q, lazy))
+            _lc_store_delete_many([_dk])
+            _lc_registry().pop(_dk, None)
+            _LC_L1.pop(_dk, None)
+        except Exception:
+            pass
     return None
 
 
@@ -11558,6 +11767,16 @@ def _swr_put(q, lazy, payload, ctx=None):
             conn.commit()
         finally:
             conn.close()
+    except Exception:
+        pass
+    # [2026.12.31.18] .64 — 장기 캐시(parcel_long_cache · Supabase → app_settings 폴백)에 영구 저장한다.
+    #   재배포·재기동으로 로컬 SQLite 가 비어도 12시간 신선 캐시가 살아 있고, refresh=1(↻)도 이 항목을 덮어쓴다.
+    #   실패(크기 초과·저장소 오류)해도 위 로컬 SQLite 캐시는 그대로 유지된다(안전 폴백).
+    try:
+        lc_res = _lc_put("swr", _swr_lc_store_key(q, lazy), {"ts": now, "payload": payload, "ctx": ctx})
+        if not lc_res.get("saved"):
+            app.logger.info("[lookup_swr] 장기 캐시 저장 skip q=%s lazy=%s reason=%s sb=%s rb=%s",
+                            q, lazy, lc_res.get("reason"), lc_res.get("stored_bytes"), lc_res.get("raw_bytes"))
     except Exception:
         pass
 
@@ -11609,7 +11828,9 @@ def _swr_annotate(payload, ent):
 
 
 def _swr_refresh_async(q, host_url, lazy):
-    """stale 캐시를 돌려준 뒤, 백그라운드 스레드에서 조용히 최신 데이터로 갱신한다(요청당 1개)."""
+    """stale 캐시를 돌려준 뒤, 백그라운드 스레드에서 조용히 최신 데이터로 갱신한다(요청당 1개).
+    [2026.12.31.18] .64 — 이 스레드의 _FORCE_REFRESH 도 'SWR 최종 결과만 다시 계산'이라는 같은 의미다
+    (사실 자료 캐시는 재사용 → 빠르고 값이 흔들리지 않는다)."""
     key = _swr_key(q, lazy)
     with _LOOKUP_SWR_LOCK:
         if key in _LOOKUP_SWR_REFRESHING:
@@ -11646,8 +11867,9 @@ def _swr_refresh_async(q, host_url, lazy):
 
 @app.get("/api/lookup")
 def lookup():
-    """[2026.12.27.8] ↻ 새로고침 — refresh=1(또는 true)이면 이번 요청만 캐시 읽기를 우회하고
-    새로 조회한 값으로 캐시를 갱신한다. contextvars 플래그는 finally 에서 반드시 복구한다.
+    """[2026.12.27.8] ↻ 새로고침 — refresh=1(또는 true)이면 이번 요청만 '최종 조회 결과(SWR)' 캐시를 건너뛰고
+    조회 파이프라인을 다시 계산해 SWR을 갱신한다. 사실 자료 캐시(토지이음·건축물대장·공시지가·주변거래 버킷)는
+    그대로 재사용한다([2026.12.31.18] .64). contextvars 플래그는 finally 에서 반드시 복구한다.
     [2026.12.28.4] lazy=1 이면 /map 첫 조회용 경량 응답(추정시세 탭 필수 최소만, 나머지 탭은 /api/parcel_tab)."""
     refresh_arg = str(request.args.get("refresh") or "").strip().lower()
     if refresh_arg not in ("1", "true", "yes", "on"):
@@ -11701,7 +11923,7 @@ def lookup_stream():
     """[2026.12.27.11] 실제 조회 단계별 SSE 진행 스트림.
     ① 좌표 · 필지 경계 → ② 토지 · 건축물대장 → ③ 실거래 · 비교사례 → ④ 추정시세 정리(완료 payload).
     각 단계가 끝날 때마다 실제 소요 시간(sec 구간 · total_sec 누적)을 보낸다.
-    refresh=1 이면 /api/lookup 과 같은 캐시 우회. error 이벤트는 {"ok": false, "error": ..., "status": ...}."""
+    refresh=1 이면 /api/lookup 과 같은 SWR 우회(사실 자료 캐시는 재사용). error 이벤트는 {"ok": false, "error": ..., "status": ...}."""
     q = (request.args.get("q") or "").strip()
     refresh_arg = str(request.args.get("refresh") or "").strip().lower()
     refresh = refresh_arg in ("1", "true", "yes", "on")
@@ -12342,6 +12564,11 @@ def _lookup_pipeline(q, host_url="", lazy=False):
             apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
             val_excluded_cancelled=aug.get("ft_cancelled_count") or 0,
         )
+        # [2026.12.31.18] .64 — 계산 도중 사실 자료 조회 실패(작업2 보류 가드)로 확정할 수 없으면 응답을 보류로 바꾼다(SWR 미저장).
+        if isinstance(valuation, dict) and valuation.get("partial_blocked"):
+            _partial_blocked = True
+            _partial_sources = list(valuation.get("partial_sources") or []) or ["valuation"]
+            _valuation_skipped_partial = True
     rent_market = None
     if not lazy:
         rent_market = compute_rent_market(
@@ -12563,18 +12790,24 @@ def _lazy_ctx_rebuild(q, host_url):
 @app.get("/api/parcel_tab")
 def parcel_tab():
     """[2026.12.28.4] 탭별 지연 로딩 전용 API — /map 첫 조회(lazy=1) 뒤 탭을 열 때 그 탭 데이터만 조회한다.
-    tab=land|building|deals|similar|listings|act · refresh=1 이면 서버 캐시 우회 + 컨텍스트 재구축.
+    tab=land|building|deals|similar|listings|act · refresh=1 이면 SWR 우회 + 컨텍스트 재구축(사실 자료 캐시는 재사용,
+    행위제한 탭 act 만 토지이음에서 실제로 다시 받도록 사실 자료 캐시까지 우회).
     로그인 잠금(_MAP_API_PROTECTED) 적용."""
     tab = (request.args.get("tab") or "").strip().lower()
     if tab not in ("land", "building", "deals", "similar", "listings", "act"):
         return jsonify(ok=False, error="tab 값이 올바르지 않습니다."), 400
     refresh = _arg_truthy(request.args.get("refresh"))
-    token = _FORCE_REFRESH.set(True) if refresh else None
+    # [2026.12.31.18] .64 — refresh=1 은 SWR 최종 결과만 건너뛰고 사실 자료 캐시는 재사용한다.
+    #   단, 행위제한 탭(act)은 토지이음 행위제한을 실제로 다시 받아야 하므로 사실 자료 캐시까지 우회한다.
+    tok_f = _FORCE_REFRESH.set(True) if refresh else None
+    tok_b = _CACHE_BYPASS.set(True) if (refresh and tab == "act") else None
     try:
         return _parcel_tab_impl(tab, refresh)
     finally:
-        if token is not None:
-            _FORCE_REFRESH.reset(token)
+        if tok_f is not None:
+            _FORCE_REFRESH.reset(tok_f)
+        if tok_b is not None:
+            _CACHE_BYPASS.reset(tok_b)
 
 
 def _parcel_tab_impl(tab, refresh=False):
@@ -14041,7 +14274,9 @@ def admin_overview():
         if err:
             return err
         if supabase_store.is_enabled():
-            user_list = supabase_store.list_users_with_counts()
+            # [2026.12.31.18] .64 — 가입 경로에 연결된 로그인 수단 전부(user_identities) — 테이블 전체 1회 조회 후 user_id 별 그룹핑
+            _ident_map = supabase_store.list_all_user_identities()
+            user_list = supabase_store.list_users_with_counts(identities_by_uid=_ident_map)
             total_listings = len(supabase_store.list_listings(None))
         else:
             users = conn.execute(
@@ -14052,9 +14287,12 @@ def admin_overview():
                 ORDER BY CASE u.status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, u.id DESC
                 """
             ).fetchall()
+            # [2026.12.31.18] .64 — SQLite 도 user_identities 를 한 번에 읽어 연결된 로그인 수단 전부를 채운다(테이블 없으면 {}).
+            _ident_map = auth_db.list_all_user_identities(conn)
             user_list = []
             for r in users:
-                d = auth_db.public_user(r)
+                _lp = auth_db.compute_linked_providers(r, _ident_map.get(r["id"]) or [])
+                d = auth_db.public_user(r, linked_providers=_lp)
                 d["listing_count"] = r["listing_count"]
                 user_list.append(d)
             total_listings = conn.execute("SELECT COUNT(*) FROM listings").fetchone()[0]

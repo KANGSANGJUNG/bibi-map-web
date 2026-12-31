@@ -240,7 +240,8 @@ def compute_linked_providers(user_row, identities=None) -> list:
     """
     keys = set()
     if user_row is not None:
-        if _row_val(user_row, "password_hash"):
+        # [2026.12.31.18] .64 — public_user() 가 password_hash 를 빼고 has_password 불리언만 남긴 행도 받는다.
+        if _row_val(user_row, "password_hash") or _row_val(user_row, "has_password"):
             keys.add("email")
         up = normalize_provider(_row_val(user_row, "provider"))
         if up in KNOWN_PROVIDERS:
@@ -293,6 +294,28 @@ def list_user_identities(conn, user_id) -> list:
         {"provider": r["provider"], "provider_id": r["provider_id"], "email": r["email"], "created_at": r["created_at"]}
         for r in rows
     ]
+
+
+def list_all_user_identities(conn) -> dict:
+    """[2026.12.31.18] .64 — 관리자 목록용: 모든 회원의 연결 수단을 테이블 1회 조회로 묶어
+    {user_id: [{"provider": ...}]} 로 돌려준다(N+1 금지). provider_id·email 같은 내부 식별자는 담지 않는다.
+    user_identities 테이블이 없거나 실패하면 {} — 호출부는 users 행만으로 폴백한다."""
+    if conn is None:
+        return {}
+    try:
+        rows = conn.execute("SELECT user_id, provider FROM user_identities ORDER BY id ASC").fetchall()
+    except Exception:
+        return {}
+    out = {}
+    for r in rows:
+        try:
+            uid = int(r["user_id"])
+        except Exception:
+            continue
+        p = normalize_provider(r["provider"])
+        if uid and p:
+            out.setdefault(uid, []).append({"provider": p})
+    return out
 
 
 def add_user_identity(conn, user_id, provider, provider_id, email="") -> bool:

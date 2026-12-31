@@ -216,6 +216,15 @@ function esc(s) {
     {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]
   ));
 }
+/* [2026.12.31.18] .64 — 가입 경로 칸: 연결된 로그인 수단 전부를 브랜드 라벨로 표시(서버 linked_providers 순서 그대로). */
+const PROVIDER_PATH_LABEL = { email: "이메일", kakao: "카카오", naver: "네이버", google: "구글" };
+function providerPathLabel(u) {
+  const arr = (u && Array.isArray(u.linked_providers)) ? u.linked_providers : [];
+  const keys = arr.map(k => String(k || "").toLowerCase()).filter((k, i, a) => k && a.indexOf(k) === i);
+  if (keys.length) return keys.map(k => PROVIDER_PATH_LABEL[k] || k).join(" · ");
+  const p = String((u && u.provider) || "").toLowerCase();
+  return PROVIDER_PATH_LABEL[p] || ((u && u.provider) || "");
+}
 function toast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
@@ -472,7 +481,7 @@ function renderUsersTable() {
                   <div style="font-size: 12.5px;color:var(--muted);">${esc([u.reg_no, u.office_phone].filter(Boolean).join(" · ") || "등록번호/연락처 미입력")}</div>
                 </td>
                 <td>${card}</td>
-                <td><span style="font-size: 12.5px;font-weight:700;">${esc(u.provider)}</span><div style="font-size: 12.5px;color:var(--muted);">${esc((() => {
+                <td><span style="font-size: 12.5px;font-weight:700;" class="provider-path">${esc(providerPathLabel(u))}</span><div style="font-size: 12.5px;color:var(--muted);">${esc((() => {
                   const v = u.created_at; if (!v) return "";
                   let s = String(v).trim();
                   if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s) && !/(Z|[+-]\d{2}:?\d{2})$/.test(s)) s = s.replace(" ", "T") + "Z";

@@ -437,6 +437,34 @@ def _migrate_fallback_to_table(user_id) -> list:
     return moved
 
 
+def list_all_user_identities() -> dict:
+    """[2026.12.31.18] .64 — 관리자 목록용: 모든 회원의 연결 수단을 user_identities 테이블 전체 1회 조회로 묶어
+    {user_id: [{"provider": ...}]} 로 돌려준다(N+1 금지). provider_id·email 같은 내부 식별자는 담지 않는다.
+    테이블 없음/조회 실패 시 {} — 호출부는 users 행만으로 폴백한다."""
+    out = {}
+    if not _identities_table_ok():
+        return out
+    try:
+        rows = _req("GET", IDENTITIES_TABLE, params={"select": "user_id,provider"})
+    except SupabaseError as e:
+        if _is_missing_table_error(e):
+            _mark_identities_missing()
+        return out
+    except Exception:
+        return out
+    for r in (rows or []):
+        if not isinstance(r, dict):
+            continue
+        try:
+            uid = int(r.get("user_id") or 0)
+        except Exception:
+            continue
+        p = _provider_norm(r.get("provider"))
+        if uid and p:
+            out.setdefault(uid, []).append({"provider": p})
+    return out
+
+
 def list_user_identities(user_id) -> list:
     """[2026.12.31.1] 사용자에 연결된 (provider, provider_id) 목록. 어떤 실패도 로그인을 막지 않는다."""
     try:
@@ -815,17 +843,32 @@ def update_user_fields(uid: int, patch: dict):
     return crypto_store.decrypt_user_row(rows[0]) if rows else None
 
 
-def list_users_with_counts():
+def list_users_with_counts(identities_by_uid=None):
+    """관리자 목록 — 사용자별 매물 수 + [2026.12.31.18] .64 연결된 로그인 수단(linked_providers) 전부.
+    identities_by_uid({uid: [{'provider': ...}]}) 를 주면 users 행만으로는 알 수 없는 소셜 연결(네이버·카카오·구글)까지
+    auth_db.compute_linked_providers 로 합쳐 linked_providers 를 채운다(주지 않으면 users 행만으로 계산)."""
     users = _req("GET", "users", params={"order": "id.desc"})
     listings = _req("GET", "listings", params={"select": "owner_user_id"})
     counts = {}
     for l in listings:
         oid = l.get("owner_user_id") or 0
         counts[oid] = counts.get(oid, 0) + 1
+    idmap = identities_by_uid if isinstance(identities_by_uid, dict) else {}
+    try:
+        import auth_db as _auth_db
+    except Exception:
+        _auth_db = None
     out = []
     for u in users:
         d = public_user(u)
         d["listing_count"] = counts.get(u["id"], 0)
+        if _auth_db is not None:
+            try:
+                uid = u.get("id")
+                ids = idmap.get(uid) or idmap.get(str(uid)) or []
+                d["linked_providers"] = _auth_db.compute_linked_providers(crypto_store.decrypt_user_row(u), ids)
+            except Exception:
+                pass
         out.append(d)
     order = {"pending": 0, "active": 1, "suspended": 2}
     out.sort(key=lambda x: (order.get(x.get("status"), 9), -int(x.get("id") or 0)))
