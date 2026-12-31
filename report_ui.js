@@ -302,7 +302,8 @@ function syncFooter() {
   if (storeBtn) {
     var can = !!ReportState.target;
     storeBtn.disabled = !can;
-    storeBtn.textContent = ReportState.storageId ? "💾 임시 보관 업데이트" : "💾 임시 보관 (30일)";
+    /* [2026.12.31.12] .58 7번 — 버튼 이름 통일: `💾 임시저장` */
+    storeBtn.textContent = "💾 임시저장";
     storeBtn.style.opacity = can ? "" : ".55";
   }
   var vaultBtn = document.getElementById("btnReportVault");
@@ -1102,7 +1103,7 @@ async function storeTempReport() {
   var it = _repIt();
   if (!it || !ReportState.target) { toast("리포트 대상을 먼저 선택해 주세요."); return; }
   var pnu = resolvePnu();
-  if (!pnu) { toast("필지번호(PNU)를 확인하지 못해 임시 보관할 수 없어요. 공적자료 조회 후 다시 시도해 주세요."); return; }
+  if (!pnu) { toast("임시저장할 수 없어요 — 필지번호(PNU)를 확인하지 못했어요. 공적자료 조회 후 다시 시도해 주세요."); return; }
   var tgt = REPORT_TARGETS[ReportState.target] || {};
   var payload = {
     target: ReportState.target,
@@ -1120,19 +1121,18 @@ async function storeTempReport() {
   var url = ReportState.storageId ? ("api/analysis_reports/" + ReportState.storageId) : "api/analysis_reports";
   var method = ReportState.storageId ? "PATCH" : "POST";
   var res = await apiJson(url, { method: method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res || !res.ok || !res.report) { toast((res && res.error) || "임시 보관에 실패했어요."); return; }
+  if (!res || !res.ok || !res.report) { toast((res && res.error) || "임시저장에 실패했어요."); return; }
   ReportState.storageId = res.report.id;
   ReportState.savedAt = Date.now();
   renderReportModal();
-  toast(res.storage_fallback
-    ? "📁 30일 임시 보관했어요 (Supabase analysis_reports 테이블 미생성 → SQLite 임시 보관)"
-    : "📁 30일 임시 보관했어요 — 📁 리포트 보관함에서 열거나 매물 등록에 이어 연결할 수 있어요.");
+  /* [2026.12.31.12] .58 7번 — 완료 메시지는 한 줄로 통일(개발 용어 삭제) */
+  toast("임시저장했어요 (30일 보관)");
 }
 
 /* ── 리포트 보관함 모달 ───────────────────────────────────────────────── */
 function vaultRemain(it) {
   if (it.listing_id) return "매물 연결됨";
-  if (!it.expires_at) return "영구 보관";
+  if (!it.expires_at) return "영구 저장됨";
   var ms = Number(it.expires_at) * 1000 - Date.now();
   if (ms <= 0) return "만료됨";
   return "D-" + Math.max(0, Math.ceil(ms / 86400000));
@@ -1174,14 +1174,14 @@ function renderVault() {
   if (!body) return;
   var html = "";
   if (ReportState.pnu) {
-    html += '<div class="rep-vault-tools"><label style="display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" id="vaultOnlyPnu"' + (VAULT.onlyPnu ? " checked" : "") + '> 이 필지만 보기</label><span class="rep-vault-note">임시 보관은 30일 뒤 자동 삭제 · 매물 등록에 연결하면 영구 보관</span></div>';
+    html += '<div class="rep-vault-tools"><label style="display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" id="vaultOnlyPnu"' + (VAULT.onlyPnu ? " checked" : "") + '> 이 필지만 보기</label><span class="rep-vault-note">임시저장은 30일 뒤 자동 삭제 · 📌 영구 저장하면 계속 보관</span></div>';
   }
   if (VAULT.loading) {
     html += '<div class="rep-loading">📁 보관함을 불러오는 중…</div>';
   } else if (VAULT.err) {
     html += '<div class="rep-loading" style="color:#fca5a5;">' + esc(VAULT.err) + "</div>";
   } else if (!VAULT.items.length) {
-    html += '<div class="rep-loading">' + (VAULT.onlyPnu ? "이 필지에 보관된 임시 리포트가 없어요." : "보관된 리포트가 없어요. 리포트 창에서 ‘임시 보관 (30일)’을 눌러 저장해 보세요.") + "</div>";
+    html += '<div class="rep-loading">' + (VAULT.onlyPnu ? "이 필지에 보관된 임시 리포트가 없어요." : "보관된 리포트가 없어요. 리포트 창에서 ‘임시저장’을 눌러 저장해 보세요.") + "</div>";
   } else {
     html += '<div class="rep-vault-list">' + VAULT.items.map(function (it) {
       var t = REPORT_TARGETS[it.target_type] || {};
@@ -1309,7 +1309,7 @@ function ensureDom() {
       '    <div class="modal-foot no-print">' +
       '      <span class="field-hint" id="reportHint" style="margin:0;margin-right:auto;"></span>' +
       '      <button type="button" class="btn" id="btnReportVault">📁 리포트 보관함</button>' +
-      '      <button type="button" class="btn" id="btnReportStore">💾 임시 보관 (30일)</button>' +
+      '      <button type="button" class="btn" id="btnReportStore">💾 임시저장</button>' +
       '      <button type="button" class="btn" id="btnReportBack" style="display:none;">← 대상 다시 선택</button>' +
       '      <button type="button" class="btn btn-primary" id="btnReportPrint" style="display:none;">🖨️ PDF 저장 / 인쇄</button>' +
       "    </div>" +
@@ -1327,7 +1327,7 @@ function ensureDom() {
       var hintEl = document.getElementById("reportHint");
       var tmp = document.createElement("div");
       tmp.innerHTML = '<button type="button" class="btn" id="btnReportVault">📁 리포트 보관함</button>' +
-        '<button type="button" class="btn" id="btnReportStore">💾 임시 보관 (30일)</button>';
+        '<button type="button" class="btn" id="btnReportStore">💾 임시저장</button>';
       var rows = Array.prototype.slice.call(tmp.children);
       var anchor = document.getElementById("btnReportBack") || null;
       rows.forEach(function (b) { if (anchor) foot.insertBefore(b, anchor); else foot.appendChild(b); });

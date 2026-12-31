@@ -226,6 +226,13 @@
   var SummaryBar = {
     build: function (spec) {
       spec = spec || {};
+      /* [2026.12.31.12] .58 8번 — pyeong:true 면 면적을 `246.7평 · 815㎡`(평 먼저), 아니면 `815㎡ · 246.7평` */
+      var pyFirst = (spec.pyeong !== false);
+      var areaLead = function (m2, d) {
+        var sq = Number(m2) || 0, dd = d == null ? 1 : d;
+        var pyT = commaFixed(sq / PY, dd) + "평", smT = comma(sq) + "㎡";
+        return pyFirst ? (pyT + " · " + smT) : (smT + " · " + pyT);
+      };
       var isRm = !!spec.isRemodel;
       var floors = Math.max(0, Number(spec.floors) || 0);
       var existing = Number(spec.existingFloors) || 0, add = Number(spec.addFloors) || 0;
@@ -242,14 +249,14 @@
       /* ② 연면적 (지하 별도) */
       cells.push({
         k: "gfa", label: "연면적",
-        value: comma(gfa) + "㎡ · " + fmtPyeongFixed(gfa),
-        sub: b1 > 0 ? "지하 " + comma(b1) + "㎡ 별도" : "",
+        value: areaLead(gfa),
+        sub: b1 > 0 ? "지하 " + areaLead(b1) + " 별도" : "",
       });
       /* ③ 전용 (지하 별도) */
       cells.push({
         k: "excl", label: "전용",
-        value: comma(exG) + "㎡ · " + fmtPyeongFixed(exG),
-        sub: exU > 0 ? "지하 " + comma(exU) + "㎡ 별도" : (b1 > 0 ? "지하 주차·공용 제외" : ""),
+        value: areaLead(exG),
+        sub: exU > 0 ? "지하 " + areaLead(exU) + " 별도" : (b1 > 0 ? "지하 주차·공용 제외" : ""),
       });
       /* ④ 보증금 · 월세 (또는 분양가 / 리모델링 월세) */
       var moneyCell;

@@ -342,12 +342,15 @@
     return ok[0];
   }
   /* 띠 배치 실행 헬퍼 — 앞 상가/뒤 필로티 분할(partialLayout)과 전체 필로티(pilotisLayout)가 같은 코드를 쓴다 */
-  function _runBands(fr, lp, W, plan, stallW, stallD) {
+  /* [2026.12.31.12] .58 8번 — maxCount(법정 대수)를 주면 plan.count 가 더 커도 법정 대수까지만 배치한다
+     → 상단 배지 · 툴팁 · 1층 배지 · 3D · 사업비가 전부 같은 단일 주차대수를 표시한다 */
+  function _runBands(fr, lp, W, plan, stallW, stallD, maxCount) {
     var gap = 0.15;
     var uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
     lp.forEach(function (p) { if (p[0] < uMin) uMin = p[0]; if (p[0] > uMax) uMax = p[0]; if (p[1] < vMin) vMin = p[1]; if (p[1] > vMax) vMax = p[1]; });
     var stalls = [], bandsOut = [], vCur = vMin;
-    var remaining = plan.count;
+    var limit = Number(maxCount) > 0 ? Math.min(plan.count, Math.round(Number(maxCount))) : plan.count;
+    var remaining = Math.max(1, limit);
     for (var bi = 0; bi < plan.bands.length && remaining > 0; bi++) {
       var kind = plan.bands[bi];
       var cellW = kind === "perp" ? stallW : stallD;
@@ -389,7 +392,7 @@
     var maxDepth = Math.max(0, D - aisle);
     var plan = _bandPlan(W, this.stallW, this.stallD, required, maxDepth);
     if (!plan) return null;
-    var run = _runBands(fr, lp, W, plan, this.stallW, this.stallD);
+    var run = _runBands(fr, lp, W, plan, this.stallW, this.stallD, required);
     if (!run.stalls.length) return null;
     return { applies: true, required: required, stallCount: run.stalls.length, stalls: run.stalls, bands: run.bands,
       ang: fr.ang, u: fr.u, v: fr.v, depthM: _round1(plan.depth), widthM: _round1(W), footDepthM: _round1(D),
@@ -432,7 +435,7 @@
     }
     /* 주차칸 — 뒤쪽 띠부터 직각(폭 2.5 × 깊이 5.0) / 종렬(폭 5.0 × 깊이 2.5) 순서로 패킹, 벽면 각도 정렬
        (이면도로를 진입 차로로 공유하므로 내부 차로 없음 — bandLayout/_runBands 공통 코드) */
-    var run = _runBands(fr, lp, W, plan, this.stallW, this.stallD);
+    var run = _runBands(fr, lp, W, plan, this.stallW, this.stallD, requiredRaw);
     var stalls = run.stalls, bandsOut = run.bands;
     if (!stalls.length) return { applies: false, required: required, reason: "뒤쪽 주차칸 배치 실패" };
     /* 구조 기둥 — 뒤쪽 띠 외곽 모서리 + 상가/필로티 경계선(분할선) */

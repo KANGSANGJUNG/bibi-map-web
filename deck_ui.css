@@ -1522,3 +1522,44 @@ html[data-theme="light"] .deck-tip-fine { color: #94a3b8; }
 .deck-badge.red { background: rgba(220, 38, 38, .12); color: #b91c1c; border: 1px solid rgba(220, 38, 38, .28); }
 html[data-theme="dark"] .deck-badge.red { background: rgba(248, 113, 113, .2); color: #fca5a5; border-color: rgba(248, 113, 113, .4); }
 #deckCasesDeficitBanner { margin-bottom: 6px; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * [2026.12.31.12] .58 — 1) 등기부 대출 박스 · 2) 신축비 부제 · 3) 주차 도움말
+ *   4) 자동 저장 배지/초기화 · 5) 보관함 정비 · 6) 헤더 버튼 · 8) 1층 배지 왼쪽 정렬
+ * ══════════════════════════════════════════════════════════════════════════ */
+/* 1번 — 주인 등기부 OCR 기반 기존 대출 원금 · 추가 대출 가능 한도 · 권리 경고 */
+.deck-regloan { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--surface-sub, var(--surface-alt, #f8fafc)); font-size: 12.5px; line-height: 1.5; color: var(--ink); }
+.deck-regloan.is-block { border-color: #fca5a5; background: rgba(239, 68, 68, .07); }
+.deck-regloan-warn { display: inline-block; align-self: flex-start; padding: 3px 9px; border-radius: 999px; background: #b91c1c; color: #fff; font-weight: 800; font-size: 12.5px; }
+.deck-regloan-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.deck-regloan-row .lbl { flex: 0 0 auto; font-weight: 800; color: var(--ink-muted, #64748b); }
+.deck-regloan-row small { display: block; color: var(--ink-muted, #64748b); font-size: 11.5px; font-weight: 600; }
+.deck-regloan-note { color: var(--ink-muted, #64748b); font-size: 12px; font-weight: 600; }
+html[data-theme="dark"] .deck-regloan { background: rgba(15, 23, 42, .5); border-color: rgba(148, 163, 184, .3); }
+html[data-theme="dark"] .deck-regloan.is-block { border-color: #f87171; background: rgba(127, 29, 29, .35); }
+
+/* 2번 — 사업비 신축비·리모델링 공사비 부제(층수 · 연면적 · 평당 단가) */
+.deck-calc-basis .deck-cost-sub { display: block; font-size: 12px; font-weight: 700; color: var(--ink-muted, #64748b); line-height: 1.5; }
+
+/* 4번 — 상세 입력 자동 저장 상태 배지 + ↺ 기본값으로 */
+.deck-draft-bar { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; }
+.deck-draft-status { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800; background: rgba(16, 185, 129, .14); color: #047857; white-space: nowrap; }
+.deck-draft-status[hidden] { display: none; }
+.deck-draft-status.saving { background: rgba(245, 158, 11, .16); color: #b45309; }
+.deck-draft-status.local { background: rgba(100, 116, 139, .16); color: #475569; }
+.deck-draft-reset { border: 1px solid var(--border); background: var(--surface, #fff); color: var(--ink); font-family: inherit; font-size: 11.5px; font-weight: 800; border-radius: 999px; padding: 3px 9px; cursor: pointer; white-space: nowrap; }
+.deck-draft-reset:hover { border-color: #2563eb; color: #1d4ed8; }
+html[data-theme="dark"] .deck-draft-status { background: rgba(16, 185, 129, .22); color: #6ee7b7; }
+html[data-theme="dark"] .deck-draft-reset { background: #1e293b; border-color: rgba(148, 163, 184, .3); color: #e2e8f0; }
+
+/* 6번 — 모달 헤더 오른쪽 ✨ 신규 분석 · 📁 보관함 N 버튼 */
+.modal-head-actions #btnDeckNew.on, .modal-head-actions #btnDeckVault.on { border-color: #2563eb; color: #1d4ed8; background: rgba(37, 99, 235, .10); font-weight: 800; }
+
+/* 8번 — 1층 왼쪽 열: 용도 드롭다운 + 부분 필로티 초록 배지(왼쪽 아래) → 오른쪽 바닥·전용·층고·보증금/월세가 2~6층과 일렬 정렬 */
+.deck-floor-section .deck-fs-leftcol { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.deck-floor-section .deck-fs-leftcol .deck-fs-use { flex: 0 0 auto; }
+.deck-floor-section .deck-fs-partial-line { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; }
+@media (max-width: 900px) {
+  .deck-floor-section .deck-fs-leftcol { flex: 1 1 100%; }
+  .deck-draft-bar { margin-left: 0; }
+}

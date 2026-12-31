@@ -2263,7 +2263,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.31.11"
+APP_VERSION = "2026.12.31.12"
 
 
 @app.get("/healthz")
@@ -12875,7 +12875,7 @@ _MAP_API_PROTECTED = (
     "/api/land_act", "/api/ordinance", "/api/law_search", "/api/land_plan_detail",
     "/api/parcel_polygon", "/api/tile", "/api/map_image", "/api/legal_place",
     "/api/broker_suggest", "/api/broker_search", "/api/broker_index_status", "/api/biz_status",
-    "/api/registry-pdf/", "/api/analysis_reports", "/api/parcel_3d_context", "/api/parcel_static_map",
+    "/api/registry-pdf/", "/api/analysis_reports", "/api/deck_draft", "/api/parcel_3d_context", "/api/parcel_static_map",
 )
 
 
@@ -12939,6 +12939,194 @@ def _auth_gate_map_apis():
     if err:
         return err
     return None
+
+
+# ── [2026.12.31.12] .58 4번 — 사업성 분석 '상세 입력' 자동 저장(deck_draft) ──────────────────────
+#   · 새 테이블 없이 기존 app_settings 공용 JSON 테이블(key = deck_draft:{user_id}:{pnu})을 그대로 쓴다.
+#   · 로그인 필수 · key 의 user_id 는 세션 사용자로만 만든다(타 사용자 키 접근 불가).
+#   · 계정당 최근 50개 LRU 자동 정리(색인 키 deck_draft_idx:{user_id} = {pnu: saved_ts}).
+#   · Supabase 테이블이 없으면(PGRST205/404) SQLite app_settings 로 안전 폴백.
+DECK_DRAFT_PREFIX = "deck_draft"
+DECK_DRAFT_INDEX_PREFIX = "deck_draft_idx"
+DECK_DRAFT_MAX_PER_USER = 50
+DECK_DRAFT_MAX_BYTES = 64 * 1024
+_DECK_DRAFT_LOCK = threading.Lock()
+
+
+def _dd_key(uid, pnu):
+    return f"{DECK_DRAFT_PREFIX}:{int(uid)}:{pnu}"
+
+
+def _dd_idx_key(uid):
+    return f"{DECK_DRAFT_INDEX_PREFIX}:{int(uid)}"
+
+
+def _settings_get_raw(key):
+    """캐시 없이 app_settings 한 건 읽기(Supabase 우선 → SQLite 폴백). 없으면 None."""
+    global _APP_SETTINGS_SUPABASE_MISSING
+    if _app_settings_supabase_mode():
+        try:
+            v = supabase_store.get_app_setting(key, None)
+            return None if v is None else str(v)
+        except Exception as e:  # noqa: BLE001
+            if _app_settings_table_missing(str(e)):
+                _APP_SETTINGS_SUPABASE_MISSING = True
+            else:
+                return None
+    try:
+        conn = auth_db.get_db()
+        try:
+            row = conn.execute("SELECT v FROM app_settings WHERE k = ?", (key,)).fetchone()
+            return str(row[0]) if row is not None else None
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
+
+def _settings_del_raw(key):
+    global _APP_SETTINGS_SUPABASE_MISSING
+    ok = False
+    if _app_settings_supabase_mode():
+        try:
+            ok = bool(supabase_store.delete_app_setting(key))
+        except Exception as e:  # noqa: BLE001
+            if _app_settings_table_missing(str(e)):
+                _APP_SETTINGS_SUPABASE_MISSING = True
+            ok = False
+    if not ok:
+        try:
+            conn = auth_db.get_db()
+            try:
+                conn.execute("DELETE FROM app_settings WHERE k = ?", (key,))
+                conn.commit()
+                ok = True
+            finally:
+                conn.close()
+        except Exception:
+            ok = False
+    with _APP_SETTINGS_LOCK:
+        _APP_SETTINGS_CACHE.pop(key, None)
+    return ok
+
+
+def _dd_parse(raw):
+    if not raw:
+        return None
+    try:
+        o = json.loads(raw)
+    except Exception:
+        return None
+    if not isinstance(o, dict) or not isinstance(o.get("data"), dict):
+        return None
+    return {
+        "pnu": str(o.get("pnu") or ""),
+        "data": o.get("data") or {},
+        "updated_at": str(o.get("updated_at") or ""),
+        "saved_ts": int(o.get("saved_ts") or 0),
+    }
+
+
+def _dd_index_load(uid):
+    raw = _settings_get_raw(_dd_idx_key(uid))
+    try:
+        o = json.loads(raw or "{}")
+        return {str(k): int(v) for k, v in o.items()} if isinstance(o, dict) else {}
+    except Exception:
+        return {}
+
+
+def _dd_index_save(uid, idx):
+    try:
+        _app_setting_set(_dd_idx_key(uid), json.dumps(idx, separators=(",", ":")))
+    except Exception:
+        pass
+
+
+def _dd_trim_lru(uid, pnu, saved_ts):
+    with _DECK_DRAFT_LOCK:
+        idx = _dd_index_load(uid)
+        idx[pnu] = int(saved_ts or int(time.time() * 1000))
+        if len(idx) > DECK_DRAFT_MAX_PER_USER:
+            ordered = sorted(idx.items(), key=lambda kv: kv[1])
+            for k, _ts in ordered[: len(idx) - DECK_DRAFT_MAX_PER_USER]:
+                if k == pnu:
+                    continue
+                _settings_del_raw(_dd_key(uid, k))
+                idx.pop(k, None)
+        _dd_index_save(uid, idx)
+
+
+@app.get("/api/deck_draft")
+def deck_draft_get():
+    """[2026.12.31.12] .58 4번 — 내(세션 사용자) 지번(PNU)의 상세 입력 자동 저장본 읽기."""
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        pnu = (request.args.get("pnu") or "").strip()
+        if not re.fullmatch(r"\d{19}", pnu):
+            return jsonify(ok=False, error="필지번호(PNU 19자리)가 필요합니다."), 400
+        draft = _dd_parse(_settings_get_raw(_dd_key(u["id"], pnu)))
+        return jsonify(ok=True, draft=draft)
+    finally:
+        _close_db(conn)
+
+
+@app.put("/api/deck_draft")
+def deck_draft_put():
+    """[2026.12.31.12] .58 4번 — 내(세션 사용자) 지번(PNU)의 상세 입력 자동 저장본 쓰기(최근 50개 LRU)."""
+    b = request.get_json(silent=True) or {}
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        pnu = str(b.get("pnu") or "").strip()
+        if not re.fullmatch(r"\d{19}", pnu):
+            return jsonify(ok=False, error="필지번호(PNU 19자리)가 필요합니다."), 400
+        data = b.get("data")
+        if not isinstance(data, dict):
+            return jsonify(ok=False, error="저장할 입력 데이터가 필요합니다."), 400
+        saved_ts = int(b.get("saved_ts") or int(time.time() * 1000))
+        payload = {
+            "v": 1, "pnu": pnu, "data": data,
+            "updated_at": str(b.get("updated_at") or _now_utc_str())[:40],
+            "saved_ts": saved_ts,
+        }
+        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        if len(raw.encode("utf-8")) > DECK_DRAFT_MAX_BYTES:
+            return jsonify(ok=False, error="저장할 입력이 너무 큽니다."), 413
+        mode, ok = _app_setting_set(_dd_key(u["id"], pnu), raw)
+        if not ok:
+            return jsonify(ok=False, error="저장하지 못했어요."), 500
+        _dd_trim_lru(u["id"], pnu, saved_ts)
+        return jsonify(ok=True, saved_ts=saved_ts, updated_at=payload["updated_at"], storage=mode)
+    finally:
+        _close_db(conn)
+
+
+@app.delete("/api/deck_draft")
+def deck_draft_delete():
+    """[2026.12.31.12] .58 4번 — 내(세션 사용자) 지번(PNU)의 상세 입력 자동 저장본 삭제(↺ 기본값으로)."""
+    conn = _get_listings_db()
+    try:
+        u, err = _require_active_user(conn)
+        if err:
+            return err
+        pnu = (request.args.get("pnu") or "").strip()
+        if not re.fullmatch(r"\d{19}", pnu):
+            return jsonify(ok=False, error="필지번호(PNU 19자리)가 필요합니다."), 400
+        _settings_del_raw(_dd_key(u["id"], pnu))
+        with _DECK_DRAFT_LOCK:
+            idx = _dd_index_load(u["id"])
+            if pnu in idx:
+                idx.pop(pnu, None)
+                _dd_index_save(u["id"], idx)
+        return jsonify(ok=True, deleted=True)
+    finally:
+        _close_db(conn)
 
 
 # ── [2026.12.28.1] 분석 리포트 30일 임시 보관(analysis_reports) ────────────────────────
@@ -13221,6 +13409,16 @@ def _ar_update_impl(rid):
                 return res
             patch["listing_id"] = res[0]
             patch["expires_at"] = None
+        # [2026.12.31.12] .58 5번 — 📌 영구 저장: PATCH { expires_at: null } → 30일 만료 해제(영구 보관)
+        if "expires_at" in b:
+            ev = b.get("expires_at")
+            if ev in (None, "", 0, "0"):
+                patch["expires_at"] = None
+            else:
+                try:
+                    patch["expires_at"] = int(ev)
+                except Exception:
+                    pass
         if _reports_supabase_mode():
             try:
                 row = _report_supabase_call(supabase_store.update_analysis_report, rid, patch)

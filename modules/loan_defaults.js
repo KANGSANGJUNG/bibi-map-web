@@ -10,8 +10,9 @@
  *      FALLBACK_BASE_RATE = 4.9  금감원 주담대 평균 금리를 못 받았을 때의 기본 참고 금리
  *  · 기준 금리(baseRate) = 금감원 금융상품통합비교공시(금융상품한눈에) 주택담보대출 평균 금리
  *      (/api/mortgage_rates → summary.avg, map.js getRatesAvg). 실패·미수신이면 폴백 금리.
- *  · 대상자별 기본 정책
- *      주인(owner)  : 토지·매입 대출 OFF(0%) · 건축·공사비 대출 70%, 금리 base + 1.5%p
+ *  · 대상자별 기본 정책 (2026.12.31.12 .58 9번 — 주인·매수인 공통 토지 70% + 건축 70%)
+ *      주인(owner)  : 토지·매입 대출 70%, base + 1.0%p · 건축·공사비 대출 70%, base + 1.5%p
+ *                     (등기부 업로드 시 담보 감정가 × 70% − 기존 근저당 원금(채권최고액 ÷ 1.2)로 자동 차감)
  *      매수인(buyer): 토지·매입 대출 70%, base + 1.0%p · 건축·공사비 대출 70%, base + 1.5%p
  *      리모델링     : (주인·매수인 공통) 공사비 대출 70%, base + 1.5%p
  *  · 반올림 round2(x, 2) — 부동소수(6.380000000000001) 방지
@@ -59,7 +60,8 @@
       landSpreadPp: LAND_SPREAD_PP,
       constSpreadPp: CONST_SPREAD_PP,
       rebuild: {
-        landLoanLtv: t === "owner" ? 0 : DEFAULT_LTV_PCT,
+        /* [2026.12.31.12] .58 9번 — 주인도 매수인과 동일하게 토지담보대출 기본 70% (기존 0% 폐기) */
+        landLoanLtv: DEFAULT_LTV_PCT,
         landLoanRate: lr,
         bldLoanRatio: DEFAULT_LTV_PCT,
         bldLoanRate: cr,

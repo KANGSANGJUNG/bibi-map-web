@@ -926,6 +926,25 @@ def set_app_setting(key: str, value: str) -> bool:
         return False
 
 
+# ── [2026.12.31.12] .58 4번 — 사업성 분석 상세 입력 자동 저장(deck_draft)용 app_settings 보조 ──
+def delete_app_setting(key: str) -> bool:
+    """app_settings 한 건 삭제. 실패 시 False."""
+    try:
+        _req("DELETE", "app_settings", params={"k": f"eq.{key}"}, prefer="return=minimal")
+        return True
+    except Exception:
+        return False
+
+
+def list_app_settings_prefix(prefix: str):
+    """key 가 prefix 로 시작하는 app_settings 행 목록 [{k, v}]. 실패 시 []."""
+    try:
+        rows = _req("GET", "app_settings", params={"select": "k,v", "k": f"like.{prefix}*"})
+        return rows if isinstance(rows, list) else []
+    except Exception:
+        return []
+
+
 def list_all_listings_admin():
     listings = _req("GET", "listings", params={"order": "updated_at.desc,id.desc"})
     users = _req("GET", "users", params={"select": "id,name,office_name,email"})
