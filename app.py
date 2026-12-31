@@ -13757,7 +13757,8 @@ def _warm_probe_lookup(q):
     keys = ("step1", "step2", "step3", "step4", "total", "eum", "building", "fintate_detail", "aug",
             "aug_early", "aug_early_kind", "aug_early_refined", "aug_early_overlap_ms", "aug_early_total_ms",
             "nearby_cache_hit", "nearby_cache_layer", "nearby_cache_bucket", "nearby_cache_ext_calls",
-            "nearby_cache_bundles_live", "nearby_cache_size_kb", "nearby_cache_count", "nearby_cache_core_count")
+            "nearby_cache_bundles_live", "nearby_cache_size_kb", "nearby_cache_count", "nearby_cache_core_count",
+            "eum_cache_hit", "pnu_cache_hit", "price_cache_hit")
     return {"addr": q, "ok": bool(payload and payload.get("ok")), "error": err,
             "ms": int(round((time.time() - t0) * 1000)),
             "prop_kind": (payload or {}).get("prop_kind") or "",
