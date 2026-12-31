@@ -82,23 +82,33 @@
     try { var uv = root.localStorage && root.localStorage.getItem("bibi_area_unit_v1"); if (uv === "sqm") return false; } catch (eU3) {}
     return true;
   }
-  /* 면적 하나만 (선택 단위) — 평 모드: "24.1평" · ㎡ 모드: "80㎡" */
-  function areaOne(m2) {
+  /* ㎡ 표기 하나 — 정수 면적은 그대로, 소수(예: 대지 226.5㎡)는 소수 첫째자리까지 유지(반올림 227㎡ 방지) */
+  function areaSqm(m2) {
     var sq = Number(m2) || 0;
-    if (unitIsPyeong()) return commaFixed(sq / PY, 1) + "평";
-    /* ㎡ 모드: 정수 면적은 그대로, 소수(예: 대지 226.5㎡)는 소수 첫째자리까지 유지(반올림 227㎡ 방지) */
     return (Math.abs(sq - Math.round(sq)) < 0.05 ? comma(Math.round(sq)) : commaFixed(sq, 1)) + "㎡";
   }
-  /* 면적 쌍 — 평 모드: "41.1평(136㎡)" · ㎡ 모드: "136㎡(41.1평)" */
-  function areaPair(m2, digits) {
+  /* 평 표기 하나 — 21317.8㎡ → "6,449.2평" */
+  function areaPyeong(m2, digits) {
     var sq = Number(m2) || 0, d = digits == null ? 1 : digits;
-    var pyT = commaFixed(sq / PY, d) + "평", smT = areaOne(sq);
-    return unitIsPyeong() ? (pyT + "(" + smT + ")") : (smT + "(" + pyT + ")");
+    return commaFixed(sq / PY, d) + "평";
   }
-  /* 면적 두 항목 나열 — 평 모드: "246.7평 · 815㎡" · ㎡ 모드: "815㎡ · 246.7평" */
+  /* 면적 하나만 (선택 단위) — 평 모드: "24.1평" · ㎡ 모드: "80㎡" */
+  function areaOne(m2) {
+    return unitIsPyeong() ? areaPyeong(m2, 1) : areaSqm(m2);
+  }
+  /* 면적 쌍 — 평 모드: "41.1평(136㎡)" · ㎡ 모드: "136㎡(41.1평)"
+     [2026.12.31.16] .62 1번 — 괄호 안은 항상 «다른 단위»다. 예전에는 areaOne() 을 재사용해 평 모드에서
+     `39.1평(39.1평)` 처럼 같은 단위가 중복됐다. 두 표기가 같아지면 괄호를 붙이지 않는다(단일 표기). */
+  function areaPair(m2, digits) {
+    var pyT = areaPyeong(m2, digits == null ? 1 : digits), smT = areaSqm(m2);
+    var main = unitIsPyeong() ? pyT : smT, sub = unitIsPyeong() ? smT : pyT;
+    if (!sub || sub === main) return main;
+    return main + "(" + sub + ")";
+  }
+  /* 면적 두 항목 나열 — 평 모드: "246.7평 · 815㎡" · ㎡ 모드: "815㎡ · 246.7평" · 같으면 하나만 */
   function areaPairDot(m2) {
-    var sq = Number(m2) || 0;
-    var pyT = commaFixed(sq / PY, 1) + "평", smT = areaOne(sq);
+    var pyT = areaPyeong(m2, 1), smT = areaSqm(m2);
+    if (pyT === smT) return pyT;
     return unitIsPyeong() ? (pyT + " · " + smT) : (smT + " · " + pyT);
   }
   /* 라벨 + 면적 — "연면적 246.7평" · "대지 68.5평" (선택 단위 하나만) */
@@ -508,6 +518,8 @@
   /* [2026.12.31.14] .60 7번 — 면적 단위·조사 공통 헬퍼 단일 출처 */
   BS.unitIsPyeong = unitIsPyeong;
   BS.areaOne = areaOne;
+  BS.areaSqm = areaSqm;
+  BS.areaPyeong = areaPyeong;
   BS.areaPair = areaPair;
   BS.areaPairDot = areaPairDot;
   BS.areaLabeled = areaLabeled;

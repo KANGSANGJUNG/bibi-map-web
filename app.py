@@ -23,6 +23,7 @@ import requests
 from flask import Flask, Response, jsonify, make_response, redirect, request, send_from_directory, stream_with_context
 from PIL import Image, ImageDraw
 import auth_db
+import crypto_store
 import supabase_store
 from floor_data import load_floors
 from sajik_data import load_public
@@ -2263,7 +2264,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.31.15"
+APP_VERSION = "2026.12.31.16"
 
 
 @app.get("/healthz")
@@ -13569,7 +13570,8 @@ def _now_iso():
 
 
 def _row_to_listing(r):
-    return {k: r[k] for k in r.keys()}
+    # [2026.12.31.16] .62 2번 — 저장된 민감 필드(private_memo · extra_json.owner_info/buyer_tenant_info)를 복호화해 돌려준다.
+    return crypto_store.decrypt_listing_row(r)
 
 
 @app.get("/manager")
@@ -13674,9 +13676,11 @@ def auth_providers():
         },
         email_verify_enabled=bool(smtp["enabled"]),
         auto_approve=auth_db.AUTO_APPROVE,
+        enc_enabled=crypto_store.enc_enabled(),
     )
     if (request.args.get("diag") or "").strip() == "1":
         out["supabase_diag"] = supabase_store.diagnose()
+        out["crypto_diag"] = crypto_store.diag()
     return jsonify(**out)
 
 
@@ -13948,6 +13952,7 @@ def manager_update_profile():
         fields = ("name", "office_name", "broker_name", "reg_no", "office_addr", "office_phone", "bio")
         updates = {k: str(b.get(k) if k in b else (u[k] or "")).strip() for k in fields}
         updates["name"] = updates["name"] or u["name"]
+        upd_enc = crypto_store.encrypt_user_payload(updates)
         if supabase_store.is_enabled():
             row = supabase_store.update_user_fields(u["id"], updates)
         else:
@@ -13959,9 +13964,9 @@ def manager_update_profile():
                 WHERE id=?
                 """,
                 (
-                    updates["name"], updates["office_name"], updates["broker_name"],
-                    updates["reg_no"], updates["office_addr"], updates["office_phone"],
-                    updates["bio"], u["id"],
+                    upd_enc["name"], upd_enc["office_name"], upd_enc["broker_name"],
+                    upd_enc["reg_no"], upd_enc["office_addr"], upd_enc["office_phone"],
+                    upd_enc["bio"], u["id"],
                 ),
             )
             conn.commit()
@@ -14443,7 +14448,8 @@ def _warm_office_from_db(conn=None):
     for r in rows:
         a = str((r or {}).get("office_addr") or "").strip()
         if a:
-            return a
+            # [2026.12.31.16] .62 2번 — office_addr 는 암호화 저장 → 복호화한 값으로 지오코딩(평문이면 그대로)
+            return crypto_store.decrypt_text(a)
     return ""
 
 
@@ -15283,12 +15289,13 @@ def manager_put_settings():
         if err:
             return err
         vals = {k: str(body.get(k) if k in body else (u[k] or "")).strip() for k in allowed}
+        vals_enc = crypto_store.encrypt_user_payload(vals)
         if supabase_store.is_enabled():
             row = supabase_store.update_user_fields(u["id"], vals)
         else:
             conn.execute(
                 "UPDATE users SET office_name=?, broker_name=?, reg_no=?, office_addr=?, office_phone=? WHERE id=?",
-                (vals["office_name"], vals["broker_name"], vals["reg_no"], vals["office_addr"], vals["office_phone"], u["id"]),
+                (vals_enc["office_name"], vals_enc["broker_name"], vals_enc["reg_no"], vals_enc["office_addr"], vals_enc["office_phone"], u["id"]),
             )
             conn.commit()
             row = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
@@ -15381,6 +15388,8 @@ def manager_create_listing():
             "created_at": now,
             "updated_at": now,
         }
+        # [2026.12.31.16] .62 2번 — private_memo · owner_info/buyer_tenant_info 성명·연락처 암호화 저장
+        payload = crypto_store.encrypt_listing_payload(payload)
         if supabase_store.is_enabled():
             created = supabase_store.create_listing(payload)
             return jsonify(ok=True, listing=created), 201
@@ -15433,7 +15442,7 @@ def manager_update_listing(lid: int):
                     old_ex["buyer_tenant_info"] = _bt
                 else:
                     old_ex.pop("buyer_tenant_info", None)
-                patch_bt = {"extra_json": json.dumps(old_ex, ensure_ascii=False), "updated_at": _now_iso()}
+                patch_bt = {"extra_json": crypto_store.encrypt_extra_json(json.dumps(old_ex, ensure_ascii=False)), "updated_at": _now_iso()}
                 if supabase_store.is_enabled():
                     updated = supabase_store.update_listing(lid, patch_bt)
                     return jsonify(ok=True, listing=updated)
@@ -15483,7 +15492,7 @@ def manager_update_listing(lid: int):
                 old_ex["status_history"] = hist
                 patch_back = {
                     "status": "광고중",
-                    "extra_json": json.dumps(old_ex, ensure_ascii=False),
+                    "extra_json": crypto_store.encrypt_extra_json(json.dumps(old_ex, ensure_ascii=False)),
                     "updated_at": _now_iso(),
                 }
                 if supabase_store.is_enabled():
@@ -15526,8 +15535,8 @@ def manager_update_listing(lid: int):
             "parking": str(b.get("parking") if "parking" in b else old["parking"]).strip(),
             "approval_date": str(b.get("approval_date") if "approval_date" in b else old["approval_date"]).strip(),
             "features": str(b.get("features") if "features" in b else old["features"]).strip(),
-            "private_memo": str(b.get("private_memo") if "private_memo" in b else old["private_memo"]).strip(),
-            "extra_json": (
+            "private_memo": crypto_store.encrypt_text(str(b.get("private_memo") if "private_memo" in b else old["private_memo"]).strip()),
+            "extra_json": crypto_store.encrypt_extra_json(
                 json.dumps(b.get("extra_json"), ensure_ascii=False)
                 if isinstance(b.get("extra_json"), dict)
                 else str(b.get("extra_json") if "extra_json" in b else (old["extra_json"] if "extra_json" in old.keys() else "{}" if hasattr(old, "keys") else old.get("extra_json") or "{}"))
@@ -15757,7 +15766,7 @@ def manager_delete_registry_pdf(lid: int):
                         del_paths.add(s.get("file_path"))
             for pth in del_paths:
                 supabase_store.delete_listing_registry(pth)
-        ex_str = json.dumps(ex, ensure_ascii=False)
+        ex_str = crypto_store.encrypt_extra_json(json.dumps(ex, ensure_ascii=False))
         if supabase_store.is_enabled():
             updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _now_iso()})
             return jsonify(ok=True, registry=None, listing=updated)
@@ -15990,7 +15999,7 @@ def _bulk_listing_payload(it, uid, now):
     if it.get("violation"):
         extra["violation"] = str(it.get("violation"))[:30]
     extra["imported"] = True
-    return {
+    return crypto_store.encrypt_listing_payload({
         "owner_user_id": uid,
         "title": title[:200],
         "deal_type": deal,
@@ -16015,7 +16024,7 @@ def _bulk_listing_payload(it, uid, now):
         "features": str(it.get("features") or "").strip()[:2000],
         "private_memo": str(it.get("private_memo") or "").strip()[:2000],
         "extra_json": json.dumps(extra, ensure_ascii=False),
-    }
+    })
 
 
 # ── [2026.12.29.8] 엑셀·CSV 일괄 가져오기 — 주소 → 좌표(lat/lng) 병렬 자동 변환 ─────────────
@@ -16405,7 +16414,7 @@ def manager_upload_listing_photo(lid: int):
             entry = {"url": data_url, "path": "", "uploaded_at": _now_iso()}
         photos.append(entry)
         ex["photos"] = photos
-        ex_str = json.dumps(ex, ensure_ascii=False)
+        ex_str = crypto_store.encrypt_extra_json(json.dumps(ex, ensure_ascii=False))
         if supabase_store.is_enabled():
             updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _now_iso()})
             return jsonify(ok=True, photo=entry, photos=photos, listing=updated)
@@ -16452,7 +16461,7 @@ def manager_delete_listing_photo(lid: int):
         if supabase_store.is_enabled() and removed_path:
             supabase_store.delete_listing_photo(removed_path)
         ex["photos"] = kept
-        ex_str = json.dumps(ex, ensure_ascii=False)
+        ex_str = crypto_store.encrypt_extra_json(json.dumps(ex, ensure_ascii=False))
         if supabase_store.is_enabled():
             updated = supabase_store.update_listing(lid, {"extra_json": ex_str, "updated_at": _now_iso()})
             return jsonify(ok=True, photos=kept, listing=updated)
@@ -16548,9 +16557,10 @@ def manager_import():
             s = b["settings"]
             allowed = ("office_name", "broker_name", "reg_no", "office_addr", "office_phone")
             vals = {k: str(s.get(k) if k in s else (u[k] or "")).strip() for k in allowed}
+            vals_enc = crypto_store.encrypt_user_payload(vals)
             conn.execute(
                 "UPDATE users SET office_name=?, broker_name=?, reg_no=?, office_addr=?, office_phone=? WHERE id=?",
-                (vals["office_name"], vals["broker_name"], vals["reg_no"], vals["office_addr"], vals["office_phone"], u["id"]),
+                (vals_enc["office_name"], vals_enc["broker_name"], vals_enc["reg_no"], vals_enc["office_addr"], vals_enc["office_phone"], u["id"]),
             )
         now = _now_iso()
         added = 0
@@ -16592,7 +16602,7 @@ def manager_import():
                     str(it.get("parking") or "").strip(),
                     str(it.get("approval_date") or "").strip(),
                     str(it.get("features") or "").strip(),
-                    str(it.get("private_memo") or "").strip(),
+                    crypto_store.encrypt_text(str(it.get("private_memo") or "").strip()),
                     str(it.get("created_at") or now),
                     str(it.get("updated_at") or now),
                 ),

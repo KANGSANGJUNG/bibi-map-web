@@ -16,6 +16,8 @@ import requests
 from PIL import Image, ImageOps
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import crypto_store
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR") or (
     "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
@@ -263,6 +265,8 @@ def compute_linked_providers(user_row, identities=None) -> list:
 def public_user(row, linked_providers=None) -> dict:
     if not row:
         return None
+    # [2026.12.31.16] .62 2번 — 암호화 저장된 회원 정보는 응답 직전에 복호화한다(평문은 그대로).
+    row = crypto_store.decrypt_user_row(row)
     keys = row.keys() if hasattr(row, "keys") else list(row.keys())
     has_pw = bool(row["password_hash"]) if "password_hash" in keys else False
     d = {k: row[k] for k in keys if k != "password_hash"}
@@ -334,7 +338,7 @@ def find_user_by_identity(conn, provider, provider_id):
         return None
     if not ident:
         return None
-    return conn.execute("SELECT * FROM users WHERE id = ?", (ident["user_id"],)).fetchone()
+    return crypto_store.decrypt_user_row(conn.execute("SELECT * FROM users WHERE id = ?", (ident["user_id"],)).fetchone())
 
 
 def delete_user_identities(conn, user_id):
@@ -356,6 +360,7 @@ def user_office_settings(user_row) -> dict:
             "office_addr": "",
             "office_phone": "",
         }
+    user_row = crypto_store.decrypt_user_row(user_row)
     return {
         "office_name": user_row["office_name"] or "",
         "broker_name": user_row["broker_name"] or user_row["name"] or "",
@@ -375,9 +380,10 @@ def has_any_admin(conn) -> bool:
 def create_session(conn, user_id: int) -> str:
     now = time.time()
     token = secrets.token_urlsafe(32)
+    # [2026.12.31.16] .62 2번 — DB에는 원문 토큰이 아니라 SHA-256 해시(h:<hex>)만 저장한다.
     conn.execute(
         "INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-        (token, user_id, now, now + SESSION_TTL_SEC),
+        (crypto_store.hash_token(token), user_id, now, now + SESSION_TTL_SEC),
     )
     conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (now_iso(), user_id))
     conn.commit()
@@ -386,7 +392,9 @@ def create_session(conn, user_id: int) -> str:
 
 def revoke_session(conn, token: str):
     if token:
-        conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+        # 해시 저장분 + (구) 평문 저장분 모두 삭제
+        for k in crypto_store.token_lookup_keys(token):
+            conn.execute("DELETE FROM sessions WHERE token = ?", (k,))
         conn.commit()
 
 
@@ -399,15 +407,31 @@ def get_session_user(conn, token: str):
     if not token:
         return None
     now = time.time()
-    row = conn.execute(
-        """
+    sql = """
         SELECT u.* FROM sessions s
         JOIN users u ON u.id = s.user_id
         WHERE s.token = ? AND s.expires_at > ?
-        """,
-        (token, now),
-    ).fetchone()
-    return row
+        """
+    # ① 해시로 저장된 세션(신규)
+    row = conn.execute(sql, (crypto_store.hash_token(token), now)).fetchone()
+    if row:
+        return crypto_store.decrypt_user_row(row)
+    # ② 배포 전 평문 토큰 세션 — 한 번 찾으면 해시로 점진 이전(다음부터는 ①)
+    if not crypto_store.is_hashed_token(token):
+        row = conn.execute(sql, (token, now)).fetchone()
+        if row:
+            try:
+                hashed = crypto_store.hash_token(token)
+                exists = conn.execute("SELECT 1 FROM sessions WHERE token = ?", (hashed,)).fetchone()
+                if not exists:
+                    conn.execute("UPDATE sessions SET token = ? WHERE token = ?", (hashed, token))
+                else:
+                    conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+                conn.commit()
+            except Exception:
+                pass
+            return crypto_store.decrypt_user_row(row)
+    return None
 
 
 def register_email_user(conn, email: str, password: str, name: str, office_name: str = ""):
@@ -437,14 +461,14 @@ def register_email_user(conn, email: str, password: str, name: str, office_name:
             (
                 generate_password_hash(password),
                 ts,
-                (name or "").strip(),
-                (office_name or "").strip(),
+                crypto_store.encrypt_text((name or "").strip()) if (name or "").strip() else "",
+                crypto_store.encrypt_text((office_name or "").strip()) if (office_name or "").strip() else "",
                 existing["id"],
             ),
         )
         conn.commit()
         user = conn.execute("SELECT * FROM users WHERE id = ?", (existing["id"],)).fetchone()
-        return user, None
+        return crypto_store.decrypt_user_row(user), None
 
     is_admin = (not has_any_admin(conn)) or (email_norm in ADMIN_EMAILS)
     role = "admin" if is_admin else "broker"
@@ -460,19 +484,19 @@ def register_email_user(conn, email: str, password: str, name: str, office_name:
         (
             email_norm,
             email_norm,
-            (name or "").strip() or email_norm.split("@")[0],
+            crypto_store.encrypt_text((name or "").strip() or email_norm.split("@")[0]),
             generate_password_hash(password),
             role,
             status,
-            (office_name or "").strip(),
-            (name or "").strip(),
+            crypto_store.encrypt_text((office_name or "").strip()),
+            crypto_store.encrypt_text((name or "").strip()),
             ts,
             ts,
         ),
     )
     conn.commit()
     user = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
-    return user, None
+    return crypto_store.decrypt_user_row(user), None
 
 
 def verify_email_login(conn, email: str, password: str):
@@ -485,7 +509,7 @@ def verify_email_login(conn, email: str, password: str):
         return None, "이메일 또는 비밀번호가 올바르지 않습니다."
     if not check_password_hash(user["password_hash"], password or ""):
         return None, "이메일 또는 비밀번호가 올바르지 않습니다."
-    return user, None
+    return crypto_store.decrypt_user_row(user), None
 
 
 def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: str, avatar_url: str = "", phone: str = ""):
@@ -506,7 +530,10 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
 
     def _finish(uid):
         add_user_identity(conn, uid, prov, pid, email_norm)
-        return conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        return crypto_store.decrypt_user_row(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
+    # [2026.12.31.16] .62 2번 — 이름·전화 등 민감 회원 필드는 암호화해서 저장한다(빈 값이면 기존 값 유지).
+    name_enc = crypto_store.encrypt_text(name_norm)
+    phone_enc = crypto_store.encrypt_text(phone_norm)
 
     row = conn.execute(
         "SELECT * FROM users WHERE provider = ? AND provider_id = ?",
@@ -524,7 +551,7 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
                 phone = COALESCE(NULLIF(phone, ''), ?)
             WHERE id = ?
             """,
-            (ts, email_norm, name_norm, name_norm, avatar_norm, phone_norm, row["id"]),
+            (ts, email_norm, name_enc, name_enc, avatar_norm, phone_enc, row["id"]),
         )
         conn.commit()
         return _finish(row["id"])
@@ -543,7 +570,7 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
                 phone = COALESCE(NULLIF(phone, ''), ?)
             WHERE id = ?
             """,
-            (ts, email_norm, name_norm, name_norm, avatar_norm, phone_norm, linked["id"]),
+            (ts, email_norm, name_enc, name_enc, avatar_norm, phone_enc, linked["id"]),
         )
         conn.commit()
         return _finish(linked["id"])
@@ -565,7 +592,7 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
                     phone = COALESCE(NULLIF(phone, ''), ?)
                 WHERE id = ?
                 """,
-                (ts, name_norm, name_norm, avatar_norm, phone_norm, by_email["id"]),
+                (ts, name_enc, name_enc, avatar_norm, phone_enc, by_email["id"]),
             )
             conn.commit()
             return _finish(by_email["id"])
@@ -584,11 +611,11 @@ def upsert_oauth_user(conn, provider: str, provider_id: str, email: str, name: s
             prov,
             pid,
             email_norm,
-            name_norm or f"{prov} 사용자",
+            crypto_store.encrypt_text(name_norm or f"{prov} 사용자"),
             role,
             status,
-            name_norm,
-            phone_norm,
+            name_enc,
+            phone_enc,
             avatar_norm,
             ts,
             ts,

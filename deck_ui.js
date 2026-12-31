@@ -50,20 +50,23 @@
     var s = Math.abs(n).toFixed(d == null ? 1 : d).split(".");
     return (n < 0 ? "-" : "") + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (s[1] ? "." + s[1] : "");
   }
-  /* 면적 쌍 — 평 모드: "41.1평(136㎡)" · ㎡ 모드: "136㎡(41.1평)" */
+  /* 면적 쌍 — 평 모드: "41.1평(136㎡)" · ㎡ 모드: "136㎡(41.1평)" · 괄호 안은 항상 다른 단위(같으면 생략) */
   function areaPair(m2, digits) {
     var bs = global.BibiShared;
     if (bs && typeof bs.areaPair === "function") return bs.areaPair(m2, digits);
     var sq = Number(m2) || 0, d = digits == null ? 1 : digits;
     var pyT = commaFixed(sq / PY, d) + "평", smT = comma(sq) + "㎡";
-    return unitIsPyeong() ? (pyT + "(" + smT + ")") : (smT + "(" + pyT + ")");
+    var main = unitIsPyeong() ? pyT : smT, sub = unitIsPyeong() ? smT : pyT;
+    if (!sub || sub === main) return main;
+    return main + "(" + sub + ")";
   }
-  /* 면적 두 항목 나열 — 평 모드: "246.7평 · 815㎡" · ㎡ 모드: "815㎡ · 246.7평" */
+  /* 면적 두 항목 나열 — 평 모드: "246.7평 · 815㎡" · ㎡ 모드: "815㎡ · 246.7평" · 같으면 하나만 */
   function areaPairDot(m2) {
     var bs = global.BibiShared;
     if (bs && typeof bs.areaPairDot === "function") return bs.areaPairDot(m2);
     var sq = Number(m2) || 0;
     var pyT = commaFixed(sq / PY, 1) + "평", smT = comma(sq) + "㎡";
+    if (pyT === smT) return pyT;
     return unitIsPyeong() ? (pyT + " · " + smT) : (smT + " · " + pyT);
   }
   /* 면적 하나만 (단위 토글 반영) — 평 모드: "24.1평" · ㎡ 모드: "80㎡" */
@@ -1543,7 +1546,8 @@
     var _rmCapInfo = (_rmSve && _rmSve.capRateFor) ? _rmSve.capRateFor(D) : { capRatePct: 4.5, from: "참고 환원율 4.5%", source: "reference" };
     var _rmNoi = Math.round(rentAfter * 12 * (1 - ((_rmSve && _rmSve.OPEX_RATIO != null) ? _rmSve.OPEX_RATIO : 0.2)));
     var _rmIncome = (_rmSve && _rmSve.incomeValue) ? _rmSve.incomeValue(_rmNoi, _rmCapInfo.capRatePct) : 0;
-    var _rmCross = (_rmSve && _rmSve.crossCheck) ? _rmSve.crossCheck(valueAfterBase, _rmIncome) : { valueMan: valueAfterBase, costMan: valueAfterBase, incomeMan: _rmIncome, incomeApplied: false, incomeWeight: 0.5 };
+    var _rmW = (_rmSve && _rmSve.INCOME_WEIGHT != null) ? _rmSve.INCOME_WEIGHT : 0.3;
+    var _rmCross = (_rmSve && _rmSve.crossCheck) ? _rmSve.crossCheck(valueAfterBase, _rmIncome) : { valueMan: valueAfterBase, costMan: valueAfterBase, incomeMan: _rmIncome, incomeApplied: false, incomeWeight: _rmW };
     var valueAfter = _rmCross.valueMan;
     /* ══ [2026.12.31.13] .59 2번(확장) — 리모델링도 준공 후 대환: 공사비 대출 → 장기 주담대, 월 이자·월 순수익(신축과 같은 LoanDefaults.refinance) ══ */
     var refiRate = Math.max(0, num(inputs.refiRate, _rpol.remodel.refiRate));
@@ -5682,7 +5686,10 @@
       }
       if (key === "rmRent") {
         var rmValLine = "· 가치 상승분 = 추정시세 " + fmtMan(rmR.estMan) + "원 × " + rmR.valueUpliftPct + "% + 증축 면적 가치 <b>+" + fmtMan(rmR.addedValueMan) + "원</b>";
-        if (rmR.valueIncomeApplied) rmValLine += "<br>· 수익환원법 교차검증: NOI " + fmtMan(rmR.valueNoiMan) + "만원 ÷ 환원율 " + rmR.valueCapRatePct + "% = " + fmtMan(rmR.valueIncomeMan) + "만원 (" + esc(rmR.valueCapFrom || "") + ")" + " → 리모델링 후 가치 = (시세 기반 " + fmtMan(rmR.valueCostMan) + " + 수익환원 " + fmtMan(rmR.valueIncomeMan) + ") ÷ 2 = <b>" + fmtMan(rmR.valueAfterMan) + "원</b>";
+        if (rmR.valueIncomeApplied) {
+          var _rmIncPct = Number(rmR.valueIncomeWeightPct) || 0, _rmCostPct = 100 - _rmIncPct;
+          rmValLine += "<br>· 수익환원법 교차검증: NOI " + fmtMan(rmR.valueNoiMan) + "만원 ÷ 환원율 " + rmR.valueCapRatePct + "% = " + fmtMan(rmR.valueIncomeMan) + "만원 (" + esc(rmR.valueCapFrom || "") + ")" + " → 리모델링 후 가치 = 시세 기반 " + fmtMan(rmR.valueCostMan) + " × " + _rmCostPct + "% + 수익환원 " + fmtMan(rmR.valueIncomeMan) + " × " + _rmIncPct + "% = <b>" + fmtMan(rmR.valueAfterMan) + "원</b>";
+        }
         return { title: "수익 · 가치 상승", html: rmValLine + "<br>· 연 임대료 <b>" + fmtMan(rmR.annualBeforeMan) + " → " + fmtMan(rmR.annualAfterMan) + "원</b><br>— 층별 용도·세부 시설·층고에 따라 층별 배분(직방 층별 실호가 우선)<br>· 수익률 = 연 임대료 ÷ 총 투자비, 회수기간 = 총 투자비 ÷ 월세 증가분" };
       }
     }

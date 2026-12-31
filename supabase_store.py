@@ -11,6 +11,8 @@ import time
 import requests
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import crypto_store
+
 SESSION_TTL_SEC = 60 * 60 * 24 * 14  # 14 days
 OAUTH_STATE_TTL_SEC = 60 * 10  # 10 min
 
@@ -192,14 +194,16 @@ def delete_listing_registry(obj_path: str):
 def public_user(row) -> dict:
     if not row:
         return None
+    row = crypto_store.decrypt_user_row(row)
     return {k: v for k, v in row.items() if k != "password_hash"}
 
 
 def diagnose() -> dict:
     """Safe, zero-secret connectivity check for Supabase."""
+    info_crypto = crypto_store.diag()
     url, key = _cfg()
     if not url or not key:
-        return {"enabled": False}
+        return {"enabled": False, "crypto": info_crypto}
     key_kind = (
         "sb_secret"
         if key.startswith("sb_secret_")
@@ -215,6 +219,7 @@ def diagnose() -> dict:
         "url_ok": url_ok,
         "url_has_path": url.replace("https://", "").replace("http://", "").count("/") > 0,
         "key_kind": key_kind,
+        "crypto": info_crypto,
     }
     try:
         resp = requests.request(
@@ -263,7 +268,7 @@ def has_any_admin() -> bool:
 
 def get_user(uid: int):
     rows = _req("GET", "users", params={"id": f"eq.{int(uid)}", "limit": "1"})
-    return rows[0] if rows else None
+    return crypto_store.decrypt_user_row(rows[0]) if rows else None
 
 
 def find_user_by_provider(provider: str, provider_id: str):
@@ -272,7 +277,7 @@ def find_user_by_provider(provider: str, provider_id: str):
         "users",
         params={"provider": f"eq.{provider}", "provider_id": f"eq.{provider_id}", "limit": "1"},
     )
-    return rows[0] if rows else None
+    return crypto_store.decrypt_user_row(rows[0]) if rows else None
 
 
 # ── [2026.12.31.1] .47 — 연결된 로그인 수단(user_identities) ─────────────────────
@@ -530,11 +535,12 @@ def delete_user_identities(user_id):
 def create_session(user_id: int) -> str:
     now = time.time()
     token = secrets.token_urlsafe(32)
+    # [2026.12.31.16] .62 2번 — DB에는 SHA-256 해시(h:<hex>)만 저장, 쿠키에는 원문 토큰을 돌려준다.
     _req(
         "POST",
         "sessions",
         json_body={
-            "token": token,
+            "token": crypto_store.hash_token(token),
             "user_id": int(user_id),
             "created_at": now,
             "expires_at": now + SESSION_TTL_SEC,
@@ -553,7 +559,9 @@ def create_session(user_id: int) -> str:
 
 def revoke_session(token: str):
     if token:
-        _req("DELETE", "sessions", params={"token": f"eq.{token}"}, prefer="return=minimal")
+        # 해시 저장분 + (구) 평문 저장분 모두 삭제
+        for k in crypto_store.token_lookup_keys(token):
+            _req("DELETE", "sessions", params={"token": f"eq.{k}"}, prefer="return=minimal")
 
 
 def revoke_user_sessions(user_id: int):
@@ -564,6 +572,17 @@ def get_session_user(token: str):
     if not token:
         return None
     now = time.time()
+    hashed = crypto_store.hash_token(token)
+    rows = _req(
+        "GET",
+        "sessions",
+        params={"token": f"eq.{hashed}", "expires_at": f"gt.{now}", "select": "user_id", "limit": "1"},
+    )
+    if rows:
+        return get_user(rows[0]["user_id"])
+    # 구 평문 토큰 세션 하위 호환 — 찾으면 해시로 옮기고 그 사용자를 돌려준다(배포 직후 로그아웃 0).
+    if crypto_store.is_hashed_token(token):
+        return None
     rows = _req(
         "GET",
         "sessions",
@@ -571,6 +590,16 @@ def get_session_user(token: str):
     )
     if not rows:
         return None
+    try:
+        _req(
+            "PATCH",
+            "sessions",
+            params={"token": f"eq.{token}"},
+            json_body={"token": hashed},
+            prefer="return=minimal",
+        )
+    except Exception:
+        pass
     return get_user(rows[0]["user_id"])
 
 
@@ -583,7 +612,7 @@ def find_user_by_email(email: str):
         "users",
         params={"email": f"ilike.{email_norm}", "order": "id.asc", "limit": "1"},
     )
-    return rows[0] if rows else None
+    return crypto_store.decrypt_user_row(rows[0]) if rows else None
 
 
 def register_email_user(email: str, password: str, name: str, office_name: str = ""):
@@ -614,7 +643,7 @@ def register_email_user(email: str, password: str, name: str, office_name: str =
     rows = _req(
         "POST",
         "users",
-        json_body={
+        json_body=crypto_store.encrypt_user_payload({
             "provider": "email",
             "provider_id": email_norm,
             "email": email_norm,
@@ -626,10 +655,10 @@ def register_email_user(email: str, password: str, name: str, office_name: str =
             "broker_name": (name or "").strip(),
             "created_at": ts,
             "last_login_at": ts,
-        },
+        }),
         prefer="return=representation",
     )
-    return (rows[0] if rows else None), None
+    return (crypto_store.decrypt_user_row(rows[0]) if rows else None), None
 
 
 def verify_email_login(email: str, password: str):
@@ -685,10 +714,10 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
             "PATCH",
             "users",
             params={"id": f"eq.{row['id']}"},
-            json_body=patch,
+            json_body=crypto_store.encrypt_user_payload(patch),
             prefer="return=representation",
         )
-        out = rows[0] if rows else row
+        out = crypto_store.decrypt_user_row(rows[0]) if rows else row
         _record_identity(out.get("id") or row.get("id"))
         return out
 
@@ -733,7 +762,7 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
     rows = _req(
         "POST",
         "users",
-        json_body={
+        json_body=crypto_store.encrypt_user_payload({
             "provider": prov,
             "provider_id": pid,
             "email": email_norm,
@@ -744,10 +773,10 @@ def upsert_oauth_user(provider: str, provider_id: str, email: str, name: str, av
             "profile_img": avatar_norm,
             "created_at": ts,
             "last_login_at": ts,
-        },
+        }),
         prefer="return=representation",
     )
-    new_user = rows[0] if rows else None
+    new_user = crypto_store.decrypt_user_row(rows[0]) if rows else None
     if new_user:
         _record_identity(new_user.get("id"))
     return new_user
@@ -780,8 +809,10 @@ def consume_oauth_state(state: str, provider: str) -> bool:
 
 
 def update_user_fields(uid: int, patch: dict):
-    rows = _req("PATCH", "users", params={"id": f"eq.{int(uid)}"}, json_body=patch, prefer="return=representation")
-    return rows[0] if rows else None
+    # [2026.12.31.16] .62 2번 — 민감 회원 필드 암호화 저장 · 응답은 복호화
+    body = crypto_store.encrypt_user_payload(patch)
+    rows = _req("PATCH", "users", params={"id": f"eq.{int(uid)}"}, json_body=body, prefer="return=representation")
+    return crypto_store.decrypt_user_row(rows[0]) if rows else None
 
 
 def list_users_with_counts():
@@ -805,35 +836,39 @@ def list_listings(owner_user_id=None):
     params = {"order": "updated_at.desc,id.desc"}
     if owner_user_id is not None:
         params["owner_user_id"] = f"eq.{int(owner_user_id)}"
-    return _req("GET", "listings", params=params)
+    rows = _req("GET", "listings", params=params)
+    return [crypto_store.decrypt_listing_row(r) for r in (rows or [])]
 
 
 def get_listing(lid: int):
     rows = _req("GET", "listings", params={"id": f"eq.{int(lid)}", "limit": "1"})
-    return rows[0] if rows else None
+    return crypto_store.decrypt_listing_row(rows[0]) if rows else None
 
 
 def create_listing(data: dict):
+    # [2026.12.31.16] .62 2번 — private_memo · owner_info/buyer_tenant_info 성명·연락처 암호화 저장
+    data_enc = crypto_store.encrypt_listing_payload(data)
     try:
-        rows = _req("POST", "listings", json_body=data, prefer="return=representation")
-        return rows[0] if rows else None
+        rows = _req("POST", "listings", json_body=data_enc, prefer="return=representation")
+        return crypto_store.decrypt_listing_row(rows[0]) if rows else None
     except Exception as e:
-        if "extra_json" in str(e) and "extra_json" in data:
-            slim = {k: v for k, v in data.items() if k != "extra_json"}
+        if "extra_json" in str(e) and "extra_json" in data_enc:
+            slim = {k: v for k, v in data_enc.items() if k != "extra_json"}
             rows = _req("POST", "listings", json_body=slim, prefer="return=representation")
-            return rows[0] if rows else None
+            return crypto_store.decrypt_listing_row(rows[0]) if rows else None
         raise
 
 
 def update_listing(lid: int, patch: dict):
+    patch_enc = crypto_store.encrypt_listing_payload(patch)
     try:
-        rows = _req("PATCH", "listings", params={"id": f"eq.{int(lid)}"}, json_body=patch, prefer="return=representation")
-        return rows[0] if rows else None
+        rows = _req("PATCH", "listings", params={"id": f"eq.{int(lid)}"}, json_body=patch_enc, prefer="return=representation")
+        return crypto_store.decrypt_listing_row(rows[0]) if rows else None
     except Exception as e:
-        if "extra_json" in str(e) and "extra_json" in patch:
-            slim = {k: v for k, v in patch.items() if k != "extra_json"}
+        if "extra_json" in str(e) and "extra_json" in patch_enc:
+            slim = {k: v for k, v in patch_enc.items() if k != "extra_json"}
             rows = _req("PATCH", "listings", params={"id": f"eq.{int(lid)}"}, json_body=slim, prefer="return=representation")
-            return rows[0] if rows else None
+            return crypto_store.decrypt_listing_row(rows[0]) if rows else None
         raise
 
 
@@ -948,13 +983,16 @@ def list_app_settings_prefix(prefix: str):
 def list_all_listings_admin():
     listings = _req("GET", "listings", params={"order": "updated_at.desc,id.desc"})
     users = _req("GET", "users", params={"select": "id,name,office_name,email"})
-    umap = {u["id"]: u for u in users}
-    for l in listings:
-        u = umap.get(l.get("owner_user_id")) or {}
-        l["owner_name"] = u.get("name") or ""
-        l["owner_office"] = u.get("office_name") or ""
-        l["owner_email"] = u.get("email") or ""
-    return listings
+    umap = {u["id"]: crypto_store.decrypt_user_row(u) for u in users}
+    out = []
+    for l in (listings or []):
+        ld = crypto_store.decrypt_listing_row(l)
+        u = umap.get(ld.get("owner_user_id")) or {}
+        ld["owner_name"] = u.get("name") or ""
+        ld["owner_office"] = u.get("office_name") or ""
+        ld["owner_email"] = u.get("email") or ""
+        out.append(ld)
+    return out
 
 
 # ── [2026.12.31.4] .50 — 실거래 주변 캐시(nearby_trades_cache) 영구 저장소 ─────────────────────
@@ -1358,5 +1396,6 @@ def list_office_addresses() -> list:
     except Exception:
         return []
     out = [r for r in (rows or []) if isinstance(r, dict)]
+    out = [crypto_store.decrypt_user_row(r) for r in out]
     out.sort(key=lambda r: (0 if (r.get("role") == "admin") else 1, -int(r.get("id") or 0)))
     return out

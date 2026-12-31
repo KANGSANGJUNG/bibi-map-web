@@ -3,6 +3,8 @@ gunicorn==27.0.1
 Pillow==13.0.0
 requests==2.34.2
 pypdf==6.21.4
+# [2026.12.31.16] .62 — 개인정보 저장 암호화(Fernet). 설치가 빠지거나 실패해도 앱은 평문 폴백으로 뜬다(crypto_store).
+cryptography>=42.0
 # 등기부 PDF 이미지(조각) OCR — 한글 인식. 지원 Python(3.10~3.14)에서만 설치되고,
 # 런타임에 없거나 실패하면 앱이 안내 문구와 함께 기존 텍스트 추출로 자동 폴백한다.
 pymupdf>=1.24.0; python_version >= "3.10" and python_version < "3.15"

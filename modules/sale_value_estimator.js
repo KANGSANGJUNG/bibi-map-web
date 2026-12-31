@@ -7,7 +7,8 @@
  *      ① 원가법 = 매물분석 메인 추정가 엔진의 "신축(경과연수 0년)" 동일 기준
  *         = 토지 추정가 + 신축 건물 가치(연면적 × 용도별 신축단가 — 상가 635만원/평 · 주택 687.6만원/평)
  *      ② 수익환원법 = NOI(연 월세 × 80%) ÷ 시장 환원율(capRateFor 단일 출처)
- *      ③ [2026.12.31.14] .60 8번 — ①②를 교차검증(crossCheck: 수익환원법 50% 가중평균)해 실제 예상 매각가에 반영
+ *      ③ [2026.12.31.14] .60 8번 — ①②를 교차검증(crossCheck 가중평균)해 실제 예상 매각가에 반영
+ *         [2026.12.31.16] .62 — 가중치를 원가법 70% : 수익환원법 30%(INCOME_WEIGHT 0.3)로 조정
  *         (원가법 단독이던 것을 보정 — 월세 3배 버는 상가가 다가구보다 낮게 평가되던 역전 해소)
  *      → 임의 ×0.75 할인·구축 실거래 단순 비례식 삭제
  *
@@ -25,11 +26,11 @@
      · OPEX_RATIO            : NOI 산정 시 운영비·공실 차감률(20%)
      · REFERENCE_CAP_RATE_PCT: 환원율을 못 구했을 때의 참고 환원율(4.5%)
      · MAX_CAP_RATE_PCT      : 환원율 상한 안전 범위(15%) — 넘으면 참고 환원율로 대체
-     · INCOME_WEIGHT         : 교차검증에서 수익환원법에 주는 가중치(0.5 = 원가법·수익환원법 산술평균) */
+     · INCOME_WEIGHT         : 교차검증에서 수익환원법에 주는 가중치(0.3 = 원가법 70% + 수익환원법 30%) */
   var OPEX_RATIO = 0.2;
   var REFERENCE_CAP_RATE_PCT = 4.5;
   var MAX_CAP_RATE_PCT = 15;
-  var INCOME_WEIGHT = 0.5;
+  var INCOME_WEIGHT = 0.3;
   function comma(n) {
     return String(Math.round(Math.abs(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   }
@@ -126,6 +127,13 @@
     else if (i > 0) val = i;
     else val = 0;
     return { valueMan: val, costMan: c, incomeMan: i, incomeApplied: applied, incomeWeight: w };
+  };
+  /* 가중치 문구 — 하드코딩(50:50 · ÷2) 금지: 실제 INCOME_WEIGHT 에서 동적으로 만든다.
+     예) 0.3 → "원가법 70% + 수익환원법 30%" */
+  SaleValueEstimator.crossCheckWeightText = function (weight) {
+    var w = (weight == null) ? INCOME_WEIGHT : Math.max(0, Math.min(1, Number(weight)));
+    var inc = Math.round(w * 100), cost = 100 - inc;
+    return "원가법 " + cost + "% + 수익환원법 " + inc + "%";
   };
   SaleValueEstimator.prototype._officialUnit = function (use) {
     var D = this.D;
@@ -265,11 +273,12 @@
     out.incomeValueMan = incomeValue;
     var linesL = [];
     if (cross.incomeApplied) {
-      linesL.push("적용 방식: 임대형 — 원가법(토지 추정가 + 신축 건물 가치)과 수익환원법(NOI ÷ 시장 환원율)을 교차검증해 " + (Math.round(cross.incomeWeight * 100)) + "% 씩 반영");
+      var _wInc = Math.round(cross.incomeWeight * 100), _wCost = 100 - _wInc;
+      linesL.push("적용 방식: 임대형 — 원가법(토지 추정가 + 신축 건물 가치)과 수익환원법(NOI ÷ 시장 환원율)을 교차검증해 " + SaleValueEstimator.crossCheckWeightText(cross.incomeWeight) + " 가중평균");
       linesL.push("원가법: 토지 추정가 " + comma(landEst) + "만원 + 신축 건물 가치 " + comma(bldNew) + "만원 = " + comma(costValue) + "만원");
       if (basementValue > 0) linesL.push("지하1층 상가·근생 " + comma(Math.round(bAreaOut)) + "㎡(" + comma(Math.round(bAreaOut / PY * 10) / 10) + "평) × " + comma(this._officialUnit("상가")) + "만원/평 × 지하 가치 계수 " + bCoefOut + " = +" + comma(basementValue) + "만원 포함");
       linesL.push("수익환원법: NOI " + comma(noi) + "만원(연 월세 " + comma(annualRent) + "만원 × " + Math.round((1 - OPEX_RATIO) * 100) + "%) ÷ 환원율 " + capRate + "% = " + comma(incomeValue) + "만원 (" + capInfo.from + ")");
-      linesL.push("예상 매각가 = (원가법 " + comma(costValue) + " + 수익환원법 " + comma(incomeValue) + ") ÷ 2 = " + comma(saleL) + "만원");
+      linesL.push("예상 매각가 = 원가법 " + comma(costValue) + "만원 × " + _wCost + "% + 수익환원법 " + comma(incomeValue) + "만원 × " + _wInc + "% = " + comma(saleL) + "만원");
       linesL.push("임의 할인(×0.75) 없음 — 구축 실거래 단순 비례식 삭제");
     } else {
       linesL.push("적용 방식: 매물분석 추정가 엔진 신축(경과연수 0년) 기준 — 토지 추정가 + 신축 건물 가치");
