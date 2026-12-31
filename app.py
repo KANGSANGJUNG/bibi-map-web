@@ -289,6 +289,9 @@ def _is_vacant_land_building(building) -> bool:
     """
     if not building:
         return True
+    if building.get("has_vworld_building"):
+        # VWorld 건물통합정보에서 실제 건물이 확인된 필지(대장 미조회·총괄표제부 0건) → 나대지 아님
+        return False
     try:
         tot = float(building.get("tot_area") or 0)
         arch = float(building.get("arch_area") or 0)
@@ -532,7 +535,11 @@ def _fintate_pick_building(detail):
     def _key(pair):
         idx, b = pair
         apr = (_fintate_ymd(b.get("approvalDate")) or _fintate_ymd(b.get("permitDate")) or "00000000")
+        # [2026.12.31.6] .52 5번 — 총괄표제부·표제부 재확인: 면적·층수가 전부 0인 표제부(예: 부산광역시청 연산동 1000
+        #   총괄표제부 행)를 대표 건물로 고르면 '토지(나대지)'로 오판된다 → 실데이터가 있는 행을 우선한다.
+        has_data = 1 if (_num(b.get("totalFloorArea")) > 0 or _num(b.get("groundFloors")) > 0 or _num(b.get("buildingArea")) > 0) else 0
         return (
+            0 if has_data else 1,
             0 if _is_comm(b) else 1,
             -_num(b.get("totalFloorArea")),
             -_num(b.get("householdCount")),
@@ -967,6 +974,14 @@ def trade_context(umd, jkey, names, building=None, hint_kind="", min_name_len=3)
     if not prop_kind and hint_kind:
         prop_kind = hint_kind
         prop_basis = "검색 힌트 기준"
+    # [2026.12.31.6] .52 5번 — 건축물대장이 비어 VWorld 건물통합정보로 확인한 공공·특수 건물
+    #   (부산광역시청 연산동 1000 등)은 상업·업무나 토지(나대지)로 단정하지 않는다.
+    if building and building.get("has_vworld_building") and building.get("is_public_special"):
+        prop_kind = "기타"
+        prop_basis = "VWorld 건물통합정보(공공·특수건물 · 건축물대장 미조회)"
+    if building and building.get("has_vworld_building") and not prop_kind:
+        prop_kind = "상업·업무"
+        prop_basis = "VWorld 건물통합정보(건물 확인 · 건축물대장 미조회)"
 
     exact_trades = base_exact
     if prop_kind:
@@ -1780,22 +1795,110 @@ def _addr_suggest_vw_needed(q, addr_list, kw_list):
     return ""
 
 
-def _addr_suggest_vworld_fallback(q):
-    """짧은 타임아웃(1.2초) 1회 보조 조회 — 시·도가 없는 짧은 입력은 최근 확인된 지역 접두어를 붙여 보낸다.
-    VWorld getcoord 는 refine 으로 본번(662)을 실제 하위 부번(662-8)으로 바꿔 돌려준다."""
+def _addr_bun_sort_key(addr):
+    """지번 주소의 본번·부번 숫자 정렬 키 — '용이동 662-12' → (662, 12). 본번만 있으면 부번 0."""
+    m = re.search(r"(\d+)(?:\s*-\s*(\d+))?\s*(?:번지)?\s*$", str(addr or "").strip())
+    if not m:
+        return (999999, 999999)
+    return (int(m.group(1)), int(m.group(2) or 0))
+
+
+def _vworld_search_parcels(query, size=20, timeout=1.6):
+    """[2026.12.31.6] .52 10번 — VWorld search API(카테고리 parcel)로 필지 부번 전체를 검색한다.
+    getcoord 는 1건만 돌려주지만 search 는 '용이동 662' 처럼 본번까지 치면 662-1 ~ 662-12 부번을
+    모두 돌려준다(콘마켓과 같은 방식). 반환: [{address, title, lat, lng}] (본번·부번 숫자순)."""
     if not VWORLD_API_KEY:
-        return None
+        return []
+    q = str(query or "").strip()
+    if not q:
+        return []
+    try:
+        r = requests.get(
+            "https://api.vworld.kr/req/search",
+            params={
+                "service": "search", "request": "search", "version": "2.0", "crs": "EPSG:4326",
+                "size": max(1, min(50, int(size))), "page": 1, "query": q,
+                "type": "address", "category": "parcel", "format": "json", "errorformat": "json",
+                "key": VWORLD_API_KEY,
+            },
+            timeout=timeout,
+        )
+        if r.status_code != 200:
+            return []
+        d = r.json()
+        resp = d.get("response") or {}
+        if resp.get("status") != "OK":
+            return []
+        raw_items = ((resp.get("result") or {}).get("items") or [])
+    except Exception:
+        return []
+    out = []
+    seen = set()
+    for it in raw_items:
+        if not isinstance(it, dict):
+            continue
+        addr = it.get("address")
+        parcel = ""
+        if isinstance(addr, dict):
+            parcel = str(addr.get("parcel") or "").strip()
+        elif isinstance(addr, str):
+            parcel = addr.strip()
+        title = str(it.get("title") or parcel or "").strip()
+        address = parcel or title
+        if not address:
+            continue
+        key = _addr_canon(address)
+        if key in seen:
+            continue
+        seen.add(key)
+        pt = it.get("point") or {}
+        try:
+            lat = round(float(pt.get("y")), 6)
+            lng = round(float(pt.get("x")), 6)
+        except Exception:
+            lat = None
+            lng = None
+        out.append({"address": address, "title": title or address, "lat": lat, "lng": lng, "source": "VWorld"})
+    out.sort(key=lambda x: _addr_bun_sort_key(x.get("address")))
+    return out
+
+
+def _addr_suggest_vworld_fallback(q):
+    """[2026.12.31.6] .52 10번 — 짧은 타임아웃(1.6초) 1회 보조 조회.
+    VWorld search API(parcel)로 부번 전체(662-1 ~ 662-12)를 돌려주고, search 가 비면
+    기존 getcoord 1건(refine)으로 폴백한다. 반환은 항상 리스트(최대 20건, 본번·부번 숫자순)."""
+    if not VWORLD_API_KEY:
+        return []
     short = str(q or "").strip()
     pref = _addr_suggest_region_prefix(short, fallback=True)
     qq = short if (not pref or short.startswith(pref)) else (pref + " " + short)
+    try:
+        hits = _vworld_search_parcels(qq, size=20, timeout=1.6)
+    except Exception:
+        hits = []
+    # 같은 동의 다른 본번이 섞여 오면 질의의 본번과 일치하는 것만 남긴다(예: 용이동 662 → 662-x)
+    bun = _ADDR_SUGGEST_BUN_RE.search(qq)
+    if bun and hits:
+        m_bun = re.search(r"(\d{1,4})\s*$", re.sub(r"\s+", " ", qq).strip())
+        if m_bun:
+            want_no = m_bun.group(1).lstrip("0") or "0"
+            def _same_bun(addr):
+                mm = re.search(r"(\d+)(?:\s*-\s*\d+)?\s*(?:번지)?\s*$", str(addr or "").strip())
+                return bool(mm and (mm.group(1).lstrip("0") or "0") == want_no)
+            filtered = [h for h in hits if _same_bun(h.get("address"))]
+            if filtered:
+                hits = filtered
+    if hits:
+        _addr_suggest_region_prefix(hits[0].get("address"))
+        return hits[:20]
     try:
         g = _vworld_geocode(qq, "PARCEL", timeout=1.2)
     except Exception:
         g = None
     if g and g.get("address"):
         _addr_suggest_region_prefix(g.get("address"))
-        return g
-    return None
+        return [g]
+    return []
 
 
 def _addr_suggest_build(q):
@@ -1864,23 +1967,28 @@ def _addr_suggest_build(q):
             "sub": f"{kind} 주소 · 사직동 내장 지번좌표", "lat": c.get("lat"), "lng": c.get("lng"),
             "source": "사직동 내장 지번좌표",
         })
-    # [2026.12.31.5] .51 — 3번: 카카오 0건 또는 본번까지만 친 입력('용이동 662')이면 VWorld 1회 보조(1.2초)
-    #   → refine 된 하위 부번('용이동 662-8') 후보를 붙인다. 평소 타이핑은 기존 카카오 전용 그대로.
+    # [2026.12.31.6] .52 10번 — 카카오 0건 또는 본번까지만 친 입력('용이동 662')이면
+    #   VWorld search API(category=parcel · size=20)로 부번 전체(662-1 ~ 662-12)를 후보로 붙인다.
+    #   (콘마켓과 같은 방식 · 평소 타이핑은 기존 카카오 전용 그대로)
     _vw_kind = _addr_suggest_vw_needed(q, addr_list, kw_list)
-    _vw_hit = None
+    _vw_hits = []
     if _vw_kind:
         try:
-            _vw_hit = _addr_suggest_vworld_fallback(q)
+            _vw_hits = _addr_suggest_vworld_fallback(q) or []
         except Exception:
-            _vw_hit = None
-        if _vw_hit:
+            _vw_hits = []
+        for _vw_hit in _vw_hits:
+            if not isinstance(_vw_hit, dict):
+                continue
             _vw_addr = str(_vw_hit.get("address") or "").strip()
-            if _vw_addr:
-                items.append({
-                    "title": _vw_addr, "address": _vw_addr, "name": "", "kind": "지번",
-                    "sub": "지번 주소 · VWorld 보조 조회",
-                    "lat": _vw_hit.get("lat"), "lng": _vw_hit.get("lng"), "source": "VWorld",
-                })
+            if not _vw_addr:
+                continue
+            items.append({
+                "title": _vw_addr, "address": _vw_addr, "name": "", "kind": "지번",
+                "sub": "지번 주소 · VWorld 부번 목록",
+                "lat": _vw_hit.get("lat"), "lng": _vw_hit.get("lng"), "source": "VWorld",
+                "_bun": _addr_bun_sort_key(_vw_addr),
+            })
     # 성공한 카카오 주소의 시·도+시·군·구 접두어를 기억(다음 부번 보조 조회에 사용, 1회 호출 유지)
     for _it in addr_list:
         _a = str(_it.get("address") or "")
@@ -1888,10 +1996,23 @@ def _addr_suggest_build(q):
             _addr_suggest_region_prefix(_a)
             break
     items = _addr_suggest_dedupe(items, q)
-    # 관련도 높은 순(동점이면 지번·도로명 주소를 장소보다 앞에)
+    # 관련도 높은 순(동점이면 지번·도로명 주소를 장소보다 앞에) · VWorld 부번 후보는 본번·부번 숫자순
     kind_rank = {"지번": 0, "도로명": 1, "장소": 2}
-    items.sort(key=lambda x: (-_addr_suggest_score(q, x), kind_rank.get(x.get("kind"), 3)))
-    return items[:ADDR_SUGGEST_LIMIT]
+    def _sort_key(x):
+        bun = x.get("_bun")
+        if bun is None and x.get("source") == "VWorld":
+            bun = _addr_bun_sort_key(x.get("address"))
+        sc = _addr_suggest_score(q, x)
+        if _vw_kind and x.get("source") == "VWorld":
+            sc += 50  # 본번만 친 입력의 VWorld 부번 목록을 최상단에 숫자순으로
+        return (-sc, kind_rank.get(x.get("kind"), 3), bun or (0, 0))
+    items.sort(key=_sort_key)
+    _limit = ADDR_SUGGEST_LIMIT
+    if _vw_kind and _vw_hits:
+        _limit = max(ADDR_SUGGEST_LIMIT, min(20, sum(1 for x in items if x.get("source") == "VWorld")))
+    for _x in items:
+        _x.pop("_bun", None)
+    return items[:_limit]
 
 
 @app.get("/api/addr_suggest")
@@ -2034,6 +2155,21 @@ def deck_ui_css():
     return resp
 
 
+# ── [2026.12.31.6] .52 공통 모듈(modules/*.js) — 매물분석 · 매물관리 · 사업성 분석 공용 ──
+#   · bibi_shared.js(포맷터 · 일조권 · 건축물대장 파싱 · 합계 4칸 · 툴팁 리사이저)
+#   · pilotis_capacity.js · sale_value_estimator.js · remodel_model.js · alternative_comparer.js
+@app.get("/modules/<path:filename>")
+def modules_file(filename):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+\.js", filename or ""):
+        return Response("not found", status=404, mimetype="text/plain")
+    mod_dir = os.path.join(BASE_DIR, "modules")
+    if not os.path.isfile(os.path.join(mod_dir, filename)):
+        return Response("not found", status=404, mimetype="text/plain")
+    resp = make_response(send_from_directory(mod_dir, filename, mimetype="application/javascript"))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.get("/vendor/<path:filename>")
 def vendor_file(filename):
     """[2026.12.29.2] 무료 3D 매스 뷰어용 로컬 벤더(Three.js, MIT) — 외부 CDN 없이 서빙."""
@@ -2080,7 +2216,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.31.5"
+APP_VERSION = "2026.12.31.6"
 
 
 @app.get("/healthz")
@@ -3390,7 +3526,7 @@ _LC_L1 = collections.OrderedDict()
 _LC_REG = None
 _LC_REG_TS = 0.0
 _LC_REG_TTL = 300.0
-_LC_HIT_COUNTER = {"pnu": 0, "eum": 0, "price": 0}
+_LC_HIT_COUNTER = {"pnu": 0, "eum": 0, "price": 0, "act": 0}
 _LC_HIT_LOCK = threading.Lock()
 
 
@@ -8648,17 +8784,40 @@ def fetch_land_act(pnu: str):
 
 def _land_act_data(pnu):
     """[2026.12.28.4] 행위제한 응답 본문 — /api/land_act 와 /api/parcel_tab?tab=act 가 함께 쓴다.
+    [2026.12.31.6] .52 7번 — 휘발성 SQLite(land_act_cache)에만 있던 결과를 30일 장기 캐시
+      (parcel_long_cache · Supabase → app_settings 폴백 · 로컬 SQLite, _lc_get/_lc_put "act")에 편입.
+      재배포·재기동으로 SQLite가 비어도 30일 동안은 외부(토지이음) 호출 없이 바로 응답한다.
+      · 법제처 조례 매칭이 미완료(ordinance_meta_pending)인 응답은 장기 캐시에 넣지 않는다(15분 SQLite만).
     → (dict, status) 형태로 돌려준다."""
+    now = time.time()
+    force = _is_force_refresh()
+
+    def _lc_usable(d):
+        return (isinstance(d, dict) and d.get("ok") and isinstance(d.get("items"), list) and len(d.get("items")) > 0
+                and ("ordinances" in d) and not d.get("ordinance_meta_pending"))
+
+    # 1) 30일 장기 캐시(영구) — 재기동돼도 유지
+    if not force:
+        try:
+            lc = _lc_get("act", pnu)
+        except Exception:
+            lc = None
+        if _lc_usable(lc):
+            return lc, 200
     conn = get_db()
     try:
         row = conn.execute(
             "SELECT payload, ts FROM land_act_cache WHERE pnu = ?", (pnu,)
         ).fetchone()
-        now = time.time()
-        if row and (now - (row[1] or 0)) < LAND_ACT_TTL_SEC and not _is_force_refresh():
+        if row and (now - (row[1] or 0)) < LAND_ACT_TTL_SEC and not force:
             cached = json.loads(row[0])
             # 조례 추출 이전 버전 캐시는 새로 조회한다
             if "ordinances" in cached:
+                if _lc_usable(cached):
+                    try:
+                        _lc_put("act", pnu, cached)
+                    except Exception:
+                        pass
                 return cached, 200
         try:
             data = fetch_land_act(pnu)
@@ -8694,6 +8853,11 @@ def _land_act_data(pnu):
             (pnu, json.dumps(data, ensure_ascii=False), cache_ts),
         )
         conn.commit()
+        if _lc_usable(data):
+            try:
+                _lc_put("act", pnu, data)
+            except Exception:
+                pass
         return data, 200
     finally:
         conn.close()
@@ -9894,6 +10058,152 @@ def _p3d_building_metrics(props):
     if floors is not None:
         return round(floors * 3.3, 1), "floors", floors, ugr, name, purps
     return 12.0, "default", floors or 3, ugr, name, purps
+
+
+VWORLD_BUILDING_SOURCE = "VWorld 건물통합정보(건축물대장 미조회 폴백)"
+VWORLD_BUILDING_NOTE = (
+    "건축물대장(총괄표제부·표제부)에서 건물을 확인하지 못해 VWorld 건물통합정보의 실제 건물 위치·높이로 "
+    "건물 존재를 확인했습니다. 나대지가 아니므로 토지(나대지)로 분류하지 않고, 대장 면적은 없어 신뢰 높음은 제한됩니다."
+)
+_PUBLIC_SPECIAL_RE = re.compile(
+    r"시청|도청|구청|군청|주민센터|주민자치|읍사무소|면사무소|의회|경찰서|지구대|소방서|119|세무서|법원|검찰|우체국|정부|청사|"
+    r"국립|공공|문화회관|예술회관|체육관|종합운동장|도서관|박물관|미술관|대학교|대학병원|병원|학교|교육청|한국전력|한전|"
+    r"수자원|코레일|KT|LGU|통신|가스공사|개발공사|주공|LH|공사|공단|복합건물|복합시설|터미널|백화점|대형마트"
+)
+
+def _is_public_special_text(*parts):
+    txt = " ".join(str(p or "") for p in parts)
+    return bool(_PUBLIC_SPECIAL_RE.search(txt))
+
+
+def _point_in_poly(lat, lng, poly):
+    """poly: [[lat, lng], ...] — 점이 다각형 안인지(레이 캐스팅)."""
+    inside = False
+    n = len(poly or [])
+    if n < 3:
+        return False
+    j = n - 1
+    for i in range(n):
+        yi, xi = poly[i][0], poly[i][1]
+        yj, xj = poly[j][0], poly[j][1]
+        if ((yi > lat) != (yj > lat)) and (lng < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _vworld_building_fallback(lat, lng, host_url="", query="", resolved_addr="", radius=25.0):
+    """[2026.12.31.6] .52 5번 — 건축물대장이 비어 있을 때 VWorld 건물통합정보로 건물 존재를 확인한다.
+    LT_C_BLDGINFO(건물 점+속성) → LT_C_SPBD(건물 폴리콘) 순으로 조회해 대상 좌표를 포함하거나
+    가장 가까운(반경 25m) 건물의 높이·층수·이름·용도를 돌려준다. 없으면 None."""
+    try:
+        lat_f, lng_f = float(lat), float(lng)
+    except Exception:
+        return None
+    if not (-90 <= lat_f <= 90 and -180 <= lng_f <= 180):
+        return None
+    if not (os.environ.get("VWORLD_API_KEY") or "").strip():
+        return None
+    d_lat = radius / 111320.0
+    d_lng = radius / (111320.0 * max(0.2, math.cos(math.radians(lat_f))))
+    box = f"BOX({lng_f - d_lng:.6f},{lat_f - d_lat:.6f},{lng_f + d_lng:.6f},{lat_f + d_lat:.6f})"
+    best = None
+
+    def _dist_m(la, lo):
+        return _haversine_m(lat_f, lng_f, la, lo) if "_haversine_m" in globals() else math.hypot((la - lat_f) * 111320, (lo - lng_f) * 111320 * math.cos(math.radians(lat_f)))
+
+    feats, _st = _p3d_vworld_features("LT_C_BLDGINFO", box, size=60, timeout=4.0, host_url=host_url)
+    for feat in (feats or []):
+        if not isinstance(feat, dict):
+            continue
+        geom = feat.get("geometry") or {}
+        coords = geom.get("coordinates") or []
+        if geom.get("type") != "Point" or len(coords) < 2:
+            continue
+        try:
+            lo, la = float(coords[0]), float(coords[1])
+        except Exception:
+            continue
+        d = _dist_m(la, lo)
+        if d > radius:
+            continue
+        props = feat.get("properties") or {}
+        h, hsrc, fl, ug, nm, purps = _p3d_building_metrics(props)
+        score = d - (0 if (nm or purps) else 0)
+        if best is None or score < best[0]:
+            best = (score, {"dist": d, "lat": la, "lng": lo, "height_m": h, "height_src": hsrc,
+                            "grnd_flr": fl or 0, "ugrnd_flr": ug or 0, "bld_nm": nm, "main_purps": purps, "layer": "LT_C_BLDGINFO"})
+    if best is None:
+        feats2, _st2 = _p3d_vworld_features("LT_C_SPBD", box, size=80, timeout=4.0, host_url=host_url)
+        for feat in (feats2 or []):
+            if not isinstance(feat, dict):
+                continue
+            polys = _geojson_polygons_to_latlng(feat.get("geometry"))
+            if not polys:
+                continue
+            ring = max(polys, key=lambda p: len(p) if p else 0)
+            if not ring:
+                continue
+            inside = _point_in_poly(lat_f, lng_f, ring)
+            cen = _p3d_centroid(ring) if "_p3d_centroid" in globals() else (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))
+            d = _dist_m(cen[0], cen[1])
+            if not inside and d > radius:
+                continue
+            props = feat.get("properties") or {}
+            h, hsrc, fl, ug, nm, purps = _p3d_building_metrics(props)
+            score = (0 if inside else 1000 + d)
+            if best is None or score < best[0]:
+                best = (score, {"dist": d, "lat": cen[0], "lng": cen[1], "height_m": h, "height_src": hsrc,
+                                "grnd_flr": fl or 0, "ugrnd_flr": ug or 0, "bld_nm": nm, "main_purps": purps, "layer": "LT_C_SPBD"})
+    if best is None:
+        return None
+    v = best[1]
+    nm = str(v.get("bld_nm") or "").strip()
+    purps = str(v.get("main_purps") or "").strip()
+    public_like = _is_public_special_text(nm, purps, query, resolved_addr)
+    if not purps:
+        purps = "공공업무시설" if public_like else "업무시설"
+    if not nm and public_like:
+        nm = (query or resolved_addr or "").strip()
+    grnd = int(v.get("grnd_flr") or 0)
+    ug = int(v.get("ugrnd_flr") or 0)
+    return {
+        "plat_plc": resolved_addr or query or "", "new_plat_plc": "",
+        "jibun_key": extract_jibun(resolved_addr or query or ""),
+        "bld_nm": nm[:120], "main_purps": purps, "etc_purps": "", "strct": "",
+        "plat_area": 0.0, "arch_area": 0.0, "tot_area": 0.0,
+        "bc_rat": 0.0, "vl_rat": 0.0,
+        "grnd_flr": grnd, "ugrnd_flr": ug, "height_m": v.get("height_m"),
+        "hhld_cnt": 0, "parking_cnt": 0, "approval_year": None, "use_apr_day": "",
+        "floor_uses": [purps] if purps else [],
+        "source": VWORLD_BUILDING_SOURCE,
+        "has_vworld_building": True,
+        "vworld_layer": v.get("layer"), "vworld_dist_m": round(v.get("dist") or 0, 1),
+        "is_public_special": bool(public_like),
+    }
+
+
+def _attach_vworld_building_if_vacant(building, lat, lng, host_url, query="", resolved_addr=""):
+    """대장 건물이 없거나 비어 나대지로 보일 때만 VWorld 건물통합정보로 한 번 더 확인한다.
+    반환: (building, attached_bool). 기존 대장 건물에 VWorld 확인만 덧붙일 때도 attached=True."""
+    if building and not _is_vacant_land_building(building):
+        return building, False
+    vb = None
+    try:
+        vb = _vworld_building_fallback(lat, lng, host_url, query, resolved_addr)
+    except Exception:
+        vb = None
+    if not vb:
+        return building, False
+    if building:
+        merged = dict(building)
+        for k in ("bld_nm", "main_purps", "grnd_flr", "ugrnd_flr", "height_m", "vworld_layer", "vworld_dist_m", "is_public_special"):
+            if not merged.get(k) and vb.get(k):
+                merged[k] = vb[k]
+        merged["has_vworld_building"] = True
+        merged["source"] = (building.get("source") or "") + " + " + VWORLD_BUILDING_SOURCE
+        return merged, True
+    return vb, True
 
 
 def _p3d_vworld_features(layer, geom_filter, size=400, timeout=6.0, host_url=""):
@@ -11552,6 +11862,16 @@ def _lookup_pipeline(q, host_url="", lazy=False):
                 building_source = CM_BUILDING_SOURCE
                 building_source_note = CM_BUILDING_NOTE
 
+        # [2026.12.31.6] .52 5번 — 건축물대장(총괄표제부·표제부·콘마켓)이 비어 나대지로 보이면 VWorld 건물통합정보로 한 번 더 확인
+        building, _vw_attached = _attach_vworld_building_if_vacant(
+            building, found.get("lat"), found.get("lng"), host_url, q, found.get("address") or ""
+        )
+        if _vw_attached:
+            building_source = building.get("source") or VWORLD_BUILDING_SOURCE
+            building_source_note = VWORLD_BUILDING_NOTE
+        else:
+            building_source_note = building_source_note or ""
+
         umd = extract_umd(found["address"]) or extract_umd(q) or (extract_umd(building.get("plat_plc") or "") if building else "") or "사직동"
         if ("경산" in (found["address"] or "")) or ("경산" in q):
             umd = "경산평산동"
@@ -11739,6 +12059,13 @@ def _lookup_pipeline(q, host_url="", lazy=False):
                 building = _cm_building_to_fields(cm_bld, pnu_guess, q, found.get("address") or "")
                 building_source = CM_BUILDING_SOURCE
                 building_source_note = CM_BUILDING_NOTE
+        # [2026.12.31.6] .52 5번 — 대장이 비어 나대지로 보이면 VWorld 건물통합정보로 한 번 더 확인
+        building, _vw_attached2 = _attach_vworld_building_if_vacant(
+            building, found.get("lat"), found.get("lng"), host_url, q, found.get("address") or ""
+        )
+        if _vw_attached2:
+            building_source = building.get("source") or VWORLD_BUILDING_SOURCE
+            building_source_note = VWORLD_BUILDING_NOTE
         umd = extract_umd(found["address"]) or extract_umd(q) or extract_umd(found["address"]) or (extract_umd(building.get("plat_plc") or "") if building else "") or "사직동"
         if ("경산" in (found["address"] or "")) or ("경산" in q):
             umd = "경산평산동"

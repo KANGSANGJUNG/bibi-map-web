@@ -143,13 +143,17 @@ function saveAreaUnit(u) {
   try { localStorage.setItem(AREA_UNIT_KEY, u); } catch (e) {}
 }
 
+/* [2026.12.31.6] .52 5번 — 큰 금액·면적 천 단위 쉼표 포맷터(공통 모듈 BibiShared.commaFixed 단일 출처) */
+function fmtDecimalComma(v, d) {
+  return (window.BibiShared && window.BibiShared.commaFixed) ? window.BibiShared.commaFixed(v, d == null ? 1 : d) : (Number(v) || 0).toFixed(d == null ? 1 : d);
+}
 function isPyeongUnit() { return appState.unit !== "sqm"; }
 function unitWord() { return isPyeongUnit() ? "평당" : "㎡당"; }
 
 function fmtArea(sqm, emptyText) {
   const n = Number(sqm) || 0;
   if (!n || n <= 0) return emptyText === undefined ? "정보 없음" : emptyText;
-  if (isPyeongUnit()) return `${(n / PYEONG_SQM).toFixed(1)}평`;
+  if (isPyeongUnit()) return `${fmtDecimalComma(n / PYEONG_SQM, 1)}평`;
   return `${Number(n.toFixed(2)).toLocaleString("ko-KR")}㎡`;
 }
 
@@ -238,13 +242,13 @@ function fmtBasisText(text) {
     t = t.replace(/([\d,]+(?:\.\d+)?)\s*만원\/㎡/g, (m, a) => `${Math.round(num(a) * PYEONG_SQM).toLocaleString()}만원/평`);
     t = t.replace(/([\d,]+(?:\.\d+)?)\s*원\/㎡/g, (m, a) => `${Math.round(num(a) * PYEONG_SQM).toLocaleString()}원/평`);
     t = t.replace(/([\d,]+(?:\.\d+)?)\s*㎡\s*\(\s*([\d,]+(?:\.\d+)?)\s*평\s*\)/g, (m, a, b) => `${b}평`);
-    t = t.replace(/([\d,]+(?:\.\d+)?)\s*㎡/g, (m, a) => `${(num(a) / PYEONG_SQM).toFixed(1)}평`);
+    t = t.replace(/([\d,]+(?:\.\d+)?)\s*㎡/g, (m, a) => `${fmtDecimalComma(num(a) / PYEONG_SQM, 1)}평`);
     t = t.replace(/㎡당/g, "평당");
   } else {
     t = t.replace(/([\d,]+(?:\.\d+)?)\s*만원\/평/g, (m, a) => `${Math.round(num(a) / PYEONG_SQM).toLocaleString()}만원/㎡`);
     t = t.replace(/([\d,]+(?:\.\d+)?)\s*원\/평/g, (m, a) => `${Math.round(num(a) / PYEONG_SQM).toLocaleString()}원/㎡`);
     t = t.replace(/([\d,]+(?:\.\d+)?)\s*㎡\s*\(\s*([\d,]+(?:\.\d+)?)\s*평\s*\)/g, (m, a, b) => `${a}㎡`);
-    t = t.replace(/([\d,]+(?:\.\d+)?)\s*평(?!당)/g, (m, a) => `${(num(a) * PYEONG_SQM).toFixed(1)}㎡`);
+    t = t.replace(/([\d,]+(?:\.\d+)?)\s*평(?!당)/g, (m, a) => `${fmtDecimalComma(num(a) * PYEONG_SQM, 1)}㎡`);
     t = t.replace(/평당/g, "㎡당");
   }
   return t;
@@ -1422,7 +1426,7 @@ function renderRentMarketHtml(p) {
   const rm = p.rentMarket;
   if (!rm) return "";
   const areaTxt = rm.target_area_m2
-    ? (isPyeongUnit() ? `전용 ${(rm.target_area_m2 / PYEONG_SQM).toFixed(1)}평` : `전용 ${Number(rm.target_area_m2).toFixed(1)}㎡`)
+    ? (isPyeongUnit() ? `전용 ${fmtDecimalComma(rm.target_area_m2 / PYEONG_SQM, 1)}평` : `전용 ${fmtDecimalComma(rm.target_area_m2, 1)}㎡`)
     : "";
   return `<div class="info-card" id="rentMarketCard">
     <h3>적정 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">${escapeHtml(areaTxt)} 기준</span>` : ""}</h3>
@@ -1567,7 +1571,7 @@ function renderAptRoomEstHtml(p, dongName, selRoom) {
   const supLbl = supplyLabelByMode(sup);
   const roomPy = excl > 0 ? excl / PYEONG_SQM : 0;
   const pyMode = isPyeongUnit();
-  const areaTxt = pyMode ? `전용 ${roomPy.toFixed(1)}평` : `전용 ${excl.toFixed(1)}㎡`;
+  const areaTxt = pyMode ? `전용 ${fmtDecimalComma(roomPy, 1)}평` : `전용 ${fmtDecimalComma(excl, 1)}㎡`;
   const curMode = ["sale", "jeonse", "monthly"].indexOf(appState.aptRentTab) >= 0 ? appState.aptRentTab : "sale";
   const saleP = aptRentUnitPrices(p, "sale");
   const jeonseP = aptRentUnitPrices(p, "jeonse");
@@ -1605,7 +1609,7 @@ function renderAptPyeongEstHtml(p, pt, rm, mode) {
   const py = areaM2 / PYEONG_SQM;
   const pyMode = isPyeongUnit();
   const curMode = ["sale", "jeonse", "monthly"].indexOf(mode) >= 0 ? mode : "sale";
-  const areaTxt = pyMode ? `전용 ${py.toFixed(1)}평` : `전용 ${areaM2.toFixed(1)}㎡`;
+  const areaTxt = pyMode ? `전용 ${fmtDecimalComma(py, 1)}평` : `전용 ${fmtDecimalComma(areaM2, 1)}㎡`;
   const unitPy = Number(pt.unit_man_py) || 0;
   const saleVal = (Number(pt.est_total) > 0) ? `약 ${fmtEokShort(pt.est_total)}` : (unitPy > 0 ? `약 ${fmtManShort(py * unitPy)}` : "표본 없음");
   const saleSub = unitPy > 0 ? `${areaTxt} × ${pyMode ? `전용평당 ${fmtManCommaNum(unitPy)}만원` : `${fmtManCommaNum(unitPy / PYEONG_SQM)}만원/㎡`} (참고 추정시세)` : "";
@@ -1638,7 +1642,7 @@ function renderAptRentCrossHtml(p) {
   const mode = ["sale", "jeonse", "monthly"].indexOf(appState.aptRentTab) >= 0 ? appState.aptRentTab : "sale";
   const modeLbl = { sale: "💰 매매(추정시세)", jeonse: "🔑 전세", monthly: "🔑 월세" };
   const areaTxt = (rm && rm.target_area_m2)
-    ? (isPyeongUnit() ? `전용 ${(rm.target_area_m2 / PYEONG_SQM).toFixed(1)}평` : `전용 ${Number(rm.target_area_m2).toFixed(1)}㎡`)
+    ? (isPyeongUnit() ? `전용 ${fmtDecimalComma(rm.target_area_m2 / PYEONG_SQM, 1)}평` : `전용 ${fmtDecimalComma(rm.target_area_m2, 1)}㎡`)
     : "";
   const tabsHtml = `<div class="chip-tabs ul-tabs" id="aptRentTabs" role="tablist" aria-label="공동주택 적정 시세 구분">
     ${["sale", "jeonse", "monthly"].map(k => `<button type="button" role="tab" aria-selected="${mode === k ? "true" : "false"}" class="ul-tab${mode === k ? " active" : ""}" data-aptrent="${k}">${modeLbl[k]}</button>`).join("")}
@@ -1731,7 +1735,7 @@ function renderAptRentCrossHtml(p) {
 function renderAptRentCrossTitleHtml(p) {
   const rm = p.rentMarket || null;
   const areaTxt = (rm && rm.target_area_m2)
-    ? (isPyeongUnit() ? `전용 ${(rm.target_area_m2 / PYEONG_SQM).toFixed(1)}평` : `전용 ${Number(rm.target_area_m2).toFixed(1)}㎡`)
+    ? (isPyeongUnit() ? `전용 ${fmtDecimalComma(rm.target_area_m2 / PYEONG_SQM, 1)}평` : `전용 ${fmtDecimalComma(rm.target_area_m2, 1)}㎡`)
     : "";
   const refBadge = (rm && rm.ref_label) ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(rm.ref_label)}</span>` : "";
   return `적정 매매 · 전세 · 월세 시세 ${refBadge || `<span class="val-badge" style="margin-left:4px;">참고</span>`}${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">${escapeHtml(areaTxt)} 기준</span>` : ""}`;
@@ -1853,7 +1857,7 @@ function fmtEokShort(won) {
   const n = Number(won) || 0;
   if (n <= 0) return "-";
   const man = n / 10000;
-  if (man >= 10000) return `${(man / 10000).toFixed(1)}억`;
+  if (man >= 10000) return `${fmtDecimalComma(man / 10000, 1)}억`;
   return `${Math.round(man).toLocaleString()}만`;
 }
 
@@ -2123,7 +2127,7 @@ function renderValuationHero(p) {
   const basisAreaTxt = isUnitHouse
     ? (supplyPyeong > 0 && isPyeongUnit() ? `공급 ${supplyPyeong}평형`
       : (supplyM2 > 0 ? `공급 ${Math.round(supplyM2)}㎡`
-        : (isPyeongUnit() ? `전용 ${(Number(use.target_area) / PYEONG_SQM).toFixed(1)}평` : `전용 ${Math.round(Number(use.target_area) * 10) / 10}㎡`)))
+        : (isPyeongUnit() ? `전용 ${fmtDecimalComma(Number(use.target_area) / PYEONG_SQM, 1)}평` : `전용 ${fmtDecimalComma(Number(use.target_area), 1)}㎡`)))
     : "";
   const plist = valuationPyeongList(p);
   const curKey = plist.length ? activePyeongKey(p) : null;
@@ -3479,6 +3483,12 @@ function renderSidebar() {
         sameComplex: !!(aptRow && c.same_complex),
         scope: scopeTxt,
         amountText: c.comp_total ? `약 ${fmtEokShort(c.comp_total)}` : (c.comp_total_man ? `${Number(c.comp_total_man).toLocaleString()}만원` : "-"),
+        /* [2026.12.31.6] .52 6번 — 비교사례 번호 핀 3줄 좌우 배치용 필드 */
+        dateText: fmtValYm(c.deal_ym),
+        areaText: c.comp_area ? `${aptRow ? "전용" : "대지"} ${fmtArea(c.comp_area)}` : "",
+        unitText: (Number(c.comp_total) > 0 && Number(c.comp_area) > 0)
+          ? `평당 ${Math.round((Number(c.comp_total) / 10000) / (Number(c.comp_area) / PYEONG_SQM)).toLocaleString()}만`
+          : "",
         subText: [fmtValYm(c.deal_ym), (Number(c.dist_m) > 0 ? `${Math.round(Number(c.dist_m))}m` : ""), (c.comp_area ? `${aptRow ? "전용" : "대지"} ${fmtArea(c.comp_area)}` : "")].filter(Boolean).join(" · "),
       };
     });
@@ -4606,7 +4616,7 @@ function ledgerArea(m2, emptyText) {
   const n = Number(m2) || 0;
   if (!(n > 0)) return emptyText === undefined ? "-" : emptyText;
   const sqm = `${Number(n.toFixed(2)).toLocaleString("ko-KR")}㎡`;
-  const py = `${(n / PYEONG_SQM).toFixed(1)}평`;
+  const py = `${fmtDecimalComma(n / PYEONG_SQM, 1)}평`;
   return `${sqm} (${py})`;
 }
 
@@ -5796,7 +5806,7 @@ function renderOrdinanceCard(data) {
       <div class="ord-sec">
         <div class="search-wrap" style="min-height:36px;gap:6px;">
           <input id="ordSearchInput" placeholder="조례·법령 검색 (예: 부산광역시 도시계획 조례)" autocomplete="off" value="${escapeHtml(appState.ordSearchQ || "")}">
-          <button type="button" id="ordSearchBtn" class="pill-toggle on" style="min-height:30px;">검색</button>
+          <button type="button" id="ordSearchBtn" class="pill-toggle on" style="min-height:30px;white-space:nowrap;flex-shrink:0;">검색</button>
         </div>
         <div id="ordSearchResults">${renderOrdSearchResultsHtml()}</div>
       </div>
@@ -8986,7 +8996,7 @@ function taxCauseOptions(sel) {
 function taxSaleDefault(p) {
   const v = (p && p.valuation) || {};
   const n = Number(v.est_total) || 0;
-  return n > 0 ? `${(n / 100000000).toFixed(1)}억` : "";
+  return n > 0 ? (window.BibiShared && window.BibiShared.fmtEokShort ? window.BibiShared.fmtEokShort(n) : `${fmtDecimalComma(n / 100000000, 1)}억`) : "";
 }
 function initTaxState(p) {
   taxState.key = (p && (p.pnu || p.jibun)) || "";
@@ -10569,12 +10579,27 @@ function renderKakaoSimilarPins(p, items) {
       try {
         if (_pinHoverOv) _pinHoverOv.setMap(null);
         const hEl = document.createElement("div");
-        hEl.style.cssText = "background:#0f172a;color:#f8fafc;border:1.5px solid #fcd34d;border-radius:10px;padding:7px 10px;font-size: 12.5px;line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.38);white-space:nowrap;pointer-events:none;";
-        const head = (sameGroup && n > 1)
-          ? `${escapeHtml(it.scope || "동일 단지")} ${n}건 · ${escapeHtml(it.title || "-")}`
-          : `#${firstIdx + 1} ${escapeHtml(it.title || "-")}`;
+        /* [2026.12.31.6] .52 6번 — 좁고 길던 비교사례 핀 툴팁을 3줄 좌우 배치로 정리
+           줄1: #번호 · 금액 / 줄2: 2026.09 거래(좌) · 대지 45.2평 (평당 502만)(우) / 줄3: 지번(작고 흐리게) */
+        hEl.style.cssText = "background:#0f172a;color:#f8fafc;border:1.5px solid #fcd34d;border-radius:10px;padding:8px 11px;font-size:12.5px;line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.38);pointer-events:none;white-space:normal;min-width:168px;max-width:270px;";
+        const parts3 = String(it.subText || "").split(" · ").map(x => x.trim()).filter(Boolean);
+        const dateT = it.dateText || parts3.find(x => /^\d{4}[.\-]\d{2}$/.test(x)) || "";
+        const areaT = it.areaText || parts3.find(x => /(평|㎡)$/.test(x)) || "";
+        const unitT = it.unitText || "";
+        const distT = parts3.find(x => /^\d+(\.\d+)?m$/.test(x)) || "";
+        const numLabel = (sameGroup && n > 1) ? `${escapeHtml(it.scope || "동일 단지")} ${n}건` : `#${firstIdx + 1}`;
         const extra = n > 1 ? ` · 외 ${n - 1}건` : "";
-        hEl.innerHTML = `<div style="font-weight:800;color:#fcd34d;">${head}</div><div>${escapeHtml(it.amountText || "-")}${it.subText ? ` · ${escapeHtml(it.subText)}` : ""}${extra}</div>`;
+        const line2L = [dateT ? `${dateT} 거래` : "", distT].filter(Boolean).join(" · ");
+        const line2R = areaT + (unitT ? ` <span style="color:#94a3b8;font-weight:600;">(${escapeHtml(unitT)})</span>` : "");
+        hEl.innerHTML =
+          `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">` +
+            `<span style="font-weight:900;color:#fcd34d;white-space:nowrap;">${numLabel} · ${escapeHtml(it.amountText || "-")}${extra}</span>` +
+          `</div>` +
+          `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:1px;font-size:12px;">` +
+            `<span style="color:#e2e8f0;white-space:nowrap;">${escapeHtml(line2L || "-")}</span>` +
+            `<span style="color:#e2e8f0;text-align:right;white-space:nowrap;">${line2R}</span>` +
+          `</div>` +
+          `<div style="margin-top:1px;font-size:11px;font-weight:600;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:250px;">${escapeHtml(it.title || "-")}</div>`;
         _pinHoverOv = new kakao.maps.CustomOverlay({ position: pos, content: hEl, yAnchor: 1.55, zIndex: 25 });
         _pinHoverOv.setMap(map);
       } catch (e) {}
@@ -12767,10 +12792,13 @@ function syncKakaoMapDark() {
   const ST = { box: null, target: null, hideTimer: 0, pinned: false, key: "", resizing: false };
   /* ══ [2026.12.31.5] .51 — 6번: ? 풍선도움말 PC 폭 조절(resize: horizontal) + 항목(key)별 폭 localStorage 기억 ══
      · 기본 max-width min(460px, 90vw) · PC 280px ~ min(680px, 92vw) · 조절한 그 항목(key)만 기억 · 폰(<=640px) 92vw 자동 */
-  const TIP_W_KEY = "bibi_tip_w_v1", TIP_W_MIN = 280, TIP_W_MAX = 680;
-  function tipWStore() { try { const o = JSON.parse(localStorage.getItem(TIP_W_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (e) { return {}; } }
-  function tipWSave(k, w) { if (!k) return; try { const o = tipWStore(); o[k] = Math.max(TIP_W_MIN, Math.min(TIP_W_MAX, Math.round(Number(w) || 0))); localStorage.setItem(TIP_W_KEY, JSON.stringify(o)); } catch (e) {} }
-  function tipIsNarrow() { return (window.innerWidth || document.documentElement.clientWidth || 0) <= 640; }
+  /* [2026.12.31.6] .52 12번 — ? 풍선도움말 resize: both(가로+세로) · 항목별 localStorage · 외부 클릭 닫힘 가드
+     → BibiShared.TooltipResizer 공통 모듈(deck_ui.js 와 단일 출처)에 위임 */
+  const TIP_RESIZER = new(window.BibiShared.TooltipResizer)({
+    isNarrow: () => (window.innerWidth || document.documentElement.clientWidth || 0) <= 640,
+    storeKey: "bibi_tip_size_v1", minW: 280, maxW: 680, minH: 90,
+    onEnd: () => { try { if (ST.target) place(ST.target); } catch (e) {} },
+  });
   function tipKeyOf(btn) {
     try {
       const wrap = btn.closest(".val-help");
@@ -12780,30 +12808,14 @@ function syncKakaoMapDark() {
       return (host && host.id ? host.id : "tip") + "|" + (title || String(btn.getAttribute("aria-label") || "").slice(0, 30));
     } catch (e) { return "tip"; }
   }
-  function applyTipWidth(el, key) {
-    if (!el) return;
-    if (tipIsNarrow()) { el.style.width = "92vw"; el.style.maxWidth = "92vw"; el.style.minWidth = "0"; return; }
-    const w = key ? Number(tipWStore()[key]) || 0 : 0;
-    el.style.minWidth = TIP_W_MIN + "px";
-    if (w >= TIP_W_MIN) { el.style.maxWidth = "min(" + TIP_W_MAX + "px, 92vw)"; el.style.width = Math.min(TIP_W_MAX, w) + "px"; }
-    else { el.style.maxWidth = "min(460px, 90vw)"; el.style.width = ""; }
-    if (false) el.style.width = Math.min(TIP_W_MAX, w) + "px"; else el.style.width = "";
-  }
-  function tipResizeStart(el, ev) {
-    if (!el || tipIsNarrow()) return;
-    const r = el.getBoundingClientRect();
-    const cx = (ev.clientX != null ? ev.clientX : (ev.touches && ev.touches[0] ? ev.touches[0].clientX : -1));
-    const cy = (ev.clientY != null ? ev.clientY : (ev.touches && ev.touches[0] ? ev.touches[0].clientY : -1));
-    if (cx < 0 || cy < 0) return;
-    if (cx >= r.right - 18 && cy >= r.bottom - 18) { el.style.maxWidth = "min(" + TIP_W_MAX + "px, 92vw)"; ST.resizing = true; }
-    else ST.resizing = false;
-  }
-  function tipResizeEnd(el) {
-    if (!el || tipIsNarrow()) return;
-    if (ST.resizing && ST.key) { const w = el.getBoundingClientRect().width; if (w >= TIP_W_MIN) { tipWSave(ST.key, w); applyTipWidth(el, ST.key); } }
-    ST.resizing = false;
-    if (ST.target) { try { place(ST.target); } catch (e) {} }
-  }
+  function applyTipWidth(el, key) { TIP_RESIZER.apply(el, key); }
+  function tipResizeStart(el, ev) { TIP_RESIZER.start(el, ev); ST.resizing = TIP_RESIZER.resizing; }
+  function tipResizeEnd(el) { TIP_RESIZER.end(el, ST.key); ST.resizing = false; }
+  /* 드래그가 툴팁 밖에서 끝나도(pointerup 이 el 밖) 크기 저장·가드가 동작하도록 전역 리스너 */
+  try {
+    window.addEventListener("pointerup", () => { if (TIP_RESIZER.resizing && ST.box) tipResizeEnd(ST.box); });
+    window.addEventListener("mouseup", () => { if (TIP_RESIZER.resizing && ST.box) tipResizeEnd(ST.box); });
+  } catch (eG) {}
   function ensureBox() {
     if (ST.box && document.body && document.body.contains(ST.box)) return ST.box;
     let el = document.getElementById("bibiHelpTipBox");
@@ -12923,6 +12935,8 @@ function syncKakaoMapDark() {
       if (ST.target === b && ST.pinned) hideNow(); else show(b, true);
       return;
     }
+    /* [2026.12.31.6] .52 12번 — 리사이즈 드래그 직후 마우스를 떼며 생기는 click 으로 닫히지 않게 가드 */
+    if (TIP_RESIZER.guard()) return;
     if (ST.target && ST.pinned) {
       const inBox = ST.box && t && ST.box.contains(t);
       if (!inBox) hideNow();
@@ -12947,21 +12961,26 @@ function syncKakaoMapDark() {
    · 드래그 종료 시 카카오 지도 relayout() 자동 호출 · 두 번 탭/두 번 클릭(또는 키보드 Enter) 시 기본 높이 복귀 */
 (function initMapHeightSplit() {
   const KEY = "bibi_map_m_h_v1", DEF_VH = 43, MIN_VH = 22, MAX_VH = 72;
+  /* [2026.12.31.6] .52 11번 — 폰(dvh/innerHeight) 기준 안전 여백 상한: 손잡이를 아래 끝까지 내려도 화면 밖으로 사라지지 않게 96px 남긴다 */
+  const SAFE_BOTTOM_PX = 96;
   function ws() { return document.querySelector(".workspace"); }
   function stage() { return document.querySelector(".map-stage"); }
   function sp() { return document.getElementById("mapHSplitter"); }
   function narrow() { return (window.innerWidth || document.documentElement.clientWidth || 0) <= 860; }
+  function viewH() { return ((window.visualViewport && window.visualViewport.height) || window.innerHeight || document.documentElement.clientHeight || 700); }
+  function maxVhNow() { const h = viewH(); return Math.max(MIN_VH, Math.min(MAX_VH, ((h - SAFE_BOTTOM_PX) / h) * 100)); }
   function curVh() {
     const r = stage() ? stage().getBoundingClientRect() : null;
-    const h = window.innerHeight || 700;
+    const h = viewH();
     return r && h > 0 ? (r.height / h) * 100 : DEF_VH;
   }
   function applyVh(vh, persist) {
-    vh = Math.max(MIN_VH, Math.min(MAX_VH, Math.round(Number(vh) * 10) / 10));
+    const cap = Math.round(maxVhNow() * 10) / 10;
+    vh = Math.max(MIN_VH, Math.min(MAX_VH, cap, Math.round(Number(vh) * 10) / 10));
     const w = ws(), st = stage();
     if (!w || !st) return;
     if (!narrow()) { w.style.removeProperty("--map-m-h"); return; }
-    w.style.setProperty("--map-m-h", vh + "vh");
+    w.style.setProperty("--map-m-h", vh + "dvh");
     if (persist !== false) { try { localStorage.setItem(KEY, String(vh)); } catch (e) {} }
   }
   function relayoutMap() {
@@ -12975,7 +12994,7 @@ function syncKakaoMapDark() {
     if (!drag) return;
     const dy = y - drag.y0;
     if (Math.abs(dy) > 2) drag.moved = true;
-    const next = drag.vh0 + (dy / (window.innerHeight || 700)) * 100;
+    const next = (drag.vh0 / 100 * viewH() + dy) / viewH() * 100;
     applyVh(next, false);
     if (ev && ev.cancelable) { try { ev.preventDefault(); } catch (e0) {} }
   }

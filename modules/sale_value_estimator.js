@@ -1,0 +1,193 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+ * modules/sale_value_estimator.js — [2026.12.31.6] .52 15번
+ *
+ * SaleValueEstimator — 사업성 분석 `예상 매각가 / 총분양가` 엔진을 매물분석 메인 추정가와 통일
+ *
+ *  · 임대형(상가 · 상가주택 · 다가구)
+ *      ① 매물분석 메인 추정가 엔진의 "신축(경과연수 0년)" 동일 기준
+ *         = 토지 추정가 + 신축 건물 가치(연면적 × 용도별 신축단가 — 상가 635만원/평 · 주택 687.6만원/평)
+ *      ② 수익환원법(NOI ÷ 주변 시장 환원율) 교차검증 병기
+ *      → 임의 ×0.75 할인·구축 실거래 단순 비례식 삭제
+ *
+ *  · 분양형(다세대 · 오피스텔)
+ *      주변 최근 10년 이내 동종 실거래 평당가(중앙값) × 공급면적 × 세대수
+ *      → 임의 할인 없음. 표본·평당가·적용 방식을 ? 툴팁에 1줄씩 표시
+ * ═══════════════════════════════════════════════════════════════════════════ */
+(function (root) {
+  "use strict";
+  var PY = 3.305785;
+  function comma(n) {
+    return String(Math.round(Math.abs(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+  function median(arr) {
+    if (!arr || !arr.length) return 0;
+    var s = arr.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  }
+  function yearOf(item) {
+    if (!item) return 0;
+    var s = String(item.ym || item.dealYm || item.dateText || item.dealDate || "");
+    var m = /(\d{4})/.exec(s);
+    if (m) return Number(m[1]);
+    var d = new Date();
+    return d.getFullYear(); /* 연도 표기가 없으면 최근 거래로 간주 */
+  }
+
+  function SaleValueEstimator(D) {
+    this.D = D || {};
+  }
+  SaleValueEstimator.prototype.isSaleType = function (useKey, name) {
+    var k = String(useKey || "");
+    var n = String(name || "");
+    return k === "dadase" || k === "officetel" || /다세대|오피스텔/.test(n);
+  };
+  /* 매물분석 비교사례(D.exact·D.similar)에서 최근 10년 이내 동종 실거래의 평당가 표본(만원/평) */
+  SaleValueEstimator.prototype.recentUnitSamples = function () {
+    var D = this.D;
+    var nowYear = new Date().getFullYear();
+    var minYear = nowYear - 10;
+    var out = [];
+    function take(list) {
+      (Array.isArray(list) ? list : []).forEach(function (t) {
+        if (!t) return;
+        var u = Number(t.unitManPy || 0);
+        if (!(u > 0)) return;
+        var y = yearOf(t);
+        if (y && y < minYear) return;
+        out.push(u);
+      });
+    }
+    take(D.exact); take(D.similar);
+    return out;
+  };
+  SaleValueEstimator.prototype._officialUnit = function (use) {
+    var D = this.D;
+    var comm = Number(D.costUnitOfficialPy) > 0 ? Number(D.costUnitOfficialPy) : 635;
+    if (use === "주택" || use === "오피스텔") return 687.6;
+    return comm;
+  };
+  /* 신축(경과연수 0년) 건물 가치(만원) — 적산법 원가법의 replacement_new 와 같은 기준 */
+  SaleValueEstimator.prototype.newBuildingValue = function (spec) {
+    spec = spec || {};
+    var D = this.D;
+    var total = 0;
+    var uses = Array.isArray(spec.floorUses) ? spec.floorUses : null;
+    var areas = Array.isArray(spec.floorAreasM2) ? spec.floorAreasM2 : null;
+    if (uses && areas && uses.length === areas.length && areas.length) {
+      for (var i = 0; i < uses.length; i++) {
+        var a = Number(areas[i]) || 0;
+        if (!(a > 0)) continue;
+        total += (a / PY) * this._officialUnit(uses[i]);
+      }
+      if (total > 0) return Math.round(total);
+    }
+    var gfaPyeong = Number(spec.gfaPyeong) || (Number(spec.gfaM2) || 0) / PY;
+    var hasRes = uses && uses.indexOf("주택") >= 0 && uses.indexOf("상가") < 0;
+    return Math.round(gfaPyeong * this._officialUnit(hasRes ? "주택" : "상가"));
+  };
+  SaleValueEstimator.prototype._landEstimate = function () {
+    var D = this.D;
+    var land = Number(D.landEstMan) || 0;
+    if (land > 0) return land;
+    var est = Number(D.estTotalMan) || 0;
+    var bld = Number(D.bldEstMan) || 0;
+    if (est > 0) return Math.max(0, est - bld);
+    return 0;
+  };
+
+  /* spec = {
+       useKey, name, floors, gfaM2, gfaPyeong, floorUses, floorAreasM2,
+       monthlyRentMan, depositMan, households
+     } */
+  SaleValueEstimator.prototype.estimate = function (spec) {
+    spec = spec || {};
+    var D = this.D;
+    var isSaleType = this.isSaleType(spec.useKey, spec.name);
+    var gfaPyeong = Number(spec.gfaPyeong) || (Number(spec.gfaM2) || 0) / PY;
+    var out = {
+      saleValueMan: 0, method: "none", methodLabel: "표본 부족", lines: [],
+      landEstMan: 0, bldNewMan: 0, incomeValueMan: 0, noiMan: 0, capRatePct: 0,
+      unitManPy: 0, sampleN: 0, isSaleType: isSaleType,
+      perHouseholdSaleMan: 0, supplyPyeong: 0, households: 0,
+    };
+
+    if (isSaleType) {
+      /* ── 분양형(다세대·오피스텔): 주변 최근 10년 이내 동종 실거래 × 공급면적 × 세대수 ── */
+      var samples = this.recentUnitSamples();
+      var unitPy = samples.length ? Math.round(median(samples) * 10) / 10 : 0;
+      var sampleN = samples.length;
+      var unitFrom = "최근 10년 이내 동종 실거래";
+      if (!(unitPy > 0)) {
+        unitPy = Number(D.rsrc && D.rsrc.saleUnitManPy) || 0;
+        var mN = /(\d+)\s*건/.exec(String((D.rsrc && D.rsrc.saleBasis) || ""));
+        sampleN = mN ? Number(mN[1]) : sampleN;
+        unitFrom = "메인 추정 엔진 주변 동종 실거래 중앙값";
+      }
+      var hh = spec.households || null;
+      var hhTotal = hh && Number(hh.total) > 0 ? Number(hh.total) : 0;
+      var supplyPyEach = hh && Number(hh.supplyM2) > 0 ? Number(hh.supplyM2) / PY : 0;
+      var supplyPyeong = 0, perHH = 0, sale = 0;
+      if (hhTotal > 0 && supplyPyEach > 0) {
+        supplyPyeong = supplyPyEach * hhTotal;
+        perHH = Math.round(unitPy * supplyPyEach);
+        sale = perHH * hhTotal;
+      } else if (unitPy > 0 && gfaPyeong > 0) {
+        supplyPyeong = gfaPyeong;
+        sale = Math.round(unitPy * gfaPyeong);
+      }
+      out.saleValueMan = Math.round(sale);
+      out.method = sale > 0 ? "sale_trades" : "none";
+      out.methodLabel = sale > 0 ? "주변 신축급 동종 실거래(분양)" : "표본 부족";
+      out.unitManPy = unitPy;
+      out.sampleN = sampleN;
+      out.supplyPyeong = Math.round(supplyPyeong * 10) / 10;
+      out.perHouseholdSaleMan = perHH;
+      out.households = hhTotal;
+      var linesS = [];
+      linesS.push("적용 방식: 분양형 — 주변 최근 10년 이내 동종 실거래 평당가 × 공급면적" + (hhTotal > 0 ? " × 세대수" : ""));
+      linesS.push("평당 분양가: " + (unitPy > 0 ? comma(unitPy) + "만원/평" : "-") + " · 표본 " + sampleN + "건 (" + unitFrom + ")");
+      if (hhTotal > 0) linesS.push("세대수: " + hhTotal + "세대 · 세대당 공급 " + (Math.round(supplyPyEach * 10) / 10) + "평 × " + comma(unitPy) + "만원 = 세대당 " + (perHH > 0 ? (Math.round(perHH / 100) / 100).toFixed(2) + "억" : "-") + " → 총 " + (sale > 0 ? comma(Math.round(sale * 100) / 100) + "만원" : "-"));
+      else linesS.push("공급면적 합계 " + comma(Math.round(supplyPyeong)) + "평 × " + comma(unitPy) + "만원/평 = " + comma(sale) + "만원");
+      linesS.push("임의 할인(×0.75) 없음 — 실거래 중앙값 그대로 적용");
+      out.lines = linesS;
+      return out;
+    }
+
+    /* ── 임대형(상가·상가주택·다가구): 메인 추정가 엔진 신축(경과연수 0년) 기준 ── */
+    var landEst = this._landEstimate();
+    var bldNew = this.newBuildingValue({
+      gfaM2: spec.gfaM2, gfaPyeong: gfaPyeong, floorUses: spec.floorUses, floorAreasM2: spec.floorAreasM2,
+    });
+    var primary = Math.round(landEst + bldNew);
+    var monthly = Number(spec.monthlyRentMan) || 0;
+    var annualRent = Math.round(monthly * 12);
+    var noi = Math.round(annualRent * 0.8); /* 운영비·공실 20% 가정 */
+    var ry = D.rentYield || {};
+    var capRate = Number(ry.yieldPct);
+    var capFrom = "주변 임대수익률(" + ((ry.basis || ry.market || "임대 표본")) + ")";
+    if (!(capRate > 0) || capRate > 15) { capRate = 4.5; capFrom = "참고 환원율 4.5%"; }
+    var incomeValue = noi > 0 ? Math.round(noi / (capRate / 100)) : 0;
+    var saleL = primary > 0 ? primary : incomeValue;
+    out.saleValueMan = saleL;
+    out.method = saleL > 0 ? (primary > 0 ? "new_build" : "income") : "none";
+    out.methodLabel = primary > 0 ? "신축(경과연수 0년) 기준" : (incomeValue > 0 ? "수익환원 기준" : "표본 부족");
+    out.landEstMan = landEst;
+    out.bldNewMan = bldNew;
+    out.noiMan = noi;
+    out.capRatePct = Math.round(capRate * 100) / 100;
+    out.incomeValueMan = incomeValue;
+    var linesL = [];
+    linesL.push("적용 방식: 매물분석 추정가 엔진 신축(경과연수 0년) 기준 — 토지 추정가 + 신축 건물 가치");
+    linesL.push("토지 추정가 " + comma(landEst) + "만원 + 신축 건물 가치 " + comma(bldNew) + "만원 = " + comma(primary) + "만원");
+    if (incomeValue > 0) linesL.push("수익환원 교차검증: NOI " + comma(noi) + "만원 ÷ 환원율 " + out.capRatePct + "% = " + comma(incomeValue) + "만원 (" + capFrom + ")");
+    else linesL.push("수익환원 교차검증: 임대 표본 없음 (월세 0원)");
+    linesL.push("임의 할인(×0.75) 없음 — 구축 실거래 단순 비례식 삭제");
+    out.lines = linesL;
+    return out;
+  };
+
+  root.SaleValueEstimator = SaleValueEstimator;
+  if (root.BibiShared) root.BibiShared.SaleValueEstimator = SaleValueEstimator;
+  if (typeof module !== "undefined" && module.exports) module.exports = SaleValueEstimator;
+})(typeof window !== "undefined" ? window : this);

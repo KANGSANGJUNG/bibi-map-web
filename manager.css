@@ -795,7 +795,8 @@
     .workspace { display: flex; flex-direction: column; grid-template-columns: none; min-height: 0; overflow: hidden; }
     .mobile-tabs { display: none !important; }
     .app[data-mtab="list"] .map-pane, .app[data-mtab="map"] .sidebar { display: flex; }
-    .workspace .map-pane { display: block; order: 1; height: var(--mgr-map-h, 43vh); min-height: 0; flex: 0 0 auto; }
+    /* [2026.12.31.6] .52 11번 — 모바일 지도 높이 상한: 손잡이가 화면 밖으로 사라지지 않게 80~96px 안전 여백(dvh/innerHeight) 강제 */
+    .workspace .map-pane { display: block; order: 1; height: var(--mgr-map-h, 43vh); min-height: 0; flex: 0 0 auto; max-height: calc(100vh - 96px); max-height: min(72vh, calc(100dvh - 96px)); }
     .workspace .mgr-h-split { display: flex; order: 2; align-items: center; justify-content: center; height: 22px; flex: 0 0 auto; cursor: row-resize; touch-action: none; background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); outline: none; user-select: none; -webkit-user-select: none; }
     .workspace .mgr-h-split::before { content: ""; width: 44px; height: 5px; border-radius: 999px; background: #94a3b8; }
     .workspace .mgr-h-split.dragging::before, .workspace .mgr-h-split:hover::before, .workspace .mgr-h-split:focus-visible::before { background: #2563eb; }
@@ -972,8 +973,9 @@ html[data-theme="light"] .imp-ok-note { color: #047857; }
 .val-help-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 16px; height: 16px; min-width: 16px; min-height: 16px; padding: 0; margin: 0 0 0 4px;
-  border: 1px solid #64748b; border-radius: 50%;
-  background: var(--card, #fff); color: #334155;
+  /* [2026.12.31.6] .52 3번 — 일반 ? 동그라미: 은은한 연회색 */
+  border: 1px solid #cbd5e1; border-radius: 50%;
+  background: #f1f5f9; color: #64748b;
   font-family: inherit; font-size: 10.5px; font-weight: 700; line-height: 1;
   cursor: help; vertical-align: middle; -webkit-tap-highlight-color: transparent;
 }
@@ -1032,7 +1034,8 @@ html[data-theme="dark"] .bibi-tip-body { color: #f8fafc; }
 html[data-theme="dark"] .bibi-tip-body .vh-title { color: #ffffff; }
 html[data-theme="dark"] .bibi-tip-body .vh-k { color: #fde68a; }
 @media (min-width: 641px) {
-  .bibi-tip-box { resize: horizontal; overflow: auto; min-width: 280px; max-width: min(680px, 92vw); }
+  /* [2026.12.31.6] .52 12번 — ? 툴팁 resize: both(대각선 가로+세로 동시 조절) */
+  .bibi-tip-box { resize: both; overflow: auto; min-width: 280px; min-height: 90px; max-width: min(680px, 92vw); max-height: min(80vh, 640px); }
 }
 @media (max-width: 640px) {
   .bibi-tip-box { width: 92vw; max-width: 92vw; min-width: 0; resize: none; }

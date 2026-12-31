@@ -3535,8 +3535,9 @@ input[type="date"] { color-scheme: light; font-variant-numeric: tabular-nums; }
 .val-help-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 16px; height: 16px; min-width: 16px; min-height: 16px; padding: 0; margin: 0 0 0 4px;
-  border: 1px solid #64748b; border-radius: 50%;
-  background: var(--surface, #fff); color: #334155;
+  /* [2026.12.31.6] .52 3번 — 일반 ? 동그라미: 은은한 연회색 */
+  border: 1px solid #cbd5e1; border-radius: 50%;
+  background: #f1f5f9; color: #64748b;
   font-family: inherit; font-size: 10.5px; font-weight: 700; line-height: 1;
   cursor: help; vertical-align: middle; -webkit-tap-highlight-color: transparent;
 }
@@ -3596,7 +3597,8 @@ html[data-theme="dark"] .val-help-btn:hover, html[data-theme="dark"] .val-help-b
 /* ══ [2026.12.31.5] .51 — 2번: 지도 ↔ 아래 패널 상하 분할 드래그 손잡이(<= 860px, 매물분석 /map) ══ */
 .map-h-split { display: none; }
 @media (max-width: 860px) {
-  .workspace .map-stage { order: 1; height: var(--map-m-h, 43vh); min-height: 0; max-height: 72vh; }
+  /* [2026.12.31.6] .52 11번 — 모바일 지도 높이 상한: 손잡이가 화면 밖으로 사라지지 않게 80~96px 안전 여백(dvh/innerHeight) 강제 */
+  .workspace .map-stage { order: 1; height: var(--map-m-h, 43vh); min-height: 0; max-height: calc(100vh - 96px); max-height: min(72vh, calc(100dvh - 96px)); }
   .workspace .map-stage .map-frame { min-height: 0; height: 100%; }
   .workspace .map-h-split { display: flex; order: 2; align-items: center; justify-content: center; height: 22px; cursor: row-resize; touch-action: none; background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); outline: none; user-select: none; -webkit-user-select: none; }
   .workspace .map-h-split::before { content: ""; width: 44px; height: 5px; border-radius: 999px; background: #94a3b8; }
@@ -3616,8 +3618,14 @@ html[data-theme="dark"] .bibi-tip-body { color: #f8fafc; }
 html[data-theme="dark"] .bibi-tip-body .vh-title { color: #ffffff; }
 html[data-theme="dark"] .bibi-tip-body .vh-k { color: #fde68a; }
 @media (min-width: 641px) {
-  .bibi-tip-box { resize: horizontal; overflow: auto; min-width: 280px; max-width: min(680px, 92vw); }
+  /* [2026.12.31.6] .52 12번 — ? 툴팁 resize: both(대각선 가로+세로 동시 조절) */
+  .bibi-tip-box { resize: both; overflow: auto; min-width: 280px; min-height: 90px; max-width: min(680px, 92vw); max-height: min(80vh, 640px); }
 }
 @media (max-width: 640px) {
   .bibi-tip-box { width: 92vw; max-width: 92vw; min-width: 0; resize: none; }
 }
+
+/* [2026.12.31.6] .52 8번 — 조례·법령 검색 버튼 `검/색` 세로 줄바꿈 방지 (모바일·좁은 폭) */
+#ordSearchBtn, .search-wrap > .pill-toggle { white-space: nowrap; flex-shrink: 0; word-break: keep-all; }
+.search-wrap { min-width: 0; }
+.search-wrap > input { min-width: 0; flex: 1 1 auto; }

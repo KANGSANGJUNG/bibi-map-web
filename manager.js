@@ -290,10 +290,13 @@ function helpTipHtml(innerHtml, aria) {
 (function initBibiHelpTip() {
   const ST = { box: null, target: null, hideTimer: 0, pinned: false, key: "", resizing: false };
   /* ══ [2026.12.31.5] .51 — 6번: ? 풍선도움말 PC 폭 조절(resize: horizontal) + 항목(key)별 폭 localStorage 기억 ══ */
-  const TIP_W_KEY = "bibi_tip_w_v1", TIP_W_MIN = 280, TIP_W_MAX = 680;
-  function tipWStore() { try { const o = JSON.parse(localStorage.getItem(TIP_W_KEY) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (e) { return {}; } }
-  function tipWSave(k, w) { if (!k) return; try { const o = tipWStore(); o[k] = Math.max(TIP_W_MIN, Math.min(TIP_W_MAX, Math.round(Number(w) || 0))); localStorage.setItem(TIP_W_KEY, JSON.stringify(o)); } catch (e) {} }
-  function tipIsNarrow() { return (window.innerWidth || document.documentElement.clientWidth || 0) <= 640; }
+  /* [2026.12.31.6] .52 12번 — ? 풍선도움말 resize: both(가로+세로) · 항목별 localStorage · 외부 클릭 닫힘 가드
+     → BibiShared.TooltipResizer 공통 모듈(deck_ui.js 와 단일 출처)에 위임 */
+  const TIP_RESIZER = new(window.BibiShared.TooltipResizer)({
+    isNarrow: () => (window.innerWidth || document.documentElement.clientWidth || 0) <= 640,
+    storeKey: "bibi_tip_size_v1", minW: 280, maxW: 680, minH: 90,
+    onEnd: () => { try { if (ST.target) place(ST.target); } catch (e) {} },
+  });
   function tipKeyOf(btn) {
     try {
       const wrap = btn.closest(".val-help");
@@ -303,30 +306,14 @@ function helpTipHtml(innerHtml, aria) {
       return "mgr:" + (host && host.id ? host.id : "tip") + "|" + (title || String(btn.getAttribute("aria-label") || "").slice(0, 30));
     } catch (e) { return "mgr:tip"; }
   }
-  function applyTipWidth(el, key) {
-    if (!el) return;
-    if (tipIsNarrow()) { el.style.width = "92vw"; el.style.maxWidth = "92vw"; el.style.minWidth = "0"; return; }
-    const w = key ? Number(tipWStore()[key]) || 0 : 0;
-    el.style.minWidth = TIP_W_MIN + "px";
-    if (w >= TIP_W_MIN) { el.style.maxWidth = "min(" + TIP_W_MAX + "px, 92vw)"; el.style.width = Math.min(TIP_W_MAX, w) + "px"; }
-    else { el.style.maxWidth = "min(460px, 90vw)"; el.style.width = ""; }
-    if (false) el.style.width = Math.min(TIP_W_MAX, w) + "px"; else el.style.width = "";
-  }
-  function tipResizeStart(el, ev) {
-    if (!el || tipIsNarrow()) return;
-    const r = el.getBoundingClientRect();
-    const cx = (ev.clientX != null ? ev.clientX : (ev.touches && ev.touches[0] ? ev.touches[0].clientX : -1));
-    const cy = (ev.clientY != null ? ev.clientY : (ev.touches && ev.touches[0] ? ev.touches[0].clientY : -1));
-    if (cx < 0 || cy < 0) return;
-    if (cx >= r.right - 18 && cy >= r.bottom - 18) { el.style.maxWidth = "min(" + TIP_W_MAX + "px, 92vw)"; ST.resizing = true; }
-    else ST.resizing = false;
-  }
-  function tipResizeEnd(el) {
-    if (!el || tipIsNarrow()) return;
-    if (ST.resizing && ST.key) { const w = el.getBoundingClientRect().width; if (w >= TIP_W_MIN) { tipWSave(ST.key, w); applyTipWidth(el, ST.key); } }
-    ST.resizing = false;
-    if (ST.target) { try { place(ST.target); } catch (e) {} }
-  }
+  function applyTipWidth(el, key) { TIP_RESIZER.apply(el, key); }
+  function tipResizeStart(el, ev) { TIP_RESIZER.start(el, ev); ST.resizing = TIP_RESIZER.resizing; }
+  function tipResizeEnd(el) { TIP_RESIZER.end(el, ST.key); ST.resizing = false; }
+  /* 드래그가 툴팁 밖에서 끝나도(pointerup 이 el 밖) 크기 저장·가드가 동작하도록 전역 리스너 */
+  try {
+    window.addEventListener("pointerup", () => { if (TIP_RESIZER.resizing && ST.box) tipResizeEnd(ST.box); });
+    window.addEventListener("mouseup", () => { if (TIP_RESIZER.resizing && ST.box) tipResizeEnd(ST.box); });
+  } catch (eG) {}
   function ensureBox() {
     if (ST.box && document.body && document.body.contains(ST.box)) return ST.box;
     let el = document.getElementById("bibiHelpTipBox");
@@ -441,6 +428,8 @@ function helpTipHtml(innerHtml, aria) {
       if (ST.target === b && ST.pinned) hideNow(); else show(b, true);
       return;
     }
+    /* [2026.12.31.6] .52 12번 — 리사이즈 드래그 직후 마우스를 떼며 생기는 click 으로 닫히지 않게 가드 */
+    if (TIP_RESIZER.guard()) return;
     if (ST.target && ST.pinned) {
       const inBox = ST.box && t && ST.box.contains(t);
       if (!inBox) hideNow();
@@ -649,8 +638,9 @@ function priceText(it) {
 }
 
 function sqmToPy(sqm) {
+  /* [2026.12.31.6] .52 9번 — 큰 면적 천 단위 쉼표 (예: 70,213㎡ → 21,240.9평) */
   const n = Number(sqm || 0);
-  return n > 0 ? (n / 3.305785).toFixed(1) : "";
+  return n > 0 ? (n / 3.305785).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "";
 }
 
 function bibiUrl(addr, lat, lng) {
@@ -972,6 +962,8 @@ window.__openAd = id => openAdModal(id);
 const DEFAULT_CENTER = { lat: 35.1799421, lng: 129.0752054, addr: "부산광역시청" };
 let _searchPolygons = [];
 let _lastParcelData = null;
+/* [2026.12.31.6] .52 9번 — 자동 생성 제목 추적(거래유형 변경 시 자동 제목 재생성, 사용자가 고친 제목은 보존) */
+let _lastAutoTitle = "";
 /* [2026.12.30.10] .45 — 1번: 공적 자료 마지막 조회일시(YYYY-MM-DD HH:mm) — extra_json.official_fetched_at 에 저장 */
 let _officialFetchedAt = "";
 function nowOfficialFetchedAt() {
@@ -2372,9 +2364,11 @@ function updateAreaHints() {
     if (!el || !he) return;
     const v = Number(el.value || 0);
     if (!(v > 0)) { he.textContent = ""; return; }
+    /* [2026.12.31.6] .52 9번 — 면적 힌트 천 단위 쉼표 누락 수정 */
+    const fmtAreaNum = (x) => Number(Number(x).toFixed(1)).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
     he.textContent = isPy
-      ? `${v}평 · 약 ${(v * 3.305785).toFixed(1)}㎡`
-      : `${v}㎡ · 약 ${sqmToPy(v)}평`;
+      ? `${fmtAreaNum(v)}평 · 약 ${fmtAreaNum(v * 3.305785)}㎡`
+      : `${Number(v).toLocaleString("ko-KR")}㎡ · 약 ${fmtAreaNum(v / 3.305785)}평`;
   });
   /* [2026.12.30.8] .43 — 8번: 전용면적 입력칸 예시도 현재 단위에 맞춰 바꾼다(평 예: 25.6 / ㎡ 예: 84.5) */
   const exEl = document.getElementById("fAreaEx");
@@ -2470,6 +2464,22 @@ function syncFormFieldsByType() {
       ? `선택한 주소·동·층·호실을 ${tail}`
       : ((tp.isCommercial && hasUnit) ? `선택한 주소·층·호실을 ${tail}` : `선택한 주소를 ${tail}`);
   }
+
+  /* [2026.12.31.6] .52 9번 — 거래유형(매매/전세/월세)을 바꾸면 자동 제목 끝의 거래유형이 따라 바뀌지 않던 버그 수정
+     · 자동 생성 제목(_lastAutoTitle)과 같거나 비어 있을 때만 다시 생성 → 사용자가 고친 제목은 보존 */
+  try {
+    const tEl = document.getElementById("fTitle");
+    if (tEl) {
+      const curT = String(tEl.value || "").trim();
+      const addrEl = document.getElementById("fAddress");
+      const hasAddr = !!(addrEl && String(addrEl.value || "").trim());
+      if ((_lastAutoTitle && (curT === "" || curT === String(_lastAutoTitle).trim())) || (!curT && hasAddr && _lastParcelData)) {
+        const newT = generateDraftText("title");
+        tEl.value = newT;
+        _lastAutoTitle = newT;
+      }
+    }
+  } catch (eT) {}
 }
 function syncDealUnitVisibility() {
   /* 기존 호출부 호환 — 유형별 전환을 포함한 통합 동기화로 연결 */
@@ -2571,7 +2581,7 @@ function generateDraftText(kind) {
   if (kind === "features") {
     const lines = [];
     /* [2026.12.30.8] .43 — 1번: ㎡ 값은 소수 첫째 자리까지만, 항목마다 줄바꿈 */
-    const fmtM2 = v => String(Number(Number(v).toFixed(1)));
+    const fmtM2 = v => Number(Number(v).toFixed(1)).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
     if (p.zone) lines.push(`용도지역: ${p.zone}`);
     if (p.jimok) lines.push(`지목: ${p.jimok}`);
     if (areaLand > 0) lines.push(`대지면적 ${fmtM2(areaLand)}㎡(약 ${sqmToPy(areaLand)}평)`);
@@ -2668,6 +2678,7 @@ function openAddModal(prefillAddr = "", opts = {}) {
   });
   document.getElementById("existingOnParcelWrap").style.display = "none";
   _lastParcelData = null;
+  _lastAutoTitle = "";
   renderOfficialFetchedAt("");
   _lastLookupFloorRows = [];
   /* [2026.12.28.6] 새 등록을 열면 이전 필지의 전유부 호실·바닥 선택 상태를 비운다 */
@@ -3222,6 +3233,21 @@ async function geocodeFormAddress(preserveExisting = false) {
         const floorList = (lu.floors || (b && b.floors) || []);
         populateFloorSelect(floorList, qp.address || addr);
         populateUnitHoSelect(lu.exclusive_parts || null, lu.prop_kind || "");
+        /* [2026.12.31.6] .52 9번 — lazy 조회 응답에 exclusive_parts 가 없으면 /api/parcel_tab?tab=building 을 자동 호출해
+           아파트 동·호실 목록(전유부) 복구 — 매물분석·매물관리 양쪽 진입점, 매매·전세·월세 전 거래유형 공통 */
+        if (!(lu.exclusive_parts && Array.isArray(lu.exclusive_parts.rooms) && lu.exclusive_parts.rooms.length)) {
+          try {
+            const _pnuB = String(p.pnu || qp.pnu || "");
+            const _qB = String(qp.address || addr || "");
+            if (_pnuB || _qB) {
+              const _bu = await fetch(`api/parcel_tab?tab=building&pnu=${encodeURIComponent(_pnuB)}&q=${encodeURIComponent(_qB)}`).then(r => r.json());
+              if (_bu && _bu.ok && _bu.exclusive_parts && Array.isArray(_bu.exclusive_parts.rooms) && _bu.exclusive_parts.rooms.length) {
+                populateUnitHoSelect(_bu.exclusive_parts, _bu.prop_kind || lu.prop_kind || p.propKind || "");
+                if ((!floorList || !floorList.length) && Array.isArray(_bu.floors) && _bu.floors.length) populateFloorSelect(_bu.floors, qp.address || addr);
+              }
+            }
+          } catch (eEp) {}
+        }
         const curFloor = document.getElementById("fFloor").value.trim();
         if (curFloor && _lastLookupFloorRows.length) {
           const idx = _lastLookupFloorRows.findIndex(f => String(f.flrNoNm || f.floor || f.flr || "").trim() === curFloor);
@@ -3233,7 +3259,9 @@ async function geocodeFormAddress(preserveExisting = false) {
     _lastParcelData = p;
     if (!preserveExisting) {
       if (!document.getElementById("fTitle").value.trim()) {
-        document.getElementById("fTitle").value = generateDraftText("title");
+        const _autoT = generateDraftText("title");
+        document.getElementById("fTitle").value = _autoT;
+        _lastAutoTitle = _autoT;
       }
       if (!document.getElementById("fFeatures").value.trim()) {
         document.getElementById("fFeatures").value = generateDraftText("features");
@@ -3532,6 +3560,26 @@ function saveOfficeMeta(meta) {
 }
 const UPDATE_HISTORY = [
   /* [2026.12.31.5] .51 — 11건: 상하분할·드래그높이·부번자동완성·층별용도추천·기계식 타워 매립·툴팁 통일·합계 ? 이동·분양 KPI·다가구/다세대 법정상한·호실 자동설계·30일 장기캐시 */
+  /* [2026.12.31.6] .52 — 15건 통합 수정 + 공통 모듈 5개 분리(객체지향 · 단일 출처) */
+  { ver: "2026.12.31.6", date: "2026-12-31", title: ".52 — 일조권 현행(제61조) · 3D 보기 버튼 이동 · 합계 4칸 · 컷어웨이 P 라벨 · 나대지 오판 방지 · 부번 VWorld search · 툴팁 resize both · 필로티 이면도로 직접진입 · 리모델링 5종 · 대안 비교표/적자/매각가 엔진 통일 · 모듈화", items: [
+    "일조권 사선제한을 「건축법」 제61조 제1항(법률 제21880호 · 2026.11.12 시행) 현행 기준(10m 이하 1.5m / 10~17m 5m / 17m 초과 H÷2)으로 3D 사선·엔벨로프·라벨 문구까지 모두 갱신했습니다",
+    "[입체(3D) / 평면 / 전체 보기] 버튼을 상단 헤더에서 아래 3D 층별 컷어웨이 뷰어 안으로 옮겼습니다",
+    "사업성 분석 합계 바를 4칸 요약(층수·높이 / 연면적(지하 별도) / 전용(지하 별도) / 보증금·월세)으로 개편하고 가로 스크롤을 없앴습니다 — 전용 합계에 지하면적이 섞이던 버그 분리, 파란 바 ? 동그라미는 반투명 흰색·일반 ?는 은은한 연회색",
+    "아래 3D 층별 컷어웨이에 주차 구획과 P 라벨을 표시합니다(필로티·주차층·기계식·옥외, 전체 보기 포함, 2D 폴백 포함)",
+    "건축물대장 총괄표제부·표제부의 0건 행을 건너뛰고 VWorld 건물통합정보(LT_C_BLDGINFO/LT_C_SPBD) 폴백을 추가해 대형 공공·복합 건물이 토지(나대지)로 오판되지 않게 했습니다 · 큰 금액·면적 천 단위 쉼표(9,997.3억) 점검",
+    "시세 탭 비교사례 번호 핀 툴팁을 3줄 좌우 배치(번호·금액 / 거래시기·면적·평당가 / 지번)로 정리했습니다",
+    "행위제한(land_act) 결과를 30일 Supabase 장기 캐시(parcel_long_cache)에 편입해 재조회 시 외부 호출을 없앴습니다",
+    "조례·법령 검색 버튼에 white-space:nowrap·flex-shrink:0 을 적용해 좁은 화면에서 '검/색' 세로 줄바꿈을 막았습니다",
+    "매물 등록 전유부 동·호실 자동 조회를 복구했습니다 — lazy 응답에 exclusive_parts 가 없으면 /api/parcel_tab?tab=building 을 자동 호출(매물분석·매물관리 양쪽 진입점, 매매·전세·월세 공통), 거래유형을 바꾸면 자동 제목도 다시 생성, 면적 힌트 천 단위 쉼표 수정",
+    "주소 자동완성 부번 보조를 VWorld search API(category=parcel · size=20)로 바꿔 '용이동 662' → 662-1~662-12 부번 전체를 숫자순으로 보여 줍니다",
+    "지도 높이 손잡이의 '지도 높이 조절' 문구를 제거하고 드래그 바만 남겼습니다 · 폰에서는 dvh/innerHeight 기준 96px 안전 여백 상한으로 손잡이가 화면 밖으로 사라지지 않게 했습니다",
+    "? 풍선도움말을 resize:both(가로+세로 동시 조절 · 항목별 localStorage)로 바꾸고 리사이즈 직후 외부 클릭으로 닫히던 버그를 막았습니다 · 주차 도움말을 5줄(기준/계산/배치/가능/비용) + 작고 흐린 규정 메모 1줄로 개편",
+    "1층 필로티 주차 수용량을 현실화했습니다 — 건물 뒤쪽 이면도로를 진입 차로로 공유하는 직각/종렬 직접 진입형(코어 제외 전폭×깊이)을 PilotisCapacityCalculator 모듈로 판정하고, 경사 단차는 DEM 자료가 없어 현장 확인 안내로 유지",
+    "리모델링·용도변경 버그 5종 수정 — 기존 지상층수(grndFlrCnt/floorsAbove/층별 데이터 우선, 9층 오판), 건축면적(archArea)으로 건폐율 100% 가짜 경고 제거, 지하1층을 단면도·연면적·3D·용도 선택에 표시(493㎡÷4층), costPerPyeong 누락(undefined) 수정, 3D 헤더 제목줄/버튼줄 2줄 분리와 합계 4칸 요약",
+    "대안 비교표를 분양형(다세대·오피스텔)까지 대응(매각/분양가 · 예상 수익(매각/분양 기준) · 운영/분양 지표), 적자 안은 추천안 대신 '적자 · 손실 최소 안 / 사업성 미달' 배지와 전 안 적자 안내 배너를 표시, 추천 이유를 실제 계산 문장으로 생성, 예상 매각가를 매물분석 신축(경과연수 0년)+수익환원/최근 10년 동종 실거래 엔진으로 통일(×0.75 할인 삭제), 다세대에 지하 상가가 자동 포함돼 상가보다 총사업비가 커지던 역전 원인 수정",
+    "공통 모듈 5개를 modules/ 로 분리했습니다 — bibi_shared(포맷터·일조권·건축물대장 파싱·합계 4칸·툴팁 리사이저), pilotis_capacity, sale_value_estimator, remodel_model, alternative_comparer",
+    "자산 버전을 2026.12.31.6으로 일괄 갱신했습니다",
+  ] },
   { ver: "2026.12.31.5", date: "2026-12-31", title: ".51 — 매물관리 상하분할 · 지도 높이 드래그 · 주소 부번 보조 · 상가 층별 용도 추천 · 기계식 타워 매립 · ? 도움말 통일 · 분양 KPI · 다가구·다세대 상한/호실 · 30일 장기 캐시", items: [
     "매물관리 모바일/좁은 PC(<=860px)를 목록↔지도 탭 전환 대신 위 지도 + 아래 매물 목록 상하 분할로 바꾸고, [전체] 버튼 핀 맞춤 여백을 40px로 조정했습니다",
     "매물관리·매물분석 상하 분할에 드래그 손잡이를 추가했습니다(지도 22~72vh, 드래그 종료 시 카카오 지도 relayout, 두 번 탭하면 기본 높이 복귀, 높이 localStorage 기억)",
@@ -8157,16 +8205,21 @@ checkAuthAndLoad();
    · 드래그 종료 시 카카오 지도 relayout() 자동 호출 · 두 번 탭/두 번 클릭 시 기본 높이 복귀 */
 (function initMgrHeightSplit() {
   const KEY = "bibi_mgr_map_ratio_v1", DEF_VH = 43, MIN_VH = 22, MAX_VH = 72;
+  /* [2026.12.31.6] .52 11번 — 폰(dvh/innerHeight) 기준 안전 여백 상한: 손잡이가 화면 밖으로 사라지지 않게 96px 남긴다 */
+  const SAFE_BOTTOM_PX = 96;
   function ws() { return document.querySelector(".workspace"); }
   function pane() { return document.querySelector(".map-pane"); }
   function sp() { return document.getElementById("mgrHSplitter"); }
   function narrow() { return (window.innerWidth || document.documentElement.clientWidth || 0) <= 860; }
-  function curVh() { const r = pane() ? pane().getBoundingClientRect() : null; const h = window.innerHeight || 700; return r && h > 0 ? (r.height / h) * 100 : DEF_VH; }
+  function viewH() { return ((window.visualViewport && window.visualViewport.height) || window.innerHeight || document.documentElement.clientHeight || 700); }
+  function maxVhNow() { const h = viewH(); return Math.max(MIN_VH, Math.min(MAX_VH, ((h - SAFE_BOTTOM_PX) / h) * 100)); }
+  function curVh() { const r = pane() ? pane().getBoundingClientRect() : null; const h = viewH(); return r && h > 0 ? (r.height / h) * 100 : DEF_VH; }
   function applyVh(vh, persist) {
-    vh = Math.max(MIN_VH, Math.min(MAX_VH, Math.round(Number(vh) * 10) / 10));
+    const cap = Math.round(maxVhNow() * 10) / 10;
+    vh = Math.max(MIN_VH, Math.min(MAX_VH, cap, Math.round(Number(vh) * 10) / 10));
     const w = ws(); if (!w) return;
     if (!narrow()) { w.style.removeProperty("--mgr-map-h"); return; }
-    w.style.setProperty("--mgr-map-h", vh + "vh");
+    w.style.setProperty("--mgr-map-h", vh + "dvh");
     if (persist !== false) { try { localStorage.setItem(KEY, String(vh)); } catch (e) {} }
   }
   function relayoutMap() {
@@ -8178,7 +8231,7 @@ checkAuthAndLoad();
     if (!drag) return;
     const dy = y - drag.y0;
     if (Math.abs(dy) > 2) drag.moved = true;
-    applyVh(drag.vh0 + (dy / (window.innerHeight || 700)) * 100, false);
+    applyVh((drag.vh0 / 100 * viewH() + dy) / viewH() * 100, false);
     if (ev && ev.cancelable) { try { ev.preventDefault(); } catch (e0) {} }
   }
   function endAt() {

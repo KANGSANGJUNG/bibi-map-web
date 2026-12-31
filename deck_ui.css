@@ -886,8 +886,9 @@ html[data-theme="dark"] .deck-tax-foot .deck-btn:not(.primary) { color: #e2e8f0 
 .deck-tip-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; flex: 0 0 auto; padding: 0; margin: 0 0 0 4px;
-  border: 1.5px solid #64748b; border-radius: 50%;
-  background: var(--surface, #fff); color: #334155;
+  /* [2026.12.31.6] .52 3번 — 일반 ? 동그라미: 은은한 연회색 */
+  border: 1.5px solid #cbd5e1; border-radius: 50%;
+  background: #f1f5f9; color: #64748b;
   font-family: inherit; font-size: 13px; font-weight: 900; line-height: 1;
   cursor: help; vertical-align: middle; -webkit-tap-highlight-color: transparent;
 }
@@ -1155,7 +1156,8 @@ html[data-theme="dark"] .deck-case-chk { background: #0f172a; border-color: rgba
 html[data-theme="dark"] .deck-case-chk[aria-checked="true"] { background: #3b82f6; border-color: #3b82f6; color: #fff; }
 
 /* ── 3번: ? 도움말 버튼 작고 얌전하게(16×16 · 1px · 10.5px/700), 클릭·호버 영역은 ::after 로 확대 ── */
-.deck-tip-btn { position: relative; width: 16px; height: 16px; min-width: 16px; min-height: 16px; margin: 0 0 0 4px; border-width: 1px; border-color: #94a3b8; font-size: 10.5px; font-weight: 700; line-height: 1; color: #64748b; vertical-align: middle; }
+.deck-tip-btn { position: relative; width: 16px; height: 16px; min-width: 16px; min-height: 16px; margin: 0 0 0 4px; border-width: 1px; border-color: #cbd5e1; font-size: 10.5px; font-weight: 700; line-height: 1; color: #64748b; vertical-align: middle; }
+.deck-tip-btn { background: #f1f5f9; }
 .deck-tip-btn::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
 .deck-tip-btn:hover, .deck-tip-btn:focus-visible, .deck-tip-btn[aria-expanded="true"] { border-color: #2563eb; color: #1d4ed8; }
 
@@ -1409,7 +1411,8 @@ html[data-theme="dark"] .deck-tip-title { color: #ffffff; }
 html[data-theme="dark"] .deck-tip-body { color: #f8fafc; }
 html[data-theme="dark"] .deck-tip-body b { color: #fde68a; }
 @media (min-width: 641px) {
-  .deck-tip-box { resize: horizontal; overflow: auto; min-width: 280px; max-width: min(680px, 92vw); }
+  /* [2026.12.31.6] .52 12번 — ? 툴팁 resize: both(대각선 가로+세로 동시 조절) */
+  .deck-tip-box { resize: both; overflow: auto; min-width: 280px; min-height: 90px; max-width: min(680px, 92vw); max-height: min(80vh, 640px); }
 }
 @media (max-width: 640px) {
   .deck-tip-box { width: 92vw; max-width: 92vw; min-width: 0; resize: none; }
@@ -1426,3 +1429,50 @@ html[data-theme="dark"] .deck-house-sum { color: #94a3b8; }
 /* ══ [2026.12.31.5] .51 — 5번: 1층 기계식 입출고구 제외 배지 ══ */
 .deck-floor-section .deck-fs-badge-mech { background: rgba(37, 99, 235, .14); color: #1d4ed8; }
 html[data-theme="dark"] .deck-floor-section .deck-fs-badge-mech { background: rgba(96, 165, 250, .22); color: #93c5fd; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * [2026.12.31.6] .52 — 2 · 3 · 4 · 12 · 14 · 15번 스타일
+ * ══════════════════════════════════════════════════════════════════════════ */
+/* ── 2번: 3D 뷰어 도구 버튼을 아래 3D 뷰어 영역(스테이지 우상단)으로 이동 ── */
+.deck-floor-stage { position: relative; }
+.deck-floor-tools { position: absolute; right: 8px; top: 8px; z-index: 6; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 16px); pointer-events: auto; }
+.deck-floor-tools .deck-3d-tool { box-shadow: 0 1px 4px rgba(15, 23, 42, .12); }
+html[data-theme="dark"] .deck-floor-tools .deck-3d-tool { background: #1e293b; border-color: rgba(148, 163, 184, .4); color: #e2e8f0; }
+html[data-theme="dark"] .deck-floor-tools .deck-3d-tool.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+@media (max-width: 560px) {
+  .deck-floor-tools { right: 6px; top: 6px; gap: 3px; }
+  .deck-floor-tools .deck-3d-tool { min-height: 26px; padding: 0 6px; font-size: 11.5px; }
+}
+/* ── 14번: 3D 리모델링 헤더 제목 줄 / 버튼 줄 2줄 분리 ── */
+.deck-3d-head { flex-direction: column; align-items: stretch; gap: 6px; }
+.deck-3d-head .deck-acc-head-3d { flex: 1 1 auto; width: 100%; }
+.deck-3d-head .deck-3d-tools { width: 100%; }
+/* ── 3번: 합계 4칸 요약 (신축 · 리모델링 공용 SummaryBar) ── */
+.deck-fs-total { flex-direction: column; align-items: stretch; gap: 6px; flex-wrap: nowrap; }
+.deck-fs-total-head { align-self: flex-start; }
+.deck-fs-sum-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; min-width: 0; }
+.deck-fs-sum-cell { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 4px 7px; border-radius: 7px; background: rgba(255, 255, 255, .72); border: 1px solid rgba(37, 99, 235, .18); line-height: 1.35; }
+.deck-fs-total.all-on .deck-fs-sum-cell { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .28); }
+.deck-fs-sum-lbl { font-size: 10.5px; font-weight: 800; letter-spacing: -.1px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deck-fs-sum-val { font-size: 12px; font-weight: 900; color: var(--ink, #0f172a); word-break: keep-all; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.deck-fs-sum-sub { font-size: 10.5px; font-weight: 600; color: var(--ink-muted, #64748b); word-break: keep-all; overflow-wrap: anywhere; }
+.deck-fs-total.all-on .deck-fs-sum-lbl { color: rgba(255, 255, 255, .86); }
+.deck-fs-total.all-on .deck-fs-sum-val { color: #fff; }
+.deck-fs-total.all-on .deck-fs-sum-sub { color: rgba(255, 255, 255, .82); }
+/* [2026.12.31.6] .52 3번 — 파란 합계 바 안 ? 동그라미: 반투명 흰색(rgba(255,255,255,0.22)) · 흰 글씨 */
+.deck-fs-total.all-on .deck-tip-btn { background: rgba(255, 255, 255, 0.22); border-color: rgba(255, 255, 255, .45); color: #fff; }
+.deck-fs-total.all-on .deck-tip-btn:hover, .deck-fs-total.all-on .deck-tip-btn[aria-expanded="true"] { background: rgba(255, 255, 255, 0.34); border-color: #fff; color: #fff; }
+html[data-theme="dark"] .deck-fs-sum-cell { background: rgba(30, 41, 59, .65); border-color: rgba(148, 163, 184, .3); }
+html[data-theme="dark"] .deck-fs-sum-val { color: #f1f5f9; }
+html[data-theme="dark"] .deck-fs-sum-lbl, html[data-theme="dark"] .deck-fs-sum-sub { color: #94a3b8; }
+@media (max-width: 640px) {
+  .deck-fs-sum-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* ── 12번: 주차 도움말 맨 아래 작고 흐린 1줄 규정 메모 ── */
+.deck-tip-fine { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 500; color: #94a3b8; line-height: 1.45; }
+html[data-theme="light"] .deck-tip-fine { color: #94a3b8; }
+/* ── 15번: 대안 비교표 적자 행 강조 ── */
+#deckCasesTable tr.deficit td { background: rgba(220, 38, 38, .045); }
+.deck-badge.red { background: rgba(220, 38, 38, .12); color: #b91c1c; border: 1px solid rgba(220, 38, 38, .28); }
+html[data-theme="dark"] .deck-badge.red { background: rgba(248, 113, 113, .2); color: #fca5a5; border-color: rgba(248, 113, 113, .4); }
+#deckCasesDeficitBanner { margin-bottom: 6px; }
