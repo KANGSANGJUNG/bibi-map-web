@@ -877,6 +877,7 @@ async function applyInitialManagerMapView(list) {
 }
 
 async function focusListing(id) {
+  const seqFocus = _mapSearchSeq;
   STATE.activeId = id;
   closeParcelOverlay();
   renderList();
@@ -894,7 +895,7 @@ async function focusListing(id) {
     try {
       const q = it.address ? `q=${encodeURIComponent(it.address)}` : `lat=${it.lat}&lng=${it.lng}`;
       const qp = await fetch(`api/quick_parcel?${q}`).then(r => r.json());
-      if (qp && qp.ok && STATE.activeId === id) {
+      if (qp && qp.ok && STATE.activeId === id && seqFocus === _mapSearchSeq) {
         drawQuickPolygons(qp, pos);
         if (qp.pnu) updateExtMapLinks(qp.address || it.address, qp.lat || it.lat, qp.lng || it.lng, qp.pnu);
       }
@@ -961,6 +962,10 @@ window.__openAd = id => openAdModal(id);
 /* [2026.12.30.4] .39 — 기본 중심을 사직동 98-8 고정에서 부산광역시청(실좌표)으로 교체 */
 const DEFAULT_CENTER = { lat: 35.1799421, lng: 129.0752054, addr: "부산광역시청" };
 let _searchPolygons = [];
+/* [2026.12.31.7] .53 1번 — 지도 주소 조회 세대 토큰: 전체 클릭·새 조회 때 증가시켜
+   늦게 도착한 quick_parcel 응답이 검색창·필지 테두리·말풍선을 되살리지 못하게 막는다. */
+let _mapSearchSeq = 0;
+let _mapSearchAbort = null;
 let _lastParcelData = null;
 /* [2026.12.31.6] .52 9번 — 자동 생성 제목 추적(거래유형 변경 시 자동 제목 재생성, 사용자가 고친 제목은 보존) */
 let _lastAutoTitle = "";
@@ -1120,11 +1125,18 @@ window.__registerFromMap = addr => {
 async function searchMapAddress(q) {
   q = (q || "").trim();
   if (!q) { toast("주소를 입력해 주세요."); return; }
+  /* [2026.12.31.7] .53 1번 — 조회 세대(seq) + AbortController: 전체 버튼을 누르면 진행 중 요청을 끊고,
+     혹시 늦게 도착한 응답이 와도 seq 가 다르면 검색창·필지 테두리·말풍선·지도 중심을 절대 건드리지 않는다. */
+  const seq = ++_mapSearchSeq;
+  try { if (_mapSearchAbort) _mapSearchAbort.abort(); } catch (eAb) {}
+  const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  _mapSearchAbort = ctrl;
   const btn = document.getElementById("btnMapSearch");
   const old = btn ? btn.textContent : "";
   if (btn) { btn.textContent = "…"; btn.disabled = true; }
   try {
-    const d = await fetch(`api/quick_parcel?q=${encodeURIComponent(q)}`).then(r => r.json());
+    const d = await fetch(`api/quick_parcel?q=${encodeURIComponent(q)}`, ctrl ? { signal: ctrl.signal } : undefined).then(r => r.json());
+    if (seq !== _mapSearchSeq) return;
     if (!d || !d.ok) { toast((d && d.error) || "주소를 찾지 못했습니다."); return; }
     pushSearchHistory(d.address || q, d.address || q);
     const inp = document.getElementById("mapAddrInput");
@@ -1164,8 +1176,10 @@ async function searchMapAddress(q) {
       });
       openParcelOverlay(d, pos);
     }
+  } catch (e) {
+    if (e && (e.name === "AbortError" || /aborted/i.test(String(e.message || "")))) return;
   } finally {
-    if (btn) { btn.textContent = old || "조회"; btn.disabled = false; }
+    if (btn && seq === _mapSearchSeq) { btn.textContent = old || "조회"; btn.disabled = false; }
   }
 }
 
@@ -1318,8 +1332,11 @@ async function initKakaoMap() {
           if (Date.now() < _suppressMapClickUntil) return;
           const ll = mouseEvent.latLng;
           if (STATE._roadviewOn) { openRoadviewModal(ll.getLat(), ll.getLng()); return; }
+          const seqClick = _mapSearchSeq;
           try {
             const d = await fetch(`api/quick_parcel?lat=${ll.getLat()}&lng=${ll.getLng()}`).then(r => r.json());
+            /* [2026.12.31.7] .53 1번 — 그사이 '전체'를 눌렀으면 늦은 응답으로 말풍선·테두리를 다시 그리지 않는다 */
+            if (seqClick !== _mapSearchSeq) return;
             if (!d || !d.ok || !d.address) return;
             updateExtMapLinks(d.address, d.lat, d.lng, d.pnu);
             const pos = new kakao.maps.LatLng(d.lat, d.lng);
@@ -1348,7 +1365,7 @@ async function initKakaoMap() {
           document.getElementById("mapAddrInput").value = initAddr;
           /* [2026.12.31.5] .51 — 1번: 상하 분할 전환으로 지도는 항상 보인다(탭 전환 불필요) — 지도 높이만 재계산 */
           if (window.innerWidth <= 860) { setTimeout(() => STATE.map.relayout(), 80); }
-          setTimeout(() => searchMapAddress(initAddr), 120);
+          setTimeout(() => { if (STATE._initAddrParam) searchMapAddress(initAddr); }, 120);
         }
       });
     };
@@ -2439,8 +2456,11 @@ function syncFormFieldsByType() {
   /* ⑤ 라벨·예시 문구 — 유형에 맞는 표현으로 */
   const lblMoveIn = document.getElementById("lblMoveIn");
   if (lblMoveIn) lblMoveIn.textContent = tp.isLand ? "인도·잔금 가능일" : "입주가능일 (광고 필수)";
-  const fMoveIn = document.getElementById("fMoveIn");
-  if (fMoveIn) fMoveIn.placeholder = tp.isLand ? "예: 즉시 인도 / 2027-01 잔금" : "예: 즉시입주 / 2027-01 중순";
+  /* [2026.12.31.7] .53 4번 — 칩 3개(즉시·협의·날짜 지정) + 조건부 달력으로 개편(자유 텍스트 placeholder 제거) */
+  const hintMoveIn = document.getElementById("hintMoveIn");
+  if (hintMoveIn) hintMoveIn.textContent = tp.isLand ? "즉시 인도 · 협의 · 날짜(이후) 중 선택하세요. (광고 필수)" : "즉시 입주 · 협의 · 날짜(이후) 중 선택하세요. (광고 필수)";
+  /* [2026.12.31.7] .53 5번 — 아파트·오피스텔이면 세대수 기반 자동 옵션을 쓰는 apt 변형 */
+  try { const pkS = parkingUi(); if (pkS) pkS.setVariant((prop === "아파트" || prop === "오피스텔") ? "apt" : "general"); } catch (ePkS) {}
   const lblDirection = document.getElementById("lblDirection");
   if (lblDirection) lblDirection.textContent = tp.isHousing ? "방향 (주실 기준)" : (tp.isCommercial ? "방향 (출입구 기준)" : "방향 (및 기준)");
   /* [2026.12.30.8] .43 — 9번: 방향은 8방위 리스트박스(placeholder 없음) → 라벨·안내만 기준별로 유지 */
@@ -2656,6 +2676,57 @@ function refreshAreaUnitDependentOptions() {
   } catch (e) {}
 }
 
+/* ══ [2026.12.31.7] .53 4·5·6번 — 매물 등록 폼 공통 모듈 UI 연결(MoveInSelector · ParkingField · OwnerContactSection) ══ */
+let _moveInSelUi = null, _parkingFieldUi = null, _ownerSectionUi = null;
+function moveInUi() {
+  if (_moveInSelUi) return _moveInSelUi;
+  if (typeof window.MoveInSelector !== "function") return null;
+  _moveInSelUi = new window.MoveInSelector({
+    chipsEl: document.getElementById("fMoveInChips"),
+    dateWrapEl: document.getElementById("fMoveInDateWrap"),
+    dateEl: document.getElementById("fMoveInDate"),
+    hiddenEl: document.getElementById("fMoveIn"),
+  });
+  return _moveInSelUi;
+}
+function parkingUi() {
+  if (_parkingFieldUi) return _parkingFieldUi;
+  if (typeof window.ParkingField !== "function") return null;
+  _parkingFieldUi = new window.ParkingField({
+    selectEl: document.getElementById("fParkingSelect"),
+    customEl: document.getElementById("fParkingCustom"),
+    hiddenEl: document.getElementById("fParking"),
+    variant: "general",
+  });
+  return _parkingFieldUi;
+}
+function ownerUi() {
+  if (_ownerSectionUi) return _ownerSectionUi;
+  if (typeof window.OwnerContactSection !== "function") return null;
+  _ownerSectionUi = new window.OwnerContactSection({
+    nameEl: document.getElementById("fOwnerName"),
+    phoneEl: document.getElementById("fOwnerPhone"),
+    typeEl: document.getElementById("fOwnerType"),
+  });
+  return _ownerSectionUi;
+}
+/* 아파트·오피스텔 건축물대장 총 주차대수·세대수 → `총 N대 (세대당 X.XX대)` 자동 채움(사용자 입력은 보존) */
+function applyParkingAutoFromLedger(totalParking, hhldCnt) {
+  try {
+    const pk = parkingUi();
+    if (!pk) return;
+    const propNow = String((document.getElementById("fPropType") || {}).value || "");
+    const isApt = propNow === "아파트" || propNow === "오피스텔";
+    pk.setVariant(isApt ? "apt" : "general");
+    if (isApt && window.ParkingField && typeof window.ParkingField.autoText === "function") {
+      const autoTxt = window.ParkingField.autoText(totalParking, hhldCnt);
+      if (autoTxt) pk.setAuto(autoTxt);
+    } else if (!isApt) {
+      pk.setAuto("");
+    }
+  } catch (e) {}
+}
+
 function openAddModal(prefillAddr = "", opts = {}) {
   opts = opts || {};
   _pendingReportLink.ids = [];
@@ -2668,6 +2739,10 @@ function openAddModal(prefillAddr = "", opts = {}) {
   try { setDirectionSelectValue(""); setRoomsSelects(""); } catch (e) {}
   document.getElementById("fId").value = "";
   document.getElementById("fStatus").value = "접수";
+  /* [2026.12.31.7] .53 4·5·6번 — 칩/콤보 위젯 상태 초기화 */
+  try { if (moveInUi()) moveInUi().clear(); else document.getElementById("fMoveIn").value = ""; } catch (eMv0) {}
+  try { const pk0 = parkingUi(); if (pk0) { pk0.autoValue = ""; pk0.setVariant("general"); pk0.rebuild(); pk0.clear(); } } catch (ePk0) {}
+  try { if (ownerUi()) ownerUi().clear(); } catch (eOw0) {}
   document.getElementById("fMoveIn").value = "";
   document.getElementById("fViolation").value = "적법";
   ["mGen","mElec","mWater","mGas","mHeat","mNet","mTv","mEtc"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
@@ -2868,7 +2943,8 @@ function openEditModal(id) {
   document.getElementById("fMgmt").value = fmtNumComma(it.mgmt_fee_man);
   fmtMoneyHint("fPrice", "hintPrice");
   fmtMoneyHint("fRent", "hintRent");
-  document.getElementById("fParking").value = it.parking || "";
+  /* [2026.12.31.7] .53 5번 — 주차대수 콤보 복원("0" → 불가 (0대), 1~10대, 그 밖은 직접 입력) */
+  try { const pkE = parkingUi(); if (pkE) pkE.setValue(it.parking || ""); else document.getElementById("fParking").value = it.parking || ""; } catch (ePkE) { document.getElementById("fParking").value = it.parking || ""; }
   document.getElementById("fAreaEx").value = sqmToInputVal(it.area_exclusive_sqm);
   document.getElementById("fAreaSup").value = sqmToInputVal(it.area_supply_sqm);
   document.getElementById("fAreaLand").value = sqmToInputVal(it.area_land_sqm);
@@ -2882,7 +2958,10 @@ function openEditModal(id) {
   setRoomsSelects(it.rooms || "");
   document.getElementById("fFeatures").value = it.features || "";
   document.getElementById("fPrivate").value = it.private_memo || "";
-  document.getElementById("fMoveIn").value = ex.move_in || "";
+  /* [2026.12.31.7] .53 4번 — 입주가능일 복원(즉시/협의/날짜/예전 자유 텍스트 하위 호환) */
+  try { const mvE = moveInUi(); if (mvE) mvE.setValue(ex.move_in || ""); else document.getElementById("fMoveIn").value = ex.move_in || ""; } catch (eMvE) { document.getElementById("fMoveIn").value = ex.move_in || ""; }
+  /* [2026.12.31.7] .53 6번 — 매도(임대인) 정보 복원(extra_json.owner_info) */
+  try { const owE = ownerUi(); if (owE) owE.setValue(ex.owner_info || {}); } catch (eOwE) {}
   document.getElementById("fViolation").value = ex.violation || "적법";
   const md = ex.mgmt_detail || {};
   [["mGen","gen"],["mElec","elec"],["mWater","water"],["mGas","gas"],["mHeat","heat"],["mNet","net"],["mTv","tv"],["mEtc","etc"]].forEach(([elId, k]) => {
@@ -3081,9 +3160,14 @@ function populateUnitHoSelect(ep, propKind) {
   };
   floors.sort((a, b) => unitFloorRank(floorLabelOf(b)) - unitFloorRank(floorLabelOf(a)));
   _unitFloorKeys = floors;
-  flSel.innerHTML = `<option value="">층을 선택하세요 (${floors.length}개 층 · ${_lastExclusiveRooms.length}호)</option>` +
+  /* [2026.12.31.7] .53 3번 — UnitSelectFormatter 공통 모듈: 여러 동이면 '동·층을 선택하세요 (N개 동 · M호)',
+     단일 동이면 '층을 선택하세요 (K개 층 · M호)' (동×층 조합 개수를 '개 층'으로 잘못 세지 않는다) */
+  const _UF = window.UnitSelectFormatter;
+  const _ufSum = _UF ? _UF.summarize(_lastExclusiveRooms, floors, multiDong) : { dongCount: dongs.length, floorCount: floors.length, roomCount: _lastExclusiveRooms.length };
+  const _flHead = _UF ? _UF.floorPlaceholder(_ufSum) : `층을 선택하세요 (${floors.length}개 층 · ${_lastExclusiveRooms.length}호)`;
+  flSel.innerHTML = `<option value="">${esc(_flHead)}</option>` +
     floors.map((key, i) => `<option value="${i}">${esc(floorLabelOf(key))}</option>`).join("");
-  sel.innerHTML = `<option value="">호실을 선택하세요</option>`;
+  sel.innerHTML = `<option value="">${esc(_UF ? _UF.roomPlaceholder(0) : "호실을 선택하세요")}</option>`;
   sel.disabled = true;
   wrap.style.display = "";
   // 이미 층·호실이 입력되어 있으면 해당 선택으로 맞춰 둔다
@@ -3118,9 +3202,11 @@ function fillUnitHoOptions(floorKey) {
     return;
   }
   sel.disabled = false;
-  sel.innerHTML = `<option value="">호실을 선택하세요 (${rooms.length}호)</option>` + rooms.map(({ r, i }) => {
-    /* [2026.12.30.8] .43 — 10번: '401호호' 중복 제거 + 전용면적은 현재 단위(평/㎡) 연동 */
-    const lbl = `${r.dong && multiDong ? r.dong + " " : ""}${unitHoLabel(r.ho)} · 전용 ${fmtAreaByUnit(r.exclusive_m2)}`;
+  /* [2026.12.31.7] .53 3번 — UnitSelectFormatter: `101호 · 공급 33평(109㎡) / 전용 25평(84㎡)` (공급면적 없으면 전용만) */
+  const _UF2 = window.UnitSelectFormatter;
+  sel.innerHTML = `<option value="">${esc(_UF2 ? _UF2.roomPlaceholder(rooms.length) : `호실을 선택하세요 (${rooms.length}호)`)}</option>` + rooms.map(({ r, i }) => {
+    const lbl = _UF2 ? _UF2.roomOptionLabel(r, { multiDong })
+      : `${r.dong && multiDong ? r.dong + " " : ""}${unitHoLabel(r.ho)} · 전용 ${fmtAreaByUnit(r.exclusive_m2)}`;
     return `<option value="${i}">${esc(lbl)}</option>`;
   }).join("");
 }
@@ -3155,13 +3241,21 @@ function fillUnitHoOptions(floorKey) {
   });
 })();
 
+/* [2026.12.31.7] .53 2번 — 공통 LoadingOverlay 모듈(반투명 블러 + 스피너 + 진행 문구 · 15초 안전장치) */
+let _formLoadingOverlay = null;
+function formLoadingOverlay() {
+  if (_formLoadingOverlay) return _formLoadingOverlay;
+  if (typeof window.LoadingOverlay !== "function") return null;
+  _formLoadingOverlay = new window.LoadingOverlay({ hostSelector: "#formModal", message: "공적 자료 조회 중...", timeoutMs: 15000 });
+  return _formLoadingOverlay;
+}
 async function geocodeFormAddress(preserveExisting = false) {
   const addr = document.getElementById("fAddress").value.trim();
   if (!addr) { toast("주소를 먼저 입력해 주세요."); return; }
   const hint = document.getElementById("geoHint");
-  const btn = document.getElementById("btnGeocode");
-  const oldTxt = btn ? btn.textContent : "조회";
-  if (btn && !preserveExisting) { btn.textContent = "조회 중…"; btn.disabled = true; }
+  /* [2026.12.31.7] .53 2번 — 버튼 글자('조회 중…')는 건드리지 않고, 모달을 덮는 조회 중 창으로 다른 입력·클릭을 막는다 */
+  const ov = formLoadingOverlay();
+  if (ov) ov.show("공적 자료 조회 중...");
   hint.style.display = "none";
   hint.textContent = "";
   try {
@@ -3205,6 +3299,9 @@ async function geocodeFormAddress(preserveExisting = false) {
           floorsBelow: b.ugrnd_flr || b.ugrnd_flr_cnt || "",
           jigaTotalText: l.official_won ? `${Number(l.official_won).toLocaleString()}원/㎡ (${l.official_ym || ""})` : "",
           valText: v.est_total ? `${fmtPriceMan(Math.round(Number(v.est_total) / 10000))} (${v.method_label || "추정"})` : (v.badge || ""),
+          /* [2026.12.31.7] .53 5번 — 아파트·오피스텔 주차대수 자동 채움용: 건축물대장 총 주차대수·총 세대수 */
+          totalParking: Number(b.parking_cnt || b.parkingTotal || b.total_parking_cnt || 0) || 0,
+          hhldCnt: Number(b.hhld_cnt || b.household_cnt || b.householdCount || 0) || 0,
         };
         if (p.landSqm > 0 && (!preserveExisting || !Number(document.getElementById("fAreaLand").value))) {
           document.getElementById("fAreaLand").value = sqmToInputVal(p.landSqm);
@@ -3229,6 +3326,8 @@ async function geocodeFormAddress(preserveExisting = false) {
         if (!preserveExisting) {
           document.getElementById("fPropType").value = guessPropType(p);
         }
+        /* [2026.12.31.7] .53 5번 — 아파트·오피스텔이면 건축물대장 총 주차대수·세대수로 자동 채움(수정 가능) */
+        applyParkingAutoFromLedger(p.totalParking, p.hhldCnt);
         setOfficialReadonly(true);
         const floorList = (lu.floors || (b && b.floors) || []);
         populateFloorSelect(floorList, qp.address || addr);
@@ -3281,7 +3380,7 @@ async function geocodeFormAddress(preserveExisting = false) {
       }
     } catch (e) {}
   } finally {
-    if (btn && !preserveExisting) { btn.textContent = oldTxt; btn.disabled = false; }
+    if (ov) ov.hide();
   }
 }
 
@@ -3289,6 +3388,8 @@ async function saveListing() {
   const id = document.getElementById("fId").value;
   const prev = id ? STATE.listings.find(x => String(x.id) === String(id)) : null;
   const extra = parseExtra(prev);
+  /* [2026.12.31.7] .53 6번 — 매도(임대인) 정보는 extra_json.owner_info 로 저장(광고·공유·내보내기 미포함) */
+  try { const owS = ownerUi(); if (owS) owS.applyToExtra(extra); } catch (eOwS) {}
   extra.move_in = document.getElementById("fMoveIn").value.trim();
   extra.violation = document.getElementById("fViolation").value || "적법";
   if (_pendingReportLink.registry && !extra.registry) extra.registry = _pendingReportLink.registry;
@@ -3561,6 +3662,16 @@ function saveOfficeMeta(meta) {
 const UPDATE_HISTORY = [
   /* [2026.12.31.5] .51 — 11건: 상하분할·드래그높이·부번자동완성·층별용도추천·기계식 타워 매립·툴팁 통일·합계 ? 이동·분양 KPI·다가구/다세대 법정상한·호실 자동설계·30일 장기캐시 */
   /* [2026.12.31.6] .52 — 15건 통합 수정 + 공통 모듈 5개 분리(객체지향 · 단일 출처) */
+  /* [2026.12.31.7] .53 — 7건 통합 수정 + 공통 모듈 확장(전체 버튼 잔류 · 조회 중 오버레이 · 층·호실 문구/면적 · 입주가능일 칩 · 주차 콤보 · 매도(임대인) 정보 · 3D 정석 배치) */
+  { ver: "2026.12.31.7", date: "2026-12-31", title: ".53 — [전체] 잔류 수정 · 조회 중 오버레이 · 층·호실 면적 병기 · 입주가능일 칩 · 주차대수 콤보 · 매도(임대인) 정보 · 3D 정북일조권 남측 배치+북측 주차", items: [
+    "매물관리 [전체] 버튼을 눌러도 부산시청(연산동 1000) 주소·필지 테두리·'아직 등록되지 않은 필지' 말풍선이 남던 버그를 고쳤습니다 — 전체 클릭 직전에 보낸 지도 주소 조회(quick_parcel)가 늦게 도착해 검색창·테두리·말풍선·지도 중심을 다시 덮어쓰는 경합이 원인이었습니다. 조회에 세대 토큰과 AbortController를 붙여 전체 클릭·새 조회 때 진행 중 요청을 끊고 늦은 응답은 무시하며, 검색창·말풍선·필지 테두리를 항상 먼저 초기화한 뒤 좌표 있는 매물 전체 바운즈로 이동합니다(좌표 0건이어도 검색창·테두리·말풍선은 초기화)",
+    "매물 등록 '조회' 중에는 버튼 글자('조회 중…')를 바꾸지 않고 모달을 반투명 블러+스피너+'공적 자료 조회 중...' 창(공통 LoadingOverlay 모듈)으로 덮어 다른 입력·클릭을 막습니다 — 완료·실패·15초 안전 타임아웃 시 자동 해제",
+    "층·호실 선택 드롭다운 문구를 바로잡았습니다 — 여러 동이면 '동·층을 선택하세요 (N개 동 · M호)', 단일 동이면 '층을 선택하세요 (K개 층 · M호)'(동×층 조합 수를 '개 층'으로 세던 버그). 호실 옵션에는 공급·전용 면적을 병기합니다 — '101호 · 공급 33평(109㎡) / 전용 25평(84㎡)' (공급면적 없으면 전용만). 공통 UnitSelectFormatter 모듈",
+    "입주가능일을 [즉시] [협의] [날짜 지정] 칩 3개 + 조건부 달력으로 개편했습니다 — 즉시='즉시 입주', 협의='협의 가능', 날짜 지정은 날짜 선택+'이후' 표시('YYYY-MM-DD 이후'). 예전 자유 텍스트 저장값은 '기존: …' 칩으로 하위 호환. 공통 MoveInSelector 모듈",
+    "주차대수를 콤보(불가 (0대) · 1대~10대 · 직접 입력)로 개편하고, 아파트·오피스텔은 건축물대장 총 주차대수·세대수로 '총 N대 (세대당 X.XX대)'를 자동 채웁니다(수정 가능). 기존 '0' 저장값은 '불가 (0대)'로 매칭. 공통 ParkingField 모듈",
+    "매물 등록에 '🔒 매도(임대인) 정보' 구조화 섹션(성명 · 연락처 자동 하이픈 · 구분 소유주/대리인/세입자)을 추가했습니다 — extra_json.owner_info 로 저장/복원(DB 스키마 변경 없음), 광고 문구·공개 링크·외부 공유 카드·매물 내보내기에는 절대 들어가지 않습니다(내보내기에서 제거). 공통 OwnerContactSection 모듈 + BibiShared.Phone",
+    "3D 신축 배치를 정석화했습니다 — 「민법」 제242조 제1항(경계 0.5m) · 「건축법」 제58조·시행령 제80조의2 [별표 2] 대지 안의 공지 이격을 지켜 건물을 정북일조권 우선 남측 경계에 배치하고, 확보된 북측 마당(또는 도로 접면 마당)에 2.5m×5.0m 주차칸과 P를 실제로 배치합니다. 남는 실제 마당 형상에 주차칸이 다 들어가면 옥외 자주식, 아니면 필로티 → 기계식 → 지하로 자동 전환. 공통 SitePlacementPlanner 모듈(기하 헬퍼·주차 패킹 단일 출처)",
+  ] },
   { ver: "2026.12.31.6", date: "2026-12-31", title: ".52 — 일조권 현행(제61조) · 3D 보기 버튼 이동 · 합계 4칸 · 컷어웨이 P 라벨 · 나대지 오판 방지 · 부번 VWorld search · 툴팁 resize both · 필로티 이면도로 직접진입 · 리모델링 5종 · 대안 비교표/적자/매각가 엔진 통일 · 모듈화", items: [
     "일조권 사선제한을 「건축법」 제61조 제1항(법률 제21880호 · 2026.11.12 시행) 현행 기준(10m 이하 1.5m / 10~17m 5m / 17m 초과 H÷2)으로 3D 사선·엔벨로프·라벨 문구까지 모두 갱신했습니다",
     "[입체(3D) / 평면 / 전체 보기] 버튼을 상단 헤더에서 아래 3D 층별 컷어웨이 뷰어 안으로 옮겼습니다",
@@ -4428,54 +4539,17 @@ function updateOfficeIndexHint(st) {
 }
 /* [2026.12.30.10] .45 — 4번: 대표 연락처 한국 전화번호 자동 하이픈 포맷(설정 입력·불러오기·사무소 선택)
    서울 02(XXX-XXXX · XXXX-XXXX) · 휴대전화 010(XXXX-XXXX) · 지역번호 051(XXX-XXXX · XXXX-XXXX) · 대표번호 1588-XXXX 등 */
+/* [2026.12.31.7] .53 6번 — 한국 전화번호 하이픈 포맷터를 BibiShared.Phone 공통 모듈로 이동(단일 출처) */
 function formatPhoneKr(raw) {
-  let d = String(raw == null ? "" : raw).replace(/\D/g, "");
-  if (!d) return "";
-  d = d.slice(0, 12);
-  if (/^1[5-8]\d{2}/.test(d)) {
-    if (d.length <= 4) return d;
-    return d.slice(0, 4) + "-" + d.slice(4, 8);
+  if (window.BibiShared && window.BibiShared.Phone && typeof window.BibiShared.Phone.formatKr === "function") {
+    return window.BibiShared.Phone.formatKr(raw);
   }
-  if (/^050\d/.test(d)) {
-    if (d.length <= 4) return d;
-    if (d.length <= 8) return d.slice(0, 4) + "-" + d.slice(4);
-    return d.slice(0, 4) + "-" + d.slice(4, 8) + "-" + d.slice(8, 12);
-  }
-  if (d.startsWith("02")) {
-    if (d.length <= 2) return d;
-    if (d.length <= 5) return "02-" + d.slice(2);
-    if (d.length <= 9) return "02-" + d.slice(2, 5) + "-" + d.slice(5, 9);
-    return "02-" + d.slice(2, 6) + "-" + d.slice(6, 10);
-  }
-  if (/^01\d/.test(d)) {
-    if (d.length <= 3) return d;
-    if (d.length <= 7) return d.slice(0, 3) + "-" + d.slice(3, 7);
-    return d.slice(0, 3) + "-" + d.slice(3, 7) + "-" + d.slice(7, 11);
-  }
-  if (d.length <= 3) return d;
-  if (d.length <= 6) return d.slice(0, 3) + "-" + d.slice(3);
-  if (d.length <= 10) return d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6, 10);
-  return d.slice(0, 3) + "-" + d.slice(3, 7) + "-" + d.slice(7, 11);
+  return String(raw == null ? "" : raw).trim();
 }
 (function bindOfficePhoneFormat() {
   const el = document.getElementById("sOfficePhone");
   if (!el) return;
-  el.addEventListener("input", () => {
-    const before = el.value;
-    const pos = el.selectionStart == null ? before.length : el.selectionStart;
-    const digitsBefore = String(before).slice(0, pos).replace(/\D/g, "").length;
-    const formatted = formatPhoneKr(before);
-    if (formatted !== before) {
-      el.value = formatted;
-      let cnt = 0, idx = formatted.length;
-      for (let i = 0; i < formatted.length; i++) {
-        if (/\d/.test(formatted[i])) cnt++;
-        if (cnt >= digitsBefore) { idx = i + 1; break; }
-      }
-      try { el.setSelectionRange(idx, idx); } catch (e) {}
-    }
-  });
-  el.addEventListener("blur", () => { el.value = formatPhoneKr(el.value); });
+  if (window.BibiShared && window.BibiShared.Phone) { window.BibiShared.Phone.bind(el, { live: true }); return; }
 })();
 
 function openSettingsModal() {
@@ -5378,8 +5452,10 @@ function buildAutoLegalPrefill(it, tab, parcelOverride) {
     pre.contract_date = today;
     pre.disc_issue_date = today;
     pre.delivery_date = ex.move_in || "";
-    pre.seller_name = ex.owner_name || "";
-    pre.seller_phone = ex.owner_phone || "";
+    /* [2026.12.31.7] .53 6번 — 매도(임대인) 정보(owner_info)도 확인·설명서·계약서 매도인 칸 자동 채움에 반영 */
+    const _oi = (ex.owner_info && typeof ex.owner_info === "object") ? ex.owner_info : {};
+    pre.seller_name = ex.owner_name || _oi.name || "";
+    pre.seller_phone = ex.owner_phone || _oi.phone || "";
     pre.right_transfer = it.deal_type === "매매" ? "소유권 이전 및 인도" : `${it.deal_type || "임대차"} 목적물 인도`;
     if (it.deal_type === "월세" || it.deal_type === "단기임대") {
       pre.deposit = it.price_man ? `보증금 ${fmtPriceMan(it.price_man)}` : "";
@@ -6851,6 +6927,26 @@ bindMgrAddrSuggest("mapAddrInput", "mapHistDd", q => searchMapAddress(q));
 bindMgrAddrSuggest("fAddress", "formHistDd", () => geocodeFormAddress());
 syncUnitToggleUI();
 syncDealUnitVisibility();
+/* [2026.12.31.7] .53 1번 — '전체' 버튼: 검색창·말풍선·필지 테두리·진행 중 조회를 항상 먼저 초기화한 뒤
+   좌표가 있는 매물 전체가 한눈에 들어오도록 지도 바운즈를 맞춘다(좌표 0건이면 부산시청 기본 위치). */
+function resetManagerMapSearchView() {
+  _mapSearchSeq += 1;
+  try { if (_mapSearchAbort) _mapSearchAbort.abort(); } catch (eAb) {}
+  _mapSearchAbort = null;
+  try { STATE._initAddrParam = ""; } catch (e0) {}
+  try { STATE._initialMapViewSeq = (STATE._initialMapViewSeq || 0) + 1; } catch (e1) {}
+  const mi = document.getElementById("mapAddrInput");
+  if (mi) mi.value = "";
+  const dd = document.getElementById("mapHistDd");
+  if (dd) dd.hidden = true;
+  const btn = document.getElementById("btnMapSearch");
+  if (btn) { btn.textContent = "조회"; btn.disabled = false; }
+  try { closeParcelOverlay(); } catch (e2) {}
+  try { clearSearchPolygons(); } catch (e3) {}
+  try { if (STATE.infoWindow && typeof STATE.infoWindow.close === "function") STATE.infoWindow.close(); } catch (e4) {}
+  try { updateExtMapLinks(null, null, null, ""); } catch (e5) {}
+  _lastParcelData = null;
+}
 document.querySelectorAll("#statusChips .chip").forEach(b => {
   b.addEventListener("click", () => {
     STATE.statusFilter = b.dataset.st;
@@ -6861,13 +6957,12 @@ document.querySelectorAll("#statusChips .chip").forEach(b => {
       STATE.activeId = null;
       const qi = document.getElementById("qInput");
       if (qi) qi.value = "";
-      const mi = document.getElementById("mapAddrInput");
-      if (mi) mi.value = "";
-      closeParcelOverlay();
-      clearSearchPolygons();
-      renderList();
-      if (STATE.map) { try { STATE.map.relayout(); } catch (e) {} }
-      fitAllMarkers(STATE.listings);
+      /* ① 검색창·필지 테두리·말풍선·진행 중 조회를 먼저 반드시 초기화(좌표 0건이어도 유지) */
+      try { resetManagerMapSearchView(); } catch (eR) {}
+      /* ② 목록·핀 다시 그린 뒤 좌표 있는 매물 전체 바운즈로 이동 */
+      try { renderList(); } catch (eL) {}
+      if (STATE.map) { try { STATE.map.relayout(); } catch (eM) {} }
+      try { fitAllMarkers(STATE.listings); } catch (eF) {}
     } else {
       renderList();
     }
@@ -7568,10 +7663,10 @@ function _fillFormFromListingSnap(snap) {
   /* [2026.12.30.8] .43 — 9·11번: 콤보박스(방향·방/욕실)는 전용 설정 함수로 복원 */
   if (snap.rooms !== undefined && snap.rooms !== null && snap.rooms !== "") setRoomsSelects(snap.rooms);
   if (snap.direction !== undefined && snap.direction !== null && snap.direction !== "") setDirectionSelectValue(snap.direction);
-  setv("fParking", snap.parking);
+  try { const pkSn = parkingUi(); if (pkSn) pkSn.setValue(snap.parking || ""); else setv("fParking", snap.parking); } catch (ePkSn) {}
   setv("fFeatures", snap.features);
   setv("fPrivate", snap.private_memo);
-  setv("fMoveIn", snap.move_in);
+  try { const mvSn = moveInUi(); if (mvSn) mvSn.setValue(snap.move_in || ""); else setv("fMoveIn", snap.move_in); } catch (eMvSn) {}
   setv("fViolation", snap.violation);
   const setNum = (id, v) => { const el = document.getElementById(id); if (el && Number(v || 0) > 0) el.value = fmtNumComma(String(Math.round(Number(v)))); };
   setNum("fPrice", snap.price_man);

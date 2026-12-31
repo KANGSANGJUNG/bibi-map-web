@@ -2216,7 +2216,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2026.12.31.6"
+APP_VERSION = "2026.12.31.7"
 
 
 @app.get("/healthz")
@@ -16172,6 +16172,27 @@ def manager_delete_listing_photo(lid: int):
         _close_db(conn)
 
 
+def _strip_owner_info_row(d):
+    """[2026.12.31.7] .53 6번 — 매물 요약·백업 내보내기에는 매도(임대인) 정보(extra_json.owner_info)를 절대 넣지 않는다."""
+    try:
+        if not isinstance(d, dict):
+            return d
+        ex = d.get("extra_json")
+        if isinstance(ex, dict):
+            obj = dict(ex)
+            if "owner_info" in obj:
+                obj.pop("owner_info", None)
+                d["extra_json"] = json.dumps(obj, ensure_ascii=False)
+        elif isinstance(ex, str) and ex.strip():
+            obj = json.loads(ex)
+            if isinstance(obj, dict) and "owner_info" in obj:
+                obj.pop("owner_info", None)
+                d["extra_json"] = json.dumps(obj, ensure_ascii=False)
+    except Exception:
+        pass
+    return d
+
+
 @app.get("/api/manager/export")
 def manager_export():
     conn = _get_listings_db()
@@ -16188,7 +16209,7 @@ def manager_export():
             "version": 2,
             "exported_at": _now_iso(),
             "settings": _read_office_settings(conn, u),
-            "listings": [_row_to_listing(r) for r in rows],
+            "listings": [_strip_owner_info_row(_row_to_listing(r)) for r in rows],
         }
         return jsonify(payload)
     finally:

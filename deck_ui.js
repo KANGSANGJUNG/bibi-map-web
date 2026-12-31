@@ -127,6 +127,33 @@
       farRatioPct: far > 0 ? round1(appFar / far * 100) : null,
     };
   }
+  /* [2026.12.31.7] .53 7번 — SitePlacementPlanner 공통 모듈 연결(단일 출처)
+     신축 배치: 법정 경계 이격(민법 제242조 ①항 0.5m · 건축법 제58조·시행령 제80조의2 [별표 2]) →
+     정북일조권 우선 남측 배치 → 남는 북측 마당에 2.5m×5.0m 주차칸 실배치.
+     opts.usePolygon === false 이면 가로×세로 직사각 근사(스냅샷·숫자 계산용), true/미지정이면 D._siteGeom 폴리곤. */
+  function _sitePlanner(D, footprintM2, opts) {
+    opts = opts || {};
+    var SPP = global.SitePlacementPlanner;
+    if (typeof SPP !== "function") return null;
+    try {
+      D = D || {};
+      var dims = siteDims(D);
+      var parcel = Array.isArray(opts.parcel) && opts.parcel.length >= 3 ? opts.parcel : null;
+      var geom = opts.usePolygon === false ? null : (D._siteGeom || null);
+      if (!parcel && geom && Array.isArray(geom.parcelPoly) && geom.parcelPoly.length >= 3) parcel = geom.parcelPoly;
+      var roads = opts.roads || null;
+      if (!roads && geom) roads = (geom.roads || []).concat(geom.roadLines || []);
+      var landArg = parcel ? dims.land : (dims.width * dims.depth);
+      return new SPP({
+        parcel: parcel, widthM: dims.width, depthM: dims.depth, landAreaM2: landArg,
+        footprintArea: Math.max(0, Number(footprintM2) || 0),
+        zone: opts.zone != null ? opts.zone : D.zone,
+        heightM: Number(opts.heightM) || 0,
+        roads: roads,
+        stallW: PARKING_STALL_W, stallD: PARKING_STALL_D, aisle: 5.6,
+      });
+    } catch (e) { return null; }
+  }
   function setbackPlateAreas(D, floorAreaM2, heights, applySetback) {
     D = D || {};
     var dims = siteDims(D);
@@ -135,15 +162,28 @@
     var f = Math.sqrt(full / rectArea);
     f = Math.max(0.05, Math.min(0.98, f));
     var wRect = dims.width * f, dRect = dims.depth * f;
+    var fullEff = full, northGap = 1.5;
+    /* [2026.12.31.7] .53 7번 — 남측 우선 배치(정북일조권 우선)로 확보한 실제 북측 마당 폭을 기준으로 사선 후퇴 면적을 계산 */
+    try {
+      var spl0 = _sitePlanner({ landAreaM2: rectArea, siteWidthM: dims.width, siteDepthM: dims.depth, zone: D.zone }, full, { usePolygon: false, heightM: 0 });
+      if (spl0) {
+        var pl0 = spl0.plan();
+        if (pl0 && pl0.bbox) {
+          wRect = pl0.bbox.w; dRect = pl0.bbox.h;
+          northGap = Number(pl0.northGap) || 0;
+          if (pl0.footprintAreaM2 > 0) fullEff = pl0.footprintAreaM2;
+        }
+      }
+    } catch (eSp) {}
     var out = [], z = 0;
     for (var i = 0; i < (heights || []).length; i++) {
       var h = Number(heights[i]) || FLOOR_H;
       z += h;
       var sb = 0;
-      if (applySetback) sb = Math.max(0, round2(setbackRequired(z, D.zone).required_m - 1.5));
-      var raw = full;
+      if (applySetback) sb = Math.max(0, round2(setbackRequired(z, D.zone).required_m - northGap));
+      var raw = fullEff;
       if (sb > 0) raw = Math.max(0, wRect * Math.max(0, dRect - Math.min(sb, dRect)));
-      out.push({ index: i, z1: round2(z), setbackM: sb, fullAreaM2: round1(full), areaRaw: raw, areaM2: round1(raw) });
+      out.push({ index: i, z1: round2(z), setbackM: sb, northGapM: round1(northGap), fullAreaM2: round1(fullEff), areaRaw: raw, areaM2: round1(raw) });
     }
     return out;
   }
@@ -2288,15 +2328,26 @@
     var freeArea = Math.max(0, land - footprint);
     var outNeed = count * 25;
     var out = {};
-    /* [2026.12.30.7] .42 — 8번: 단순 면적 합계 대신 실제 2.5m × 5.0m 주차칸(차로 포함 피치)이
-       건물 외벽 주변 여유 공간에 법정 대수만큼 기하학적으로 들어가는지로 판정한다. */
+    /* [2026.12.30.7] .42 — 8번: 단순 면적 합계 대신 실제 2.5m × 5.0m 주차칸이 들어가는지로 판정.
+       [2026.12.31.7] .53 7번 — SitePlacementPlanner: 남측 우선 배치 후 '남는 실제 마당 형상'에
+       주차칸을 실제로 깔아 본 대수(도로 직접 진입형 + 차로형)로 옥외 가능 여부를 판정한다. */
     var outCap = outdoorStallCapacity(D, footprint, count);
+    var outPlan = null;
+    try {
+      var splO = _sitePlanner(D, footprint, { heightM: 0 });
+      if (splO) {
+        outPlan = splO.outdoorLayout(count);
+        if (outPlan && isFinite(outPlan.count)) outCap = count === 0 ? 0 : outPlan.count;
+      }
+    } catch (eOut) {}
     var outOk = count === 0 || outCap >= count;
+    var outKindTxt = (outPlan && outPlan.kind === "road_direct") ? "도로 접면 마당 직접 진입" : (outPlan && outPlan.kind === "aisle" ? "마당 자체 차로(5.6m 피치)" : "외벽 주변");
     out.outdoor = {
       ok: outOk, needM2: outNeed, freeM2: Math.round(freeArea), geomCapacity: outCap,
+      plan: outPlan ? { kind: outPlan.kind, edgeIndex: outPlan.edgeIndex } : null,
       reason: outOk
-        ? (count === 0 ? "법정 주차대수 0대" : "외벽 주변 주차칸 실배치 " + outCap + "대 수용 ≥ 법정 " + count + "대 (2.5m×5.0m · 차로 5.6m 피치)")
-        : "주차칸 실배치 불가 — 외벽 주변에 2.5m×5.0m 주차칸 " + outCap + "대만 들어감(법정 " + count + "대 · 외부 여유 " + Math.round(freeArea) + "㎡)",
+        ? (count === 0 ? "법정 주차대수 0대" : "정북일조권 우선 남측 배치 후 북측 마당 " + outKindTxt + " 실배치 " + outCap + "대 수용 ≥ 법정 " + count + "대 (2.5m×5.0m 주차칸)")
+        : "주차칸 실배치 불가 — 남측 배치 후 남는 마당에 2.5m×5.0m 주차칸 " + outCap + "대만 들어감(법정 " + count + "대 · " + outKindTxt + ")",
     };
     /* [2026.12.30.10] .45 — 8번: 필로티도 실제 주차칸 배치 용량으로 판정 — M대 전부를 수용할 수 있을 때만 자동 선택 */
     var pilDet = pilotisCapacityDetails(D, footprint, count);
@@ -2373,7 +2424,7 @@
     }
     /* [2026.12.30.10] .45 — 8번: 지하1층 상가·근생은 parkingPlan 안에서 일관되게 반영(calcRebuild·rebuildSlabPolys·floorProgram 모두 같은 값)
        — 주차장법 시행령 별표1 비고4·6호 용도별 소수첫째자리 합산·최종 반올림 + 비고2 주차시설 면적 제외 + 1층 필로티 재산정 */
-    var siteRef = { landAreaM2: land, maxFootprintM2: footprint, bcrPct: legalBcr, siteWidthM: D.siteWidthM, siteDepthM: D.siteDepthM };
+    var siteRef = { landAreaM2: land, maxFootprintM2: footprint, bcrPct: legalBcr, siteWidthM: D.siteWidthM, siteDepthM: D.siteDepthM, zone: D.zone, _siteGeom: D._siteGeom || null };
     var useMixed = isShophouseCase(base.name) || hasShop;
     if (useMixed) uses = usesAll;
     /* [2026.12.31.2] .48 — PNU 지역코드로 지자체 주차장 조례 별표를 찾는다(없으면 시행령 별표 1 기본) */
@@ -5945,41 +5996,10 @@
     }
     return out;
   }
-  function polyArea(pts) {
-    var s = 0;
-    for (var i = 0; i < pts.length; i++) {
-      var a = pts[i], b = pts[(i + 1) % pts.length];
-      s += a[0] * b[1] - b[0] * a[1];
-    }
-    return Math.abs(s) / 2;
-  }
-  function polyCentroid(pts) {
-    var x = 0, y = 0, n = pts.length || 1;
-    for (var i = 0; i < pts.length; i++) { x += pts[i][0]; y += pts[i][1]; }
-    return [x / n, y / n];
-  }
-  function scalePoly(pts, about, factor) {
-    return pts.map(function (p) { return [about[0] + (p[0] - about[0]) * factor, about[1] + (p[1] - about[1]) * factor]; });
-  }
-  function shiftPoly(pts, dx, dy) { return pts.map(function (p) { return [p[0] + dx, p[1] + dy]; }); }
-  /* 반평면 y <= maxY 로 폴리곤 자르기 (Sutherland–Hodgman) — 정북 일조권 사선제한 */
-  function clipPolyNorth(pts, maxY) {
-    var out = [];
-    if (!pts || pts.length < 3) return out;
-    for (var i = 0; i < pts.length; i++) {
-      var A = pts[i], B = pts[(i + 1) % pts.length];
-      var inA = A[1] <= maxY + 1e-9, inB = B[1] <= maxY + 1e-9;
-      if (inA) out.push(A);
-      if (inA !== inB) {
-        var dy = B[1] - A[1];
-        if (Math.abs(dy) > 1e-9) {
-          var t = (maxY - A[1]) / dy;
-          out.push([A[0] + (B[0] - A[0]) * t, maxY]);
-        }
-      }
-    }
-    return out;
-  }
+  function polyArea(pts) { return global.SitePlacementPlanner.Geom.polyArea(pts); }
+  function polyCentroid(pts) { return global.SitePlacementPlanner.Geom.polyCentroid(pts); }
+  function scalePoly(pts, about, factor) { return global.SitePlacementPlanner.Geom.scalePoly(pts, about, factor); }
+  function shiftPoly(pts, dx, dy) { return global.SitePlacementPlanner.Geom.shiftPoly(pts, dx, dy); }
 
   function approxBlocksClient(lat, lng, radius, seedText) {
     /* 서버 폴백과 같은 ‘개략 주변 매스’ — 실명·주소 없음 */
@@ -6019,7 +6039,20 @@
     var parcel = page.parcelPoly;
     var northY = page.northY;
     var foot;
-    if (parcel && parcel.length >= 3) {
+    /* [2026.12.31.7] .53 7번 — SitePlacementPlanner 배치 정석화
+       ① 민법 제242조 ①항 0.5m · 건축법 제58조·시행령 제80조의2 [별표 2] 대지 안의 공지 이격
+       ② 정북일조권 우선 남측 배치(북측 경계에서 최대한 멀리) → 10~17m → 5m 후퇴 손실 최소화
+       ③ 남는 실제 마당에 2.5m×5.0m 주차칸 실배치(옥외) → 안 되면 필로티 → 기계식 → 지하 자동 전환 */
+    var splant = null, splanner = null;
+    try {
+      var estH = 0;
+      for (var ei = 0; ei < floors; ei++) estH += (pp.floorHeights && pp.floorHeights[ei]) ? pp.floorHeights[ei] : (ei === 0 ? firstH : fh);
+      splanner = _sitePlanner(D, targetArea, { parcel: parcel, roads: (page.roads || []).concat(page.roadLines || []), heightM: estH });
+      if (splanner) splant = splanner.plan();
+    } catch (ePlant) { splanner = null; splant = null; }
+    if (splant && splant.foot && splant.foot.length >= 3) {
+      foot = splant.foot;
+    } else if (parcel && parcel.length >= 3) {
       var c = polyCentroid(parcel);
       var area = polyArea(parcel);
       var factor = targetArea > 0 && area > 0 ? Math.sqrt(targetArea / area) : 0.85;
@@ -6060,6 +6093,7 @@
       slabs: slabs, removed: removed, setbackApplies: DeckCalc.zoneAppliesSetback(D.zone), gap: gap,
       foot: foot, parcelPoly: parcel, totalH: z, floorHeightM: fh, firstFloorH: firstH,
       mode: mode, pilotis: mode === "pilotis", parking: pp,
+      placement: splant, planner: splanner,
     };
   }
 
@@ -6146,34 +6180,10 @@
   }
 
   /* ── [2026.12.29.5] 주차면 배치 기하 (로컬 m) — 옥외/필로티/지하/기계식 ── */
-  function pointInPoly(x, y, poly) {
-    var inside = false;
-    for (var i = 0, j = (poly || []).length - 1; i < (poly || []).length; j = i++) {
-      var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
-      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
-    }
-    return inside;
-  }
-  function rectCorners(cx, cy, ang, w, d) {
-    var c = Math.cos(ang), s = Math.sin(ang), hw = w / 2, hd = d / 2;
-    return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(function (p) { return [cx + p[0] * c - p[1] * s, cy + p[0] * s + p[1] * c]; });
-  }
-  function rectHitsPoly(cx, cy, ang, w, d, poly) {
-    var cs = rectCorners(cx, cy, ang, w, d);
-    for (var i = 0; i < cs.length; i++) if (pointInPoly(cs[i][0], cs[i][1], poly)) return true;
-    var c = Math.cos(-ang), s = Math.sin(-ang);
-    for (var j = 0; j < (poly || []).length; j++) {
-      var dx = poly[j][0] - cx, dy = poly[j][1] - cy;
-      var lx = dx * c - dy * s, ly = dx * s + dy * c;
-      if (Math.abs(lx) <= w / 2 && Math.abs(ly) <= d / 2) return true;
-    }
-    return false;
-  }
-  function polyBBox(poly) {
-    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    (poly || []).forEach(function (p) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
-    return { minX: minX, maxX: maxX, minY: minY, maxY: maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY };
-  }
+  function pointInPoly(x, y, poly) { return global.SitePlacementPlanner.Geom.pointInPoly(x, y, poly); }
+  function rectCorners(cx, cy, ang, w, d) { return global.SitePlacementPlanner.Geom.rectCorners(cx, cy, ang, w, d); }
+  function rectHitsPoly(cx, cy, ang, w, d, poly) { return global.SitePlacementPlanner.Geom.rectHitsPoly(cx, cy, ang, w, d, poly); }
+  function polyBBox(poly) { return global.SitePlacementPlanner.Geom.polyBBox(poly); }
   /* [2026.12.30.4] .39 — 3D 컷어웨이 정렬용 기하 헬퍼: 건물(대지·건물 폴리곤)의 가장 긴 변 각도와 로컬 좌표(u=긴 변, v=직각) */
   function polyLongestEdgeAngle(poly) {
     var best = 0, bestLen = -1;
@@ -6258,75 +6268,10 @@
     return plan;
   }
   /* [2026.12.30.7] .42 — 8번: 회전 사각형 겹침(SAT) — 주차칸 후보끼리 실제로 겹치지 않게 */
-  function obbOverlap(a, b) {
-    var axes = [a.ang, a.ang + Math.PI / 2, b.ang, b.ang + Math.PI / 2];
-    var ca = rectCorners(a.cx, a.cy, a.ang, a.w, a.d), cb = rectCorners(b.cx, b.cy, b.ang, b.w, b.d);
-    for (var i = 0; i < axes.length; i++) {
-      var ax0 = Math.cos(axes[i]), ax1 = Math.sin(axes[i]);
-      var amin = Infinity, amax = -Infinity, bmin = Infinity, bmax = -Infinity, k, v;
-      for (k = 0; k < 4; k++) { v = ca[k][0] * ax0 + ca[k][1] * ax1; if (v < amin) amin = v; if (v > amax) amax = v; }
-      for (k = 0; k < 4; k++) { v = cb[k][0] * ax0 + cb[k][1] * ax1; if (v < bmin) bmin = v; if (v > bmax) bmax = v; }
-      if (amax <= bmin + 1e-4 || bmax <= amin + 1e-4) return false;
-    }
-    return true;
-  }
+  function obbOverlap(a, b) { return global.SitePlacementPlanner.Geom.obbOverlap(a, b); }
   /* [2026.12.30.7] .42 — 8번: 건물 외벽을 따라 최대한 주차칸 배치 — 0°/90° 두 방향 · 위상 2×2 · 건물 경계에 가까운 순 */
   function stallsInside(areaPoly, blockedPoly, ang, maxCount) {
-    var bb = polyBBox(areaPoly);
-    var W = PARKING_W(), D = PARKING_D();
-    var pitchV = W + 0.15, pitchU = D + 5.6;
-    var maxNeed = Math.max(1, Math.round(Number(maxCount) || 1));
-    var bCen = (blockedPoly && blockedPoly.length >= 3) ? polyCentroid(blockedPoly) : null;
-    var anglesUsed = [ang, ang + Math.PI / 2];
-    var best = [];
-    for (var ai = 0; ai < anglesUsed.length; ai++) {
-      var a0 = anglesUsed[ai];
-      var cs0 = Math.cos(a0), sn0 = Math.sin(a0);
-      var corners = [[bb.minX, bb.minY], [bb.maxX, bb.minY], [bb.maxX, bb.maxY], [bb.minX, bb.maxY]];
-      var uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
-      for (var ci0 = 0; ci0 < 4; ci0++) {
-        var uu0 = corners[ci0][0] * cs0 + corners[ci0][1] * sn0, vv0 = -corners[ci0][0] * sn0 + corners[ci0][1] * cs0;
-        if (uu0 < uMin) uMin = uu0; if (uu0 > uMax) uMax = uu0; if (vv0 < vMin) vMin = vv0; if (vv0 > vMax) vMax = vv0;
-      }
-      var cands = [];
-      for (var pv = 0; pv < 2; pv++) {
-        for (var pu = 0; pu < 2; pu++) {
-          var uStart = uMin + D / 2 + pu * pitchU / 2;
-          var vStart = vMin + W / 2 + pv * pitchV / 2;
-          for (var u = uStart; u <= uMax - D / 2 + 1e-6; u += pitchU) {
-            for (var v = vStart; v <= vMax - W / 2 + 1e-6; v += pitchV) {
-              var cx = u * cs0 - v * sn0, cy = u * sn0 + v * cs0;
-              var c4 = rectCorners(cx, cy, a0, W, D);
-              var ok = true;
-              for (var k = 0; k < 4; k++) if (!pointInPoly(c4[k][0], c4[k][1], areaPoly)) { ok = false; break; }
-              if (!ok) continue;
-              if (blockedPoly && rectHitsPoly(cx, cy, a0, W, D, blockedPoly)) continue;
-              cands.push({ cx: cx, cy: cy, ang: a0, w: W, d: D });
-              if (cands.length > 600) break;
-            }
-            if (cands.length > 600) break;
-          }
-          if (cands.length > 600) break;
-        }
-        if (cands.length > 600) break;
-      }
-      if (bCen) {
-        cands.sort(function (p1, p2) {
-          var d1 = Math.hypot(p1.cx - bCen[0], p1.cy - bCen[1]);
-          var d2 = Math.hypot(p2.cx - bCen[0], p2.cy - bCen[1]);
-          return d1 - d2;
-        });
-      }
-      var acc = [];
-      for (var c = 0; c < cands.length && acc.length < maxNeed; c++) {
-        var cd = cands[c];
-        var hit = false;
-        for (var j = 0; j < acc.length; j++) if (obbOverlap(cd, acc[j])) { hit = true; break; }
-        if (!hit) acc.push(cd);
-      }
-      if (acc.length > best.length) best = acc;
-    }
-    return best;
+    return global.SitePlacementPlanner.Geom.packStalls(areaPoly, blockedPoly, ang, maxCount, { stallW: PARKING_W(), stallD: PARKING_D(), aisle: 5.6 });
   }
   function PARKING_W() { return DeckCalc.PARKING_STALL_W; }
   function PARKING_D() { return DeckCalc.PARKING_STALL_D; }
@@ -6353,10 +6298,23 @@
     var ang = Math.atan2(front[1], front[0]);
     res.front = front;
     if (res.mode === "outdoor") {
-      var a1 = stallsInside(parcel, foot, ang, out.required);
-      var a2 = stallsInside(parcel, foot, ang + Math.PI / 2, out.required);
-      out.stalls = a1.length >= a2.length ? a1 : a2;
-      out.capacity = out.stalls.length;
+      /* [2026.12.31.7] .53 7번 — SitePlacementPlanner 와 같은 배치·마당 계산으로 주차칸을 깐다(단일 출처) */
+      var plOut = null;
+      if (out.required > 0) {
+        try {
+          if (res.planner && typeof res.planner.outdoorLayout === "function") plOut = res.planner.outdoorLayout(out.required, foot);
+        } catch (ePlO) { plOut = null; }
+      }
+      if (plOut && plOut.stalls && plOut.stalls.length) {
+        out.stalls = plOut.stalls.slice(0, out.required);
+        out.capacity = plOut.count;
+        out.layoutKind = plOut.kind;
+      } else if (out.required > 0) {
+        var a1 = stallsInside(parcel, foot, ang, out.required);
+        var a2 = stallsInside(parcel, foot, ang + Math.PI / 2, out.required);
+        out.stalls = a1.length >= a2.length ? a1 : a2;
+        out.capacity = out.stalls.length;
+      }
     } else if (res.mode === "pilotis") {
       /* 1층 필로티 바닥 — 건물 발자국 안(안쪽으로 0.4m 축소) 주차면 + 구조 기둥 */
       var fc = polyCentroid(foot);
@@ -6752,6 +6710,8 @@
         parkChip.style.display = "";
         parkChip.textContent = "법정 주차 " + res.parking.parking.count + "대 · " + res.parking.modeLabel + (res.parking.costMan > 0 ? " (+" + fmtMan(res.parking.costMan) + "원)" : "");
         parkChip.className = "deck-3d-chip acc";
+        /* [2026.12.31.7] .53 7번 — 배치 안내(민법 242조 0.5m · 건축법 58조 대지 안의 공지 · 정북일조권 우선 남측 배치) */
+        try { parkChip.title = (res.placement && res.placement.note) ? res.placement.note : ""; } catch (eCp) {}
       } else if (parkChip) { parkChip.style.display = "none"; parkChip.textContent = ""; }
       /* [2026.12.31.5] .51 — 5번: 층수 변경 시 3D 헤더 요약(층수) 즉시 동기화 */
       try { syncAccSummaries(); } catch (eSync2) {}

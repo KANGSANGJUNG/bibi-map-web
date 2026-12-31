@@ -383,8 +383,67 @@
     return this.resizing || (Date.now() - this.lastEndAt) < 450;
   };
 
+  /* ── 6) [2026.12.31.7] .53 — 한국 전화번호 하이픈 포맷터 (단일 출처) ────────────
+     기존 manager.js #sOfficePhone 전용 formatPhoneKr 를 공통 모듈로 옮겨
+     매도(임대인) 정보 연락처(#fOwnerPhone)·사무소 연락처(#sOfficePhone)가 같은 규칙을 쓴다.
+     · 15xx~18xx 대표번호 4-4 · 050x 4-4-4 · 02 2/3/4-4 · 01x 3-4-4 · 그 외 지역번호 3-3-4 */
+  function formatPhoneKr(raw) {
+    var d = String(raw == null ? "" : raw).replace(/\D/g, "");
+    if (!d) return "";
+    d = d.slice(0, 12);
+    if (/^1[5-8]\d{2}/.test(d)) {
+      if (d.length <= 4) return d;
+      return d.slice(0, 4) + "-" + d.slice(4, 8);
+    }
+    if (/^050\d/.test(d)) {
+      if (d.length <= 4) return d;
+      if (d.length <= 8) return d.slice(0, 4) + "-" + d.slice(4);
+      return d.slice(0, 4) + "-" + d.slice(4, 8) + "-" + d.slice(8, 12);
+    }
+    if (d.indexOf("02") === 0) {
+      if (d.length <= 2) return d;
+      if (d.length <= 5) return "02-" + d.slice(2);
+      if (d.length <= 9) return "02-" + d.slice(2, 5) + "-" + d.slice(5, 9);
+      return "02-" + d.slice(2, 6) + "-" + d.slice(6, 10);
+    }
+    if (/^01\d/.test(d)) {
+      if (d.length <= 3) return d;
+      if (d.length <= 7) return d.slice(0, 3) + "-" + d.slice(3, 7);
+      return d.slice(0, 3) + "-" + d.slice(3, 7) + "-" + d.slice(7, 11);
+    }
+    if (d.length <= 3) return d;
+    if (d.length <= 6) return d.slice(0, 3) + "-" + d.slice(3);
+    if (d.length <= 10) return d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6, 10);
+    return d.slice(0, 3) + "-" + d.slice(3, 7) + "-" + d.slice(7, 11);
+  }
+  /* 입력 중 커서 위치를 유지하며 하이픈을 자동으로 넣는다(blur 시 최종 정리) */
+  function bindPhoneInput(el, opts) {
+    if (!el) return;
+    opts = opts || {};
+    if (opts.live !== false) {
+      el.addEventListener("input", function () {
+        var before = el.value;
+        var pos = el.selectionStart == null ? before.length : el.selectionStart;
+        var digitsBefore = String(before).slice(0, pos).replace(/\D/g, "").length;
+        var formatted = formatPhoneKr(before);
+        if (formatted !== before) {
+          el.value = formatted;
+          var cnt = 0, idx = formatted.length;
+          for (var i = 0; i < formatted.length; i++) {
+            if (/\d/.test(formatted[i])) cnt++;
+            if (cnt >= digitsBefore) { idx = i + 1; break; }
+          }
+          try { el.setSelectionRange(idx, idx); } catch (e) {}
+        }
+      });
+    }
+    el.addEventListener("blur", function () { el.value = formatPhoneKr(el.value); });
+  }
+  var Phone = { formatKr: formatPhoneKr, bind: bindPhoneInput };
+
   BS.comma = comma;
   BS.commaFixed = commaFixed;
+  BS.Phone = Phone;
   BS.fmtMan = fmtMan;
   BS.fmtManWon = fmtManWon;
   BS.fmtWon = fmtWon;

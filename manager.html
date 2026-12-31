@@ -20,25 +20,25 @@
 })();
 </script>
 <title>비비맵 - 매물관리</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.31.6">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.31.6">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.31.6">
-<link rel="manifest" href="/manifest.json?v=2026.12.31.6">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.31.7">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.31.7">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.31.7">
+<link rel="manifest" href="/manifest.json?v=2026.12.31.7">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/common_modal.css?v=2026.12.31.6">
-<link rel="stylesheet" href="/manager.css?v=2026.12.31.6">
-<link rel="stylesheet" href="/registry_ui.css?v=2026.12.31.6">
-<link rel="stylesheet" href="/report_ui.css?v=2026.12.31.6">
-<link rel="stylesheet" href="/help_bot.css?v=2026.12.31.6">
+<link rel="stylesheet" href="/common_modal.css?v=2026.12.31.7">
+<link rel="stylesheet" href="/manager.css?v=2026.12.31.7">
+<link rel="stylesheet" href="/registry_ui.css?v=2026.12.31.7">
+<link rel="stylesheet" href="/report_ui.css?v=2026.12.31.7">
+<link rel="stylesheet" href="/help_bot.css?v=2026.12.31.7">
 </head>
 <body>
 <div class="app" id="app" data-mtab="list">
   <header class="topbar">
     <a class="brand" href="manager">
-      <img class="brand-logo" src="/icons/logo.png?v=2026.12.31.6" alt="비비맵" width="28" height="28">
+      <img class="brand-logo" src="/icons/logo.png?v=2026.12.31.7" alt="비비맵" width="28" height="28">
       <span>비비맵 - 매물관리</span>
     </a>
     <div class="top-actions">
@@ -317,7 +317,19 @@
           </div>
           <div class="field" id="moveInField">
             <label id="lblMoveIn">입주가능일 (광고 필수)</label>
-            <input id="fMoveIn" placeholder="예: 즉시입주 / 2027-01 중순">
+            <div class="movein-row">
+              <div class="chip-row movein-chips" id="fMoveInChips" role="group" aria-label="입주가능일 선택">
+                <button type="button" class="chip" data-movein="immediate">즉시</button>
+                <button type="button" class="chip" data-movein="negotiable">협의</button>
+                <button type="button" class="chip" data-movein="date">날짜 지정</button>
+              </div>
+              <span class="movein-date-wrap" id="fMoveInDateWrap" hidden>
+                <input type="date" id="fMoveInDate" aria-label="입주가능일 날짜">
+                <span class="movein-after">이후</span>
+              </span>
+            </div>
+            <input type="hidden" id="fMoveIn" value="">
+            <div class="field-hint" id="hintMoveIn"></div>
           </div>
           <div class="field" id="violationField">
             <label>건축물 위반/미등기 표기 (광고 필수)</label>
@@ -328,8 +340,13 @@
             </select>
           </div>
           <div class="field" id="parkingField">
-            <label>주차 대수</label>
-            <input id="fParking" placeholder="예: 가능 2대 / 불가">
+            <label for="fParkingSelect">주차 대수</label>
+            <div class="parking-combo">
+              <select id="fParkingSelect" aria-label="주차 대수 선택"></select>
+              <input id="fParkingCustom" type="text" placeholder="예: 가능 2대 / 불가" style="display:none;" aria-label="주차 대수 직접 입력">
+            </div>
+            <input type="hidden" id="fParking" value="">
+            <div class="field-hint" id="hintParking"></div>
           </div>
           <div class="field" id="directionField">
             <label id="lblDirection">방향 (및 기준)</label>
@@ -403,6 +420,31 @@
             </span>
           </div>
           <textarea id="fPrivate" placeholder="예: 집주인 010-XXXX-XXXX, 최소 협의가 메모"></textarea>
+        </div>
+        <div class="field full" id="ownerInfoSection">
+          <div class="lbl-row">
+            <label>🔒 매도(임대인) 정보 (광고·외부 공유 절대 미포함)</label>
+          </div>
+          <div class="owner-grid">
+            <div class="owner-cell">
+              <label class="owner-lbl" for="fOwnerName">성명</label>
+              <input id="fOwnerName" placeholder="예: 홍길동" autocomplete="off">
+            </div>
+            <div class="owner-cell">
+              <label class="owner-lbl" for="fOwnerPhone">연락처</label>
+              <input id="fOwnerPhone" type="tel" inputmode="tel" placeholder="예: 010-1234-5678" autocomplete="off">
+            </div>
+            <div class="owner-cell">
+              <label class="owner-lbl" for="fOwnerType">구분</label>
+              <select id="fOwnerType">
+                <option value="">선택 안 함</option>
+                <option value="소유주">소유주</option>
+                <option value="대리인">대리인</option>
+                <option value="세입자">세입자</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-hint">이 정보는 매물 상세에서만 보이고 광고 문구·공유 링크·외부 내보내기에는 들어가지 않습니다.</div>
         </div>
         <div class="field full" id="listingPhotoSection" style="display:none;margin-top:4px;">
           <label>📷 물건 사진 <span id="listingPhotoCount" style="color:var(--muted);font-weight:500;">(0/12)</span></label>
@@ -721,7 +763,7 @@
 <!-- 멀티 중개사 로그인 / 가입 오버레이 -->
 <div class="auth-overlay" id="authOverlay">
   <div class="auth-card">
-    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2026.12.31.6" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
+    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2026.12.31.7" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
     <p class="auth-sub" id="authSub">공인중개사를 위한 매물관리 · 매물분석 서비스</p>
     <div class="auth-err" id="authErr"></div>
 
@@ -810,17 +852,23 @@
 <div class="toast" id="toast"></div>
 
 <script src="i18n.js"></script>
-<script src="/bibi_config.js?v=2026.12.31.6"></script>
-<script src="/registry_ui.js?v=2026.12.31.6"></script>
-<script src="/report_ui.js?v=2026.12.31.6"></script>
-<script src="/common_modal.js?v=2026.12.31.6"></script>
-<!-- [2026.12.31.6] .52 공통 모듈(포맷터 · 툴팁 리사이저) — manager.js 보다 먼저 로드 -->
-<script src="/modules/bibi_shared.js?v=2026.12.31.6"></script>
-<script src="/modules/sale_value_estimator.js?v=2026.12.31.6"></script>
-<script src="/modules/pilotis_capacity.js?v=2026.12.31.6"></script>
-<script src="/modules/remodel_model.js?v=2026.12.31.6"></script>
-<script src="/modules/alternative_comparer.js?v=2026.12.31.6"></script>
-<script src="/manager.js?v=2026.12.31.6"></script>
-<script src="/help_bot.js?v=2026.12.31.6"></script>
+<script src="/bibi_config.js?v=2026.12.31.7"></script>
+<script src="/registry_ui.js?v=2026.12.31.7"></script>
+<script src="/report_ui.js?v=2026.12.31.7"></script>
+<script src="/common_modal.js?v=2026.12.31.7"></script>
+<!-- [2026.12.31.7] .53 공통 모듈(포맷터 · 툴팁 리사이저 · 로딩 오버레이 · 층·호실 포맷터 · 입주가능일 · 주차 · 매도(임대인) 정보 · 3D 배치) — manager.js 보다 먼저 로드 -->
+<script src="/modules/bibi_shared.js?v=2026.12.31.7"></script>
+<script src="/modules/unit_select_formatter.js?v=2026.12.31.7"></script>
+<script src="/modules/loading_overlay.js?v=2026.12.31.7"></script>
+<script src="/modules/movein_selector.js?v=2026.12.31.7"></script>
+<script src="/modules/parking_field.js?v=2026.12.31.7"></script>
+<script src="/modules/owner_contact_section.js?v=2026.12.31.7"></script>
+<script src="/modules/site_placement_planner.js?v=2026.12.31.7"></script>
+<script src="/modules/sale_value_estimator.js?v=2026.12.31.7"></script>
+<script src="/modules/pilotis_capacity.js?v=2026.12.31.7"></script>
+<script src="/modules/remodel_model.js?v=2026.12.31.7"></script>
+<script src="/modules/alternative_comparer.js?v=2026.12.31.7"></script>
+<script src="/manager.js?v=2026.12.31.7"></script>
+<script src="/help_bot.js?v=2026.12.31.7"></script>
 </body>
 </html>
