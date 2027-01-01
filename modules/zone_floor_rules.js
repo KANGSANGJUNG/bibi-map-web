@@ -132,6 +132,8 @@
         zone: raw, known: false, hasLimit: false, maxFloors: null, bylaw: "", clause: "",
         label: "미확인", basis: "", badge: "법정 층수 상한 미확인",
         line: "법정 층수 상한 미확인 — 용도지역을 확인해야 합니다",
+        /* [2027.01.01.17] .83 5번 — `법정 층수 상한: … — ` 접두어를 뺀 본문(툴팁·리포트에서 badge 와 겹치지 않게 1번만 표시) */
+        detail: "용도지역을 확인해야 합니다",
         note: "용도지역 미확인 — 관할 구청(토지이용계획확인서) 확인 필요", pilotisNote: "", ordinanceMayLower: false, law: LAW
       };
     }
@@ -140,14 +142,15 @@
     var badge = has
       ? ("법정 층수 상한: " + n + "층 이하 (" + LAW.shortName + " 별표 " + r.bylaw + ")")
       : ("법정 층수 상한 없음 (" + LAW.shortName + " 별표 " + r.bylaw + ")");
-    var line = has
-      ? ("법정 층수 상한: " + n + "층 이하 — 「" + LAW.name + "」 " + r.clause + "(" + LAW.effective + ") · " + r.note)
-      : ("법정 층수 상한 없음 — 「" + LAW.name + "」 " + r.clause + "(" + LAW.effective + ") · " + r.note);
+    /* [2027.01.01.17] .83 5번 — detail(본문)과 line(본문 + 접두어)을 나눠 툴팁에서 같은 문구가 두 번 찍히지 않게 한다.
+       r.note 끝에 이미 PILOTIS_NOTE 가 붙어 있으므로 호출부에서 pilotisNote 를 또 붙이지 않는다. */
+    var detail = "「" + LAW.name + "」 " + r.clause + "(" + LAW.effective + ") · " + r.note;
+    var line = (has ? ("법정 층수 상한: " + n + "층 이하 — ") : "법정 층수 상한 없음 — ") + detail;
     return {
       zone: r.zone, known: true, hasLimit: has, maxFloors: n, bylaw: "별표 " + r.bylaw, bylawNo: r.bylaw, clause: r.clause,
       label: has ? (n + "층 이하") : "제한 없음",
       basis: has ? ("(국토계획법 시행령 별표 " + r.bylaw + ")") : ("(조례·일조권·용적률 따름)"),
-      badge: badge, line: line, note: r.note,
+      badge: badge, line: line, detail: detail, note: r.note,
       pilotisNote: has ? PILOTIS_NOTE : "",
       ordinanceMayLower: !!r.ordinanceMayLower, ordinanceMayLimit: !!r.ordinanceMayLimit,
       law: LAW
