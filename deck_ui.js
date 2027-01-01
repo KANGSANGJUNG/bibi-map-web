@@ -9676,7 +9676,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2027.01.01.21";
+      s.src = "/vendor/three.min.js?v=2027.01.02.1";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
@@ -9911,7 +9911,65 @@
     var _mdDongs = bldDongs(D);
     var _multi3d = _mdDongs.length >= 2;
     var _dnPolys = [], _dnMetas = [], _dongsOut = [];
-    if (_multi3d) {
+    /* ══ [2027.01.02.1] .88 5번 — 리모델링 3D(전·후): 대상 필지 건물의 실제 외곽 폴리곤(VWorld target_buildings)으로 그린다 ══
+       · 위성사진상 실제 위치·모양(예: 합정동 52 서쪽 L자 A동 · 가운데 마당 · 동쪽 B동) 그대로, 수직증축 층은 그 외곽 위로 올린다.
+       · 실제 외곽을 못 받은 필지(키 없음·자료 없음·동 수보다 외곽이 적음)만 기존 축소 도형으로 폴백한다. */
+    var _realTb = ((page.targetBuildings || []).filter(function (t) { return t && t.ring && t.ring.length >= 3; })).slice()
+      .sort(function (a, b) { return polyArea(b.ring) - polyArea(a.ring); });
+    var _realNeed = _multi3d ? _mdDongs.length : 1;
+    var _useReal = _realTb.length >= _realNeed;
+    if (_useReal) {
+      var _realPairs = [];
+      if (_multi3d) {
+        /* 실제 외곽(큰 것부터) ↔ 동(건축면적 큰 것부터) 짝짓기 — 주건축물 A동이 가장 큰 외곽 */
+        var _dOrder = _mdDongs.map(function (d, i) { return i; }).sort(function (a, b) {
+          return ((Number(_mdDongs[b].arch_area) || Number(_mdDongs[b].total_area) || 0) - (Number(_mdDongs[a].arch_area) || Number(_mdDongs[a].total_area) || 0));
+        });
+        for (var _ri = 0; _ri < _dOrder.length; _ri++) {
+          var _ddi = _dOrder[_ri], _dd = _mdDongs[_ddi];
+          _realPairs.push({ dongIdx: _ddi, meta: { name: _dd.name || ((_ddi + 1) + "동"), mainPurps: _dd.main_purps || "", gf: Math.max(1, Math.round(Number(_dd.grnd_flr) || 1)), uf: Math.max(0, Math.round(Number(_dd.ugrnd_flr) || 0)), totalArea: Number(_dd.total_area) || 0, archArea: Number(_dd.arch_area) || 0 }, poly: _realTb[_ri].ring.slice() });
+        }
+      } else {
+        _realPairs.push({ dongIdx: 0, meta: { name: (D && D.bld && D.bld.dong_name) || "", mainPurps: (D && D.bld && D.bld.mainPurps) || "", gf: existingFloors, uf: Number(D && D.bld && D.bld.ugrndFlr) || 0, totalArea: Number(D && D.bld && D.bld.totArea) || 0, archArea: Number(D && D.bld && D.bld.archArea) || 0 }, poly: _realTb[0].ring.slice() });
+      }
+      var _mainReal = _realPairs[0];
+      var _zReal = 0, _zRealMain = 0;
+      for (var _pi = 0; _pi < _realPairs.length; _pi++) {
+        var _pr = _realPairs[_pi], _zD = 0;
+        for (var _fi = 0; _fi < _pr.meta.gf; _fi++) {
+          var _useR = DeckCalc.remodelUseAt(D, inputs, _fi);
+          var _spR = FLOOR_USE_SPECS[_useR] || FLOOR_USE_SPECS["주택"];
+          var _hR = _fi === 0 ? _spR.firstH : _spR.typicalH;
+          var _z0R = _zD; _zD += _hR;
+          slabs.push({ index: _fi, z0: _z0R, z1: _zD, poly: _pr.poly, height: _hR, added: false, setback: false, use: _useR, dongIdx: _pr.dongIdx, dongName: _pr.meta.name });
+        }
+        _dongsOut.push({ index: _pr.dongIdx, name: _pr.meta.name, mainPurps: _pr.meta.mainPurps, poly: _pr.poly, groundFloors: _pr.meta.gf, height: _zD, totalArea: _pr.meta.totalArea, archArea: _pr.meta.archArea, z1: _zD, real: true });
+        if (_pr === _mainReal) _zRealMain = _zD;
+        if (_zD > _zReal) _zReal = _zD;
+      }
+      /* 수직증축 층 — 주건축물의 실제 외곽 위로 층만 올린다 */
+      var _zA = _zRealMain;
+      for (var _aj = 0; _aj < addFloors; _aj++) {
+        var _useAj0 = DeckCalc.remodelUseAt(D, inputs, existingFloors + _aj);
+        var _spAj0 = FLOOR_USE_SPECS[_useAj0] || FLOOR_USE_SPECS["주택"];
+        var _hAj0 = _spAj0.typicalH, _z0Aj0 = _zA, _z1Aj0 = _zA + _hAj0; _zA = _z1Aj0;
+        var _polyAj0 = _mainReal.poly;
+        if (applySetback) {
+          var _reqAj0 = DeckCalc.setbackRequired(_z1Aj0, D.zone, D).required_m;
+          var _clipAj0 = clipPolyNorth(_polyAj0, northY - _reqAj0);
+          if (_clipAj0.length >= 3 && polyArea(_clipAj0) >= 0.5) _polyAj0 = _clipAj0; else { removed += 1; continue; }
+          slabs.push({ index: existingFloors + _aj, z0: _z0Aj0, z1: _z1Aj0, poly: _polyAj0, height: _hAj0, added: true, setback: applySetback, use: _useAj0, dongIdx: _mainReal.dongIdx, dongName: _mainReal.meta.name });
+        } else {
+          slabs.push({ index: existingFloors + _aj, z0: _z0Aj0, z1: _z1Aj0, poly: _polyAj0, height: _hAj0, added: true, setback: applySetback, use: _useAj0, dongIdx: _mainReal.dongIdx, dongName: _mainReal.meta.name });
+        }
+      }
+      if (_zA > _zReal) _zReal = _zA;
+      z = _zReal;
+      foot = _mainReal.poly;
+      _dnPolys = _realPairs.map(function (x) { return x.poly; });
+      _dnMetas = _realPairs.map(function (x) { return x.meta; });
+      _dongsOut.sort(function (a, b) { return a.index - b.index; });
+    } else if (_multi3d) {
       var _bbF = polyBBox(foot), _wF = _bbF.maxX - _bbF.minX;
       var _clipX = function (poly, x0, x1) {
         function clipOne(polyIn, keepMin) {
@@ -10563,7 +10621,24 @@
         var pathLoc2 = ringToLocal(ln.path, V.center[0], V.center[1]);
         if (pathLoc2.length >= 2) roadLinesLocal.push({ kind: "line", path: pathLoc2, width: Math.max(2, Math.min(30, Number(ln.width_m) || 7)), name: ln.name || "", id: ln.id || ("roadline-" + li) });
       });
-      V.geom = { parcelPoly: parcelLocal, northY: northY, buildings: blds, roads: roadsLocal, roadLines: roadLinesLocal };
+      /* [2027.01.02.1] .88 5번 — 대상 필지 안 기존 건물의 실제 외곽(VWorld target_buildings)을 로컬 좌표로 보관(리모델링 3D 전용) */
+      var targetBlds = [];
+      ((data && data.target_buildings) || []).forEach(function (b) {
+        if (!b || !Array.isArray(b.polygons) || !b.polygons.length) return;
+        var outs = [];
+        b.polygons.forEach(function (poly) {
+          if (!poly) return;
+          poly.forEach(function (ring, ri) {
+            if (ri > 0) return;
+            var loc = ringToLocal(ring, V.center[0], V.center[1]);
+            if (loc.length >= 3) outs.push(loc);
+          });
+        });
+        if (!outs.length) return;
+        outs.sort(function (a, b2) { return polyArea(b2) - polyArea(a); });
+        targetBlds.push({ id: b.id || "", ring: outs[0], height: sanitizeHeight(b.height_m), floors: Number(b.floors) || 0, name: b.name || "", purps: b.purps || "" });
+      });
+      V.geom = { parcelPoly: parcelLocal, northY: northY, buildings: blds, targetBuildings: targetBlds, roads: roadsLocal, roadLines: roadLinesLocal };
       /* [2026.12.31.6] .52 13번 — 뒤쪽 이면도로 직접 진입형 필로티 판정을 위해 필지·도로 로컬 기하를 D 에 전달
          · 실제 도로 지오메트리가 처음 들어올 때 한 번만 재계산(무한 루프 방지) */
       try {
@@ -11978,8 +12053,11 @@
     /* [2027.01.01.21] .87 6번 — 이미 동별 스냅이면 그대로(중복 변환 방지) */
     if (snap.dongOnly && snap.fp && snap.fp.dongOnly) return snap;
     var D = snap.D || S.D || {};
-    if (S.floorDong == null || !DeckCalc.isMultiDong(D)) return snap;
-    var ds = DeckCalc.remodelDongSnap(D, inp("remodel"), snap.r, Number(S.floorDong));
+    if (!DeckCalc.isMultiDong(D)) return snap;
+    /* [2027.01.02.1] .88 6번 — `전체` 보기 삭제: 다동이면 기본 선택 = 주건축물 A동 */
+    var _fd = ensureFloorDong(D);
+    if (_fd == null) return snap;
+    var ds = DeckCalc.remodelDongSnap(D, inp("remodel"), snap.r, Number(_fd));
     if (!ds) return snap;
     return { D: D, ins: snap.ins, base: null, r: snap.r, fp: ds, remodel: true, dongOnly: true };
   }
@@ -12360,19 +12438,52 @@
     }
     return '<span class="deck-park-badge" id="deckParkBadge" data-park-count="' + count + '" data-park-mode="' + esc(isRem ? "remodel" : (r.parking ? r.parking.mode : "")) + '" data-park-existing="' + (isRem ? (Number(fp.existingParkCnt) || 0) : "") + '" data-park-addneed="' + (isRem ? (Number(fp.addParkNeed) || 0) : "") + '">🅿 ' + (isRem ? esc(modeLbl) : '법정 <b>' + count + '대</b> · ' + esc(modeLbl + cost)) + '</span>' + tipBtnHtml("parkingBadge", "법정 주차·배치 방식 설명");
   }
-  /* ══ [2027.01.01.18] .84 6번 — 통건물 다동 [전체] · [A동] · [B동] 탭 ══ */
+  /* ══ [2027.01.01.18] .84 6번 — 통건물 다동 [A동] · [B동] 탭 ══
+     [2027.01.02.1] .88 6번 — `전체` 버튼 삭제, 다동이면 [A동]·[B동]만 표시(기본 선택: 주건축물 A동) */
+  function floorDongMainIdx(ds) {
+    var best = 0, bestScore = -1;
+    for (var i = 0; i < (ds || []).length; i++) {
+      var d = ds[i] || {};
+      var isMain = !/부속/.test(String(d.main_annex || "")) || /주건축물/.test(String(d.main_annex || ""));
+      var score = (isMain ? 1e12 : 0) + (Number(d.arch_area) || 0) * 1000 + (Number(d.total_area) || 0);
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    return best;
+  }
+  function ensureFloorDong(D) {
+    var ds = DeckCalc.bldDongs(D);
+    if (!ds.length) return null;
+    var pnu = String((D && D.pnu) || "");
+    if (S.floorDongPnu !== pnu) { S.floorDong = null; S.floorDongPnu = pnu; }
+    if (!(typeof S.floorDong === "number" && ds[S.floorDong])) S.floorDong = floorDongMainIdx(ds);
+    return S.floorDong;
+  }
+  /* 동 탭 짧은 이름 — `주건축물제A동` → `A동`, `주건축물제B동` → `B동`, `101동` 그대로 */
+  function floorDongTabLabel(d) {
+    var n = String((d && d.name) || "").trim();
+    var m = /제?\s*([A-Za-z]\d*|\d+)\s*동/.exec(n);
+    if (m && /주건축물|부속|제/.test(n)) return m[1] + "동";
+    if (m) return /^\d+$/.test(m[1]) ? m[1] + "동" : m[1] + "동";
+    return n || "동";
+  }
   function floorDongTabsHtml(D) {
     if (!DeckCalc.isMultiDong(D)) return "";
     var ds = DeckCalc.bldDongs(D);
-    var pnu = String((D && D.pnu) || "");
-    if (S.floorDongPnu !== pnu) { S.floorDong = null; S.floorDongPnu = pnu; }
-    var cur = (typeof S.floorDong === "number" && ds[S.floorDong]) ? S.floorDong : null;
+    var cur = ensureFloorDong(D);
     return '<div class="deck-dong-tabs" id="deckFloorDongTabs" role="tablist" aria-label="동별 보기">' +
-      '<button type="button" role="tab" class="deck-dong-tab' + (cur == null ? " on" : "") + '" aria-selected="' + (cur == null ? "true" : "false") + '" data-deck-floordong="">전체</button>' +
       ds.map(function (d, i) {
         var sub = [d.main_purps || "", "지상 " + (Number(d.grnd_flr) || 0) + "층", Math.round(Number(d.total_area) || 0) + "㎡"].filter(Boolean).join(" · ");
-        return '<button type="button" role="tab" class="deck-dong-tab' + (cur === i ? " on" : "") + '" aria-selected="' + (cur === i ? "true" : "false") + '" data-deck-floordong="' + i + '" title="' + esc(sub) + '">' + esc(d.name || ((i + 1) + "동")) + '</button>';
+        return '<button type="button" role="tab" class="deck-dong-tab' + (cur === i ? " on" : "") + '" aria-selected="' + (cur === i ? "true" : "false") + '" data-deck-floordong="' + i + '" title="' + esc(sub) + '">' + esc(floorDongTabLabel(d)) + '</button>';
       }).join("") + '</div>';
+  }
+  /* [2027.01.02.1] .88 6번 — 동별 보기에서도 대지 전체 법정 비율을 한 줄로 고정 표시(가짜 합체 단면도 없이) */
+  function dongWholeSummaryHtml(snap) {
+    if (!snap || !snap.remodel) return "";
+    var D = snap.D || S.D || {};
+    if (!DeckCalc.isMultiDong(D)) return "";
+    var zc = remodelZoneCase(D, snap.r || {});
+    var gfaPy = round1((Number(zc.gfaM2) || 0) / PY);
+    return '<div class="deck-dong-whole-summary" id="deckDongWholeSummary">대지 전체: 연면적 ' + esc(String(gfaPy)) + '평 · 건폐율 ' + esc(String(round1(zc.bcrPct))) + '% · 용적률 ' + esc(String(round1(zc.farPct))) + '%</div>';
   }
   function floorSectionHtml(snap, selK) {
     var vsnap0 = floorViewSnap(snap);
@@ -12394,6 +12505,7 @@
         '<div class="deck-3d-title">📐 층별 정보 · 3D 단면도</div>' +
         (snap.remodel ? floorDongTabsHtml(snap.D || S.D || {}) : "") +
       '</div>' +
+      dongWholeSummaryHtml(snap) +
       '<div class="deck-floor-grid">' +
         '<div class="deck-floor-table-wrap">' +
           '<div class="deck-ctl-row">' + floorCtlHtml(snap) + '</div>' +

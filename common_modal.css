@@ -244,7 +244,14 @@ html[data-theme="dark"] .vb-btn:hover, html[data-theme="dark"] button.vb-btn:hov
 .modal-card .ledger-refbadge { font-size: var(--fs-badge) !important; }
 .modal-card .regui-chip, .deck-tax-card .regui-chip { font-size: var(--fs-badge) !important; }
 .modal-card.ledger-modal-card th, .modal-card.ledger-modal-card td { font-size: var(--fs-sub) !important; }
-.modal-card table th, .modal-card table td, .deck-tax-card table th, .deck-tax-card table td { font-size: var(--fs-sub); }
+.modal-card table th, .modal-card table td { font-size: var(--fs-sub); }
+/* [2027.01.02.1] .88 8번 — 세금 계산 창(.deck-tax-card) 표 셀은 --fs-sub(12px) 고정 대신 --fs-body(14px, 모바일 13px)로 통일
+   (소제목·보조 설명 `small` 만 --fs-sub 유지 — 위 236행 규칙) */
+.deck-tax-card table th, .deck-tax-card table td,
+.deck-tax-card .tax-table thead th, .deck-tax-card .tax-table tbody th,
+.deck-tax-card .tax-table tr.total th, .deck-tax-card .tax-table tr.total td,
+.deck-tax-card .tax-table.tax-multi th, .deck-tax-card .tax-table.tax-multi td,
+.deck-tax-card .tax-table.tax-multi thead th, .deck-tax-card .tax-table.tax-multi tbody th { font-size: var(--fs-body); }
 
 /* 16번 — 대장 법정 서식 안 8~9px 초소형 글씨도 최소 12px 로 (ID 선택자 덮어쓰기) */
 #ledgerModal .ledger-foot-meta, #ledgerModal .ledger-foot-meta span, #ledgerModal .ledger-mini-note, #ledgerModal .ledger-bld-foot-mini, #ledgerModal .ledger-form-note,

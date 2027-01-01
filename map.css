@@ -3656,6 +3656,27 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 #ledgerModal .ledger-legal-note { margin-top: 8px; border: 1.5px solid #000 !important; border-left: 5px solid #000 !important; background: #fff !important; padding: 5px 8px; font-family: var(--font-sans); font-size: var(--fs-sub); font-weight: 700; line-height: 1.45; color: #000 !important; word-break: keep-all; }
 #ledgerModal .ledger-foot-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 4px; font-family: var(--font-sans); font-size: var(--fs-sub); color: #333 !important; }
 
+/* ══ [2027.01.02.1] .88 4번 — 서식 밖 군더더기 최소화: 하단 1줄 작은 안내 · 소유자 현황 4칸 구조 ══ */
+#ledgerModal .ledger-legal-note.ledger-legal-one { margin-top: 3px; border: 0 !important; background: transparent !important; padding: 0; font-size: var(--fs-sub); font-weight: 600; line-height: 1.3; text-align: right; }
+#ledgerModal .ledger-ownerh-tbl th, #ledgerModal .ledger-ownerh-tbl td { padding: 2px 4px; font-size: var(--fs-sub); }
+#ledgerModal .ledger-ownerh-tbl th .ledger-cell-sub { font-weight: 600; letter-spacing: 0; }
+#ledgerModal .ledger-ownerh-tbl td.ledger-none-cell { line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+
+/* ══ [2027.01.02.1] .88 4번 — 토지대장 [별지 제63호서식] 공식 배치(상단 3단 띠 · 토지표시|소유자 · 공시지가 격자) ══ */
+#ledgerModal .ledger-land-band { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.6fr) minmax(0, 0.98fr); align-items: start; }
+#ledgerModal .ledger-land-band table.ledger-form { margin: 0; }
+#ledgerModal .ledger-land-title-wrap { display: flex; align-items: center; justify-content: center; min-height: 78px; }
+#ledgerModal .ledger-land-band .ledger-doc-title { margin: 0; font-size: 22px; letter-spacing: 0.3em; }
+#ledgerModal .ledger-land-band + table.ledger-form { margin-top: -2px; }
+#ledgerModal .ledger-land-main + table.ledger-form { margin-top: -2px; }
+#ledgerModal .ledger-land-main td.c, #ledgerModal .ledger-land-main th.c { text-align: center; }
+#ledgerModal .ledger-land-main td.ledger-land-owner-cell { text-align: center; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; padding: 3px 4px; }
+#ledgerModal .ledger-land-price td.c { text-align: center; }
+#ledgerModal .ledger-land-price .ledger-land-zone-h { text-align: center; font-weight: 800; }
+#ledgerModal .ledger-land-price .ledger-land-zone-v { text-align: center; vertical-align: middle; line-height: 1.35; word-break: keep-all; }
+#ledgerModal .ledger-land-price tr.ledger-land-price-row td, #ledgerModal .ledger-land-price tr.ledger-land-price-row th { height: 46px; }
+#ledgerModal .ledger-land-price td { font-size: var(--fs-badge); padding: 2px 2px; }
+
 /* ══ [2027.01.01.20] .86 3번 — 건축물대장 팝업 · 건축HUB 실제 원본(표제부 다동·총괄표제부·층별개요·전유부·인허가) ══ */
 #ledgerModal .ledger-loading { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 26px 10px; font-size: var(--fs-body); font-weight: 700; color: var(--ink-muted); }
 #ledgerModal .ledger-loading-spin { width: 16px; height: 16px; border-radius: 999px; border: 2px solid var(--border); border-top-color: var(--accent); animation: ledgerBhubSpin .8s linear infinite; flex: 0 0 auto; }

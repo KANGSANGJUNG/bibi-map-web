@@ -446,7 +446,9 @@ def _zb_rent_similar_items(lat, lng, prop_kind, exclude_id=None, limit=10):
             "dist_m": float(x.get("dist_m") or 0),
             "price_won": float(x["deposit"]),
             "unit_man_py": 0,
-            "ref_label": "참고 · 인근 단지",
+            # [2027.01.02.1] .88 1번 — 유사거래 카드 배지(`참고 · 인근 단지`) 삭제.
+            # 출처 안내(similar_meta)에만 쓰도록 ref_source 로 옮긴다.
+            "ref_source": "참고 · 인근 단지",
         }
         if dt == "전세" and area > 0 and dep_man > 0:
             item["unit_man_py"] = int(round(dep_man / (area / _app().PY_SQM)))

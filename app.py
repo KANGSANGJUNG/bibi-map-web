@@ -2345,10 +2345,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.01.21"
+APP_VERSION = "2027.01.02.1"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.01.21"
+CLASSIFIER_VERSION = "2027.01.02.1"
 
 
 @app.get("/healthz")
@@ -4414,7 +4414,8 @@ def _fintate_rent_similar_items(lat, lng, prop_kind, umd="", target_pnu="", limi
             "f_pnu": x["pnu"],
             "price_won": float(x["deposit"]),
             "unit_man_py": 0,
-            "ref_label": f"참고 · 인근 {rk}",
+            # [2027.01.02.1] .88 1번 — 유사거래 카드 배지 삭제(출처 안내에만 쓰는 ref_source)
+            "ref_source": f"참고 · 인근 {rk}",
             "ref_kind": rk,
         }
         if dt == "전세" and area > 0 and dep_man > 0:
@@ -5334,37 +5335,215 @@ def _similar_coord_ok(it):
         return False
 
 
-def _similar_name_key(it):
-    """[2027.01.01.21] .87 1번 — 같은 단지 판정용 단지명 키(공백 제거)."""
-    return re.sub(r"\s+", "", str((it or {}).get("name") or (it or {}).get("title") or "")).strip()
+def _similar_norm_name(s):
+    """[2027.01.02.1] .88 2번 — 단지명 비교용 정규화 키(공백·괄호·기호 제거)."""
+    t = re.sub(r"\([^()]*\)", "", str(s or ""))
+    return re.sub(r"[\s·.,\-\[\]()]", "", t).strip()
 
 
-def _backfill_similar_coords(items, danji_items=None):
-    """[2027.01.01.21] .87 1번 — 유사거래 좌표 보강 단일 헬퍼.
-    · 같은 단지(단지명 일치)의 다른 거래나 직방 단지 목록에 대표 좌표(lat·lng)가 있으면 그 좌표로 채운다.
-    · 예: 사직동 93-8 신동아 매매(직방 rt-prices, 좌표 없음) → 같은 신동아 전세·단지 목록 좌표로 번호 핀 연결.
-    · 정말 좌표·단지 위치가 모두 없는 거래(국토부 지번 거래 등)만 그대로 둔다(위치 비공개 유지)."""
-    coord = {}
-    for it in (items or []):
-        nm = _similar_name_key(it)
-        if nm and _similar_coord_ok(it) and nm not in coord:
-            coord[nm] = (float(it.get("lat")), float(it.get("lng")))
-    for d in (danji_items or []):
-        nm = _similar_name_key({"name": (d or {}).get("name")})
-        if not nm or nm in coord:
-            continue
-        if _similar_coord_ok(d):
-            coord[nm] = (float(d.get("lat")), float(d.get("lng")))
+def _similar_name_keys(it):
+    """[2027.01.02.1] .88 2번 — 같은 단지 판정용 이름 키 후보(정규화).
+    · name(단지명)과 `사직동 590-3 · 사직2차삼정그린코아`처럼 지번이 붙은 제목에서 `·` 뒤 순수 단지명을 뽑는다."""
+    if not isinstance(it, dict):
+        return []
     out = []
-    for it in (items or []):
-        if not isinstance(it, dict) or _similar_coord_ok(it):
+    for raw in (it.get("name"), it.get("title")):
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        if "·" in s:
+            s = s.split("·")[-1].strip()
+        k = _similar_norm_name(s)
+        if k and k not in out:
+            out.append(k)
+    # `·` 없이 `사직동 590-3 사직2차삼정그린코아`처럼 붙은 제목은 앞 지번 토막을 떼어 본다
+    for k in list(out):
+        m = re.match(r"^[가-힣]+(?:동|읍|면|리)(?:산)?\d+(?:-\d+)?", k)
+        if m and m.end() < len(k):
+            rest = k[m.end():]
+            if rest and rest not in out:
+                out.append(rest)
+    return out
+
+
+def _similar_anagram_key(k):
+    """[2027.01.02.1] .88 2번 — `사직2차쌍용예가` ↔ `사직쌍용예가2차`처럼 글자 구성이 같은 단지명을 잇는 보조 키."""
+    return "".join(sorted(k or ""))
+
+
+def _similar_jibun_of(it):
+    """[2027.01.02.1] .88 2번 — 유사거래 항목의 (동, 지번). 가려진 지번(`9*`·`1**`)은 None을 돌려준다."""
+    if not isinstance(it, dict):
+        return None
+    jib = str(it.get("jibun") or "").strip()
+    umd = str(it.get("umd_nm") or "").strip()
+    if re.match(r"^반경", umd):
+        umd = ""
+    if not jib:
+        tt = str(it.get("title") or "")
+        if "·" in tt:
+            left = tt.split("·")[0].strip()
+            m = re.search(r"([가-힣]+(?:동|읍|면|리))\s*(산)?\s*(\d+(?:-\d+)?)\s*$", left)
+            if m:
+                umd = umd or m.group(1)
+                jib = (("산" if m.group(2) else "") + m.group(3))
+    if not jib or "*" in jib or not re.search(r"\d", jib):
+        return None
+    umd = re.sub(r"\s+", "", umd)
+    jib = re.sub(r"\s+", "", jib).replace("번지", "")
+    return (umd, jib)
+
+
+def _similar_target_m(lat, lng, near):
+    """[2027.01.02.1] .88 2번 — 대상 필지 중심(near)에서 좌표까지 거리(m). near가 없으면 None."""
+    if not near:
+        return None
+    try:
+        nla, nln = float(near[0]), float(near[1])
+        return math.hypot(float(lat) - nla, float(lng) - nln) * 111320.0
+    except Exception:
+        return None
+
+
+_SIMILAR_COORD_MAX_M = 1500.0   # 단지명 매칭 허용 거리(대상 필지 중심에서) — 초읍 등 먼 동명 단지 오매칭 방지
+_SIMILAR_JIBUN_MAX_M = 800.0    # 같은 지번인데 기존 좌표가 이보다 멀면 잘못 붙은 좌표로 보고 지번 좌표로 고친다
+_SIMILAR_GEO_MAX_CALLS = 4      # 응답 속도를 위해 한 요청에서 지번 지오코딩은 최대 4개 지번만
+
+
+def _similar_jibun_coord(umd, jibun, addr_hint="", near=None):
+    """[2027.01.02.1] .88 2번 — 전체 지번(마스킹 없음) → 좌표.
+    ① 사직동 내장 지번좌표(무키·즉시) ② live_cache 캐시 ③ 지오코더(maps CLI→Kakao→VWorld) 순.
+    돌려주는 좌표는 대상 필지(near)에서 확인 가능한 거리 안일 때만 채택한다."""
+    if not jibun or "*" in jibun:
+        return None
+    clean_jib = re.sub(r"\s+", "", jibun)
+    umd_c = re.sub(r"\s+", "", umd or "")
+    # ① 사직동 내장 좌표표(무키)
+    if (not umd_c) or umd_c == "사직동":
+        pt = _sajik_static_point(clean_jib)
+        if pt and _similar_target_m(pt[0], pt[1], near) not in (None,) and (_similar_target_m(pt[0], pt[1], near) or 0) <= 5000.0:
+            return (float(pt[0]), float(pt[1]))
+    # ② 캐시에 저장된 지번 지오코딩 결과
+    hint = str(addr_hint or "").strip()
+    region_toks = [t for t in re.split(r"\s+", hint) if t and t != umd_c and not re.search(r"\d", t) and t not in ("번지",)]
+    region = " ".join(region_toks[:3]) if region_toks else ""
+    q = " ".join([x for x in (region, umd_c, clean_jib) if x]).strip()
+    if not umd_c or not q:
+        return None
+    ckey = "simgeo_v1:" + re.sub(r"\s+", "", q)
+    hit = _cache_read(ckey, 30 * 86400)
+    if isinstance(hit, dict) and hit.get("lat") and hit.get("lng"):
+        return (float(hit["lat"]), float(hit["lng"]))
+    # ③ 지오코더 — 주소에 같은 동·지번이 들어오고 대상 필지에서 너무 멀지 않을 때만
+    g = None
+    try:
+        g = _maps_geocode_kr(q)
+    except Exception:
+        g = None
+    if not g:
+        return None
+    addr = str(g.get("address") or "")
+    if umd_c and umd_c not in re.sub(r"\s+", "", addr):
+        return None
+    m = re.search(r"(\d+(?:-\d+)?)\s*$", addr)
+    if m and m.group(1) != clean_jib and not clean_jib.startswith(m.group(1) + "-"):
+        return None
+    dist = _similar_target_m(g["lat"], g["lng"], near)
+    if dist is not None and dist > 5000.0:
+        return None
+    try:
+        _cache_write(ckey, {"lat": float(g["lat"]), "lng": float(g["lng"]), "address": addr})
+    except Exception:
+        pass
+    return (float(g["lat"]), float(g["lng"]))
+
+
+def _backfill_similar_coords(items, danji_items=None, addr_hint="", near=None, geocode=True):
+    """[2027.01.02.1] .88 2번 — 유사거래 좌표 보강 단일 헬퍼(.87 1번 개선).
+    ① `·` 앞 지번·뒤 순수 단지명을 분리한 단지명 매칭(공백 제거·정규화, 글자 구성 일치 포함) → 같은 단지 대표 좌표
+    ② 그래도 없고 전체 지번이 완전한(마스킹 `*` 없음) 거래는 지번→좌표(사직동 내장표·캐시·지오코더)로 번호 핀 연결
+    ③ `9*`·`1**`처럼 지번이 가려져 위치를 알 수 없는 거래에만 `위치 비공개` 유지
+    · 단지명 매칭은 대상 필지(near)에서 1.5km 안의 후보만 쓴다(초읍 등 다른 동 동명 단지 오매칭 방지)."""
+    items = [it for it in (items or []) if isinstance(it, dict)]
+    coord = {}
+    coord_far = {}
+    for src in (list(items) + [{"name": (d or {}).get("name"), "lat": (d or {}).get("lat"), "lng": (d or {}).get("lng")} for d in (danji_items or [])]):
+        if not _similar_coord_ok(src):
+            continue
+        c = (float(src.get("lat")), float(src.get("lng")))
+        for k in _similar_name_keys(src):
+            coord.setdefault(k, c)
+            coord_far.setdefault(_similar_anagram_key(k), c)
+    keys = list(coord.keys())
+
+    def _find_name_coord(it):
+        for k in _similar_name_keys(it):
+            def _in_range(c):
+                dm = _similar_target_m(c[0], c[1], near)
+                return dm is None or dm <= _SIMILAR_COORD_MAX_M
+            # ① 이름 정확 일치 · ② 글자 구성 일치(사직2차쌍용예가 ↔ 사직쌍용예가2차)
+            for c in (coord.get(k), coord_far.get(_similar_anagram_key(k))):
+                if c and _in_range(c):
+                    return c
+            # ③ 부분 포함은 1.5km 안 후보가 한 곳뿐일 때만(예: `삼정그린코아`가 여러 단지에 걸쳐 오매칭되는 것 방지)
+            if len(k) >= 2:
+                subs = []
+                for ck in keys:
+                    if len(ck) >= 2 and (k in ck or ck in k):
+                        c = coord[ck]
+                        if _in_range(c) and not any(abs(c[0] - x[0]) < 1e-6 and abs(c[1] - x[1]) < 1e-6 for x in subs):
+                            subs.append(c)
+                if len(subs) == 1:
+                    return subs[0]
+        return None
+
+    out = []
+    # ② 지번→좌표가 필요한 항목을 모아 지번별로 한 번만 조회(최대 4개 지번)
+    need_jib = {}
+    for it in items:
+        jb = _similar_jibun_of(it)
+        if jb and jb[1] not in need_jib:
+            need_jib[jb[1]] = jb
+    jib_coord = {}
+    if need_jib:
+        # ① 사직동 내장 좌표표는 네트워크가 없으니 전부 즉시 채운다(호출 한도와 무관)
+        remote_jib = {}
+        for j, jb in need_jib.items():
+            umd_j = re.sub(r"\s+", "", jb[0] or "")
+            if (not umd_j) or umd_j == "사직동":
+                pt = _sajik_static_point(j)
+                if pt and (_similar_target_m(pt[0], pt[1], near) is None or _similar_target_m(pt[0], pt[1], near) <= 5000.0):
+                    jib_coord[j] = (float(pt[0]), float(pt[1])); continue
+            remote_jib[j] = jb
+        targets = list(remote_jib.items())[:_SIMILAR_GEO_MAX_CALLS] if geocode else []
+        if targets:
+          try:
+            with ThreadPoolExecutor(max_workers=min(4, len(targets))) as ex:
+                futs = {j: ex.submit(_similar_jibun_coord, jb[0], jb[1], addr_hint, near) for j, jb in targets}
+                for j, fut in futs.items():
+                    try:
+                        jib_coord[j] = fut.result(timeout=4.0)
+                    except Exception:
+                        jib_coord[j] = None
+          except Exception:
+            for j, jb in targets:
+                jib_coord[j] = _similar_jibun_coord(jb[0], jb[1], addr_hint, near)
+    for it in items:
+        jb = _similar_jibun_of(it)
+        jib_c = jib_coord.get(jb[1]) if jb else None
+        if _similar_coord_ok(it):
+            # ② 보강 — 같은 지번의 지번 좌표가 있는데 기존 좌표가 800m 넘게 떨어져 있으면 잘못 붙은 좌표로 보고 고친다
+            if jib_c:
+                dm = _similar_target_m(it.get("lat"), it.get("lng"), jib_c)
+                if dm is not None and dm > _SIMILAR_JIBUN_MAX_M:
+                    c = dict(it); c["lat"] = jib_c[0]; c["lng"] = jib_c[1]; out.append(c); continue
             out.append(it); continue
-        nm = _similar_name_key(it)
-        hit = coord.get(nm) if nm else None
+        hit = _find_name_coord(it)
         if hit:
-            c = dict(it); c["lat"] = hit[0]; c["lng"] = hit[1]; out.append(c)
-        else:
-            out.append(it)
+            c = dict(it); c["lat"] = hit[0]; c["lng"] = hit[1]; out.append(c); continue
+        if jib_c:
+            c = dict(it); c["lat"] = jib_c[0]; c["lng"] = jib_c[1]; out.append(c); continue
+        out.append(it)
     return out
 
 
@@ -5435,7 +5614,8 @@ def _compose_similar_meta(prop_kind, similar, apt_live=False, base_sim=False, ra
         sim_src.append("국토교통부 전·월세 실거래(핀테이트·반경 500m)")
     rent_ref_labels = []
     for t in similar:
-        rl = t.get("ref_label")
+        # [2027.01.02.1] .88 1번 — 배지(ref_label) 대신 출처 라벨(ref_source)도 함께 읽는다
+        rl = t.get("ref_label") or t.get("ref_source")
         if rl and rl not in rent_ref_labels:
             rent_ref_labels.append(rl)
     if rent_ref_labels:
@@ -6016,7 +6196,10 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if rent_sim:
         similar = list(similar) + rent_sim
     # [2027.01.01.21] .87 1번 — 같은 단지 다른 거래·단지 목록 대표 좌표로 유사거래 좌표 보강
-    similar = _backfill_similar_coords(similar, danji_items)
+    # [2027.01.02.1] .88 2번 — 지번→좌표 보강에 주소 힌트·대상 좌표(1.5km 거리 검증)를 넘긴다
+    _sim_hint = ((ctx.get("found") or {}).get("address") or ctx.get("q") or umd or "")
+    _sim_near = (lat, lng) if (lat is not None and lng is not None) else None
+    similar = _backfill_similar_coords(similar, danji_items, addr_hint=_sim_hint, near=_sim_near)
 
     # 6) 출처·기간 메타 (정직하게)
     local_present = bool(local_exact or base_sim)
@@ -10602,7 +10785,7 @@ PARCEL_3D_MAX_ROADS = 60
 PARCEL_3D_ROAD_PAD_M = 20
 PARCEL_3D_ROAD_DEFAULT_WIDTH_M = 7.0
 _P3D_ROAD_JIMOK = "도"
-PARCEL_3D_CACHE_VERSION = "v3"
+PARCEL_3D_CACHE_VERSION = "v4"  # [2027.01.02.1] .88 5번 — 대상 필지 건물 외곽(target_buildings) 포함으로 버전업
 PARCEL_3D_MAX_ROAD_LINES = 40
 PARCEL_3D_ROAD_MIN_LINE_M = 6.0
 
@@ -11229,6 +11412,7 @@ def parcel_3d_context():
 
     clat, clng = center[0], center[1]
     buildings = []
+    target_buildings = []   # [2027.01.02.1] .88 5번 — 대상 필지 안 기존 건물(리모델링 3D 실제 외곽)
     source = ""
     approximate = False
     fallback_reason = ""
@@ -11277,14 +11461,17 @@ def parcel_3d_context():
                     if in_target:
                         break
                 fpnu = str(props.get("pnu") or "").strip()
-                if in_target or (pnu and fpnu == pnu):
-                    continue
                 height_m, hsrc, floors, ugr, name, purps = _p3d_building_metrics(props)
-                buildings.append({
+                bld_rec = {
                     "id": str(feat.get("id") or f"bldg-{idx}"), "name": name, "purps": purps,
                     "height_m": height_m, "height_source": hsrc, "floors": floors or 0, "under_floors": ugr or 0,
                     "polygons": polys, "dist_m": round(dist, 1), "pnu": fpnu,
-                })
+                }
+                # [2027.01.02.1] .88 5번 — 대상 필지 안 건물은 주변 매스에서는 빼되, 리모델링 3D 실제 외곽으로 따로 내려준다
+                if in_target or (pnu and fpnu == pnu):
+                    target_buildings.append(bld_rec)
+                    continue
+                buildings.append(bld_rec)
             buildings.sort(key=lambda b: b.get("dist_m") or 0)
             buildings = buildings[:PARCEL_3D_MAX_BUILDINGS]
         if not buildings:
@@ -11310,6 +11497,7 @@ def parcel_3d_context():
     payload = {
         "ok": True, "pnu": pnu, "center": [round(clat, 7), round(clng, 7)],
         "target": {"pnu": pnu, "polygons": target_polys, "jibun": jibun, "addr": addr},
+        "target_buildings": target_buildings, "target_buildings_count": len(target_buildings),
         "buildings": buildings, "roads": roads, "roads_source": roads_source, "roads_count": len(roads),
         "road_lines": road_lines, "road_lines_count": len(road_lines),
         "approximate": approximate, "source": source or "approx_blocks",
@@ -13701,6 +13889,10 @@ def _parcel_tab_body_compute(tab, ctx):
         aug = ctx.get("aug") or {}
         similar = list(aug.get("similar_trades") or [])
         meta = aug.get("similar_meta") or {}
+        # [2027.01.02.1] .88 2번 — 저장된 유사거래에도 주소 힌트·대상 좌표·단지 목록으로 좌표 보강
+        _sim_hint = ((ctx.get("found") or {}).get("address") or ctx.get("q") or umd or "")
+        _sim_near = (lat, lng) if (lat is not None and lng is not None) else None
+        _sim_danjis = ctx.get("danji_items") or None
         if aug.get("similar_trades_full") is not None:
             similar = aug.get("similar_trades_full") or similar
             meta = aug.get("similar_meta_full") or meta
@@ -13711,14 +13903,14 @@ def _parcel_tab_body_compute(tab, ctx):
                 rent_sim = []
             if rent_sim:
                 similar = similar + rent_sim
-            similar = _backfill_similar_coords(similar, None)
+            similar = _backfill_similar_coords(similar, _sim_danjis, addr_hint=_sim_hint, near=_sim_near)
             flags = aug.get("similar_flags") or {}
             meta = _compose_similar_meta(prop_kind, similar, apt_live=bool(flags.get("apt_live")), base_sim=bool(flags.get("base_sim")))
             aug["similar_trades_full"] = similar
             aug["similar_meta_full"] = meta
             aug["sim_rent_deferred"] = False
         # [2027.01.01.21] .87 1번 — 저장된 유사거래 목록에도 같은 단지 좌표 보강을 한 번 더 적용
-        similar = _backfill_similar_coords(similar, None)
+        similar = _backfill_similar_coords(similar, _sim_danjis, addr_hint=_sim_hint, near=_sim_near)
         return {"similar_trades": similar, "similar_meta": meta, "apt_commercial": _apt_commercial()}
 
     return {}

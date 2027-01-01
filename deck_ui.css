@@ -1869,5 +1869,8 @@ html[data-theme="dark"] .deck-ind-row { background: rgba(148, 163, 184, .08); bo
 .deck-dong-tab:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
 html[data-theme="dark"] .deck-dong-tab { background: var(--surface-alt, #1b2432); border-color: rgba(148, 163, 184, .35); color: #e2e8f0; }
 html[data-theme="dark"] .deck-dong-tab.on { background: var(--accent, #2563eb); border-color: #3b82f6; color: #ffffff; }
+/* [2027.01.02.1] .88 6번 — 리모델링 동별 보기: 대지 전체 법정 비율 한 줄 요약(동 선택 탭 아래) */
+.deck-dong-whole-summary { margin: 6px 0 2px; padding: 7px 10px; border: 1px solid var(--border, #dbe4f0); border-radius: 8px; background: var(--surface-alt, #f8fafc); color: var(--ink, #0f172a); font-size: var(--fs-body, 14px); font-weight: 800; line-height: 1.45; word-break: keep-all; }
+html[data-theme="dark"] .deck-dong-whole-summary { background: var(--surface-alt, #1b2432); border-color: rgba(148, 163, 184, .35); color: #e2e8f0; }
 .deck-floor-use-ind { font-weight: 800; }
 .deck-floor-use-dong { opacity: .88; }
