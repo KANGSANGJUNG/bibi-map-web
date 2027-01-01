@@ -216,14 +216,14 @@ html[data-theme="dark"] .hb-card-title { color: #FCD34D; }
   display: inline-flex; align-items: center; max-width: 100%; text-align: left;
   padding: 5px 10px; border-radius: 999px; border: 1px solid var(--hb-chip-bd);
   background: var(--hb-chip-bg); color: var(--hb-chip-ink);
-  font-size: var(--fs-sub); font-weight: 700; line-height: 1.35; cursor: pointer;
+  font-size: var(--fs-badge); font-weight: 700; line-height: 1.35; cursor: pointer;
   transition: background .12s, color .12s, border-color .12s, transform .08s;
 }
 .hb-chip:hover { background: var(--hb-navy); border-color: var(--hb-navy); color: #fff; }
 .hb-chip:active { transform: scale(.97); }
 html[data-theme="dark"] .hb-chip:hover { color: #0F141B; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hb-chip:hover { color: #0F141B; } }
-.hb-chip-inline { font-size: var(--fs-sub); padding: 4px 9px; }
+.hb-chip-inline { font-size: var(--fs-badge); padding: 4px 9px; }
 
 /* 하단 추천 칩 줄 (가로 스크롤) */
 .hb-chips {

@@ -13,12 +13,15 @@
  *   · index(매물분석) · manager(매물관리) · admin 이 모두 이 파일을 먼저 읽으므로 여기서 한 번만 정의한다.
  *   · 모바일/폴드(≤768px)에서는 한 단계씩 비례 축소(과한 줄바꿈·가로 넘침 방지).
  * ══════════════════════════════════════════════════════════════════════ */
+/* [2027.01.01.20] .86 2번 — --fs-badge 신설: 배지·태그·작은 인라인 보조 버튼 전용 위계
+   (11.5px PC / 11px 모바일 · 얇은 패딩) — 제목·금액·본문보다 배지가 작아야 시각적 위계가 바로 선다. */
 :root {
   --fs-body: 14px;
   --fs-strong: 14.5px;
   --fs-head: 12.5px;
   --fs-sub: 12px;
   --fs-verdict: 14px;
+  --fs-badge: 11.5px;
 }
 @media (max-width: 768px) {
   :root {
@@ -27,6 +30,7 @@
     --fs-head: 12px;
     --fs-sub: 11.5px;
     --fs-verdict: 13.5px;
+    --fs-badge: 11px;
   }
 }
 
@@ -211,9 +215,9 @@
    내부 창 열기 `→`, 외부 원문 링크(새 탭) `↗` — 토지대장·건축물대장·정부24·세움터·행위제한·실거래 탭·원본 PDF·공시지가 공통 ══ */
 .vb-btn, button.vb-btn, a.vb-btn {
   display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 4px !important;
-  min-height: 32px !important; height: auto !important; padding: 4px 12px !important; border-radius: 999px !important;
+  min-height: 32px !important; height: auto !important; padding: 4px 10px !important; border-radius: 999px !important;
   border: 1px solid #2563eb !important; background: #2563eb !important;
-  color: #ffffff !important; font-family: inherit !important; font-size: var(--fs-head) !important; font-weight: 800 !important;
+  color: #ffffff !important; font-family: inherit !important; font-size: var(--fs-badge) !important; font-weight: 800 !important;
   line-height: 1.25 !important; white-space: nowrap !important; text-decoration: none !important; cursor: pointer !important;
   box-shadow: none !important; width: auto !important; max-width: 100% !important; word-break: keep-all !important;
   transition: background .12s, border-color .12s, color .12s !important;
@@ -226,16 +230,19 @@ html[data-theme="dark"] .vb-btn:hover, html[data-theme="dark"] button.vb-btn:hov
   :root:not([data-theme="light"]) .vb-btn, :root:not([data-theme="light"]) button.vb-btn, :root:not([data-theme="light"]) a.vb-btn { background: #2563eb !important; border-color: #3b82f6 !important; color: #ffffff !important; }
   :root:not([data-theme="light"]) .vb-btn:hover, :root:not([data-theme="light"]) button.vb-btn:hover, :root:not([data-theme="light"]) a.vb-btn:hover { background: #1d4ed8 !important; border-color: #1d4ed8 !important; color: #ffffff !important; }
 }
-@media (max-width: 600px) { .vb-btn, button.vb-btn, a.vb-btn { font-size: var(--fs-sub) !important; padding: 4px 10px !important; } }
+@media (max-width: 600px) { .vb-btn, button.vb-btn, a.vb-btn { font-size: var(--fs-badge) !important; padding: 4px 9px !important; } }
 
 /* ══ [2027.01.01.6] .72 16번 — 팝업·모달 글자 최소 12px(전수 스캔: 토지대장·건축물대장·양도세 상세 계산·산정 기준·행위제한 팝업) ══ */
 .modal-card small, .modal-bg .modal small, .deck-tax-card small, .deck-pop-card small, .comp-map-card small { font-size: var(--fs-sub) !important; }
 .modal-card .val-help-btn, .deck-tax-card .val-help-btn, .deck-pop-card .val-help-btn, .comp-map-card .val-help-btn { font-size: var(--fs-sub) !important; }
-.modal-card .regui-btn, .modal-card .regui-link, .modal-card .regui-drop, .modal-card .regui-empty, .modal-card .regui-list, .modal-card .regui-label, .modal-card .regui-slot-name, .modal-card .regui-slot-kind, .modal-card .regui-chip, .modal-card .regui-storage, .modal-card .regui-head, .modal-card .regui-sub,
-.deck-tax-card .regui-btn, .deck-tax-card .regui-link, .deck-tax-card .regui-drop, .deck-tax-card .regui-empty, .deck-tax-card .regui-list, .deck-tax-card .regui-label, .deck-tax-card .regui-slot-name, .deck-tax-card .regui-slot-kind, .deck-tax-card .regui-chip, .deck-tax-card .regui-head,
+.modal-card .regui-btn, .modal-card .regui-link, .modal-card .regui-drop, .modal-card .regui-empty, .modal-card .regui-list, .modal-card .regui-label, .modal-card .regui-slot-name, .modal-card .regui-slot-kind, .modal-card .regui-storage, .modal-card .regui-head, .modal-card .regui-sub,
+.deck-tax-card .regui-btn, .deck-tax-card .regui-link, .deck-tax-card .regui-drop, .deck-tax-card .regui-empty, .deck-tax-card .regui-list, .deck-tax-card .regui-label, .deck-tax-card .regui-slot-name, .deck-tax-card .regui-slot-kind, .deck-tax-card .regui-head,
 .deck-pop-card .regui-btn, .deck-pop-card .regui-link, .deck-pop-card .regui-drop, .deck-pop-card .regui-empty { font-size: var(--fs-sub) !important; }
-.modal-card .ledger-law, .modal-card .ledger-law strong, .modal-card .ledger-refbadge, .modal-card .ledger-mono, .modal-card .ledger-block-head,
+.modal-card .ledger-law, .modal-card .ledger-law strong, .modal-card .ledger-mono, .modal-card .ledger-block-head,
 .modal-card .ledger-cell-sub, .modal-card .ledger-missing, .modal-card .ledger-unit, .modal-card .ledger-paper-size, .modal-card .ledger-legal-note { font-size: var(--fs-sub) !important; }
+/* [2027.01.01.20] .86 2번 — 배지·칩은 --fs-badge (본문·제목보다 작게 유지) */
+.modal-card .ledger-refbadge { font-size: var(--fs-badge) !important; }
+.modal-card .regui-chip, .deck-tax-card .regui-chip { font-size: var(--fs-badge) !important; }
 .modal-card.ledger-modal-card th, .modal-card.ledger-modal-card td { font-size: var(--fs-sub) !important; }
 .modal-card table th, .modal-card table td, .deck-tax-card table th, .deck-tax-card table td { font-size: var(--fs-sub); }
 

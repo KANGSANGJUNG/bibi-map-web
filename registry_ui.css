@@ -46,7 +46,7 @@
 .regui-chips { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .regui-chip {
   display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px;
-  font-size: var(--fs-sub); font-weight: 800; border: 1px solid var(--ru-border);
+  font-size: var(--fs-badge); font-weight: 800; border: 1px solid var(--ru-border);
   background: var(--ru-alt); color: var(--ru-ink); white-space: nowrap;
 }
 .regui-chip.warn { border-color: #ef4444; background: rgba(239, 68, 68, .14); color: #b91c1c; }

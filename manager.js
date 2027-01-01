@@ -923,7 +923,7 @@ function showMarkerInfo(it, pos) {
       <div style="font-size:var(--fs-body);font-weight:900;color:#1d4ed8;margin-bottom:4px;">${esc(priceText(it))}</div>
       <div style="font-size: var(--fs-head);color:#475569;margin-bottom:7px;">${esc(it.address)}</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;">
-        <a href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')" style="font-size: var(--fs-head);font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">매물분석 ↗</a>
+        <a href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')" style="font-size: var(--fs-badge);font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">매물분석 ↗</a>
         <button type="button" onclick="window.__editFromMap(${it.id})" style="font-size: var(--fs-head);font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">상세</button>
       </div>
     </div>
@@ -1105,7 +1105,7 @@ function buildParcelPopupHtml(qp) {
       ${listHtml}
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button type="button" onclick="window.__registerFromMap('${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size: var(--fs-head);font-weight:800;color:#fff;background:#2563eb;border:0;padding:5px 12px;border-radius:7px;cursor:pointer;">등록</button>
-        <a href="${esc(bibiUrl(qp.address, qp.lat, qp.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size: var(--fs-head);font-weight:700;color:#0f172a;background:#e2e8f0;padding:5px 9px;border-radius:7px;text-decoration:none;">매물분석 ↗</a>
+        <a href="${esc(bibiUrl(qp.address, qp.lat, qp.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size: var(--fs-badge);font-weight:700;color:#0f172a;background:#e2e8f0;padding:4px 8px;border-radius:7px;text-decoration:none;">매물분석 ↗</a>
       </div>
     </div>
   `;
@@ -3838,6 +3838,11 @@ const UPDATE_HISTORY = [
   /* [2027.01.01.12] .78 — 시세·단면도 문구 정리(상단 중복 삭제 · 전용/공급 표기) · 단면도 세대 수·컷어웨이 호실 번호(201호) · 메인 지도 사이드바 좌우 드래그 리사이즈 · 3D 조감도 전체 보기 회귀 수정 */
   /* [2027.01.01.13] .79 — 구조 정리 · 단일 계산 통일: 추천 층수 스캔 = 화면 층수 변경 경로 · 종합 대안 비교 판정/칼럼 정상화(처분vs보유 N년) · 분양 평당가 표본(토지 실거래 641만원/평 오류) 수정 · 전 조합 자동 대조 회귀 테스트 */
   /* [2027.01.01.17] .83 — `자동차`(자동차관련시설) → 공장·창고(A안) · 공장/창고 단독 배타 모드(공업·자연녹지·생산녹지·계획관리·생산관리만 노출 · 주차 350/400㎡ · 4층 이하 상한 · 상가·주거 대안 잠금) */
+  { ver: "2027.01.01.20", date: "2027-01-01", title: ".86 — 공장·창고 비교사례 반경 확장(1km·2km) · 배지 글자 크기 분리(--fs-badge) · 건축물대장 팝업 건축HUB 원본 직결", items: [
+    "공장·창고 추정시세: 반경 500m 안에 진짜 공장·창고 비교사례가 2건 미만이면 500m → 1km → 2km로 단계적으로 넓혀 찾습니다(건축물대장 주용도가 공장·창고로 확인된 거래만). 쓴 반경을 `반경 1km 기준`처럼 화면에 솔직하게 표시하고, 2km까지 넓혀도 2건 미만이면 지금처럼 `산정 보류`로 막습니다. 아파트·빌라·오피스텔·상가·토지는 기존 반경 500m 그대로입니다.",
+    "배지·태그·작은 보조 버튼(`매물분석`·`위치 비공개`·`매매/전세/월세` 칩·법령 근거 칩·유형 배지 등) 전용 글자 크기 `--fs-badge`(PC 11.5px · 모바일 11px)를 새로 만들어, 본문·제목보다 배지가 더 커 보이던 역전을 없앴습니다. 본문·제목·금액·표 글자 크기는 그대로입니다.",
+    "`건축물대장 보기` 팝업이 국토교통부 건축HUB 원본을 직접 불러와 채웁니다 — 표제부 동 전체(합정동 52는 A동·B동 모두), 총괄표제부, 층별개요(동별 실제 용도·면적), 전유부(공동주택·구분소유), 건축 인허가 이력. 서버 장기 캐시로 다시 열면 즉시 뜨고, 원본 조회에 실패하면 기존 자료로 자동 폴백하며 팝업 하단에 출처(`국토교통부 건축HUB 원본` / `대체 자료`)를 표기합니다. 일반 필지 첫 조회 속도·흐름은 그대로입니다."
+  ] },
   { ver: "2027.01.01.19", date: "2027-01-01", title: ".85 — 평형별 최근 실거래 · 유형 배지 앰버 원복 · 새로고침 위치 · 다국어 공유 · 토지이용계획 배너/용어 툴팁 · 전 화면 글자 크기 통일 · 세금 계산 팝업 정리", items: [
     "건물 탭 `최근 실거래`가 위에서 고른 평형과 다른 평형(예: 공급 58평형 선택 시 49평형 전용 40.4평)을 보여 주던 문제를 고쳤습니다. 이제 선택한 평형의 전용면적과 같은 최근 실거래만 보여 주고, 그 평형 거래가 없으면 `이 평형 최근 실거래 없음 (인근 평형 참고)`로 안내합니다.",
     "상단 부동산 유형 배지(`부동산 유형: 아파트` 등)를 원래의 노란(앰버) 계통으로 되돌렸습니다 — 배경 연한 앰버·테두리와 글씨 진한 앰버, 다크모드에서도 읽기 쉽습니다.",

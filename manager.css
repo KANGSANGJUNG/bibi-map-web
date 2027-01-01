@@ -79,7 +79,7 @@
   html[data-theme="light"] .icon-btn.admin-ico:hover { background: #7c3aed; border-color: #7c3aed; color: #fff; }
   .brand-badge {
     width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
-    background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; font-weight: 900; font-size: var(--fs-body);
+    background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; font-weight: 900; font-size: var(--fs-badge);
   }
   .brand-sub { font-size: var(--fs-head); color: var(--muted); font-weight: 600; }
   .top-spacer { flex: 1; }
@@ -106,7 +106,7 @@
   .btn-add-listing:active { transform: translateY(0); }
   .btn-danger { color: var(--red); border-color: rgba(239,68,68,.35); }
   .btn-danger:hover { background: rgba(239,68,68,.12); }
-  .btn-sm { padding: 5px 9px; font-size: var(--fs-head); border-radius: 7px; }
+  .btn-sm { padding: 5px 9px; font-size: var(--fs-badge); border-radius: 7px; }
   .warn-bar {
     background: rgba(245,158,11,.12); border-bottom: 1px solid rgba(245,158,11,.35);
     color: var(--ink); font-size: var(--fs-head); padding: 6px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0;
@@ -125,7 +125,7 @@
   .chip-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .chip {
     padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
-    background: var(--card); color: var(--muted); font-size: var(--fs-head); font-weight: 700; cursor: pointer;
+    background: var(--card); color: var(--muted); font-size: var(--fs-badge); font-weight: 700; cursor: pointer;
   }
   .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   /* 앱 전체 공통 밑줄 탭 (탭 역할 전환기 전용 · 필터 칩 .chip 과 구분) */
@@ -148,14 +148,14 @@
   .card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; }
   .badge {
     display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 6px;
-    font-size: var(--fs-head); font-weight: 800; color: #fff;
+    font-size: var(--fs-badge); font-weight: 800; color: #fff;
   }
   .st-접수 { background: #0ea5e9; }
   .st-광고중 { background: var(--accent); }
   .st-계약진행 { background: var(--amber); color: #111; }
   .st-거래완료 { background: var(--gray); }
   .st-보류 { background: var(--purple); }
-  .deal-tag { font-size: var(--fs-head); color: var(--muted); font-weight: 700; }
+  .deal-tag { font-size: var(--fs-badge); color: var(--muted); font-weight: 700; }
   .card-title { font-size: var(--fs-body); font-weight: 800; margin-bottom: 3px; line-height: 1.35; }
   .card-price { font-size: 15px; font-weight: 900; color: #60a5fa; margin-bottom: 4px; }
   html[data-theme="light"] .card-price { color: #1d4ed8; }
@@ -269,7 +269,7 @@
   .img-slot img { width: 100%; height: 68px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
   .img-slot-label { font-size: var(--fs-head); font-weight: 800; color: var(--muted); }
   .user-pill {
-    display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-head); font-weight: 700;
+    display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-badge); font-weight: 700;
     padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--border);
     min-width: 0; overflow: hidden; white-space: nowrap;
   }
@@ -278,7 +278,7 @@
     width: 18px; height: 18px; border-radius: 999px; flex: 0 0 auto;
     display: inline-flex; align-items: center; justify-content: center;
     background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff;
-    font-size: var(--fs-head); font-weight: 800; line-height: 1; text-transform: uppercase;
+    font-size: var(--fs-badge); font-weight: 800; line-height: 1; text-transform: uppercase;
   }
   /* 폰처럼 폭이 좁은 화면: 배지 텍스트는 숨기고 프로필 아바타(또는 이니셜 원)만 표시 */
   @media (max-width: 860px) {
@@ -288,7 +288,7 @@
     }
     #userBadge .user-badge-text { display: none; }
     #userBadge img { width: 28px; height: 28px; border-radius: 999px; }
-    #userBadge .user-av-init { width: 28px; height: 28px; font-size: var(--fs-body); }
+    #userBadge .user-av-init { width: 28px; height: 28px; font-size: var(--fs-badge); }
   }
   .map-ctrl-top {
     position: absolute; top: 10px; left: 10px; right: 54px; z-index: 14;
@@ -364,7 +364,7 @@
   .registry-card { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; background: var(--card); margin-top: 4px; }
   .registry-card + .registry-card { margin-top: 7px; }
   .registry-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
-  .reg-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-head); font-weight: 800; border: 1px solid var(--border); background: var(--card); color: var(--ink); }
+  .reg-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-badge); font-weight: 800; border: 1px solid var(--border); background: var(--card); color: var(--ink); }
   .reg-chip.warn { border-color: #ef4444; background: rgba(239,68,68,.16); color: #fca5a5; }
   html[data-theme="light"] .reg-chip.warn { color: #b91c1c; }
   .reg-chip.ok { border-color: #10b981; background: rgba(16,185,129,.14); color: #6ee7b7; }
@@ -410,7 +410,7 @@
   .lform .lform-chk-ed input[type="checkbox"] { width: 12px; height: 12px; padding: 0; margin: 0; accent-color: #2563eb; }
   .lform .lform-chk-ed input.lchk-free { width: 100%; margin-top: 2px; }
   .biz-badge { margin-top: 2px; line-height: 1.4; }
-  .biz-tag { display: inline-block; padding: 0 5px; border-radius: 999px; font-size: var(--fs-head); font-weight: 800; border: 1px solid transparent; white-space: nowrap; }
+  .biz-tag { display: inline-block; padding: 0 5px; border-radius: 999px; font-size: var(--fs-badge); font-weight: 800; border: 1px solid transparent; white-space: nowrap; }
   .biz-tag.ok { background: #dcfce7; color: #166534; border-color: #86efac; }
   .biz-tag.bad { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
   .biz-tag.birth { background: #e2e8f0; color: #334155; border-color: #cbd5e1; }
@@ -447,7 +447,7 @@
   .upd-item[open] > summary .upd-title { color: var(--ink); }
   .upd-item[open] .upd-caret { transform: rotate(180deg); color: var(--accent-text); }
   html[data-theme="light"] .upd-item[open] { box-shadow: 0 0 0 1px var(--accent-text), 0 6px 16px rgba(29,78,216,.14); }
-  .upd-badge-new { display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; font-size: var(--fs-head); line-height: 1.7; font-weight: 800; color: var(--accent-text); background: var(--accent-soft); border: 1px solid var(--accent-text); white-space: nowrap; }
+  .upd-badge-new { display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; font-size: var(--fs-badge); line-height: 1.7; font-weight: 800; color: var(--accent-text); background: var(--accent-soft); border: 1px solid var(--accent-text); white-space: nowrap; }
   .upd-lines { margin: 8px 0 2px; padding-left: 20px; font-size: var(--fs-head); color: var(--muted); line-height: 1.6; word-break: keep-all; }
   .upd-lines li { margin: 3px 0; }
   .upd-lines li::marker { color: var(--accent-text); font-weight: 800; }
@@ -1044,7 +1044,7 @@ html[data-theme="dark"] .bibi-tip-body .vh-k { color: #fde68a; }
 /* ══ [2026.12.31.7] .53 — 매물 등록 폼 개편(입주가능일 칩 · 주차 콤보 · 매도(임대인) 정보) ══ */
 .movein-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .movein-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.movein-chips .chip { padding: 6px 12px; font-size: var(--fs-head); border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-weight: 700; cursor: pointer; white-space: nowrap; }
+.movein-chips .chip { padding: 6px 12px; font-size: var(--fs-badge); border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-weight: 700; cursor: pointer; white-space: nowrap; }
 .movein-chips .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .movein-chips .chip.movein-legacy { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .movein-date-wrap { display: inline-flex; align-items: center; gap: 5px; }

@@ -111,7 +111,7 @@
 .rep-box h3 { margin: 0 0 6px; font-size: var(--fs-body); font-weight: 800; color: #1E3A5F; }
 .rep-box ul { margin: 0; padding-left: 16px; font-size: var(--fs-sub); line-height: 1.6; color: #334155; word-break: keep-all; }
 .rep-box p { margin: 0; font-size: var(--fs-sub); line-height: 1.6; color: #334155; word-break: keep-all; }
-.rep-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-sub); font-weight: 800; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; white-space: nowrap; }
+.rep-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-badge); font-weight: 800; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; white-space: nowrap; }
 .rep-badge.blue { border-color: #93c5fd; background: #eff6ff; color: #1d4ed8; }
 .rep-badge.green { border-color: #86efac; background: #f0fdf4; color: #047857; }
 .rep-badge.amber { border-color: #fcd34d; background: #fffbeb; color: #92400e; }

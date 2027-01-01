@@ -661,6 +661,290 @@ def _bldhub_get(op, key, sigungu, bjdong, plat_gb, bun, ji, page_no, num_rows=10
     return [it for it in items if isinstance(it, dict)], total
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# [2027.01.01.20] .86 3번 — 건축물대장 보기 팝업 전용 건축HUB 원본 직결
+#   · 사용자가 ‘건축물대장 보기’를 눌렀을 때만 호출되는 별도 조회다(일반 필지 첫 조회 흐름·속도는 그대로).
+#   · getBrTitleInfo(표제부·다동 전체) · getBrRecapTitleInfo(총괄표제부) · getBrFlrOulnInfo(층별개요)
+#     · getBrExposPubuseAreaInfo(전유공용면적 표본) · getBrBasisOulnInfo(기본개요: 용도지역) 를 병렬 조회하고
+#     · 건축 인허가 이력(_permit_history_cached)을 곁들인다.
+#   · 소유자 성명·지분 등 개인정보는 요청하지도, 응답에 담지도 않는다.
+#   · 30일 장기 캐시(_lc_get/_lc_put kind="ledger")로 재조회는 외부 호출 0회.
+#   · 원본 조회 실패·빈 응답은 캐시하지 않고 ok=False 로 돌려줘 화면이 기존 자료로 자동 폴백한다.
+# ══════════════════════════════════════════════════════════════════════════════
+LEDGER_LONG_KIND = "ledger"
+LEDGER_SOURCE = "국토교통부 건축HUB 건축물대장 원본 (공공데이터포털)"
+LEDGER_TITLE_MAX_PAGES = 3
+LEDGER_FLR_MAX_PAGES = 6
+LEDGER_FLR_MAX_ROWS = 600
+LEDGER_EXPOS_SAMPLE_ROWS = 12
+LEDGER_BUDGET_SEC = 12.0
+
+
+def _bldhub_query(op, key, pnu, page_no=1, num_rows=100, extra=None, timeout=9.0):
+    """건축HUB 건축물대장 API 1쪽 → (items, total, ok). ok=False 는 응답 실패(비JSON·오류코드·예외)."""
+    sigungu, bjdong = pnu[:5], pnu[5:10]
+    plat_gb = "1" if pnu[10] == "2" else "0"
+    bun, ji = pnu[11:15], pnu[15:19]
+    params = {
+        "serviceKey": key, "sigunguCd": sigungu, "bjdongCd": bjdong,
+        "platGbCd": plat_gb, "bun": bun, "ji": ji,
+        "numOfRows": num_rows, "pageNo": page_no, "_type": "json",
+    }
+    if extra:
+        params.update(extra)
+    try:
+        r = requests.get(DONG_API_URL + op, params=params, timeout=timeout)
+        txt = r.text or ""
+        if not txt.lstrip().startswith("{"):
+            return [], 0, False
+        j = r.json()
+    except Exception:
+        return [], 0, False
+    resp = j.get("response") if isinstance(j.get("response"), dict) else {}
+    hdr = resp.get("header") or {}
+    body = resp.get("body") or {}
+    code = str(hdr.get("resultCode") or hdr.get("returnReasonCode") or "").strip()
+    items = body.get("items") or {}
+    if isinstance(items, dict):
+        items = items.get("item") or []
+    if isinstance(items, dict):
+        items = [items]
+    if not isinstance(items, list):
+        items = []
+    try:
+        total = int(body.get("totalCount") or 0)
+    except Exception:
+        total = 0
+    ok = code in ("00", "0", "0000", "") and isinstance(body, dict) and bool(body)
+    return [it for it in items if isinstance(it, dict)], total, ok
+
+
+def _bldhub_fetch_pages(op, key, pnu, max_pages, num_rows=100, budget_sec=LEDGER_BUDGET_SEC):
+    """건축HUB 목록 여러 쪽 → (rows, total, partial, ok). 1쪽으로 총건수 확인 후 나머지 쪽은 병렬 조회."""
+    deadline = time.time() + max(2.0, float(budget_sec))
+    first, total, ok = _bldhub_query(op, key, pnu, 1, num_rows)
+    if not ok and not first:
+        time.sleep(0.3)
+        first, total, ok = _bldhub_query(op, key, pnu, 1, num_rows)
+    rows = list(first or [])
+    if not ok and not rows:
+        return rows, total, False, False
+    if total and total > len(rows):
+        need = min(int(max_pages), int(math.ceil(total / float(num_rows))))
+        pages = list(range(2, need + 1))
+        if pages:
+            def _one(p):
+                if time.time() > deadline:
+                    return []
+                it, _t, _ok = _bldhub_query(op, key, pnu, p, num_rows)
+                return it or []
+            try:
+                with ThreadPoolExecutor(max_workers=min(4, len(pages))) as ex:
+                    for it in ex.map(_one, pages):
+                        rows.extend(it)
+            except Exception:
+                pass
+    capped = bool(total and total > int(max_pages) * num_rows)
+    want = min(total, int(max_pages) * num_rows) if total else len(rows)
+    partial = bool(total and len(rows) < want) or capped
+    return rows, total, partial, True
+
+
+def _ledger_num(v, nd=4):
+    try:
+        return round(float(v or 0), nd)
+    except Exception:
+        return 0
+
+
+def _ledger_int(v):
+    try:
+        return int(float(v or 0))
+    except Exception:
+        return 0
+
+
+def _ledger_txt(v):
+    return str(v if v is not None else "").strip()
+
+
+def _ledger_slim_title(t):
+    """표제부·총괄표제부 1행 → 화면에 필요한 필드만(소유자 성명·지분 등 개인정보 없음)."""
+    return {
+        "dong": _ledger_txt(t.get("dongNm")), "main_atch": _ledger_txt(t.get("mainAtchGbCdNm")),
+        "regstr_kind": _ledger_txt(t.get("regstrKindCdNm")), "bld_nm": _ledger_txt(t.get("bldNm")),
+        "plat_plc": _ledger_txt(t.get("platPlc")), "new_plat_plc": _ledger_txt(t.get("newPlatPlc")),
+        "plat_area": _ledger_num(t.get("platArea"), 2), "arch_area": _ledger_num(t.get("archArea"), 2),
+        "tot_area": _ledger_num(t.get("totArea"), 2), "vl_rat_area": _ledger_num(t.get("vlRatEstmTotArea"), 2),
+        "bc_rat": _ledger_num(t.get("bcRat"), 2), "vl_rat": _ledger_num(t.get("vlRat"), 2),
+        "main_purps": _ledger_txt(t.get("mainPurpsCdNm")), "etc_purps": _ledger_txt(t.get("etcPurps")),
+        "strct": _ledger_txt(t.get("strctCdNm")), "etc_strct": _ledger_txt(t.get("etcStrct")),
+        "grnd_flr": _ledger_int(t.get("grndFlrCnt")), "ugrnd_flr": _ledger_int(t.get("ugrndFlrCnt")),
+        "hhld_cnt": _ledger_int(t.get("hhldCnt")), "ho_cnt": _ledger_int(t.get("hoCnt")),
+        "fmly_cnt": _ledger_int(t.get("fmlyCnt")),
+        "tot_pkng": _ledger_int(t.get("totPkngCnt")),
+        "indr_mech": _ledger_int(t.get("indrMechUtcnt")), "oudr_mech": _ledger_int(t.get("oudrMechUtcnt")),
+        "indr_auto": _ledger_int(t.get("indrAutoUtcnt")), "oudr_auto": _ledger_int(t.get("oudrAutoUtcnt")),
+        "use_apr_day": _ledger_txt(t.get("useAprDay")), "pms_day": _ledger_txt(t.get("pmsDay")),
+        "stcns_day": _ledger_txt(t.get("stcnsDay")), "pmsno_gb": _ledger_txt(t.get("pmsnoGbCdNm")),
+        "heit": _ledger_num(t.get("heit"), 2), "roof": _ledger_txt(t.get("roofCdNm")),
+        "main_bld_cnt": _ledger_int(t.get("mainBldCnt")), "atch_bld_cnt": _ledger_int(t.get("atchBldCnt")),
+        "atch_bld_area": _ledger_num(t.get("atchBldArea"), 2),
+        "ride_elvt": _ledger_int(t.get("rideUseElvtCnt")), "emgen_elvt": _ledger_int(t.get("emgenUseElvtCnt")),
+        "crtn_day": _ledger_txt(t.get("crtnDay")),
+    }
+
+
+def _ledger_slim_floor(f):
+    return {
+        "dong": _ledger_txt(f.get("dongNm")), "main_atch": _ledger_txt(f.get("mainAtchGbCdNm")),
+        "gb": _ledger_txt(f.get("flrGbCdNm")), "floor": _ledger_txt(f.get("flrNoNm")),
+        "strct": _ledger_txt(f.get("strctCdNm")), "use": _ledger_txt(f.get("mainPurpsCdNm")),
+        "etc": _ledger_txt(f.get("etcPurps")), "area": _ledger_num(f.get("area"), 2),
+    }
+
+
+def _ledger_slim_expos(r):
+    return {
+        "dong": _ledger_txt(r.get("dongNm")), "ho": _ledger_txt(r.get("hoNm")),
+        "floor": _ledger_txt(r.get("flrNoNm")), "gb": _ledger_txt(r.get("exposPubuseGbCdNm")),
+        "use": _ledger_txt(r.get("mainPurpsCdNm")), "etc": _ledger_txt(r.get("etcPurps")),
+        "area": _ledger_num(r.get("area"), 2),
+    }
+
+
+def _ledger_dong_label(d):
+    """건축물대장 동명 표시 — 숫자 동('101'·'1호')만 '동'을 붙이고 '경비실'·'상가동'·'지하주차장' 같은 이름은 그대로 둔다."""
+    s = re.sub(r"\s+", "", _ledger_txt(d))
+    if not s:
+        return "본관"
+    if s.endswith("동") or s.endswith("관") or "건축물" in s:
+        return s
+    if re.fullmatch(r"\d+", s) or re.fullmatch(r"\d+호", s):
+        return s + "동"
+    return s
+
+
+def _ledger_building_info(pnu):
+    """건축물대장 보기 팝업 전용 건축HUB 원본 → dict (30일 장기 캐시).
+    실패·빈 응답은 ok=False 로 돌려주고 캐시하지 않는다(화면이 기존 자료로 폴백 + `대체 자료` 표기)."""
+    out = {
+        "ok": False, "source": LEDGER_SOURCE, "source_kind": "bldhub", "pnu": _ledger_txt(pnu),
+        "titles": [], "recap": [], "floors_by_dong": {}, "floors_total": 0,
+        "floors_partial": False, "titles_total": 0, "titles_partial": False,
+        "exclusive": {"available": False, "row_total": 0, "rows": [], "dongs": [], "note": ""},
+        "permit": None, "basis": {}, "note": "", "fetched_at": "",
+    }
+    if not (isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit()):
+        out["note"] = "필지번호(PNU)가 없어 건축HUB 원본을 조회하지 못했습니다."
+        return out
+    a = _app()
+    hit = a._lc_get(LEDGER_LONG_KIND, pnu)
+    if hit is not None:
+        return hit
+    key = _expos_api_key()
+    if not key:
+        out["note"] = "공공데이터포털 인증키가 없어 건축HUB 원본을 조회하지 못했습니다."
+        return out
+    futs = {}
+    pool = ThreadPoolExecutor(max_workers=6)
+    try:
+        futs["title"] = pool.submit(_bldhub_fetch_pages, "getBrTitleInfo", key, pnu, LEDGER_TITLE_MAX_PAGES)
+        futs["recap"] = pool.submit(_bldhub_fetch_pages, "getBrRecapTitleInfo", key, pnu, 1)
+        futs["flr"] = pool.submit(_bldhub_fetch_pages, "getBrFlrOulnInfo", key, pnu, LEDGER_FLR_MAX_PAGES)
+        futs["expos"] = pool.submit(_bldhub_query, "getBrExposPubuseAreaInfo", key, pnu, 1, LEDGER_EXPOS_SAMPLE_ROWS)
+        futs["basis"] = pool.submit(_bldhub_query, "getBrBasisOulnInfo", key, pnu, 1, 100)
+        futs["permit"] = pool.submit(_permit_history_cached, pnu)
+    except Exception:
+        pass
+    deadline = time.time() + LEDGER_BUDGET_SEC
+
+    def _res(name, default):
+        f = futs.get(name)
+        if f is None:
+            return default
+        try:
+            v = f.result(timeout=max(0.2, deadline - time.time()))
+            return default if v is None else v
+        except Exception:
+            return default
+
+    try:
+        t_rows, t_total, t_partial, t_ok = _res("title", ([], 0, False, False))
+        if not t_rows:
+            out["note"] = ("건축HUB 건축물대장 표제부 응답이 비어 있습니다(건축물대장이 없거나 API 지연)." if t_ok
+                           else "건축HUB 건축물대장 API 응답 실패.")
+            return out
+        out["titles"] = [_ledger_slim_title(t) for t in t_rows]
+        out["titles_total"] = int(t_total or len(t_rows))
+        out["titles_partial"] = bool(t_partial)
+        r_rows, _rt, _rp, _rok = _res("recap", ([], 0, False, False))
+        out["recap"] = [_ledger_slim_title(t) for t in (r_rows or [])]
+        f_rows, f_total, f_partial, f_ok = _res("flr", ([], 0, False, False))
+        floors = [_ledger_slim_floor(f) for f in (f_rows or [])]
+        capped_rows = False
+        if len(floors) > LEDGER_FLR_MAX_ROWS:
+            floors = floors[:LEDGER_FLR_MAX_ROWS]
+            capped_rows = True
+        out["floors_total"] = int(f_total or len(floors))
+        out["floors_partial"] = bool(f_partial or capped_rows)
+        by_dong = {}
+        for fl in floors:
+            lbl = _ledger_dong_label(fl.get("dong"))
+            by_dong.setdefault(lbl, []).append(fl)
+        for k in list(by_dong.keys()):
+            by_dong[k].sort(key=lambda r: -_flr_rank(r.get("floor")))
+        out["floors_by_dong"] = by_dong
+        ex_rows, ex_total, ex_ok = _res("expos", ([], 0, False))
+        ex = out["exclusive"]
+        ex["row_total"] = int(ex_total or 0)
+        if ex_rows:
+            ex["available"] = True
+            ex["rows"] = [_ledger_slim_expos(r) for r in ex_rows]
+            don = []
+            for r in ex["rows"]:
+                lbl = _ledger_dong_label(r.get("dong"))
+                if lbl and lbl not in don:
+                    don.append(lbl)
+            ex["dongs"] = don
+            ex["note"] = "건축물대장 전유공용면적(전유부) 표본입니다 — 소유자 성명·지분 등 개인정보는 제외."
+            # 기존 전유부 캐시(호실 명세)에 동 목록이 있으면 함께 쓴다
+            try:
+                eh = a._cache_read("expos:v5:" + pnu, EXPOS_TTL_SEC)
+                if isinstance(eh, dict) and eh.get("dongs"):
+                    for d in eh["dongs"]:
+                        nm = _ledger_dong_label((d or {}).get("name") or ((d or {}).get("name") if isinstance(d, dict) else d))
+                        if nm and nm not in ex["dongs"]:
+                            ex["dongs"].append(nm)
+            except Exception:
+                pass
+        elif ex_total == 0 and ex_ok:
+            ex["note"] = "건축물대장에 전유부(전유공용면적) 정보가 없습니다(단독·일반건축물)."
+        else:
+            ex["note"] = "전유부(전유공용면적) 응답을 받지 못했습니다."
+        b_rows, _bt, _bok = _res("basis", ([], 0, False))
+        for b in (b_rows or []):
+            if _ledger_txt(b.get("jiyukCdNm")) or _ledger_txt(b.get("jiguCdNm")) or _ledger_txt(b.get("guyukCdNm")):
+                out["basis"] = {"jiyuk": _ledger_txt(b.get("jiyukCdNm")), "jigu": _ledger_txt(b.get("jiguCdNm")),
+                                "guyuk": _ledger_txt(b.get("guyukCdNm"))}
+                break
+        out["permit"] = _res("permit", None)
+        out["ok"] = True
+        out["fetched_at"] = time.strftime("%Y-%m-%d %H:%M", time.localtime())
+        if out["floors_partial"]:
+            out["note"] = (out["note"] + " ").strip() + "층별개요 일부만 표시합니다(전체 %d행)." % out["floors_total"]
+        try:
+            a._lc_put(LEDGER_LONG_KIND, pnu, out)
+        except Exception:
+            pass
+        return out
+    finally:
+        try:
+            pool.shutdown(wait=False)
+        except Exception:
+            pass
+
+
 def _bldhub_get_retry(op, key, sigungu, bjdong, plat_gb, bun, ji, page_no, tries=4):
     items, total = [], 0
     for t in range(tries):

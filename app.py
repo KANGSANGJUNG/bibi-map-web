@@ -71,7 +71,7 @@ from building_api import (
     EXPOS_COMMON_EXCLUDE_WORDS, EXPOS_COMMON_INCLUDE_WORDS, _expos_api_key, _flr_rank,
     _expos_fetch_page, _expos_is_residential_common, _expos_build_rooms, _exclusive_parts_info,
     EXPOS_DONG_MAX_PAGES, EXPOS_DONG_PAGE_BUDGET_SEC, EXPOS_DONG_TTL_SEC, _exclusive_dong_info,
-    _bldhub_get, _bldhub_get_retry, _dong_data,
+    _bldhub_get, _bldhub_get_retry, _dong_data, _ledger_building_info, LEDGER_SOURCE,
 )
 from legal_api import (
     _kakao_place_search, _walk_min, _legal_place_texts, _legal_place_info,
@@ -2345,10 +2345,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.01.19"
+APP_VERSION = "2027.01.01.20"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.01.19"
+CLASSIFIER_VERSION = "2027.01.01.20"
 
 
 @app.get("/healthz")
@@ -3694,7 +3694,7 @@ _LC_L1 = collections.OrderedDict()
 _LC_REG = None
 _LC_REG_TS = 0.0
 _LC_REG_TTL = 300.0
-_LC_HIT_COUNTER = {"pnu": 0, "eum": 0, "price": 0, "act": 0}
+_LC_HIT_COUNTER = {"pnu": 0, "eum": 0, "price": 0, "act": 0, "ledger": 0}
 _LC_HIT_LOCK = threading.Lock()
 
 # [2026.12.31.18] .64 — 조회 결과 캐시(SWR)를 장기 캐시(parcel_long_cache)에 kind="swr" 로 영구 저장한다.
@@ -4822,12 +4822,34 @@ def _fintate_industrial_purps_verdict(pnu):
     return "unknown"
 
 
-def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out=None, stats_out=None):
-    """핀테이트 주변 dots → 이 앱의 유사거래 항목(반경 500m 이내·동일 유형만).
+def _fintate_radius_dots(pt, lat, lng, radius):
+    """반경 bbox 핀테이트 dots(7일 캐시) → (slim, ok).
+    [2027.01.01.20] .86 1번 — 공장·창고 비교사례 반경 확장(1km·2km) 전용. 500m 버킷 캐시와 섞지 않는다."""
+    try:
+        latf = float(lat); lngf = float(lng)
+    except Exception:
+        return [], False
+    if not (-90 < latf < 90 and -180 < lngf < 180):
+        return [], False
+    key = f"fintate_rad_dots:{pt}:{round(latf, 5)}:{round(lngf, 5)}:{int(radius)}"
+    hit = _cache_read(key, FINTATE_NEARBY_TTL_SEC)
+    if hit is not None:
+        return (hit if isinstance(hit, list) else []), True
+    slim, ok, _ms = _fintate_bbox_dots(pt, latf, lngf, radius)
+    if not ok:
+        return [], False
+    _cache_write(key, slim)
+    return slim, True
+
+
+def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out=None, stats_out=None, radius_m=FINTATE_NEARBY_RADIUS_M):
+    """핀테이트 주변 dots → 이 앱의 유사거래 항목(반경 radius_m 이내·동일 유형만. 기본 500m).
     [2026.12.31.4] .50 — 격자 버킷 캐시(7일·최대 150버킷·8MB 상한)를 먼저 본다.
       · 버킷에는 셀 중심 반경 750m bbox dots 와 셀 중심 기준 가까운 다거래 필지 30곳의 전체 거래(최근 7년)가 들어 있다.
       · 조회 결과는 지점 기준 그대로 — 버킷 dots 중 정확히 반경 500m 이내만 걸러 쓴다(버킷 적중 시 외부 호출 0회).
       · 실패(타임아웃·429·비정상 응답) 응답은 버킷에 저장하지 않는다.
+    [2027.01.01.20] .86 1번 — radius_m > 500(공장·창고 반경 확장)이면 지점 중심 반경 bbox dots 를
+      따로 받아(_fintate_radius_dots · 7일 캐시) 같은 규칙으로 거른다. 500m 버킷 경로는 그대로다.
     stats_out(dict) 이 있으면 캐시 적중·외부 호출 수·크기 통계를 담는다.
 
     · 토지·단독주택: 콘마켓 유사거래와 같이 대지면적(landArea)을 area·land_extent 로 쓴다.
@@ -4848,32 +4870,50 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
         return []
     if not (-90 < latf < 90 and -180 < lngf < 180):
         return []
+    try:
+        rad = float(radius_m) if radius_m else float(FINTATE_NEARBY_RADIUS_M)
+    except Exception:
+        rad = float(FINTATE_NEARBY_RADIUS_M)
+    use_bucket = abs(rad - float(FINTATE_NEARBY_RADIUS_M)) < 1.0
+    st["radius_m"] = int(rad)
     pt = FINTATE_NEARBY_TYPE.get(prop_kind) or ""
     key, clat, clng = _nb_cell_key(pt, latf, lngf)
     st["key"] = key
     # [2026.12.31.18] .64 — refresh=1(↻)은 주변거래 버킷 캐시도 재사용한다(진짜 강제 재조회만 우회).
     force = _is_cache_bypass()
     rec = None
-    if not force:
-        rec, layer = _nb_bucket_get(key)
-        if rec is not None:
-            st["hit"] = True
-            st["layer"] = layer
     fetched_now = False
-    if rec is not None:
-        dots = rec.get("dots") or []
+    if use_bucket:
+        if not force:
+            rec, layer = _nb_bucket_get(key)
+            if rec is not None:
+                st["hit"] = True
+                st["layer"] = layer
+        if rec is not None:
+            dots = rec.get("dots") or []
+        else:
+            dots_slim, ok, _dms = _fintate_bbox_dots(pt, clat, clng, NEARBY_CACHE_FETCH_RADIUS_M)
+            st["dots_calls"] = 1
+            st["ext_calls"] += 1
+            st["dots_ok"] = bool(ok)
+            if not ok:
+                st["ms"] = int(round((time.time() - _t0) * 1000))
+                return []
+            dots = dots_slim
+            rec = {"v": NEARBY_CACHE_REC_V, "pt": pt, "key": key, "clat": round(clat, 6), "clng": round(clng, 6),
+                   "r": NEARBY_CACHE_FETCH_RADIUS_M, "ts": time.time(), "dots": dots, "bundles": {}}
+            fetched_now = True
+        # 다거래 필지 묶음 후보 중심 = 버킷 셀 중심(버킷에 함께 저장해 재조회 비용 0)
+        bcenter = (clat, clng)
     else:
-        dots_slim, ok, _dms = _fintate_bbox_dots(pt, clat, clng, NEARBY_CACHE_FETCH_RADIUS_M)
+        dots, ok = _fintate_radius_dots(pt, latf, lngf, rad)
         st["dots_calls"] = 1
-        st["ext_calls"] += 1
         st["dots_ok"] = bool(ok)
         if not ok:
             st["ms"] = int(round((time.time() - _t0) * 1000))
             return []
-        dots = dots_slim
-        rec = {"v": NEARBY_CACHE_REC_V, "pt": pt, "key": key, "clat": round(clat, 6), "clng": round(clng, 6),
-               "r": NEARBY_CACHE_FETCH_RADIUS_M, "ts": time.time(), "dots": dots, "bundles": {}}
-        fetched_now = True
+        # 반경 확장 조회는 지점 중심 · 필지별 묶음은 pnu 7일 캐시(_fintate_parcel_bundle_ex)를 그대로 쓴다
+        bcenter = (latf, lngf)
     st["dots"] = len(dots)
     # ══ [2027.01.01.18] .84 1번 — 공장·창고 주변 실거래 대장 주용도 교차 검증 ══
     #   핀테이트 /api/map/dots?propertyType=INDUSTRIAL 이 근린생활시설·상업·주택 필지를 섞어 내려
@@ -4891,7 +4931,7 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
             if not _p or (target_pnu and _p == target_pnu):
                 continue
             _d = _haversine_m(latf, lngf, x.get("lat"), x.get("lon"))
-            if _d is None or _d <= 1.0 or _d > FINTATE_NEARBY_RADIUS_M:
+            if _d is None or _d <= 1.0 or _d > rad:
                 continue
             if _p not in _ind_pnus:
                 _ind_pnus.append(_p)
@@ -4934,7 +4974,7 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
         if not m:
             continue
         dist = _haversine_m(latf, lngf, x.get("lat"), x.get("lon"))
-        if dist is None or dist <= 1.0 or dist > FINTATE_NEARBY_RADIUS_M:
+        if dist is None or dist <= 1.0 or dist > rad:
             continue
         won = float(x.get("dealAmount") or 0)
         land_area = float(x.get("landArea") or 0)
@@ -5000,17 +5040,18 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
                 continue
         except Exception:
             continue
-        dc = _haversine_m(clat, clng, x.get("lat"), x.get("lon"))
-        if dc is None or dc > FINTATE_NEARBY_RADIUS_M + 250:
+        dc = _haversine_m(bcenter[0], bcenter[1], x.get("lat"), x.get("lon"))
+        if dc is None or dc > rad + 250:
             continue
         seen_c.add(pnu)
         cand_center.append((dc, pnu, x.get("lat"), x.get("lon")))
     cand_center.sort(key=lambda t: t[0])
     pick = cand_center[:NEARBY_CACHE_BUNDLE_PICK]
-    bundles = rec.get("bundles")
+    bundles = rec.get("bundles") if rec is not None else None
     if not isinstance(bundles, dict):
         bundles = {}
-        rec["bundles"] = bundles
+        if rec is not None:
+            rec["bundles"] = bundles
     missing = [p[1] for p in pick if p[1] not in bundles]
     changed = False
     if missing:
@@ -5039,7 +5080,7 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
         min_ymd = f"{time.localtime().tm_year - 7:04d}-01-01"
         for _cdist, pnu, dlat, dlon in pick:
             dist = _haversine_m(latf, lngf, dlat, dlon)
-            if dist is None or dist > FINTATE_NEARBY_RADIUS_M:
+            if dist is None or dist > rad:
                 continue
             if target_pnu and pnu == target_pnu:
                 continue
@@ -5120,13 +5161,56 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
                 have.add((pnu, dd, int(round(w2))))
     out.sort(key=lambda t: (float(t.get("dist_m") or 0), str(t.get("deal_ymd") or "")))
     st["items"] = len(out)
-    if fetched_now or changed:
+    if use_bucket and rec is not None and (fetched_now or changed):
         res = _nb_bucket_save(rec)
         st["saved"] = bool(res.get("saved"))
         st["stored_bytes"] = int(res.get("stored_bytes") or 0)
         st["save_reason"] = res.get("reason") or ""
     st["ms"] = int(round((time.time() - _t0) * 1000))
     return out
+
+
+# ── [2027.01.01.20] .86 1번 — 공장·창고 비교사례 반경 단계 확장(500m → 1km → 2km) ──────────────
+#   · 반경 500m 안 대장 주용도 검증을 통과한 진짜 공장·창고 거래가 2건 미만이면 1km → 2km 로 넓혀 찾는다.
+#   · 2km 까지 넓혀도 2건 미만이면 지금처럼 산정 보류(1건 추정 금지 — compute_valuation 의 2건 하한).
+#   · 다른 유형(아파트·빌라·오피스텔·상가·토지)은 이 함수를 쓰지 않아 기존 반경 500m 로직 그대로다.
+INDUSTRIAL_NEARBY_MIN_COMPS = 2
+INDUSTRIAL_NEARBY_RADII_M = (FINTATE_NEARBY_RADIUS_M, 1000, 2000)
+
+
+def _fintate_industrial_nearby_items(lat, lng, umd="", target_pnu="", cancel_out=None, stats_out=None):
+    """공장·창고 전용 — 반경 500m → 1km → 2km 단계 확장하며 대장 주용도 검증 통과 거래를 모은다.
+    반환: 누적 비교사례 목록(가까운 순). 사용한 마지막 반경은 stats_out["industrial_radius_m"] 에 남긴다."""
+    st = stats_out if isinstance(stats_out, dict) else {}
+    out, seen = [], set()
+    used = FINTATE_NEARBY_RADIUS_M
+    for rad in INDUSTRIAL_NEARBY_RADII_M:
+        used = rad
+        try:
+            items = _fintate_nearby_items(lat, lng, "공장·창고", umd, target_pnu, cancel_out, stats_out=st, radius_m=rad) or []
+        except Exception:
+            items = []
+        for it in items:
+            k = (str(it.get("f_pnu") or it.get("pnu") or ""), str(it.get("deal_ymd") or ""),
+                 int(round(float(it.get("price_won") or 0))))
+            if k in seen:
+                continue
+            seen.add(k)
+            out.append(it)
+        if len(out) >= INDUSTRIAL_NEARBY_MIN_COMPS:
+            break
+    out.sort(key=lambda t: (float(t.get("dist_m") or 999999), str(t.get("deal_ymd") or "")))
+    st["industrial_radius_m"] = int(used)
+    st["industrial_expanded"] = bool(used > FINTATE_NEARBY_RADIUS_M)
+    st["industrial_comp_count"] = len(out)
+    return out
+
+
+def _fintate_nearby_for_kind(lat, lng, prop_kind, umd="", target_pnu="", cancel_out=None, stats_out=None):
+    """유형별 주변 실거래 수집 진입점(단일 출처) — 공장·창고만 반경 단계 확장, 나머지는 기존 500m 그대로."""
+    if prop_kind == "공장·창고":
+        return _fintate_industrial_nearby_items(lat, lng, umd, target_pnu, cancel_out, stats_out=stats_out)
+    return _fintate_nearby_items(lat, lng, prop_kind, umd, target_pnu, cancel_out, stats_out=stats_out)
 
 
 def _merge_live_similar(cm_rows, ft_items):
@@ -5271,8 +5355,25 @@ def _period_of(items):
     return text, first[:4], last[:4], int(last[:4]) - int(first[:4]) + 1
 
 
-def _compose_similar_meta(prop_kind, similar, apt_live=False, base_sim=False):
-    """[2026.12.28.4] 유사거래 출처·기간 메타 — augment_with_live_trades 와 /api/parcel_tab?tab=similar(전·월세 보강)가 함께 쓴다."""
+def _fmt_radius_label(radius_m):
+    """[2027.01.01.20] .86 1번 — 반경 표기 단일 출처: 1000 이상은 km('1km'·'2km'), 그 아래는 m('500m')."""
+    try:
+        r = int(round(float(radius_m or FINTATE_NEARBY_RADIUS_M)))
+    except Exception:
+        r = FINTATE_NEARBY_RADIUS_M
+    if r >= 1000 and r % 1000 == 0:
+        return "%dkm" % (r // 1000)
+    return "%dm" % r
+
+
+def _compose_similar_meta(prop_kind, similar, apt_live=False, base_sim=False, radius_m=None):
+    """[2026.12.28.4] 유사거래 출처·기간 메타 — augment_with_live_trades 와 /api/parcel_tab?tab=similar(전·월세 보강)가 함께 쓴다.
+    [2027.01.01.20] .86 1번 — radius_m 을 받아 공장·창고 반경 확장(1km·2km)도 그대로 보여 준다(기본 500m)."""
+    try:
+        r_m = int(radius_m or FINTATE_NEARBY_RADIUS_M)
+    except Exception:
+        r_m = FINTATE_NEARBY_RADIUS_M
+    r_lbl = _fmt_radius_label(r_m)
     sim_src = []
     sim_period, _, _, _ = _period_of(similar)
     sim_has_cm = any(t.get("source") == "콘마켓" for t in similar)
@@ -5284,7 +5385,7 @@ def _compose_similar_meta(prop_kind, similar, apt_live=False, base_sim=False):
     if sim_has_cm:
         sim_src.append("콘마켓 실시간 유사거래(반경 500m)")
     if sim_has_ft:
-        sim_src.append("핀테이트 실시간 주변거래(반경 500m)")
+        sim_src.append("핀테이트 실시간 주변거래(반경 %s)" % r_lbl)
     if sim_has_rent_ft:
         sim_src.append("국토교통부 전·월세 실거래(핀테이트·반경 500m)")
     rent_ref_labels = []
@@ -5306,15 +5407,18 @@ def _compose_similar_meta(prop_kind, similar, apt_live=False, base_sim=False):
         if sim_has_cm and sim_has_ft:
             similar_meta["note"] = f"콘마켓 공개 API + 핀테이트 주변거래 보강 · 국토부 {kind_txt} 실거래"
         elif sim_has_ft:
-            similar_meta["note"] = f"핀테이트 공개 API 기준(반경 500m) · 국토부 {kind_txt} 실거래"
+            similar_meta["note"] = f"핀테이트 공개 API 기준(반경 {r_lbl}) · 국토부 {kind_txt} 실거래"
         else:
             similar_meta["note"] = f"콘마켓 공개 API 기준 · 국토부 {kind_txt} 실거래 일부 누락 가능"
+        if r_m > FINTATE_NEARBY_RADIUS_M:
+            similar_meta["note"] += f" · 500m에 비교사례가 2건 미만이라 반경 {r_lbl}까지 넓혀 찾았습니다(건축물대장 주용도 공장·창고 확인 거래만)"
     if sim_has_rent:
-        base_note = similar_meta.get("note") or f"핀테이트 공개 API 기준(반경 500m) · 국토부 {prop_kind} 실거래"
+        base_note = similar_meta.get("note") or f"핀테이트 공개 API 기준(반경 {r_lbl}) · 국토부 {prop_kind} 실거래"
         similar_meta["note"] = base_note + " + 전·월세 실거래" + ((" (" + " · ".join(rent_ref_labels) + ")") if rent_ref_labels else "")
     if prop_kind and prop_kind != "아파트":
         # [2026.12.27.10] 유사거래(콘마켓·핀테이트 주변거래)는 반경 500m — 지도 반경 점선 원 표시 조건
-        similar_meta["radius_m"] = FINTATE_NEARBY_RADIUS_M
+        # [2027.01.01.20] .86 1번 — 공장·창고는 실제로 쓴 반경(500m/1km/2km)을 그대로 내려준다
+        similar_meta["radius_m"] = r_m
     return similar_meta
 
 
@@ -5545,7 +5649,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if prop_kind == "아파트" and danji_id:
         _parallel_submit(pool, futs, "zb_full", zigbang_rt_prices_full, danji_id, "sales", 100)
     if pnu_ok and lat is not None and lng is not None and prop_kind in FINTATE_NEARBY_TYPE:
-        _parallel_submit(pool, futs, "ft_nearby", _fintate_nearby_items, lat, lng, prop_kind, umd, pnu, ft_cancel, stats_out=ft_stats)
+        _parallel_submit(pool, futs, "ft_nearby", _fintate_nearby_for_kind, lat, lng, prop_kind, umd, pnu, ft_cancel, stats_out=ft_stats)
     if pnu_ok and lat is not None and lng is not None and prop_kind in ("상업·업무", "토지", "단독주택", "공장·창고"):
         _parallel_submit(pool, futs, "cm_similar", _cm_fetch_similar, pnu, lat, lng,
                          CM_ICON_BY_KIND.get(prop_kind, "all"), 500, 50)
@@ -5766,7 +5870,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
                 ft_similar = []
         else:
             try:
-                ft_similar = _fintate_nearby_items(lat, lng, prop_kind, umd, pnu, ft_cancel, stats_out=ft_stats) or []
+                ft_similar = _fintate_nearby_for_kind(lat, lng, prop_kind, umd, pnu, ft_cancel, stats_out=ft_stats) or []
             except Exception:
                 ft_similar = []
     ft_had = bool(ft_similar)
@@ -5970,7 +6074,12 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     })
 
     # 유사거래 출처 (실제로 화면에 실린 항목 기준으로 정직하게)
-    similar_meta = _compose_similar_meta(prop_kind, similar, apt_live=bool(apt_live), base_sim=bool(base_sim))
+    # [2027.01.01.20] .86 1번 — 공장·창고만 반경이 확장될 수 있다(used radius 를 그대로 내려 표기·지도 원에 반영)
+    try:
+        _nearby_radius_m = int(ft_stats.get("industrial_radius_m") or FINTATE_NEARBY_RADIUS_M) if prop_kind == "공장·창고" else FINTATE_NEARBY_RADIUS_M
+    except Exception:
+        _nearby_radius_m = FINTATE_NEARBY_RADIUS_M
+    similar_meta = _compose_similar_meta(prop_kind, similar, apt_live=bool(apt_live), base_sim=bool(base_sim), radius_m=_nearby_radius_m)
 
     # [2026.12.28.7] 공용 스레드 풀 정리(남은 작업은 결과를 쓰지 않아도 스스로 끝난다)
     if pool is not None:
@@ -5999,6 +6108,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
         "ft_cancelled": ft_cancel,
         "live_timing": dict(futs.get("__timing__") or {}),
         "nearby_stats": dict(ft_stats),
+        "nearby_radius_m": _nearby_radius_m,
         "live_partial": _live_partial,
         "live_partial_sources": _live_partial_sources,
     }
@@ -7167,8 +7277,11 @@ def _last_sale_trade_basic(exact_trades, prop_kind=""):
     return best
 
 
-def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None, floors=None, shop_house=None, apt_full_trades=None, apt_area_types=None, val_excluded_cancelled=0):
+def compute_valuation(found, land, building, prop_kind, exact_trades, similar_trades, cm_rows=None, target_pnu=None, floors=None, shop_house=None, apt_full_trades=None, apt_area_types=None, val_excluded_cancelled=0, comp_radius_m=FINTATE_NEARBY_RADIUS_M):
     """매물 추정시세 (참고 추정치). 100% 실제 자료만 사용.
+
+    [2027.01.01.20] .86 1번 — comp_radius_m 은 공장·창고 반경 확장(500m→1km→2km) 시 실제로 쓴 반경.
+      화면(산정 기준·배지)에 `반경 ○km 기준`으로 솔직하게 표시하도록 결과에 그대로 담는다.
 
     - 상업·업무 / 토지 / 단독주택: 공시지가 배수 비교 (거래 당시 공시지가 대비 매매가 배수)
         ratio = 사례 매매가 ÷ (사례 거래연도 개별공시지가 × 사례 대지면적)
@@ -7545,8 +7658,10 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
     if not sel:
         dr_all = sum(1 for r in records if (not r.get("no_jiga")) and r.get("ratio_out"))
         ds_all = sum(1 for r in records if (not r.get("no_jiga")) and (not r.get("ratio_out")) and r.get("special"))
+        _rad_txt = _fmt_radius_label(comp_radius_m)
+        _scope = (f"반경 {_rad_txt}까지 넓혀도" if int(comp_radius_m or 0) > FINTATE_NEARBY_RADIUS_M else "")
         reason = (
-            f"비교사례가 2건 미만이라 공시지가 배수 추정시세를 계산하지 않았습니다 "
+            f"{_scope}비교사례가 2건 미만이라 공시지가 배수 추정시세를 계산하지 않았습니다 "
             f"(조회 {probed}건 · 공시지가 조회 실패 {no_jiga}건 · 이상치 제외 {dr_all + ds_all}건)."
         )
         out = {
@@ -7555,6 +7670,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
             "val_excluded_cancelled": int(val_excluded_cancelled or 0),
             "candidate_count": probed, "no_jiga_count": no_jiga, "no_jiga_failed_count": no_jiga_failed,
             "target_jiga": target_jiga, "target_jiga_ym": target_jiga_ym, "target_area": round(target_area, 1),
+            "comp_radius_m": int(comp_radius_m or FINTATE_NEARBY_RADIUS_M),
             "disclaimer": disclaimer,
             "target_lat": target_lat, "target_lng": target_lng, "shop_house": shop_house or None,
         }
@@ -7682,6 +7798,13 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         split = _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_tm.tm_year, shop_house=shop_house)
         badge_txt = f"공시지가 배수 비교 ({med:.2f}배 · {window_txt} {len(comps)}건)"
         method_lbl = "공시지가 배수 비교"
+    # [2027.01.01.20] .86 1번 — 공장·창고 반경 확장(1km·2km) 시 쓴 반경을 배지·설명에 솔직하게 표시
+    _used_radius_m = int(comp_radius_m or FINTATE_NEARBY_RADIUS_M)
+    if _used_radius_m > FINTATE_NEARBY_RADIUS_M:
+        _rad_lbl = _fmt_radius_label(_used_radius_m)
+        badge_txt += f" · 반경 {_rad_lbl} 기준"
+        note += (f" 반경 500m에 공장·창고 비교사례가 2건 미만이라 반경 {_rad_lbl}까지 넓혀 찾았고, "
+                 f"건축물대장 주용도가 공장·창고로 확인된 거래만 썼습니다.")
     # ── [2026.12.28.2] 추정시세 신뢰도 경고 배지 · 신뢰구간 확장 ────────────────
     warnings = []
     discrepancy = None
@@ -7844,7 +7967,7 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         "ratio_cap": VAL_RATIO_HI,
         "min_area_m2": VAL_MIN_AREA_M2,
         "min_price_won": VAL_MIN_PRICE_WON,
-        "comp_radius_m": FINTATE_NEARBY_RADIUS_M,
+        "comp_radius_m": _used_radius_m,
         "weight_rule": f"0.5^(경과연수/{VAL_HALF_LIFE_YEARS:g}년) × 1/(1+|ln(대상면적/사례면적)|) 가중 중앙값",
         "candidate_count": probed,
         "self_excluded_count": self_excluded,
@@ -11890,6 +12013,19 @@ def exclusive_dong():
     return jsonify(res)
 
 
+@app.get("/api/ledger_building")
+def ledger_building():
+    """[2027.01.01.20] .86 3번 — 건축물대장 보기 팝업 전용 건축HUB 원본(표제부 다동 전체·총괄표제부·층별개요·전유부·인허가 이력).
+    사용자가 대장 버튼을 눌렀을 때만 호출(일반 필지 첫 조회 흐름·속도 무변) · 30일 장기 캐시 · 실패 시 ok=False 로 폴백."""
+    pnu = (request.args.get("pnu") or "").strip()
+    if not (len(pnu) == 19 and pnu.isdigit()):
+        return jsonify(ok=False, error="필지번호(PNU)가 필요합니다.", source_kind="bldhub", titles=[]), 400
+    info = _ledger_building_info(pnu)
+    res = dict(info)
+    res["ok"] = bool(info.get("ok"))
+    return jsonify(res)
+
+
 @app.get("/api/biz_status")
 def biz_status():
     """[2026.12.27.1] 사업자등록번호 국세청 상태조회(선택) — DATA_GO_KR_KEY로 odcloud nts-businessman/status 호출.
@@ -13071,6 +13207,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
             cm_rows=aug.get("cm_rows"), target_pnu=store_pnu, floors=floors, shop_house=shop_house,
             apt_full_trades=aug.get("apt_full_trades"), apt_area_types=aug.get("apt_area_types"),
             val_excluded_cancelled=aug.get("ft_cancelled_count") or 0,
+            comp_radius_m=aug.get("nearby_radius_m") or FINTATE_NEARBY_RADIUS_M,
         )
         # [2026.12.31.18] .64 — 계산 도중 사실 자료 조회 실패(작업2 보류 가드)로 확정할 수 없으면 응답을 보류로 바꾼다(SWR 미저장).
         if isinstance(valuation, dict) and valuation.get("partial_blocked"):
@@ -13616,7 +13753,7 @@ _LOGIN_CACHE = {}
 _LOGIN_CACHE_TTL_SEC = 15.0
 _MAP_API_PROTECTED = (
     "/api/lookup", "/api/lookup_stream", "/api/parcel_tab", "/api/quick_parcel", "/api/addr_suggest",
-    "/api/mortgage_rates", "/api/exclusive_dong", "/api/land_ownership",
+    "/api/mortgage_rates", "/api/exclusive_dong", "/api/land_ownership", "/api/ledger_building",
     "/api/stores", "/api/floors", "/api/trades", "/api/parcel_trades",
     "/api/land_act", "/api/ordinance", "/api/law_search", "/api/land_plan_detail",
     "/api/parcel_polygon", "/api/tile", "/api/map_image", "/api/legal_place",
