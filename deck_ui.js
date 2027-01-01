@@ -2939,13 +2939,22 @@
     });
     var totalM2 = Number(d.total_area) || 0;
     var perM2 = totalM2 > 0 ? totalM2 / Math.max(1, gf + uf) : 0;
+    /* [2027.01.01.21] .87 6번 — 동별 보기 기본 용도는 '그 동 대장 층별개요'에서 단일 헬퍼로 매칭(전체 입력값 상속 X)
+       · 예: B동 1층 대장 `정비공장 · (정비공장, 검사장)` → 공장(공장·정비공장). 대장이 없을 때만 전체 입력값으로 폴백 */
+    function dongLedgerUse(lf, fb) {
+      if (FUC && lf) {
+        var lu0 = FUC.ledgerToUse(lf.mainPurps || "", lf.etcPurps || "");
+        if (lu0 && FLOOR_USE_SPECS[lu0]) return lu0;
+      }
+      return fb;
+    }
     var rows = [], uses = [], heights = [], z = 0, i;
     for (i = 0; i < gf; i++) {
-      var useI = remodelUseAt(D, inputs, i);
+      var lf = gLed[i + 1] || null;
+      var useI = dongLedgerUse(lf, remodelUseAt(D, inputs, i));
       var spI = FLOOR_USE_SPECS[useI] || FLOOR_USE_SPECS["주택"];
       var hI = i === 0 ? spI.firstH : spI.typicalH;
       var z0I = z; z += hI;
-      var lf = gLed[i + 1] || null;
       var areaI = lf ? (Number(lf.area) || perM2) : perM2;
       rows.push({ index: i, label: (i + 1) + "층", use: useI, floorHeightM: hI, areaM2: round1(areaI),
         exclM2: round1(areaI * spI.excl), setbackM: 0, z0: round2(z0I), z1: round2(z), isUnderground: false,
@@ -2955,11 +2964,11 @@
       uses.push(useI); heights.push(hI);
     }
     for (var ubi = 1; ubi <= uf; ubi++) {
-      var useU = remodelUseAt(D, inputs, "b" + ubi);
+      var lu = uLed[ubi] || null;
+      var useU = dongLedgerUse(lu, remodelUseAt(D, inputs, "b" + ubi));
       var spU = FLOOR_USE_SPECS[useU] || FLOOR_USE_SPECS["상가"];
       var hU = 3.4;
       var z1U = -((ubi - 1) * hU), z0U = z1U - hU;
-      var lu = uLed[ubi] || null;
       var areaU = lu ? (Number(lu.area) || perM2) : perM2;
       rows.push({ index: -ubi, label: "지하" + ubi + "층", use: useU, floorHeightM: hU, areaM2: round1(areaU),
         exclM2: round1(areaU * (spU.excl || 0)), setbackM: 0, z0: round2(z0U), z1: round2(z1U),
@@ -3477,16 +3486,19 @@
     var items = actItemsOf(D || {});
     var out = [];
     if (!FUC) return out;
+    /* [2027.01.01.21] .87 6번 — 공장·창고는 행위제한 항목에 있을 때(공업·녹지·관리지역 등)만 보여 준다 */
+    var IND_KEYS = { "공장": 1, "창고": 1 };
+    var indZoneOk = [];
+    try { indZoneOk = (global.IndustrialMode && IndustrialMode.industrialKeysForZone) ? (IndustrialMode.industrialKeysForZone((D || {}).zone) || []) : []; } catch (eIZ) { indZoneOk = []; }
     FUC.USES.forEach(function (u) {
       var st = "";
-      if (items.length) {
-        var ms = actMatchesFor(items, u.pats);
-        if (ms.length) {
-          if (ms.some(function (x) { return x.status === "allowed"; })) st = "allowed";
-          else if (ms.some(function (x) { return x.status === "conditional"; })) st = "conditional";
-          else st = "blocked";
-        }
+      var ms = items.length ? actMatchesFor(items, u.pats) : [];
+      if (ms.length) {
+        if (ms.some(function (x) { return x.status === "allowed"; })) st = "allowed";
+        else if (ms.some(function (x) { return x.status === "conditional"; })) st = "conditional";
+        else st = "blocked";
       }
+      if (IND_KEYS[u.k] && !ms.length && !indZoneOk.length) return;
       if (st !== "blocked") out.push({ k: u.k, nm: u.nm, status: st });
     });
     return out;
@@ -9664,7 +9676,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2027.01.01.20";
+      s.src = "/vendor/three.min.js?v=2027.01.01.21";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
@@ -11910,7 +11922,11 @@
     /* [2026.12.31.6] .52 3번 — `합계` 바: 한 줄 긴 텍스트(가로 스크롤) → 4칸 요약(층수·높이 / 연면적(지하 별도) / 전용(지하 별도) / 보증금·월세)
        · 전용 합계에 지하층 면적이 섞이던 버그 분리(지상 전용 / 지하 전용 별도)
        · 신축·리모델링 공용 렌더러 BibiShared.SummaryBar (단일 출처) */
-    var gfaGround = (snap.r && Number(snap.r.gfaM2) > 0) ? Number(snap.r.gfaM2) : (Number(fp.gfaM2) || Number(fp.totalAreaM2) || 0);
+    /* [2027.01.01.21] .87 6번 — 합계 박스 일관성: 동별 보기는 그 동 연면적만(fp.gfaM2),
+       전체 보기는 기존처럼 r.gfaM2(A+B 합계). 전용·건폐율·용적률도 같은 선택 기준으로 계산된다. */
+    var gfaGround = fp.dongOnly
+      ? (Number(fp.gfaM2) || Number(fp.totalAreaM2) || 0)
+      : ((snap.r && Number(snap.r.gfaM2) > 0) ? Number(snap.r.gfaM2) : (Number(fp.gfaM2) || Number(fp.totalAreaM2) || 0));
     var b1AreaSum = 0, exclGround = 0, exclUnder = 0;
     (fp.rows || []).forEach(function (r0) {
       if (!r0) return;
@@ -11959,12 +11975,16 @@
      · S.floorDong == null → 전체(모든 동 합산, 기존 그대로) · 숫자 → 그 동 건축물대장 층별현황 보기 */
   function floorViewSnap(snap) {
     if (!snap || !snap.remodel) return snap;
+    /* [2027.01.01.21] .87 6번 — 이미 동별 스냅이면 그대로(중복 변환 방지) */
+    if (snap.dongOnly && snap.fp && snap.fp.dongOnly) return snap;
     var D = snap.D || S.D || {};
     if (S.floorDong == null || !DeckCalc.isMultiDong(D)) return snap;
     var ds = DeckCalc.remodelDongSnap(D, inp("remodel"), snap.r, Number(S.floorDong));
     if (!ds) return snap;
     return { D: D, ins: snap.ins, base: null, r: snap.r, fp: ds, remodel: true, dongOnly: true };
   }
+  /* [2027.01.01.21] .87 6번 — 3D 단면도·표·합계가 모두 보는 '효과 스냅'(동별 선택이면 그 동 스냅) 단일 헬퍼 */
+  function floorEffSnap(snap) { return floorViewSnap(snap) || snap; }
   function floorTableHtml(snap, selK) {
     var vs = floorViewSnap(snap);
     if (vs !== snap) return floorStackHtml(vs, null);
@@ -12415,6 +12435,11 @@
     }
     if (wantAll) S.floorSel = null;
     host.innerHTML = floorSectionHtml(snap, wantAll ? null : S.floorSel);
+    /* [2027.01.01.21] .87 6번 — 동별 선택이면 3D 단면도도 그 동 스냅(그 동 층수·용도·면적)으로 그린다 */
+    var effSnap0 = floorEffSnap(snap);
+    var dongOnly0 = (effSnap0 !== snap);
+    if (dongOnly0) { S.floorSel = null; S.floorAll = true; }
+    /* 3D 컷어웨이·전체 입체도 F.snap(동별 스냅 또는 전체)을 그대로 쓴다 */
     /* [2027.01.01.18] .84 6번 — 리모델링 동별 탭([전체]·[A동]·[B동]) 클릭 → 그 동 층별 현황 표시 + 3D 선택 동 강조 */
     Array.prototype.slice.call(host.querySelectorAll("[data-deck-floordong]")).forEach(function (b) {
       b.addEventListener("click", function () {
@@ -12424,21 +12449,27 @@
           var on = x.getAttribute("data-deck-floordong") === (S.floorDong == null ? "" : String(S.floorDong));
           x.classList.toggle("on", on); x.setAttribute("aria-selected", on ? "true" : "false");
         });
-        var twD = document.getElementById("deckFloorTableWrap");
+        /* [2027.01.01.21] .87 6번 — 동 선택 즉시 3D 단면도도 그 동 스냅으로 교체(라벨만 바뀌고 A동 매스가 남던 버그 수정) */
         var F0 = S.floorViewer;
-        if (twD && F0) twD.innerHTML = floorTableHtml(F0.snap, F0.floorK);
-        var chipD = document.getElementById("deckFloorChip");
-        if (chipD && F0) {
-          var vsD = floorViewSnap(F0.snap);
-          if (vsD !== F0.snap) chipD.textContent = "동별 · " + ((vsD.fp.dong && vsD.fp.dong.name) || "") + " · " + vsD.fp.rows.length + "개 층";
-          else if (F0.floorK == null) chipD.textContent = "전체 건물 · " + F0.snap.fp.rows.length + "개 층";
-          else { var rwD = F0.snap.fp.rows[F0.floorK] || {}; chipD.textContent = (rwD.label || "") + " · " + (rwD.use || ""); }
+        if (F0) {
+          var baseD = F0.baseSnap || rebuildSnapshot();
+          F0.baseSnap = baseD;
+          F0.snap = floorEffSnap(baseD);
+          F0.floorK = null;
+          S.floorSel = null; S.floorAll = true;
+          if (typeof F0.setFloorK === "function") F0.setFloorK(null);
+          else {
+            var twD = document.getElementById("deckFloorTableWrap");
+            if (twD) twD.innerHTML = floorTableHtml(F0.snap, null);
+            try { if (F0.rebuild) F0.rebuild(); } catch (eRBD) {}
+            F0.dirty = true;
+          }
         }
         try { if (S.viewer && S.viewer.setFloorDong) S.viewer.setFloorDong(S.floorDong); } catch (eFD) {}
         try { if (F0) F0.dirty = true; } catch (eFD2) {}
       });
     });
-    var F = { snap: snap, floorK: wantAll ? null : S.floorSel, mode: "3d", az: 32, el: 34, dist: 46, panX: 0, panZ: 0,
+    var F = { snap: effSnap0, baseSnap: snap, floorK: dongOnly0 ? null : (wantAll ? null : S.floorSel), mode: "3d", az: 32, el: 34, dist: 46, panX: 0, panZ: 0,
       dirty: true, raf: 0, destroyed: false, ro: null, engine: "none",
       canvas: document.getElementById("deckFloorCanvas"), stage: document.getElementById("deckFloorStage") };
     S.floorViewer = F;
@@ -13351,6 +13382,12 @@
       F.dirty = true;
     };
     /* [2026.12.29.6] 7번 — k=null 이면 전체 건물 보기: 상단 3D 매스 하이라이트 해제 + 하단 전체 층 3D 입체 */
+    /* [2027.01.01.21] .87 6번 — 칩 문구: 동별 스냅이면 `동별 · 그 동 · N개 층` */
+    function floorAllChipTxt(sn) {
+      if (!sn || !sn.fp) return "";
+      if (sn.dongOnly && sn.fp.dongOnly) return "동별 · " + ((sn.fp.dong && sn.fp.dong.name) || "") + " · " + sn.fp.rows.length + "개 층";
+      return "전체 건물 · " + sn.fp.rows.length + "개 층";
+    }
     F.setFloorK = function (k) {
       var isAll = (k == null);
       if (!isAll && (!F.snap || !F.snap.fp.rows[k])) return;
@@ -13359,7 +13396,7 @@
       var chipMode = document.getElementById("deckFloorChipMode");
       if (isAll) {
         var fpA = F.snap.fp;
-        if (chip) chip.textContent = "전체 건물 · " + fpA.rows.length + "개 층";
+        if (chip) chip.textContent = floorAllChipTxt(F.snap);
         if (chipMode) chipMode.textContent = "전체 3D 입체";
       } else {
         var row = F.snap.fp.rows[F.floorK];
@@ -13375,9 +13412,12 @@
       F.dirty = true;
     };
     F.update = function (snap2) {
-      var changed = !F.snap || F.snap.fp.floors !== snap2.fp.floors || F.snap.fp.uses.join(",") !== snap2.fp.uses.join(",");
-      F.snap = snap2;
-      if (F.floorK != null && !snap2.fp.rows[F.floorK]) F.floorK = Math.max(0, Math.min(F.floorK, snap2.fp.rows.length - 1));
+      /* [2027.01.01.21] .87 6번 — 원본(전체) 스냅을 보관하고, 동 선택이면 그 동 스냅을 3D·표에 적용 */
+      F.baseSnap = snap2;
+      var eff2 = floorEffSnap(snap2);
+      var changed = !F.snap || F.snap.fp.rows.length !== eff2.fp.rows.length || F.snap.fp.uses.join(",") !== eff2.fp.uses.join(",");
+      F.snap = eff2;
+      if (F.floorK != null && !eff2.fp.rows[F.floorK]) F.floorK = Math.max(0, Math.min(F.floorK, eff2.fp.rows.length - 1));
       S.floorSel = F.floorK;
       S.floorAll = (F.floorK == null);
       var tw = document.getElementById("deckFloorTableWrap");
@@ -13394,10 +13434,10 @@
       var chip = document.getElementById("deckFloorChip");
       var chipMode = document.getElementById("deckFloorChipMode");
       if (F.floorK == null) {
-        if (chip) chip.textContent = "전체 건물 · " + snap2.fp.rows.length + "개 층";
+        if (chip) chip.textContent = floorAllChipTxt(eff2);
         if (chipMode) chipMode.textContent = "전체 3D 입체";
       } else {
-        var row = snap2.fp.rows[F.floorK];
+        var row = eff2.fp.rows[F.floorK];
         if (chip && row) chip.textContent = row.label + " · " + row.use;
         if (chipMode && row) chipMode.textContent = F.mode === "plan" ? "평면(위에서 보기)" : "3D 컷어웨이";
       }

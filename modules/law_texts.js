@@ -183,7 +183,7 @@
   }
 
   var LawTexts = {
-    VERSION: "2027.01.01.20",
+    VERSION: "2027.01.01.21",
     LAWS: LAWS, INTERP: INTERP,
     TAX_ARTICLES: TAX_ARTICLES, LAW_URL_BASE: LAW_URL_BASE,
     law: law, interp: interp, effective: effective, cite: cite, label: label,

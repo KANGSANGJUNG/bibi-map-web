@@ -769,10 +769,13 @@ def _ledger_txt(v):
 
 
 def _ledger_slim_title(t):
-    """표제부·총괄표제부 1행 → 화면에 필요한 필드만(소유자 성명·지분 등 개인정보 없음)."""
+    """표제부·총괄표제부 1행 → 화면에 필요한 실데이터 필드 전부(소유자 성명·지분 등 개인정보 없음).
+    [2027.01.01.21] .87 5번 — 건물ID·용적률 산정용 연면적·높이·지붕·부속건축물·호/가구/세대수·주차 상세·승강기·
+    내진/에너지/녹색건축 등 응답에 실제 값이 있는 필드를 전부 매핑해 법정 서식의 `미제공`을 없앤다."""
     return {
         "dong": _ledger_txt(t.get("dongNm")), "main_atch": _ledger_txt(t.get("mainAtchGbCdNm")),
         "regstr_kind": _ledger_txt(t.get("regstrKindCdNm")), "bld_nm": _ledger_txt(t.get("bldNm")),
+        "mgm_id": _ledger_txt(t.get("mgmBldrgstPk")),
         "plat_plc": _ledger_txt(t.get("platPlc")), "new_plat_plc": _ledger_txt(t.get("newPlatPlc")),
         "plat_area": _ledger_num(t.get("platArea"), 2), "arch_area": _ledger_num(t.get("archArea"), 2),
         "tot_area": _ledger_num(t.get("totArea"), 2), "vl_rat_area": _ledger_num(t.get("vlRatEstmTotArea"), 2),
@@ -783,15 +786,23 @@ def _ledger_slim_title(t):
         "hhld_cnt": _ledger_int(t.get("hhldCnt")), "ho_cnt": _ledger_int(t.get("hoCnt")),
         "fmly_cnt": _ledger_int(t.get("fmlyCnt")),
         "tot_pkng": _ledger_int(t.get("totPkngCnt")),
-        "indr_mech": _ledger_int(t.get("indrMechUtcnt")), "oudr_mech": _ledger_int(t.get("oudrMechUtcnt")),
-        "indr_auto": _ledger_int(t.get("indrAutoUtcnt")), "oudr_auto": _ledger_int(t.get("oudrAutoUtcnt")),
+        "indr_mech": _ledger_int(t.get("indrMechUtcnt")), "indr_mech_area": _ledger_num(t.get("indrMechArea"), 2),
+        "oudr_mech": _ledger_int(t.get("oudrMechUtcnt")), "oudr_mech_area": _ledger_num(t.get("oudrMechArea"), 2),
+        "indr_auto": _ledger_int(t.get("indrAutoUtcnt")), "indr_auto_area": _ledger_num(t.get("indrAutoArea"), 2),
+        "oudr_auto": _ledger_int(t.get("oudrAutoUtcnt")), "oudr_auto_area": _ledger_num(t.get("oudrAutoArea"), 2),
         "use_apr_day": _ledger_txt(t.get("useAprDay")), "pms_day": _ledger_txt(t.get("pmsDay")),
         "stcns_day": _ledger_txt(t.get("stcnsDay")), "pmsno_gb": _ledger_txt(t.get("pmsnoGbCdNm")),
-        "heit": _ledger_num(t.get("heit"), 2), "roof": _ledger_txt(t.get("roofCdNm")),
+        "pmsno_year": _ledger_txt(t.get("pmsnoYear")), "pmsno_kik": _ledger_txt(t.get("pmsnoKikCdNm")),
+        "heit": _ledger_num(t.get("heit"), 2), "roof": _ledger_txt(t.get("roofCdNm")), "etc_roof": _ledger_txt(t.get("etcRoof")),
         "main_bld_cnt": _ledger_int(t.get("mainBldCnt")), "atch_bld_cnt": _ledger_int(t.get("atchBldCnt")),
         "atch_bld_area": _ledger_num(t.get("atchBldArea"), 2),
         "ride_elvt": _ledger_int(t.get("rideUseElvtCnt")), "emgen_elvt": _ledger_int(t.get("emgenUseElvtCnt")),
         "crtn_day": _ledger_txt(t.get("crtnDay")),
+        "rserthqk_dsgn": _ledger_txt(t.get("rserthqkDsgnApplyYn")), "rserthqk_ablty": _ledger_txt(t.get("rserthqkAblty")),
+        "engr_grade": _ledger_txt(t.get("engrGrade")), "engr_rat": _ledger_num(t.get("engrRat"), 2), "engr_epi": _ledger_num(t.get("engrEpi"), 2),
+        "gn_bld_grade": _ledger_txt(t.get("gnBldGrade")), "gn_bld_cert": _ledger_int(t.get("gnBldCert")),
+        "itg_bld_grade": _ledger_txt(t.get("itgBldGrade")), "itg_bld_cert": _ledger_int(t.get("itgBldCert")),
+        "tot_dong_tot_area": _ledger_num(t.get("totDongTotArea"), 2),
     }
 
 
@@ -839,7 +850,9 @@ def _ledger_building_info(pnu):
         out["note"] = "필지번호(PNU)가 없어 건축HUB 원본을 조회하지 못했습니다."
         return out
     a = _app()
-    hit = a._lc_get(LEDGER_LONG_KIND, pnu)
+    # [2027.01.01.21] .87 5번 — 표제부 실필드 확장(건물ID·높이·지붕·주차 상세 등)으로 캐시 키 버전업(v1 → v2)
+    lckey = "v2:" + pnu
+    hit = a._lc_get(LEDGER_LONG_KIND, lckey)
     if hit is not None:
         return hit
     key = _expos_api_key()
@@ -934,7 +947,7 @@ def _ledger_building_info(pnu):
         if out["floors_partial"]:
             out["note"] = (out["note"] + " ").strip() + "층별개요 일부만 표시합니다(전체 %d행)." % out["floors_total"]
         try:
-            a._lc_put(LEDGER_LONG_KIND, pnu, out)
+            a._lc_put(LEDGER_LONG_KIND, lckey, out)
         except Exception:
             pass
         return out

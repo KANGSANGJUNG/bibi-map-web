@@ -177,6 +177,9 @@ def _live_similar_from_danjis(items, lat: float, lng: float, limit: int = 10, ex
             "umd_nm": f"반경 {d_km:.1f}km",
             "jibun": "",
             "name": it.get("name") or "인근 단지",
+            # [2027.01.01.21] .87 1번 — 단지 대표 좌표(단지 목록 on-danjis의 lat·lng)를 함께 담아
+            # 유사거래 카드가 `위치 비공개` 대신 지도 번호 핀으로 연결되게 한다
+            "lat": it.get("lat"), "lng": it.get("lng"),
             "area": 0,
             "floor": "",
             "deal_amount": f"{p_str}{rng}{per_str}",

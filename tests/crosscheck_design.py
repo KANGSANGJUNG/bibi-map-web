@@ -699,8 +699,8 @@ def check_industrial(browser):
     hd = p84.get("head") or ""
     ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
        label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
-    ok(p84["ltV"] == "2027.01.01.20" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
-       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.01.20 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
+    ok(p84["ltV"] == "2027.01.01.21" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.01.21 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
        {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
     ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
        and p84["tabList"] == ["전체", "주건축물제A동", "주건축물제B동"] and all(p84["rep"].values()),
@@ -845,29 +845,48 @@ def check_font_unification():
 
 
 
-def _ledger_open_and_read(page, button_sel="#btnBldgLedgerSummary", timeout=40000):
-    """건축물대장 보기 버튼 클릭 → 로딩 → 건축HUB 원본(또는 폴백) 렌더 대기 후 내용을 읽는다."""
-    page.click(button_sel)
-    page.wait_for_function("() => { const b=document.getElementById('ledgerModalBody'); return !!(b && (b.querySelector('#ledgerBldHubTitleTable') || b.querySelector('#ledgerSourceNote'))); }", timeout=timeout)
-    page.wait_for_timeout(300)
+def _ledger_read(page):
     return page.evaluate("""() => { const g=id=>{const e=document.getElementById(id); return e?e.innerText.replace(/\\s+/g,' ').trim():null;};
+      const body=document.getElementById('ledgerModalBody');
+      const txt=body?body.innerText.replace(/\\s+/g,' ').trim():'';
       return { open: document.getElementById('ledgerModal').classList.contains('open'), title: g('ledgerModalTitle'), src: g('ledgerSourceNote'),
-        titleRows: [...document.querySelectorAll('#ledgerBldHubTitleTable tbody tr')].map(r=>r.innerText.replace(/\\s+/g,' ').trim()),
-        recap: g('ledgerBldHubRecapTable'),
-        floors: [...document.querySelectorAll('#ledgerBldHubFloorTable tbody tr')].map(r=>r.innerText.replace(/\\s+/g,' ').trim()),
-        floorsN: document.querySelectorAll('#ledgerBldHubFloorTable tbody tr').length,
-        floorsHead: g('ledgerBldHubFloors'), exposHead: g('ledgerBldHubExpos'),
-        exposRows: document.querySelectorAll('#ledgerBldHubExposTable tbody tr').length,
-        permit: g('ledgerBldHubPermitTable'), multi: g('ledgerBldHubMultiNote'),
-        sheetTitle: (document.querySelector('#ledgerSheet .ledger-doc-title')||{}).innerText || null,
-        sheetText: ((document.getElementById('ledgerSheet')||{}).innerText||'').replace(/\\s+/g,' ').slice(0,400),
+        text: txt, mis: (txt.match(/미제공/g)||[]).length,
+        tabs: [...document.querySelectorAll('#ledgerModalBody [data-ledger-blddong]')].map(x=>x.innerText.trim()),
+        tabOn: (document.querySelector('#ledgerModalBody [data-ledger-blddong].on')||{}).innerText||null,
+        selVal: (document.getElementById('ledgerDongSel')||{}).value||null,
+        selOpts: [...document.querySelectorAll('#ledgerDongSel option')].map(o=>o.innerText.trim()),
+        dark: document.querySelectorAll('#ledgerBldHubSections, #ledgerBldHubTitleTable, #ledgerBldHubRecapTable, #ledgerBldHubFloorTable, #ledgerBldHubExposTable, #ledgerBldHubPermitTable').length,
+        sheets: [...document.querySelectorAll('#ledgerModalBody .ledger-sheet')].map(s=>({kind:s.getAttribute('data-ledger-kind'), form:s.getAttribute('data-ledger-form'), page:s.getAttribute('data-ledger-page'), title:(s.querySelector('.ledger-doc-title')||{}).innerText||''})),
+        sheetText: ((document.getElementById('ledgerSheet')||{}).innerText||'').replace(/\\s+/g,' ').slice(0,500),
+        multi: g('ledgerBldHubMultiNote'),
         dupIds: [...document.querySelectorAll('#ledgerModalBody [id]')].map(e=>e.id).filter(x=>x!=='ledgerSheet').filter((v,i,a)=>a.indexOf(v)!==i),
-        overflow: (()=>{ const b=document.getElementById('ledgerModalBody'); return b ? b.scrollWidth-b.clientWidth : -1; })(),
+        overflow: body ? body.scrollWidth-body.clientWidth : -1,
         sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; }""")
 
 
+def _ledger_open_and_read(page, button_sel="#btnBldgLedgerSummary", timeout=40000):
+    """[.87 5번] 건축물대장/토지대장 보기 버튼 클릭 → 로딩 → 법정 서식 렌더 대기 후 내용을 읽는다."""
+    page.click(button_sel)
+    page.wait_for_function("() => { const b=document.getElementById('ledgerModalBody'); return !!(b && (b.querySelector('#ledgerSourceNote') || b.querySelector('#ledgerSheet'))); }", timeout=timeout)
+    page.wait_for_timeout(300)
+    return _ledger_read(page)
+
+
+def _ledger_pick_dong(page, label):
+    """동 선택 — 탭이면 그 이름의 탭 클릭, 드롭다운이면 그 이름의 옵션 선택 후 내용을 읽는다."""
+    if page.locator('#ledgerDongSel').count():
+        val = page.evaluate("(lbl) => { const s=document.getElementById('ledgerDongSel'); const o=[...s.options].find(o=>o.textContent.trim()===lbl) || [...s.options].find(o=>o.textContent.trim().indexOf(lbl)>=0); return o?o.value:null; }", label)
+        if val is not None:
+            page.select_option('#ledgerDongSel', val)
+    else:
+        page.evaluate("(lbl) => { const b=[...document.querySelectorAll('#ledgerModalBody [data-ledger-blddong]')].find(x=>x.innerText.trim()===lbl); if (b) b.click(); }", label)
+    page.wait_for_timeout(550)
+    return _ledger_read(page)
+
+
 def check_86(browser):
-    """[2027.01.01.20] .86 — 1) 공장·창고 반경 확장(합정동 52) · 2) --fs-badge 위계 실측 · 3) 건축물대장 팝업 건축HUB 원본(52·1041·폴백)."""
+    """[2027.01.01.20] .86 — 1) 공장·창고 반경 확장(합정동 52) · 2) --fs-badge 위계 실측 · 3) 건축물대장 팝업 건축HUB 원본(52·1041·폴백).
+    [2027.01.01.21] .87 5번 — 팝업은 하얀 법정 서식만 + 동 선택 탭/드롭다운 + 실데이터(미제공 0)로 바뀌어 그 기준으로 확인한다."""
     label = "합정동 52"
     console, errs = [], []
     ctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
@@ -906,7 +925,7 @@ def check_86(browser):
     fs_amt = page.evaluate("() => { const e=document.querySelector('.val-hero-amount'); return e?parseFloat(getComputedStyle(e).fontSize):null; }")
 
     # (2) --fs-badge 위계 실측 (PC 1440)
-    page.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"building\"]'); if (el) el.click(); }")
+    page.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\\\"building\\\"]'); if (el) el.click(); }")
     page.wait_for_timeout(2600)
     page.wait_for_selector("#btnBldgLedgerSummary", timeout=20000)
     fs = page.evaluate("""() => { const cs=getComputedStyle(document.documentElement);
@@ -919,20 +938,30 @@ def check_86(browser):
        label + " (+.86-2) PC 1440 실측 — --fs-badge 11.5px · 유형 배지 %.1fpx < 제목 %.0fpx·금액 %.0fpx · 사이드바 탭 %spx · 배지류 %d개 전부 11.5px" % (
            fs["kind"] or 0, fs["title"] or 0, fs_amt or 0, fs["tab"], len(fs["badgeEls"])), fs)
 
-    # (3) 건축물대장 보기 팝업 — 건축HUB 원본 직결 (합정동 52: A동·B동 2동 모두)
+    # (3) 건축물대장 보기 팝업 — .87: 하얀 법정 서식만 + 동 선택 탭 + 건축HUB 실데이터(미제공 0)
     led52 = _ledger_open_and_read(page)
-    rows = " | ".join(led52["titleRows"]); floors = " | ".join(led52["floors"])
-    ok(led52["open"] and len(led52["titleRows"]) == 2 and "주건축물제A동" in rows and "주건축물제B동" in rows
-       and "320.92" in rows and "127.1" in rows and "2018.05.29" in rows
-       and led52["recap"] and "1,089.86" in led52["recap"] and "448.02" in led52["recap"] and "19.95%" in led52["recap"] and "48.52%" in led52["recap"]
-       and led52["floorsN"] == 5 and "주건축물제A동" in floors and "주건축물제B동" in floors and "옥탑1층" in floors and "정비공장" in floors
-       and led52["permit"] and "2018-01-31" in led52["permit"] and "신축" in led52["permit"] and "1,089.86" in led52["permit"]
+    ok(led52["open"] and led52["dark"] == 0
+       and led52["tabs"] == ["주건축물제A동", "주건축물제B동"] and led52["tabOn"] == "주건축물제A동"
+       and "일반건축물대장(갑)" in led52["text"] and "건물ID 10991100387693" in led52["text"]
+       and "용적률 산정용 연면적 962.76" in led52["text"] and "높이 14.2" in led52["text"]
+       and "지붕 기타지붕" in led52["text"] and "2018.05.29" in led52["text"] and "2018.01.31" in led52["text"]
+       and "신축허가" in led52["text"] and "옥탑1층" in led52["text"] and "정비공장" in led52["text"]
+       and "표제부 주차대수(전체): 4대" in led52["text"] and "에너지절감률 66.19%" in led52["text"]
+       and "내진설계 적용 여부 적용" in led52["text"]
+       and led52["mis"] == 0
        and led52["src"] and "국토교통부 건축HUB 원본" in led52["src"] and "대체 자료" not in led52["src"]
-       and led52["multi"] and "다동 건물(2동)" in led52["multi"] and "주건축물제A동" in led52["multi"]
-       and led52["sheetText"] and "주건축물제A동" in led52["sheetText"] and "962.76" in led52["sheetText"] and "320.92" in led52["sheetText"]
-       and not led52["dupIds"] and led52["overflow"] <= 1,
-       label + " (+.86-3) 건축물대장 보기 팝업 — 건축HUB 원본: 표제부 A동·B동 2동 모두(962.76/320.92·127.1/127.1·2018.05.29) · 총괄표제부 1,089.86/448.02/19.95%/48.52% · 층별개요 5행(A·B동·옥탑) · 인허가 2018-01-31 신축 · 출처 `국토교통부 건축HUB 원본` · 법정서식도 원본으로 채움(A동) · 다동 안내",
-       {k: (str(led52.get(k))[:260]) for k in ("titleRows", "recap", "floorsHead", "permit", "src", "multi", "sheetText", "dupIds", "overflow")})
+       and led52["multi"] and "다동 건물(2동)" in led52["multi"]
+       and len(led52["sheets"]) == 2 and not led52["dupIds"] and led52["overflow"] <= 1,
+       label + " (+.86-3) 건축물대장 팝업 — .87 하얀 법정서식(일반건축물대장 갑 2쪽)만 · 동 선택 탭 [A동][B동] 기본 A동 · 건축HUB 실데이터(건물ID·높이 14.2·지붕·용적률 산정용 연면적·허가 2018.01.31 신축허가·주차 4대·에너지절감률 66.19%·내진 적용) · `미제공` 0 · 출처 `국토교통부 건축HUB 원본`",
+       {k: (str(led52.get(k))[:240]) for k in ("tabs", "tabOn", "src", "multi", "mis", "dark", "sheets", "dupIds", "overflow")})
+    ledB = _ledger_pick_dong(page, "주건축물제B동")
+    ok("건물ID 10991100387694" in ledB["text"] and "연면적 127.1" in ledB["text"] and "지상: 1층" in ledB["text"]
+       and "정비공장" in ledB["text"] and "높이 6.6" in ledB["text"] and ledB["tabOn"] == "주건축물제B동" and ledB["mis"] == 0,
+       label + " (+.86-3b) 동 선택 B동 — 그 동 표제부 대장으로 교체(건물ID …87694 · 127.1㎡ · 지상 1층 · 높이 6.6m · 미제공 0)",
+       {"tabOn": ledB.get("tabOn"), "sheet": (ledB.get("sheetText") or "")[:160]})
+    ledA2 = _ledger_pick_dong(page, "주건축물제A동")
+    ok("건물ID 10991100387693" in ledA2["text"] and "962.76" in ledA2["text"] and ledA2["tabOn"] == "주건축물제A동",
+       label + " (+.86-3c) 동 선택 A동 복귀", {"tabOn": ledA2.get("tabOn")})
 
     # 모바일 390 — --fs-badge 11px · 팝업 가로 넘침 0
     page.set_viewport_size({"width": 390, "height": 844}); page.wait_for_timeout(800)
@@ -949,9 +978,9 @@ def check_86(browser):
     page.click("#closeLedgerModal"); page.wait_for_timeout(200)
     page.route("**/api/ledger_building**", lambda route: route.abort())
     fb = _ledger_open_and_read(page)
-    ok(fb["open"] and (not fb["titleRows"]) and fb["src"] and "대체 자료" in fb["src"] and fb["sheetText"] and ("건축물대장" in fb["sheetText"] or "일반건축물대장" in fb["sheetText"]),
+    ok(fb["open"] and fb["dark"] == 0 and (not fb["tabs"]) and fb["src"] and "대체 자료" in fb["src"] and fb["text"] and (("건축물대장" in fb["text"]) or ("일반건축물대장" in fb["text"])) and fb["mis"] == 0,
        label + " (+.86-3) 실패 시 자동 폴백 — 원본 API 차단 → 기존 핀테이트·조회값으로 법정 서식 구성 · 하단 출처 `대체 자료`",
-       {"src": fb["src"], "sheet": (fb["sheetText"] or "")[:120]})
+       {"src": fb["src"], "sheet": (fb["sheetText"] or "")[:120], "mis": fb["mis"]})
     page.unroute("**/api/ledger_building**")
     page.click("#closeLedgerModal"); page.wait_for_timeout(200)
     real_console = [c for c in console if "ERR_FAILED" not in c]
@@ -961,7 +990,7 @@ def check_86(browser):
     ok(ov["sw"] <= ov["cw"] + 1, label + " (+.86) 가로 넘침 0건", ov)
     ctx.close()
 
-    # (3-b) 사직동 1041 (아파트 단지) — 표제부 다동·총괄표제부·층별개요·전유부 원본 표본
+    # (3-b) 사직동 1041 (아파트 단지) — 집합건축물대장 · 동 드롭다운(17동 + 총괄) · 실데이터
     label2 = "사직동 1041"
     console2, errs2 = [], []
     ctx2 = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
@@ -974,22 +1003,238 @@ def check_86(browser):
     page2.on("response", lambda r: (r.status >= 500) and errs2.append("%d %s" % (r.status, r.url[:120])))
     page2.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 1041"), wait_until="domcontentloaded")
     wait_lookup(page2); page2.wait_for_timeout(800)
-    page2.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"building\"]'); if (el) el.click(); }")
+    page2.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\\\"building\\\"]'); if (el) el.click(); }")
     page2.wait_for_timeout(2800)
     page2.wait_for_selector("#btnBldgLedgerSummary", timeout=20000)
     l1041 = _ledger_open_and_read(page2)
-    tr = " | ".join(l1041["titleRows"])
-    ok(l1041["open"] and len(l1041["titleRows"]) == 17 and "101" in tr and "106" in tr and "201" in tr and "부속건축물" in tr
-       and l1041["recap"] and "169,920.62" in l1041["recap"] and "264.83%" in l1041["recap"] and "1,395대" in l1041["recap"]
-       and l1041["floorsN"] > 0 and "전체 266행" in (l1041["floorsHead"] or "") and "101동" in " | ".join(l1041["floors"])
-       and l1041["exposHead"] and "7,472행" in l1041["exposHead"] and l1041["exposRows"] > 0 and "전유" in l1041["exposHead"] + " " + (l1041["exposHead"] or "")
-       and l1041["src"] and "국토교통부 건축HUB 원본" in l1041["src"]
+    ok(l1041["open"] and l1041["dark"] == 0 and len(l1041["sheets"]) == 2
+       and l1041["selVal"] == "__recap" and len(l1041["selOpts"]) == 18
+       and "총괄표제부 (전체 합계)" in l1041["selOpts"] and "101동" in l1041["selOpts"] and "106동" in l1041["selOpts"]
+       and "집합건축물대장(표제부, 갑)" in l1041["text"]
+       and "169,920.62" in l1041["text"] and "264.83" in l1041["text"] and "1,395대" in l1041["text"]
+       and "세대 1,064" in l1041["text"] and "호수 12" in l1041["text"] and "부속건축물 8동" in l1041["text"]
+       and l1041["mis"] == 0 and l1041["src"] and "국토교통부 건축HUB 원본" in l1041["src"]
        and not l1041["dupIds"] and l1041["overflow"] <= 1,
-       label2 + " (+.86-3) 건축HUB 원본 — 표제부 17동(101동·106동…부속) · 총괄표제부 169,920.62㎡/264.83%/1,395대 · 층별개요 전체 266행 · 전유부 7,472행 표본 · 출처 `국토교통부 건축HUB 원본`",
-       {k: (str(l1041.get(k))[:240]) for k in ("recap", "floorsHead", "exposHead", "exposRows", "src", "dupIds", "overflow")})
+       label2 + " (+.86-3) 건축HUB 원본 — 집합건축물대장(표제부, 갑) · 동 드롭다운 18개(총괄표제부 + 17동) 기본 총괄표제부 · 169,920.62㎡/264.83%/1,395대/세대 1,064/호수 12/부속건축물 8동 · `미제공` 0 · 출처 `국토교통부 건축HUB 원본`",
+       {k: (str(l1041.get(k))[:240]) for k in ("selVal", "selOpts", "mis", "src", "dupIds", "overflow")})
+    l106 = _ledger_pick_dong(page2, "106동")
+    ok("18,977.77" in l106["text"] and "836.57" in l106["text"] and "96.05" in l106["text"]
+       and "지상: 34층" in l106["text"] and "세대 169" in l106["text"] and l106["mis"] == 0,
+       label2 + " (+.86-3b) 동 드롭다운 106동 — 그 동 표제부(18,977.77㎡ · 836.57㎡ · 지상 34층 · 169세대 · 높이 96.05m · 미제공 0)",
+       {"sheet": (l106.get("sheetText") or "")[:160], "mis": l106.get("mis")})
     ok(not console2, label2 + " (+.86) JS 콘솔 오류 0건", console2[:4])
     ok(not errs2, label2 + " (+.86) 5xx 0건", errs2[:4])
     ctx2.close()
+
+
+def check_87(browser):
+    """[2027.01.01.21] .87 — 1) 유사거래 좌표 보강(93-8) · 2·3) 평형별 추정시세 표 컨테이너 반응형·이중 툴팁 삭제 ·
+    4) 건물 동별 현황 ↔ 층별현황 연동(52) · 5) 토지대장 실데이터(98-8) · 6) 리모델링 동별 3D·합계·공장 용도(52)."""
+    # ── (1)(2)(3) 사직동 93-8: 유사거래 핀 · 평형별 표 폭 4종 · `기간·표본 기준` 삭제 ──
+    label = "사직동 93-8"
+    console, errs = [], []
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
+    if TOKEN:
+        ctx.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+    ctx.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+    page = ctx.new_page()
+    page.on("console", lambda m: (m.type == "error") and console.append(m.text[:200]))
+    page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+    page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+    page.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 93-8"), wait_until="domcontentloaded")
+    wait_lookup(page); page.wait_for_timeout(900)
+
+    # (2) 평형별 추정시세 표 — 사이드바 폭 360/390/460/520 실측(잘림 0 · 핵심 4열 줄바꿈 없음)
+    rows_ok, details = True, []
+    for w in (360, 390, 460, 520):
+        page.evaluate("(w) => document.documentElement.style.setProperty('--sidebar-w', w+'px')", w)
+        page.wait_for_timeout(350)
+        m = page.evaluate("""() => { const wrap=document.querySelector('.pyeong-table-wrap'); const tbl=document.getElementById('pyeongTable');
+          if(!wrap||!tbl) return null;
+          const wr=wrap.getBoundingClientRect();
+          const visCells=[...tbl.querySelectorAll('tbody td')].filter(c=>getComputedStyle(c).display!=='none');
+          const clipped=visCells.filter(c=>{ const r=c.getBoundingClientRect(); return r.right>wr.right+1||r.left<wr.left-1; })
+            .map(c=>c.innerText.trim().slice(0,20));
+          const heights=visCells.map(c=>Math.round(c.getBoundingClientRect().height));
+          const heads=[...tbl.querySelectorAll('thead th')].filter(h=>getComputedStyle(h).display!=='none').map(h=>h.innerText.trim());
+          const periodEl=[...tbl.querySelectorAll('tbody tr:first-child .pt-col-period span')].filter(s=>s.offsetWidth>0).map(s=>s.innerText.trim())[0]||'';
+          const core4 = heads.some(h=>/^(평형|면적)/.test(h)) && heads.some(h=>/^전용/.test(h)) && heads.indexOf('추정시세')>=0 && heads.some(h=>/^만원\/(평|㎡)$/.test(h));
+          return { wrapW:Math.round(wr.width), overflowX: wrap.scrollWidth-wrap.clientWidth, clipped, maxH: Math.max.apply(null,heights), minH: Math.min.apply(null,heights),
+            heads, period:periodEl, core4, rowCount: tbl.querySelectorAll('tbody tr').length }; }""")
+        if not m: rows_ok = False; details.append("no table at %s" % w); continue
+        good = (m["overflowX"] <= 0 and not m["clipped"] and m["core4"] and m["rowCount"] >= 1 and m["maxH"] <= 40 and m["minH"] >= 20)
+        if w in (360, 390):
+            good = good and m["period"] == "" and ("표본" in m["heads"]) == (w == 390)
+        if w == 460:
+            good = good and ("~" in m["period"]) and len(m["period"]) <= 12 and m["period"].count(".") == 2
+        if w == 520:
+            good = good and len(m["period"]) >= 13 and m["period"].count(".") == 2
+        rows_ok = rows_ok and good
+        details.append({"w": w, **m})
+    ok(rows_ok, label + " (+.87-2) 평형별 추정시세 표 — 사이드바 360/390/460/520px 모두 가로 넘침 0 · 잘림 0 · 핵심 4열(평형·전용·추정시세·만원/평) 한 줄 · 360/390 기간 자동 숨김 · 460 축약(10.09~26.10) · 520 전체 기간", details)
+    page.evaluate("() => document.documentElement.style.removeProperty('--sidebar-w')")
+    page.wait_for_timeout(300)
+
+    # (3) `기간·표본 기준` 이중 툴팁 줄 삭제
+    tip = page.evaluate("""() => { const h=document.querySelector('.val-hero'); const t=h?h.innerText.replace(/\\s+/g,' '):'';
+      return { hasTxt: /기간·표본 기준/.test(t), tipBtns: [...document.querySelectorAll('.val-hero [title]')].filter(e=>/기간·표본/.test(e.getAttribute('title')||'')).length,
+        pyeongNoteN: (document.querySelectorAll('.val-hero .vi-note').length) }; }""")
+    ok((not tip["hasTxt"]) and tip["tipBtns"] == 0 and tip["pyeongNoteN"] == 0,
+       label + " (+.87-3) 평형별 추정시세 아래 `기간·표본 기준 ?` 이중 툴팁 줄 삭제(문구·? 버튼 0)", tip)
+
+    # (1) 유사거래 탭 — 같은 단지 대표 좌표로 보강 → `반경 Nm` 항목 `위치 비공개` 0 · 번호 핀 연결
+    page.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\\\"similar\\\"]'); if (el) el.click(); }")
+    page.wait_for_timeout(6000)
+    sim = page.evaluate("""() => { const rows=[...document.querySelectorAll('.sim-item-row')].map(r=>r.innerText.replace(/\\s+/g,' ').trim());
+      const p=appState.customParcel||{}; const items=p.similarItems||[];
+      const numericRows=rows.filter(r=>/^\\d+\\s/.test(r)).length;
+      const badRadius=rows.filter(r=>/반경\\s*[\\d.]+\\s*(m|km)/.test(r) && /위치 비공개/.test(r));
+      const priv=rows.filter(r=>/위치 비공개/.test(r));
+      const named=rows.filter(r=>/신동아/.test(r));
+      const coordOk=items.filter(it=>tradeHasCoord(it)).length;
+      return { n:rows.length, numericRows, badRadius, privN:priv.length, privSample:priv.slice(0,2).map(r=>r.slice(0,60)),
+        namedN:named.length, namedPriv:named.filter(r=>/위치 비공개/.test(r)).length, coordOk,
+        first:named[0]||null, pins:typeof similarPins!=='undefined' ? 0 : null }; }""")
+    ok(sim["n"] > 0 and sim["numericRows"] >= 10 and not sim["badRadius"] and sim["namedN"] >= 2 and sim["namedPriv"] == 0
+       and sim["coordOk"] >= 10 and all("사직동" in r for r in sim["privSample"]),
+       label + " (+.87-1) 유사거래 — `반경 Nm` 항목 `위치 비공개` 0건 · 신동아 등 같은 단지 대표 좌표로 보강(좌표 있는 항목 %d개) · 번호 핀 %d행 · 위치 비공개는 좌표 없는 국토부 지번 거래 %d건만" % (sim["coordOk"], sim["numericRows"], sim["privN"]),
+       {k: sim.get(k) for k in ("n", "numericRows", "badRadius", "privN", "privSample", "namedN", "namedPriv", "coordOk", "first")})
+    ok(not console, label + " (+.87) JS 콘솔 오류 0건", console[:4])
+    ok(not errs, label + " (+.87) 5xx 0건", errs[:4])
+    ctx.close()
+
+    # ── (4)(6) 합정동 52: 건물 동별 연동 · 리모델링 동별 3D/합계/공장 용도 ──
+    label52 = "합정동 52"
+    console3, errs3 = [], []
+    ctx3 = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
+    if TOKEN:
+        ctx3.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+    ctx3.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+    page3 = ctx3.new_page()
+    page3.on("console", lambda m: (m.type == "error") and console3.append(m.text[:200]))
+    page3.on("pageerror", lambda e: console3.append("PAGEERROR: " + str(e)[:200]))
+    page3.on("response", lambda r: (r.status >= 500) and errs3.append("%d %s" % (r.status, r.url[:120])))
+    page3.goto(BASE + "/map?addr=" + urllib.parse.quote("경기도 평택시 합정동 52"), wait_until="domcontentloaded")
+    wait_lookup(page3); page3.wait_for_timeout(900)
+    page3.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\\\"building\\\"]'); if (el) el.click(); }")
+    page3.wait_for_timeout(2800)
+
+    def _bld_read():
+        return page3.evaluate("""() => { const a=id=>{const e=document.getElementById(id); return e?e.innerText.replace(/\\s+/g,' ').trim():'';};
+          return { gendong:a('bldAcc_gendong'), floors:a('bldAcc_floors'),
+            gendongRows: document.querySelectorAll('#bldAcc_gendong .bld-row').length,
+            floorRows: document.querySelectorAll('#bldAcc_floors .bld-row').length,
+            rowTexts: [...document.querySelectorAll('#bldAcc_floors .bld-row')].map(x=>x.innerText.replace(/\\s+/g,' ').slice(0,50)) }; }""")
+    b47 = _bld_read()
+    ok("통건물 2동 전체" in b47["floors"] and "5개 층" in b47["floors"] and "341.0평" in b47["floors"]
+       and b47["floorRows"] == 5 and b47["gendongRows"] == 0,
+       label52 + " (+.87-4) 건물 탭 전체 합계 — 아래 `층별현황 · 입점 업체`가 A+B 전체 5개 층 341.0평 · 위 동별 현황에 중복 단면도 0",
+       {"f": b47["floors"][:160], "gr": b47["gendongRows"], "fr": b47["floorRows"]})
+    page3.click('#bldAcc_gendong [data-bldgendong="0"]'); page3.wait_for_timeout(700)
+    bA = _bld_read()
+    ok("주건축물제A동 4개 층" in bA["floors"] and "302.5평" in bA["floors"] and bA["floorRows"] == 4 and bA["gendongRows"] == 0
+       and "4개 층" in bA["gendong"],
+       label52 + " (+.87-4) A동 선택 — 아래 표 A동 4개 층 302.5평 · 위 동 요약 4개 층 · 단면도 1벌",
+       {"f": bA["floors"][:160], "gr": bA["gendongRows"], "fr": bA["floorRows"]})
+    page3.click('#bldAcc_gendong [data-bldgendong="1"]'); page3.wait_for_timeout(700)
+    bB = _bld_read()
+    ok("주건축물제B동 1개 층" in bB["floors"] and "38.4평" in bB["floors"] and bB["floorRows"] == 1 and bB["gendongRows"] == 0
+       and "1개 층" in bB["gendong"] and "정비공장" in bB["floors"] and "검사장" in bB["floors"],
+       label52 + " (+.87-4) B동 선택 — 아래 표 B동 1개 층 38.4평(정비공장·검사장) · 위 동 요약 1개 층 · 단면도 1벌",
+       {"f": bB["floors"][:160], "gr": bB["gendongRows"], "fr": bB["floorRows"]})
+
+    # (6) 사업성 분석 2단계 리모델링 — 동별 3D·합계·용도(공장·정비공장)
+    #    이전 회차(.86 이전)에 저장된 초안(용도 사무소)이 서버에 남아 있을 수 있어 초안을 지우고 기본값으로 시작한다
+    page3.evaluate("() => fetch('/api/deck_draft?pnu=4122011700100520000', {method:'DELETE'}).then(r=>r.status).catch(()=>0)")
+    page3.evaluate("() => { try { localStorage.removeItem('bibi_deck_draft_v1:4122011700100520000'); } catch(e){} }")
+    page3.wait_for_timeout(300)
+    page3.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\\\"land\\\"]'); if (el) el.click(); }")
+    page3.wait_for_timeout(700)
+    page3.click("#btnFeasibility"); page3.wait_for_timeout(900)
+    page3.click("#deckTargets [data-deck-target='owner']"); page3.wait_for_timeout(700)
+    page3.click("#btnDeckStart")
+    for _ in range(80):
+        st = page3.evaluate("() => { const S=DeckUI.state(); return {step:S.step, cases:(S.cases||[]).length}; }")
+        if st.get("step") == 2 and st.get("cases"): break
+        page3.wait_for_timeout(400)
+    page3.wait_for_timeout(1000)
+    page3.evaluate("() => { const b=document.querySelector('[data-deck-ptab=\\\"remodel\\\"]'); if(b) b.click(); }")
+    page3.wait_for_timeout(1500)
+
+    def _deck_read():
+        return page3.evaluate("""() => { const S=DeckUI.state(); const F=S.floorViewer; const g=(F&&F._floorGeometry)?F._floorGeometry():null;
+          return { floorDong:S.floorDong, chip:(document.getElementById('deckFloorChip')||{}).innerText||'',
+            rows: (F&&F.snap&&F.snap.fp&&F.snap.fp.rows||[]).map(r=>({l:r.label,u:r.use,a:Math.round(r.areaM2),z1:r.z1})),
+            geom: g?{l:g.row.label,u:g.row.use,a:Math.round(g.row.areaM2),fpFloors:g.fp.floors}:null,
+            total:(document.getElementById('deckFloorTotalRow')||{}).innerText ? document.getElementById('deckFloorTotalRow').innerText.replace(/\\s+/g,' ') : '',
+            stack:(document.getElementById('deckFloorStack')||{}).innerText ? document.getElementById('deckFloorStack').innerText.replace(/\\s+/g,' ').slice(0,400) : '',
+            selects:[...document.querySelectorAll('select[data-deck-flooruse]')].map(s=>s.value),
+            ins: S.inputs&&S.inputs.remodel ? S.inputs.remodel.floorUses : null,
+            fuc:{ l2u: FloorUseClassifier.ledgerToUse('정비공장','(정비공장, 검사장)'), l2u2: FloorUseClassifier.ledgerToUse('정비공장','정비공장/사무실'),
+                  wh: FloorUseClassifier.ledgerToUse('창고',''), fac: FloorUseClassifier.classify('공장', 300), whc: FloorUseClassifier.classify('창고', 300),
+                  prF: FloorUseClassifier.parkingRule('factory', null), prW: FloorUseClassifier.parkingRule('warehouse', null) } }; }""")
+    dAll = _deck_read()
+    ok(dAll["ins"] == ["공장", "공장", "공장"] and dAll["selects"] == ["공장", "공장", "공장"]
+       and dAll["fuc"]["l2u"] == "공장" and dAll["fuc"]["l2u2"] == "공장" and dAll["fuc"]["wh"] == "창고"
+       and (dAll["fuc"]["fac"] or {}).get("article") and "제20호바목" in dAll["fuc"]["fac"]["article"]
+       and (dAll["fuc"]["whc"] or {}).get("article") == "제18호"
+       and (dAll["fuc"]["prF"] or {}).get("divisorM2") == 350 and (dAll["fuc"]["prW"] or {}).get("divisorM2") == 400,
+       label52 + " (+.87-6c) 리모델링 층별 용도 기본값 — 대장 `정비공장 · (정비공장, 검사장)` → `공장·정비공장`(사무소 오매칭 0) · 창고 → `창고` · 분류 공장 제17호/정비공장 제20호바목 · 창고시설 제18호 · 주차 공장 350㎡/창고 400㎡",
+       {"ins": dAll.get("ins"), "sel": dAll.get("selects"), "fuc": dAll.get("fuc")})
+    ok(len(dAll["rows"]) == 3 and all(r["u"] == "공장" for r in dAll["rows"]) and [r["a"] for r in dAll["rows"]] == [448, 321, 321]
+       and dAll["geom"] and dAll["geom"]["u"] == "공장" and dAll["geom"]["fpFloors"] == 3
+       and "329.7평" in dAll["total"] and "280.2평" in dAll["total"] and "19.9%" in dAll["total"] and "48.5%" in dAll["total"]
+       and "전체 건물 · 3개 층" in dAll["chip"],
+       label52 + " (+.87-6) 리모델링 전체 — A+B 합산 3개 층(1층 448㎡·2·3층 321㎡ 공장) · 3D 매스 공장 · 합계 329.7평/전용 280.2평/건폐율 19.9%/용적률 48.5%",
+       {"rows": dAll.get("rows"), "geom": dAll.get("geom"), "chip": dAll.get("chip"), "total": dAll.get("total")[:240]})
+    page3.click('#deckFloorDongTabs [data-deck-floordong="0"]'); page3.wait_for_timeout(900)
+    dA = _deck_read()
+    ok(len(dA["rows"]) == 3 and all(r["a"] == 321 for r in dA["rows"]) and dA["geom"] and dA["geom"]["a"] == 321 and dA["geom"]["fpFloors"] == 3
+       and "291.2평" in dA["total"] and "247.6평" in dA["total"] and "14.3%" in dA["total"] and "42.9%" in dA["total"]
+       and "11.4m" in dA["total"] and "동별 · 주건축물제A동 · 3개 층" in dA["chip"],
+       label52 + " (+.87-6a) 리모델링 A동 선택 — 3D·표·합계 모두 A동 3층(321㎡·291.2평·전용 247.6평·건폐율 14.3%·용적률 42.9%·11.4m) · 칩 `동별 · 주건축물제A동 · 3개 층`",
+       {"rows": dA.get("rows"), "geom": dA.get("geom"), "chip": dA.get("chip"), "total": dA.get("total")[:240]})
+    page3.click('#deckFloorDongTabs [data-deck-floordong="1"]'); page3.wait_for_timeout(900)
+    dB = _deck_read()
+    ok(len(dB["rows"]) == 1 and dB["rows"][0]["a"] == 127 and dB["rows"][0]["u"] == "공장" and dB["geom"] and dB["geom"]["a"] == 127 and dB["geom"]["fpFloors"] == 1
+       and "38.4평" in dB["total"] and "32.7평" in dB["total"] and "5.7%" in dB["total"] and "4.2m" in dB["total"]
+       and "동별 · 주건축물제B동 · 1개 층" in dB["chip"] and "329.7평" not in dB["total"],
+       label52 + " (+.87-6b) 리모델링 B동 선택 — 3D 매스 B동 1층(127㎡·공장, A동 3층 321㎡ 아님) · 합계 연면적 38.4평·전용 32.7평·건폐율 5.7%·용적률 5.7%·4.2m 일관",
+       {"rows": dB.get("rows"), "geom": dB.get("geom"), "chip": dB.get("chip"), "total": dB.get("total")[:240]})
+    page3.click('#deckFloorDongTabs [data-deck-floordong=""]'); page3.wait_for_timeout(900)
+    dAll2 = _deck_read()
+    ok(len(dAll2["rows"]) == 3 and dAll2["rows"][0]["a"] == 448 and "329.7평" in dAll2["total"] and "전체 건물 · 3개 층" in dAll2["chip"],
+       label52 + " (+.87-6d) 리모델링 전체 복귀 — A+B 3개 층(1층 448㎡) · 329.7평", {"rows": dAll2.get("rows"), "chip": dAll2.get("chip")})
+    ov3 = page3.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")
+    ok(ov3["sw"] <= ov3["cw"] + 1 and not console3 and not errs3,
+       label52 + " (+.87) JS 콘솔 오류 0 · 5xx 0 · 가로 넘침 0", {"console": console3[:3], "errs": errs3[:3], "ov": ov3})
+    ctx3.close()
+
+    # ── (5-토지) 사직동 98-8 토지대장 보기 — 실데이터 · 미제공 0 ──
+    label98 = "사직동 98-8"
+    console4, errs4 = [], []
+    ctx4 = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
+    if TOKEN:
+        ctx4.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+    ctx4.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+    page4 = ctx4.new_page()
+    page4.on("console", lambda m: (m.type == "error") and console4.append(m.text[:200]))
+    page4.on("pageerror", lambda e: console4.append("PAGEERROR: " + str(e)[:200]))
+    page4.on("response", lambda r: (r.status >= 500) and errs4.append("%d %s" % (r.status, r.url[:120])))
+    page4.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 98-8"), wait_until="domcontentloaded")
+    wait_lookup(page4); page4.wait_for_timeout(900)
+    page4.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\\\"land\\\"]'); if (el) el.click(); }")
+    page4.wait_for_timeout(2200)
+    page4.wait_for_selector("#btnLandLedgerSummary", timeout=20000)
+    l98 = _ledger_open_and_read(page4, button_sel="#btnLandLedgerSummary")
+    ok(l98["open"] and l98["mis"] == 0 and "토 지 대 장" in l98["text"] and "2626010900100980008" in l98["text"]
+       and "대" in l98["text"] and "226.5" in l98["text"] and "3,301,000" in l98["text"]
+       and "준주거지역" in l98["text"] and "다른 법령" in l98["text"] and "가로구역별 최고높이" in l98["text"]
+       and "성명·등록번호·주소는 개인정보라 제외" in l98["text"] and l98["overflow"] <= 1,
+       label98 + " (+.87-5) 토지대장 보기 — 하얀 법정서식(토지대장 63호)만 · 실데이터(고유번호·지목 대·226.5㎡·개별공시지가 3,301,000원/㎡·준주거지역·다른 법령 가로구역별 최고높이) · 소유자 성명·주소 개인정보 제외 · `미제공` 0",
+       {"mis": l98.get("mis"), "sheet": (l98.get("sheetText") or "")[:200]})
+    ok(not console4 and not errs4, label98 + " (+.87) JS 콘솔 오류 0 · 5xx 0", {"console": console4[:4], "errs": errs4[:4]})
+    ctx4.close()
 
 
 def main():
@@ -1013,6 +1258,10 @@ def main():
             check_86(browser)
         except Exception as e:
             ok(False, "(.86) 반경 확장·배지 위계·건축HUB 대장 팝업 검증 실행", str(e)[:300])
+        try:
+            check_87(browser)
+        except Exception as e:
+            ok(False, "(.87) 유사거래 좌표·평형표·동별 연동·대장 실데이터·리모델링 동별 검증 실행", str(e)[:300])
         browser.close()
     print("\n=== CROSSCHECK RESULT: %d PASS / %d FAIL ===" % (len(passes), len(fails)))
     if fails:

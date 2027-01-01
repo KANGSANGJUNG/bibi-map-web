@@ -2953,11 +2953,31 @@ html[data-view-mode="pc"] .modal-card,
 .pyeong-chips { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 6px; }
 .pyeong-chip { display:inline-flex; align-items:center; gap:4px; min-height:26px; padding:0 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink-muted); font-size: var(--fs-badge); font-weight:800; cursor:pointer; white-space:nowrap; }
 .pyeong-chip.on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
+/* [2027.01.01.21] .87 2번 — 평형별 추정시세 표: 컨테이너(사이드바 폭) 반응형.
+   · 핵심 4열(평형 · 전용 · 추정시세 · 만원/평)은 절대 줄바꿈 없음(nowrap).
+   · 좁을 때 헤더 축약(평형별 추정시세→평형 · 전용면적→전용) · 기간 축약(10.09~26.10) ·
+     더 좁으면 기간 열 자동 숨김 → 사이드바 밖 잘림 0건. */
+.pyeong-table-wrap { container-type: inline-size; container-name: pyeongtable; width:100%; }
 .pyeong-table { width:100%; border-collapse:collapse; margin-top:6px; font-size: var(--fs-body); }
-.pyeong-table th, .pyeong-table td { padding:5px 6px; border-bottom:1px solid var(--border); text-align:right; word-break:keep-all; }
+.pyeong-table th, .pyeong-table td { padding:5px 5px; border-bottom:1px solid var(--border); text-align:right; word-break:keep-all; white-space:nowrap; }
 .pyeong-table th { font-size: var(--fs-head); line-height:1.25; }
 .pyeong-table th:first-child, .pyeong-table td:first-child { text-align:left; }
 .pyeong-table tr.on td { background:var(--accent-soft); font-weight:800; }
+.pyeong-table .pt-h-short, .pyeong-table .pt-period-short { display:none; }
+@container pyeongtable (max-width: 450px) {
+  .pyeong-table .pt-h-full { display:none; }
+  .pyeong-table .pt-h-short { display:inline; }
+  .pyeong-table .pt-period-full { display:none; }
+  .pyeong-table .pt-period-short { display:inline; }
+  .pyeong-table th, .pyeong-table td { padding:5px 4px; }
+}
+@container pyeongtable (max-width: 379px) {
+  .pyeong-table .pt-col-period { display:none; }
+  .pyeong-table th, .pyeong-table td { padding:5px 3px; }
+}
+@container pyeongtable (max-width: 319px) {
+  .pyeong-table .pt-col-sample { display:none; }
+}
 .prev-bldg-badge { display:inline-flex; align-items:center; padding:1px 7px; border-radius:999px; border:1px solid var(--amber); background:var(--amber-soft); color:var(--amber-ink); font-size: var(--fs-badge); font-weight:800; white-space:nowrap; }
 .bld-dong-tabs { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; margin-bottom:8px; }
 .bld-dong-tab { flex:0 0 auto; min-height:28px; padding:0 11px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink-muted); font-size: var(--fs-body); font-weight:800; cursor:pointer; white-space:nowrap; }
@@ -3659,6 +3679,16 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 #ledgerModal .ledger-source-note.ledger-source-bldhub { border-color: rgba(37, 99, 235, .45); background: rgba(37, 99, 235, .08); color: var(--ink); }
 #ledgerModal .ledger-source-note.ledger-source-fallback { border-color: rgba(217, 119, 6, .5); background: rgba(217, 119, 6, .10); color: var(--ink); }
 
+/* ══ [2027.01.01.21] .87 5번 — 법정 서식 바로 위 동 선택 탭/드롭다운 · 빈 칸 `-` ══ */
+#ledgerModal .ledger-dong-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt); }
+#ledgerModal .ledger-dong-lbl { font-size: var(--fs-sub); font-weight: 800; color: var(--ink-muted); }
+#ledgerModal .ledger-dong-tab { min-height: 30px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--ink-muted); font-size: var(--fs-body); font-weight: 800; cursor: pointer; white-space: nowrap; }
+#ledgerModal .ledger-dong-tab.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+#ledgerModal .ledger-dong-sel { min-height: 32px; min-width: 180px; max-width: 100%; padding: 0 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); font-size: var(--fs-body); font-weight: 700; }
+#ledgerModal .ledger-none { color: #333; font-weight: 600; }
+#ledgerModal .ledger-none-cell { color: #333; font-weight: 600; text-align: left; }
+#ledgerModal .ledger-cell-sub { margin-top: 1px; font-size: var(--fs-sub); font-weight: 600; color: #333; line-height: 1.3; }
+
 /* 인쇄(→ PDF로 저장): 대장만 A4 가로로 — 앱 UI·모달 헤더/푸터·버튼은 숨김
    [2026.12.29.1] @page(A4 가로 297×210mm · 여백 0)는 ledgerPrint 가 인쇄하는 동안에만
    <style id="ledgerPrintPageStyle"> 로 넣고 afterprint 에서 회수한다(report_ui.js reportPrint 와 같은 방식).
@@ -3673,6 +3703,7 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
   html.ledger-print-mode #ledgerModal .modal-head,
   html.ledger-print-mode #ledgerModal .modal-foot,
   html.ledger-print-mode #ledgerModal .no-print { display: none !important; }
+  html.ledger-print-mode #ledgerModal .ledger-dong-bar { display: none !important; }
   html.ledger-print-mode #ledgerModal .modal-body { display: block !important; overflow: visible !important; padding: 0 !important; max-height: none !important; background: #fff !important; }
   html.ledger-print-mode #ledgerModal .ledger-scroll-wrap { overflow: visible !important; padding: 0 !important; background: #fff !important; border-radius: 0 !important; }
   html.ledger-print-mode #ledgerModal .ledger-sheet { width: 297mm !important; min-width: 0 !important; height: 210mm !important; margin: 0 !important; padding: 7mm 8mm 5mm !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: #fff !important; color: #000 !important; aspect-ratio: auto !important; box-sizing: border-box !important; overflow: hidden !important; page-break-inside: avoid; break-inside: avoid; page-break-after: always; break-after: page; }

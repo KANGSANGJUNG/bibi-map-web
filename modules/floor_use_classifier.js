@@ -23,6 +23,10 @@
     { k: "숙박", nm: "숙박", cat: "상가", pats: [/숙박/] },
     { k: "운동시설", nm: "운동시설", cat: "상가", pats: [/운동시설/, /체육시설/] },
     { k: "기타 근생", nm: "기타 근생", cat: "상가", pats: [/근린생활/] },
+    /* [2027.01.01.21] .87 6번 — 공장/정비공장 · 창고 계열(대장 용도가 정비공장 · 창고시설인 건물의 기본 용도)
+       · 「건축법 시행령」 별표 1(시행 2027.01.01): 공장 제17호 · 창고시설 제18호 · 자동차 관련 시설(정비공장) 제20호바목 */
+    { k: "공장", nm: "공장·정비공장", cat: "공장", pats: [/공장/, /정비공장/, /검사장/, /자동차\s*관련\s*시설/] },
+    { k: "창고", nm: "창고", cat: "창고", pats: [/창고/] },
   ];
   var BY_KEY = {};
   USES.forEach(function (u) { BY_KEY[u.k] = u; });
@@ -32,8 +36,10 @@
     neighborhood: "제3호(제1·2종 근린생활시설·숙박) 200㎡당 1대",
     office: "제2호(판매·운송·의료·운동·업무시설 등) 150㎡당 1대",
     other: "제11호(그 밖의 건축물) 300㎡당 1대",
+    factory: "공장(아파트형 제외) 350㎡당 1대",
+    warehouse: "창고시설 400㎡당 1대",
   };
-  var NATIONAL_DIVISOR = { neighborhood: 200, office: 150, other: 300 };
+  var NATIONAL_DIVISOR = { neighborhood: 200, office: 150, other: 300, factory: 350, warehouse: 400 };
 
   function defOf(k) { return BY_KEY[String(k || "")] || null; }
   function isDetailUse(k) { return !!BY_KEY[String(k || "")]; }
@@ -45,11 +51,20 @@
   }
   function names() { return USES.map(function (u) { return u.k; }); }
 
-  /* 건축물대장 주용도·기타용도 → 세부 용도 (없으면 "") */
+  /* 건축물대장 주용도·기타용도 → 세부 용도 (없으면 "")
+     [2027.01.01.21] .87 6번 — 공장·정비공장·창고 계열을 사무소보다 먼저(대장 주용도 우선) 매칭한다.
+       · 대장 주용도가 `정비공장`(별표 1 제20호바목 자동차 관련 시설)이면 기타용도에 `사무실`이 섞여 있어도 `공장`(공장·정비공장).
+       · 대장 주용도가 `창고시설`/`창고`이면 `창고`. */
   function ledgerToUse(mainPurps, etcPurps) {
-    var txt = (String(mainPurps || "") + " " + String(etcPurps || "")).trim();
+    var m = String(mainPurps || "").trim(), e = String(etcPurps || "").trim();
+    var txt = (m + " " + e).trim();
     if (!txt) return "";
     if (/오피스텔/.test(txt)) return "";
+    /* 대장 주용도가 공장/정비공장/창고 계열이면 기타용도와 무관하게 그 계열로 */
+    if (/정비공장|검사장|자동차\s*관련\s*시설/.test(m) || /공장/.test(m)) return "공장";
+    if (/창고/.test(m)) return "창고";
+    if (/정비공장|검사장|자동차\s*관련\s*시설/.test(txt) || /공장/.test(txt)) return "공장";
+    if (/창고/.test(txt)) return "창고";
     if (/소매점|판매하는\s*소매점/.test(txt)) return "소매점";
     if (/휴게음식|제과점/.test(txt)) return "휴게음식점";
     if (/일반음식점/.test(txt)) return "일반음식점";
@@ -100,12 +115,22 @@
         : _c("2종근생", "2종근생", "제2종근린생활시설", "제4호파목", "neighborhood");
     }
     if (u === "기타 근생") return _c("2종근생", "2종근생", "제2종근린생활시설", "제4호", "neighborhood");
+    /* [2027.01.01.21] .87 6번 — 공장(정비공장은 자동차 관련 시설) · 창고시설 */
+    if (u === "공장") return _c("공장", "공장", "공장(정비공장은 자동차 관련 시설)", "제17호 · 정비공장은 제20호바목", "factory");
+    if (u === "창고") return _c("창고시설", "창고", "창고시설", "제18호", "warehouse");
     return null;
   }
 
   /* 지역 주차 조례(data/parking_ordinances.json) → 기준면적. 조례 미확인 지역은 시행령 별표 1 기본값 */
   function parkingRule(ruleKey, ord) {
     var rk = ruleKey || "neighborhood";
+    /* [2027.01.01.21] .87 6번 — 공장 350㎡/1대 · 창고 400㎡/1대(주차장법 시행령 별표 1 시행 2026.08.28)는
+       IndustrialMode.parkRuleFor 단일 출처를 그대로 쓴다 */
+    var IM = root.IndustrialMode;
+    if ((rk === "factory" || rk === "warehouse") && IM && typeof IM.parkRuleFor === "function") {
+      var pr0 = IM.parkRuleFor(rk);
+      if (pr0) return { ruleKey: rk, divisorM2: pr0.divisor, applied: false, ordinanceName: "주차장법 시행령 별표 1", sourceLabel: pr0.basis };
+    }
     var dv = Number(NATIONAL_DIVISOR[rk]) || 200;
     var applied = false, ordName = "주차장법 시행령 별표 1";
     if (ord && ord.rules && ord.rules[rk] && Number(ord.rules[rk].divisor_m2) > 0) {

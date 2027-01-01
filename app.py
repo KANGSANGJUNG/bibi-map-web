@@ -2345,10 +2345,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.01.20"
+APP_VERSION = "2027.01.01.21"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.01.20"
+CLASSIFIER_VERSION = "2027.01.01.21"
 
 
 @app.get("/healthz")
@@ -5316,10 +5316,55 @@ def _live_apt_similar_real(danji_items, lat: float, lng: float, exclude_id=None,
                 continue
             item = _zb_trade_item(rt, {"name": it.get("name") or "", "local3": "", "bunji": ""})
             item["umd_nm"] = f"반경 {int(round(it.get('_dist', 0) * 1000))}m"
+            # [2027.01.01.21] .87 1번 — 단지 대표 좌표(on-danjis lat·lng)로 유사거래 카드 번호 핀 연결
+            item["lat"] = it.get("lat"); item["lng"] = it.get("lng")
             out.append(item)
             got += 1
             if got >= 2:
                 break
+    return out
+
+
+def _similar_coord_ok(it):
+    """[2027.01.01.21] .87 1번 — 유사거래 항목에 실제 좌표(lat·lng)가 있는지(0·빈값 제외)."""
+    try:
+        la = float((it or {}).get("lat")); ln = float((it or {}).get("lng"))
+        return la != 0 and ln != 0 and math.isfinite(la) and math.isfinite(ln)
+    except Exception:
+        return False
+
+
+def _similar_name_key(it):
+    """[2027.01.01.21] .87 1번 — 같은 단지 판정용 단지명 키(공백 제거)."""
+    return re.sub(r"\s+", "", str((it or {}).get("name") or (it or {}).get("title") or "")).strip()
+
+
+def _backfill_similar_coords(items, danji_items=None):
+    """[2027.01.01.21] .87 1번 — 유사거래 좌표 보강 단일 헬퍼.
+    · 같은 단지(단지명 일치)의 다른 거래나 직방 단지 목록에 대표 좌표(lat·lng)가 있으면 그 좌표로 채운다.
+    · 예: 사직동 93-8 신동아 매매(직방 rt-prices, 좌표 없음) → 같은 신동아 전세·단지 목록 좌표로 번호 핀 연결.
+    · 정말 좌표·단지 위치가 모두 없는 거래(국토부 지번 거래 등)만 그대로 둔다(위치 비공개 유지)."""
+    coord = {}
+    for it in (items or []):
+        nm = _similar_name_key(it)
+        if nm and _similar_coord_ok(it) and nm not in coord:
+            coord[nm] = (float(it.get("lat")), float(it.get("lng")))
+    for d in (danji_items or []):
+        nm = _similar_name_key({"name": (d or {}).get("name")})
+        if not nm or nm in coord:
+            continue
+        if _similar_coord_ok(d):
+            coord[nm] = (float(d.get("lat")), float(d.get("lng")))
+    out = []
+    for it in (items or []):
+        if not isinstance(it, dict) or _similar_coord_ok(it):
+            out.append(it); continue
+        nm = _similar_name_key(it)
+        hit = coord.get(nm) if nm else None
+        if hit:
+            c = dict(it); c["lat"] = hit[0]; c["lng"] = hit[1]; out.append(c)
+        else:
+            out.append(it)
     return out
 
 
@@ -5970,6 +6015,8 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
             sim_rent_deferred = True
     if rent_sim:
         similar = list(similar) + rent_sim
+    # [2027.01.01.21] .87 1번 — 같은 단지 다른 거래·단지 목록 대표 좌표로 유사거래 좌표 보강
+    similar = _backfill_similar_coords(similar, danji_items)
 
     # 6) 출처·기간 메타 (정직하게)
     local_present = bool(local_exact or base_sim)
@@ -13664,11 +13711,14 @@ def _parcel_tab_body_compute(tab, ctx):
                 rent_sim = []
             if rent_sim:
                 similar = similar + rent_sim
+            similar = _backfill_similar_coords(similar, None)
             flags = aug.get("similar_flags") or {}
             meta = _compose_similar_meta(prop_kind, similar, apt_live=bool(flags.get("apt_live")), base_sim=bool(flags.get("base_sim")))
             aug["similar_trades_full"] = similar
             aug["similar_meta_full"] = meta
             aug["sim_rent_deferred"] = False
+        # [2027.01.01.21] .87 1번 — 저장된 유사거래 목록에도 같은 단지 좌표 보강을 한 번 더 적용
+        similar = _backfill_similar_coords(similar, None)
         return {"similar_trades": similar, "similar_meta": meta, "apt_commercial": _apt_commercial()}
 
     return {}
