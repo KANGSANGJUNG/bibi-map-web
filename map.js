@@ -2176,7 +2176,7 @@ function repPriceCardHtml(p) {
     return `<div class="info-card rep-price-card" id="repPriceCard" style="padding:10px 12px;">
       <div class="kv-label">${label}</div>
       <div class="kv-val" style="color:var(--ink-muted);font-size:13px;">${escapeHtml(p.priceText || "실거래 내역 없음")}</div>
-      <div class="rep-foot"><button type="button" class="rep-deals-link" data-open-deals="1">실거래 탭 보기 →</button></div>
+      <div class="rep-foot"><button type="button" class="rep-deals-link vb-btn" data-open-deals="1">실거래 탭 보기 →</button></div>
     </div>`;
   }
   const dt = it.dealType || "매매";
@@ -2204,7 +2204,7 @@ function repPriceCardHtml(p) {
     ${cmp ? `<div class="rep-compare" id="repCompareLine">${escapeHtml(cmp.text)}${cmp.areaDiff ? ` <span class="rep-compare-note">면적 상이(참고)</span>` : ""}</div>` : ""}
     <div class="rep-foot">
       <span class="rep-src">${it.source ? helpTipHtml(`<span class="vh-title">최근 실거래 자료 출처</span><span class="vh-row">${escapeHtml(it.source)}</span>`, "최근 실거래 자료 출처 보기") : ""}</span>
-      <button type="button" class="rep-deals-link" data-open-deals="1">실거래 탭 보기 →</button>
+      <button type="button" class="rep-deals-link vb-btn" data-open-deals="1">실거래 탭 보기 →</button>
     </div>
   </div>`;
 }
@@ -3474,7 +3474,7 @@ function renderSidebar() {
           ${renderLandPlanSection(p)}
           <div class="land-acc-act">
             <span class="lp-note" style="margin:0;">행위제한 안내 ${helpTipHtml(`<span class="vh-title">행위제한 안내</span><span class="vh-row">· 행위제한(건축 가능 시설)은 행위제한 탭에서 자세히 확인할 수 있습니다.</span>`, "행위제한 안내 보기")}</span>
-            <button type="button" class="ord-link ext-link-btn" id="landOpenActTab" style="min-height:30px;">행위제한 보기 →</button>
+            <button type="button" class="ord-link ext-link-btn vb-btn" id="landOpenActTab">행위제한 보기 →</button>
           </div>
         </div>
       </details>
@@ -4497,16 +4497,16 @@ function ledgerHasBuilding(p) {
 function ledgerActionsHtml(kind, p) {
   if (kind === "land") {
     return `<div class="ledger-actions" data-ledger-actions="land">
-      <button type="button" class="pill-toggle ledger-btn" id="btnLandLedgerSummary" data-ledger-summary="land" style="min-height:34px;padding:0 11px;font-weight:800;gap:4px;" title="토지대장을 공적 서식 순서로 열어 보고 인쇄·PDF로 저장할 수 있습니다">📄 토지대장 보기</button>
-      <button type="button" class="pill-toggle ledger-btn" id="btnOpenGov24" data-ledger-open="land" style="min-height:34px;padding:0 11px;font-weight:800;gap:4px;" title="필지 지번 주소를 복사한 뒤 정부24 토지(임야)대장 발급 페이지를 새 탭으로 엽니다">정부24 바로 열기(주소 복사)</button>
+      <button type="button" class="pill-toggle ledger-btn vb-btn" id="btnLandLedgerSummary" data-ledger-summary="land" title="토지대장을 공적 서식 순서로 열어 보고 인쇄·PDF로 저장할 수 있습니다">📄 토지대장 보기 →</button>
+      <button type="button" class="pill-toggle ledger-btn vb-btn ext" id="btnOpenGov24" data-ledger-open="land" title="필지 지번 주소를 복사한 뒤 정부24 토지(임야)대장 발급 페이지를 새 탭으로 엽니다">정부24 바로 열기 ↗</button>
     </div>`;
   }
   const has = ledgerHasBuilding(p);
   return `<div class="ledger-actions" data-ledger-actions="building">
     ${has
-      ? `<button type="button" class="pill-toggle ledger-btn" id="btnBldgLedgerSummary" data-ledger-summary="building" style="min-height:34px;padding:0 11px;font-weight:800;gap:4px;" title="건축물대장을 공적 서식 순서로 열어 보고 인쇄·PDF로 저장할 수 있습니다">📄 건축물대장 보기</button>`
+      ? `<button type="button" class="pill-toggle ledger-btn vb-btn" id="btnBldgLedgerSummary" data-ledger-summary="building" title="건축물대장을 공적 서식 순서로 열어 보고 인쇄·PDF로 저장할 수 있습니다">📄 건축물대장 보기 →</button>`
       : `<span class="ledger-no-building" id="ledgerNoBuildingNote">건축물대장이 없는 필지라 건축물대장 보기는 제공하지 않습니다.</span>`}
-    <button type="button" class="pill-toggle ledger-btn" id="btnOpenSeumteo" data-ledger-open="building" style="min-height:34px;padding:0 11px;font-weight:800;gap:4px;" title="필지 지번 주소를 복사한 뒤 세움터 건축물대장 발급 페이지를 새 탭으로 엽니다">세움터 바로 열기(주소 복사)</button>
+    <button type="button" class="pill-toggle ledger-btn vb-btn ext" id="btnOpenSeumteo" data-ledger-open="building" title="필지 지번 주소를 복사한 뒤 세움터 건축물대장 발급 페이지를 새 탭으로 엽니다">세움터 바로 열기 ↗</button>
   </div>`;
 }
 
@@ -12862,6 +12862,25 @@ function ensureDeckMissingData(p, pnu) {
     },
     /* [2026.12.30.4] .39 — 사업성 분석 창에서 세금 상세 계산 팝업(취득세·양도소득세) 호출 */
     openTaxCalcModal: (opts) => openDeckTaxModal(opts),
+    /* [2027.01.01.6] .72 23번 — `↺ 기본값으로` 시 이 필지의 등기부 저장 슬롯(요약·공유자)을 버리고 빈 상태로 되돌린다 */
+    forgetRegistry: (p) => {
+      const pp = (p && p._parcel) || p || activeParcel() || {};
+      try { mapRegistryAllKeys(pp).forEach(k => { try { localStorage.removeItem(k); } catch (e) {} try { sessionStorage.removeItem(k); } catch (e) {} }); } catch (e) {}
+      try { if (pp && typeof pp === "object") { pp.registrySummary = null; pp.regOwners = []; if (pp.data) { pp.data.registrySummary = null; pp.data.regOwners = []; } } } catch (e) {}
+      try { if (typeof appState !== "undefined" && appState.customParcel === pp) { appState.customParcel.registrySummary = null; appState.customParcel.regOwners = []; } } catch (e) {}
+    },
+    /* [2027.01.01.6] .72 23번 — 양도세·취득세 상세 계산 캐시(등기부에서 채운 소유자·취득가·거주연수 등)도 초기화 */
+    forgetTaxCache: (p) => {
+      try { closeDeckTaxModal(); } catch (e) {}
+      try {
+        const pp = (p && p._parcel) || p || activeParcel() || {};
+        taxState.key = ""; taxState.owners = []; taxState.saleInput = ""; taxState.acqInput = "";
+        taxState.trHouseCount = "1"; taxState.trAdjusted = false; taxState.trResideYears = "";
+        taxState.acqCount = "1"; taxState.acqAdjusted = false; taxState.acqOver85 = false;
+        initTaxState(pp);
+        taxState.owners = [{ name: "", share: "100%", cause: "", acquireDate: "", acquisitionCost: "", expense: "" }];
+      } catch (e) {}
+    },
     openRegistry: (it, addr) => {
       if (typeof openIrosWithAddress === "function") openIrosWithAddress(addr || (it && it.address) || mapReportPnu() || "");
     },

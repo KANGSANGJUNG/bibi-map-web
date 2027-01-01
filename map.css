@@ -1760,7 +1760,11 @@ html[data-theme="dark"] .pt-yoy.down { color: #cbd5e1; }
 .pt-chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
 .pt-chart-title { margin: 0 !important; font-size: 12.5px; font-weight: 900; color: var(--pt-ink); }
 .pt-chart-unit { font-size: 11px; font-weight: 700; color: var(--pt-muted); white-space: nowrap; }
-.pt-chart-wrap { position: relative; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+/* [2027.01.01.6] .72 15번 — 툴팁 전용 상단 여백(점·선을 가리지 않음) + 깔끔한 영역/꺾은선 복원 스타일 */
+.pt-chart-wrap { position: relative; user-select: none; -webkit-user-select: none; touch-action: manipulation; padding-top: 70px; }
+.pt-area { transition: opacity .12s ease; }
+.pt-guide { stroke: var(--pt-axis); stroke-width: 1; stroke-dasharray: 3 3; }
+.pt-dot { transition: cx .1s ease, cy .1s ease; }
 .pt-svg { width: 100%; height: auto; display: block; overflow: visible; }
 .pt-grid { stroke: var(--pt-grid); stroke-width: 1; }
 .pt-base { stroke: var(--pt-axis); stroke-width: 1; }
@@ -1772,7 +1776,7 @@ html[data-theme="dark"] .pt-yoy.down { color: #cbd5e1; }
 .pt-xlabel.on { font-weight: 900; fill: var(--pt-label-on); }
 .pt-hit { cursor: pointer; }
 .pt-tip {
-  position: absolute; top: 4px; left: 0; transform: translateX(-50%); z-index: 3;
+  position: absolute; top: 0; left: 0; transform: translateX(-50%); z-index: 3;
   display: flex; flex-direction: column; align-items: center; gap: 1px;
   padding: 5px 9px 6px; border-radius: 9px; background: var(--pt-tip-bg); color: var(--pt-tip-fg);
   box-shadow: 0 6px 18px rgba(15, 23, 42, .25); pointer-events: none; white-space: nowrap;

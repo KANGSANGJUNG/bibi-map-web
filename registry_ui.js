@@ -136,7 +136,7 @@
     var fileLine = "";
     if (opts.fileUrl || opts.fileName) {
       fileLine = '<div class="regui-file">' +
-        (opts.fileUrl ? '<a class="regui-link" href="' + esc(opts.fileUrl) + '" target="_blank" rel="noopener">원본 PDF 보기 ↗</a>' : "") +
+        (opts.fileUrl ? '<a class="regui-link vb-btn ext" href="' + esc(opts.fileUrl) + '" target="_blank" rel="noopener">원본 PDF 보기 ↗</a>' : "") +
         (opts.fileName ? '<span class="regui-sub">' + esc(opts.fileName) + "</span>" : "") + "</div>";
     }
     var note = opts.storageNote ? '<div class="regui-storage">' + esc(opts.storageNote) + "</div>" : "";

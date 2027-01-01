@@ -99,6 +99,8 @@
         marginPct: mt ? mt.marginPct : margin, roePct: mt ? mt.roePct : null, rentYieldPct: mt ? mt.rentYieldPct : null,
         yieldOnCostPct: owner ? null : yoc,
         equityMan: Number(r.equityMan) || 0, loanTotalMan: Number(r.loanTotalMan) || 0,
+        /* [2027.01.01.6] .72 2번 — 실제 투입 현금(자기자본 + 대환 한도 초과 자기자금 상환분) */
+        cashInvestedMan: mt ? mt.cashInvestedMan : (Number(r.cashInvestedMan != null ? r.cashInvestedMan : r.equityMan) || 0),
         refiMonthlyInterestMan: Number(r.refiMonthlyInterestMan != null ? r.refiMonthlyInterestMan : (r.refi && r.refi.monthlyInterestMan)) || 0,
         refiExcessMan: Number(r.refiExcessMan != null ? r.refiExcessMan : (r.refi && r.refi.excessMan)) || 0,
         households: hh,

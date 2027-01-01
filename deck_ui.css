@@ -559,8 +559,15 @@ html[data-theme="dark"] .deck-floor-sec { background: linear-gradient(180deg, #1
   background: #f8fafc;
 }
 html[data-theme="dark"] .deck-3d.deck-fs, html[data-theme="dark"] .deck-floor-sec.deck-fs { background: #0f172a; }
-.deck-3d.deck-fs .deck-3d-stage { flex: 1 1 auto; height: auto; min-height: 0; }
+.deck-3d.deck-fs .deck-3d-stage { flex: 1 1 0; height: auto; min-height: 0; overflow: hidden; }
 .deck-3d.deck-fs .deck-3d-foot { display: none; }
+/* [2027.01.01.6] .72 8번 — PC 전체화면에서 하단 컨트롤 바가 잘리지 않게: 헤더·하단 바는 고정(flex-shrink:0), 뷰어만 남는 높이 */
+.deck-3d.deck-fs > .deck-3d-head,
+.deck-3d.deck-fs > .deck-acc-head { flex: 0 0 auto; }
+.deck-3d.deck-fs .deck-3d-controls { flex: 0 0 auto; flex-shrink: 0; position: relative; z-index: 2; }
+.deck-3d.deck-fs .deck-3d-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.deck-3d.deck-fs .deck-3d-stage { position: relative; }
+.deck-floor-sec.deck-fs .deck-floor-stage { height: auto; flex: 1 1 0; min-height: 0; }
 /* [2026.12.31.15] .61 1번 — 전체 보기 왼쪽 층 목록(#deckFloorTableWrap)만 독립 세로 스크롤 · 오른쪽 3D 뷰어 고정 */
 .deck-floor-sec.deck-fs > .deck-acc-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .deck-floor-sec.deck-fs .deck-floor-grid { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; overflow: hidden; }
@@ -569,8 +576,6 @@ html[data-theme="dark"] .deck-3d.deck-fs, html[data-theme="dark"] .deck-floor-se
 .deck-floor-sec.deck-fs #deckFloorTableWrap { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; padding-right: 2px; }
 .deck-floor-sec.deck-fs .deck-floor-cutwrap { display: flex; flex-direction: column; min-height: 0; }
 .deck-floor-sec.deck-fs .deck-floor-stage { height: calc(100dvh - 150px); min-height: 0; flex: 0 0 auto; }
-.deck-fs-close { border-color: #f59e0b !important; color: #92400e !important; background: rgba(245, 158, 11, .12) !important; }
-html[data-theme="dark"] .deck-fs-close { color: #fcd34d !important; }
 html.deck-fs-active, html.deck-fs-active body { overflow: hidden !important; }
 /* 13번 — PPT 핵심 요약형 */
 .deck-cover-kpi { margin-top: 10px; display: inline-block; max-width: 980px; padding: 7px 12px; border-radius: 9px; background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .22); font-size: 12px; font-weight: 700; color: #e2e8f0; line-height: 1.5; }
@@ -1497,14 +1502,11 @@ html[data-theme="dark"] .deck-stage-tools {
 .deck-stage-tools .deck-3d-tool:hover { background: var(--tool-hover-bg); border-color: var(--tool-hover-bd); color: var(--tool-hover-fg); }
 .deck-stage-tools .deck-3d-tool.on, .deck-stage-tools .deck-3d-tool.active, .deck-stage-tools .deck-3d-tool[aria-pressed="true"], .deck-stage-tools .deck-3d-tool[aria-selected="true"] { background: var(--tool-on-bg); border-color: var(--tool-on-bd); color: var(--tool-on-fg); }
 .deck-stage-tools .deck-3d-tool.on:hover, .deck-stage-tools .deck-3d-tool.active:hover { background: var(--tool-on-bg); border-color: var(--tool-on-bd); color: var(--tool-on-fg); }
-/* × 닫기(원래대로): 솔리드 레드 + 흰 글씨 — 라이트·다크 모두 6:1 이상 명암비 */
-.deck-stage-tools .deck-3d-tool.deck-fs-close { background: var(--tool-close-bg) !important; border-color: var(--tool-close-bd) !important; color: var(--tool-close-fg) !important; }
-.deck-stage-tools .deck-3d-tool.deck-fs-close:hover { background: var(--tool-close-hover-bg) !important; color: var(--tool-close-fg) !important; }
+/* [2027.01.01.6] .72 9번 — 전체화면 `닫기` 버튼도 바로 옆 `새로고침(↺)` 버튼과 같은 색·테두리 스타일(공통 .deck-3d-tool 상속, 별도 색상 없음) */
 /* 아코디언 헤더 등 스테이지 밖 툴바(리모델링 전/후 등)는 기존 스타일 유지 */
 html[data-theme="dark"] .deck-stage-tools .deck-3d-tool { background: var(--tool-bg); border-color: var(--tool-bd); color: var(--tool-fg); }
 html[data-theme="dark"] .deck-stage-tools .deck-3d-tool:hover { background: var(--tool-hover-bg); border-color: var(--tool-hover-bd); color: var(--tool-hover-fg); }
 html[data-theme="dark"] .deck-stage-tools .deck-3d-tool.on, html[data-theme="dark"] .deck-stage-tools .deck-3d-tool.active, html[data-theme="dark"] .deck-stage-tools .deck-3d-tool[aria-pressed="true"], html[data-theme="dark"] .deck-stage-tools .deck-3d-tool[aria-selected="true"] { background: var(--tool-on-bg); border-color: var(--tool-on-bd); color: var(--tool-on-fg); }
-html[data-theme="dark"] .deck-stage-tools .deck-3d-tool.deck-fs-close { background: var(--tool-close-bg) !important; border-color: var(--tool-close-bd) !important; color: var(--tool-close-fg) !important; }
 /* 리모델링 전/후 세그먼트는 컨테이너 자체가 배경을 가지므로 내부 버튼 모양을 살린다 */
 .deck-stage-tools .deck-rm-views .deck-3d-tool { background: transparent; border: 0; box-shadow: none; }
 .deck-stage-tools .deck-rm-views .deck-3d-tool.on { background: var(--tool-on-bg); color: var(--tool-on-fg); }
@@ -1700,3 +1702,52 @@ html[data-theme="dark"] .deck-cc-row { border-top-color: rgba(148, 163, 184, .22
 .deck-all-compare .deck-case-card[data-cmp-go] { cursor: pointer; }
 .deck-all-compare .deck-case-card[data-cmp-go]:hover { border-color: #2563eb; }
 .deck-all-compare .deck-kpi-unit { font-size: 0.72em; font-weight: 800; margin-left: 1px; }
+
+/* ══ [2027.01.01.6] .72 ══════════════════════════════════════════════════════ */
+/* 14번 — 신축 안 카드: `1안 상가/상가주택` 한 줄 표기 + 현재 선택된 카드 1개에만 파란 ✓ */
+.deck-case-tab-line { display: inline-flex; align-items: baseline; gap: 5px; flex-wrap: wrap; min-width: 0; }
+.deck-case-tab-line .tg { flex: 0 0 auto; }
+.deck-case-tab-line b { min-width: 0; }
+.deck-case-tab:not(.on) .deck-case-chk[aria-checked="true"] { background: var(--surface, #fff); border-color: var(--border, #cbd5e1); color: transparent; }
+html[data-theme="dark"] .deck-case-tab:not(.on) .deck-case-chk[aria-checked="true"] { background: #0f172a; border-color: rgba(148, 163, 184, .5); }
+/* 2번 — 분양형 `(참고) 미분양·임대 전환 시` 접힌 참고 영역(축소 스타일) */
+.deck-rent-ref { margin-top: 8px; border: 1px dashed var(--border, #e2e8f0); border-radius: 10px; background: rgba(100, 116, 139, .04); padding: 0 8px; }
+.deck-rent-ref > summary { cursor: pointer; list-style: none; padding: 8px 2px; font-size: 12.5px; font-weight: 800; color: var(--ink-muted, #64748b); word-break: keep-all; overflow-wrap: anywhere; }
+.deck-rent-ref > summary::-webkit-details-marker { display: none; }
+.deck-rent-ref > summary::before { content: "▸ "; font-weight: 900; }
+.deck-rent-ref[open] > summary::before { content: "▾ "; }
+.deck-rent-ref .deck-calc-row { opacity: .86; font-size: 12.5px; padding: 3px 0; }
+
+/* 11번 — 세대 타입 줄: 라벨+드롭다운 왼쪽 고정, 요약 문구는 오른쪽 정렬 */
+.deck-ctl-seg.deck-ctl-opts .deck-house-ctl { flex: 1 1 100%; margin-left: 0; justify-content: flex-start; flex-wrap: wrap; }
+.deck-ctl-seg.deck-ctl-opts .deck-house-ctl .deck-ctl-lbl,
+.deck-ctl-seg.deck-ctl-opts .deck-house-ctl .deck-house-sel { flex: 0 0 auto; }
+.deck-ctl-seg.deck-ctl-opts .deck-house-ctl .deck-house-sum { margin-left: auto; text-align: right; flex: 1 1 170px; min-width: 0; }
+/* 10번 — 합계 바 7칸(대지면적·건폐율·용적률 추가) 반응형 그리드 */
+.deck-fs-sum-grid.n7 { grid-template-columns: repeat(auto-fit, minmax(122px, 1fr)); }
+@media (max-width: 760px) {
+  .deck-fs-sum-grid.n7 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 7번 — 리모델링 가정치 설정 입력 박스 */
+.deck-assump-grid { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.deck-assump-cell { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; color: var(--ink, #0f172a); }
+.deck-assump-cell small { font-weight: 700; color: var(--ink-muted, #64748b); }
+.deck-assump-cell input { width: 76px; min-height: 32px; padding: 3px 8px; border: 1px solid var(--border, #cbd5e1); border-radius: 8px; font-family: inherit; font-size: 13px; font-weight: 800; text-align: right; color: var(--ink, #0f172a); background: var(--surface, #fff); }
+.deck-assump-cell input:focus-visible { outline: none; border-color: #2563eb; }
+.deck-assump-note { flex: 1 1 220px; min-width: 0; font-size: 12px; font-weight: 600; color: var(--ink-muted, #64748b); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+html[data-theme="dark"] .deck-assump-cell { color: #e2e8f0; }
+html[data-theme="dark"] .deck-assump-cell input { background: #0f172a; color: #f1f5f9; border-color: rgba(148, 163, 184, .4); }
+
+/* 22번 — 매도 정산 주택 전용 세법 입력 한 줄(주택 수 라디오 세그먼트 · 조정대상지역 체크박스 · 거주연수) */
+.deck-sell-taxrow { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border, #e2e8f0); border-radius: 10px; background: var(--surface, #fff); }
+.deck-sell-taxcell { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; font-size: 12.5px; font-weight: 800; color: var(--ink, #0f172a); }
+.deck-sell-taxlbl { white-space: nowrap; }
+.deck-seg-radio { display: inline-flex; align-items: center; gap: 4px; padding: 2px; border: 1px solid var(--border, #dbe4f0); border-radius: 999px; background: var(--surface-sub, #f8fafc); }
+.deck-seg-opt { position: relative; display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; cursor: pointer; font-size: 12.5px; font-weight: 800; color: var(--ink-muted, #64748b); white-space: nowrap; }
+.deck-seg-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.deck-seg-opt.on { background: #2563eb; color: #fff; }
+.deck-sell-chk input { width: 18px; height: 18px; accent-color: #2563eb; cursor: pointer; }
+.deck-sell-taxnote { flex: 1 1 200px; min-width: 0; font-size: 12px; font-weight: 600; color: var(--ink-muted, #64748b); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+html[data-theme="dark"] .deck-sell-taxrow { background: #1e293b; border-color: rgba(148, 163, 184, .3); }
+html[data-theme="dark"] .deck-seg-radio { background: #0f172a; border-color: rgba(148, 163, 184, .35); }

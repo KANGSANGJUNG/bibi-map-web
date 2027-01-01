@@ -125,3 +125,204 @@
     _onPopState: onPopState,
   };
 })(typeof window !== "undefined" ? window : this);
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * [2027.01.01.6] .72 24번 — 공통 팝업 창 도우미 BibiWindow
+ *   모든 팝업/모달 창(.modal-card · .comp-map-card · .deck-tax-card · .deck-pop-card · .modal)에
+ *   최대화 ↔ 원래 크기 토글 · 모서리/가장자리 드래그 크기 조절 · 헤더 드래그 이동을 한 곳에서 붙인다.
+ *   · 양도소득세 상세 계산(deckTaxPop·deck-tax-card), 토지대장/건축물대장(ledgerModal), 사업성 분석(#infoModal),
+ *     추정시세 산정 기준·행위제한 등 공통 모달(infoModal), 비교사례 지도(compMapModal), 금리·산정근거 팝업(deck-pop-card) 전부.
+ *   · 닫기는 각 창의 기존 × / 닫기 버튼 그대로(배경 클릭·Esc 닫힘 금지 규칙 유지).
+ *   · 이미 자체 최대화 버튼이 있는 창(#btnFeasMax·#btnRvMax·#btnReportMax)은 그 버튼을 그대로 쓰고,
+ *     없는 창(양도세 상세 계산·토지대장 등)에는 공통 버튼(.bibi-win-max)을 헤더에 추가한다.
+ * ══════════════════════════════════════════════════════════════════════════ */
+(function (global) {
+  "use strict";
+  if (global.BibiWindow) return;
+  var CARD_SEL = ".modal-card, .comp-map-card, .deck-tax-card, .deck-pop-card, .modal";
+  var HEAD_SEL = ".modal-head, .comp-map-head, .deck-tax-head, .deck-pop-head";
+  var CLOSE_SEL = ".modal-x-btn, .deck-tax-x, .deck-pop-x, [data-close], #closeModal, #closeLedgerModal";
+  var EXISTING_MAX_SEL = "#btnFeasMax, #btnRvMax, #btnReportMax";
+  var DIRS = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
+
+  function isOpenOverlayEl(el) {
+    if (!el || !el.classList) return false;
+    return el.classList.contains("open") || el.classList.contains("show");
+  }
+  function overlayOf(card) {
+    var el = card.parentElement;
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (el.classList && (el.classList.contains("modal-backdrop") || el.classList.contains("modal-bg") ||
+          el.classList.contains("deck-tax-pop") || el.classList.contains("deck-pop-overlay") || el.classList.contains("modal"))) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  function visible(card) {
+    if (!card || !document.body.contains(card)) return false;
+    var ov = overlayOf(card);
+    if (ov) return isOpenOverlayEl(ov);
+    try { var r = card.getBoundingClientRect(); return r.width > 0 && r.height > 0; } catch (e) { return false; }
+  }
+  function headerOf(card) {
+    var h = card.querySelector(HEAD_SEL);
+    return h || card.firstElementChild || null;
+  }
+  function findCloseBtn(card) {
+    var btns = card.querySelectorAll(CLOSE_SEL);
+    for (var i = 0; i < btns.length; i++) { if (btns[i] && btns[i].offsetParent !== null) return btns[i]; }
+    return null;
+  }
+  function resetCard(card) {
+    if (card._bibiDirty) {
+      card.style.left = ""; card.style.top = ""; card.style.width = ""; card.style.height = "";
+      card.style.right = ""; card.style.bottom = ""; card.style.position = ""; card.style.margin = "";
+      card.style.transform = ""; card.style.zIndex = "";
+      card._bibiDirty = false;
+    }
+    if (card.classList.contains("bibi-win-max")) {
+      card.classList.remove("bibi-win-max");
+      var b = card.querySelector(".bibi-win-max-btn");
+      if (b) b.textContent = "⤢ 최대화";
+    }
+  }
+
+  function startDragMove(card, head, e) {
+    if (card.classList.contains("bibi-win-max")) return;
+    if (e.target && e.target.closest && e.target.closest("button, input, select, textarea, a, label, summary, [role='checkbox']")) return;
+    if (e.button != null && e.button !== 0) return;
+    var rect = card.getBoundingClientRect();
+    var ox = e.clientX - rect.left, oy = e.clientY - rect.top;
+    var moved = false;
+    function setupFixed() {
+      if (moved) return;
+      moved = true;
+      card.style.position = "fixed"; card.style.margin = "0";
+      card.style.left = rect.left + "px"; card.style.top = rect.top + "px";
+      card.style.width = rect.width + "px"; card.style.height = rect.height + "px";
+      card.style.right = "auto"; card.style.bottom = "auto"; card.style.transform = "none"; card.style.zIndex = "70";
+      card._bibiDirty = true;
+    }
+    function mv(ev) {
+      if (ev.pointerId !== e.pointerId) return;
+      if (!moved && Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) < 3) return;
+      setupFixed();
+      var w = parseInt(card.style.width, 10) || rect.width, h = parseInt(card.style.height, 10) || rect.height;
+      var nx = Math.min(Math.max(-w * 0.5, ev.clientX - ox), global.innerWidth - w * 0.5);
+      var ny = Math.min(Math.max(0, ev.clientY - oy), global.innerHeight - 44);
+      card.style.left = nx + "px"; card.style.top = ny + "px";
+      ev.preventDefault();
+    }
+    function up(ev) {
+      if (ev && ev.pointerId !== e.pointerId) return;
+      try { head.releasePointerCapture(e.pointerId); } catch (er) {}
+      head.removeEventListener("pointermove", mv); head.removeEventListener("pointerup", up); head.removeEventListener("pointercancel", up);
+    }
+    try { head.setPointerCapture(e.pointerId); } catch (er) {}
+    head.addEventListener("pointermove", mv); head.addEventListener("pointerup", up); head.addEventListener("pointercancel", up);
+    e.preventDefault();
+  }
+
+  function startResize(card, dir, e) {
+    if (card.classList.contains("bibi-win-max")) return;
+    if (e.button != null && e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    var rect = card.getBoundingClientRect();
+    var start = { x: e.clientX, y: e.clientY, w: rect.width, h: rect.height, l: rect.left, t: rect.top };
+    var minW = 300, minH = 180;
+    card.style.position = "fixed"; card.style.margin = "0";
+    card.style.left = start.l + "px"; card.style.top = start.t + "px";
+    card.style.width = start.w + "px"; card.style.height = start.h + "px";
+    card.style.right = "auto"; card.style.bottom = "auto"; card.style.transform = "none"; card.style.zIndex = "70";
+    card.style.maxWidth = "none"; card.style.maxHeight = "none";
+    card._bibiDirty = true;
+    var handle = e.currentTarget;
+    function mv(ev) {
+      if (ev.pointerId !== e.pointerId) return;
+      var dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+      var nw = start.w, nh = start.h, nl = start.l, nt = start.t;
+      if (dir.indexOf("e") >= 0) nw = Math.max(minW, Math.min(global.innerWidth - start.l - 2, start.w + dx));
+      if (dir.indexOf("s") >= 0) nh = Math.max(minH, Math.min(global.innerHeight - start.t - 2, start.h + dy));
+      if (dir.indexOf("w") >= 0) { nw = Math.max(minW, start.w - dx); nl = Math.min(start.l + (start.w - nw), start.l + start.w - minW); }
+      if (dir.indexOf("n") >= 0) { nh = Math.max(minH, start.h - dy); nt = Math.max(0, Math.min(start.t + (start.h - nh), start.t + start.h - minH)); }
+      card.style.width = nw + "px"; card.style.height = nh + "px"; card.style.left = nl + "px"; card.style.top = nt + "px";
+      ev.preventDefault();
+    }
+    function up(ev) {
+      if (ev && ev.pointerId !== e.pointerId) return;
+      try { handle.releasePointerCapture(e.pointerId); } catch (er) {}
+      handle.removeEventListener("pointermove", mv); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up);
+      try { global.dispatchEvent(new Event("resize")); } catch (er2) {}
+    }
+    try { handle.setPointerCapture(e.pointerId); } catch (er) {}
+    handle.addEventListener("pointermove", mv); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);
+  }
+
+  function enhance(card) {
+    if (!card || card.nodeType !== 1) return card;
+    if (card.dataset.bibiWin === "1") return card;
+    card.dataset.bibiWin = "1";
+    card.classList.add("bibi-win");
+    var head = headerOf(card);
+    /* 1) 최대화 버튼 — 없으면 헤더에 공통 버튼 추가(단일 클래스 .bibi-win-max-btn) */
+    var existingMax = card.querySelector(EXISTING_MAX_SEL);
+    if (existingMax) {
+      existingMax.classList.add("bibi-win-existing-max");
+    } else if (head && !card.querySelector(".bibi-win-max-btn")) {
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "bibi-win-max-btn"; btn.textContent = "⤢ 최대화";
+      btn.setAttribute("aria-label", "창 최대화 / 원래 크기"); btn.title = "최대화 / 원래 크기";
+      btn.addEventListener("click", function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        var on = card.classList.toggle("bibi-win-max");
+        btn.textContent = on ? "⤡ 원래 크기" : "⤢ 최대화";
+        if (!on && card._bibiDirty) {
+          card.style.position = ""; card.style.left = ""; card.style.top = ""; card.style.width = ""; card.style.height = "";
+          card.style.maxWidth = ""; card.style.maxHeight = ""; card.style.transform = ""; card.style.zIndex = "";
+          card._bibiDirty = false;
+        }
+        try { global.dispatchEvent(new Event("resize")); } catch (e) {}
+      });
+      var closeBtn = findCloseBtn(card);
+      if (closeBtn && closeBtn.parentNode) closeBtn.parentNode.insertBefore(btn, closeBtn);
+      else if (head) head.appendChild(btn);
+      head.classList.add("bibi-win-head-act");
+    }
+    /* 2) 헤더 드래그 이동 */
+    if (head && !head.dataset.bibiWinDrag) {
+      head.dataset.bibiWinDrag = "1";
+      head.style.cursor = "move";
+      head.addEventListener("pointerdown", function (e) { startDragMove(card, head, e); });
+    }
+    /* 3) 모서리·가장자리 크기 조절 핸들 8방향 */
+    if (!card.querySelector(":scope > .bibi-win-h")) {
+      DIRS.forEach(function (d) {
+        var h = document.createElement("div");
+        h.className = "bibi-win-h bibi-win-h-" + d; h.dataset.dir = d;
+        h.addEventListener("pointerdown", function (e) { startResize(card, d, e); });
+        card.appendChild(h);
+      });
+    }
+    return card;
+  }
+
+  function scan() {
+    var cards = document.querySelectorAll(CARD_SEL);
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      if (visible(c)) enhance(c);
+      else if (c.dataset && c.dataset.bibiWin === "1") resetCard(c);
+    }
+  }
+  function init() {
+    if (document.body && global.MutationObserver) {
+      var mo = new MutationObserver(function () { scan(); });
+      mo.observe(document.body, { attributes: true, attributeFilter: ["class", "style"], childList: true, subtree: true });
+    }
+    global.addEventListener("resize", function () { /* 위치 보정은 CSS 에 맡김 */ });
+    scan();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+  global.BibiWindow = { enhance: enhance, scan: scan, CARD_SEL: CARD_SEL };
+})(typeof window !== "undefined" ? window : this);

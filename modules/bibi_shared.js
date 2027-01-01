@@ -544,6 +544,17 @@
         value: areaLead(exG),
         sub: exU > 0 ? "지하 " + areaLead(exU) + " 별도" : (b1 > 0 ? "지하 주차·공용 제외" : ""),
       });
+      /* [2027.01.01.6] .72 10번 — 대지면적(평/㎡ 모드 연동) · 건폐율(적용 % / 법정 %) · 용적률(적용 % / 법정 %) 라이브 셀 */
+      var landS = Number(spec.landAreaM2) || 0;
+      if (landS > 0) cells.push({ k: "land", label: "대지면적", value: areaLead(landS), sub: "" });
+      var bcrApp = Number(spec.bcrPct) || 0, bcrLeg = Number(spec.legalBcrPct) || 0;
+      if (bcrApp > 0 || bcrLeg > 0) {
+        cells.push({ k: "bcr", label: "건폐율", value: (bcrApp > 0 ? bcrApp.toFixed(1) : "-") + "%" + (bcrLeg > 0 ? " / " + bcrLeg + "%" : ""), sub: "적용 / 법정" });
+      }
+      var farApp = Number(spec.farPct) || 0, farLeg = Number(spec.legalFarPct) || 0;
+      if (farApp > 0 || farLeg > 0) {
+        cells.push({ k: "far", label: "용적률", value: (farApp > 0 ? farApp.toFixed(1) : "-") + "%" + (farLeg > 0 ? " / " + farLeg + "%" : ""), sub: "적용 / 법정" });
+      }
       /* ④ 보증금 · 월세 (또는 분양가) — [2026.12.31.13] .59 9번: 리모델링도 신축과 100% 같은 `보증금 · 월세` 병기 */
       var moneyCell;
       if (spec.hideRent) {
@@ -563,7 +574,7 @@
     },
     render: function (spec) {
       var out = SummaryBar.build(spec);
-      return '<span class="deck-fs-sum-grid">' + out.cells.map(function (c) {
+      return '<span class="deck-fs-sum-grid n' + out.cells.length + '">' + out.cells.map(function (c) {
         return '<span class="deck-fs-sum-cell" data-sum="' + c.k + '"><span class="deck-fs-sum-lbl">' + escapeHtml(c.label) + '</span>' +
           '<b class="deck-fs-sum-val">' + escapeHtml(c.value) + '</b>' +
           (c.sub ? '<span class="deck-fs-sum-sub">' + escapeHtml(c.sub) + '</span>' : '') + '</span>';

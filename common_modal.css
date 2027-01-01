@@ -145,3 +145,69 @@
 /* ── 설정 창 — 탭(사무소 정보 · 내 계정 · 업데이트 이력) 전환에도 고정 높이, 내부만 스크롤 ── */
 .modal-bg .modal.settings-modal { height: min(84vh, 720px); max-height: 94vh; }
 .modal-bg .modal.settings-modal .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
+/* ══ [2027.01.01.6] .72 24번 — 공통 팝업 창 도우미(BibiWindow) 스타일 ══ */
+.bibi-win { position: relative; }
+.bibi-win.bibi-win-max {
+  position: fixed !important; inset: 8px !important; left: 8px !important; top: 8px !important; right: 8px !important; bottom: 8px !important;
+  margin: 0 !important; width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important;
+  max-width: none !important; max-height: none !important; transform: none !important; z-index: 80 !important;
+  display: flex !important; flex-direction: column !important; overflow: hidden !important;
+}
+.bibi-win.bibi-win-max > [class*="-body"], .bibi-win.bibi-win-max > .modal-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.bibi-win.bibi-win-max > .bibi-win-h { display: none; }
+.bibi-win-max-btn {
+  min-height: 30px; padding: 0 10px; margin-left: 6px; border: 1px solid var(--border, #cbd5e1); border-radius: 9px;
+  background: var(--surface, #fff); color: var(--ink, #0f172a); font-family: inherit; font-size: 12.5px; font-weight: 800;
+  white-space: nowrap; cursor: pointer;
+}
+.bibi-win-max-btn:hover { border-color: #2563eb; color: #1d4ed8; }
+.modal-head.bibi-win-head-act, .deck-tax-head.bibi-win-head-act, .deck-pop-head.bibi-win-head-act, .comp-map-head.bibi-win-head-act { display: flex; align-items: center; gap: 6px; }
+/* 모서리·가장자리 리사이즈 핸들 8방향(터치 포함) — 모서리 14px, 가장자리 7px 띠 */
+.bibi-win-h { position: absolute; z-index: 6; touch-action: none; }
+.bibi-win-h-n { top: -3px; left: 12px; right: 12px; height: 8px; cursor: ns-resize; }
+.bibi-win-h-s { bottom: -3px; left: 12px; right: 12px; height: 8px; cursor: ns-resize; }
+.bibi-win-h-e { right: -3px; top: 12px; bottom: 12px; width: 8px; cursor: ew-resize; }
+.bibi-win-h-w { left: -3px; top: 12px; bottom: 12px; width: 8px; cursor: ew-resize; }
+.bibi-win-h-ne { top: -4px; right: -4px; width: 16px; height: 16px; cursor: nesw-resize; }
+.bibi-win-h-nw { top: -4px; left: -4px; width: 16px; height: 16px; cursor: nwse-resize; }
+.bibi-win-h-se { bottom: -4px; right: -4px; width: 16px; height: 16px; cursor: nwse-resize; }
+.bibi-win-h-sw { bottom: -4px; left: -4px; width: 16px; height: 16px; cursor: nesw-resize; }
+.bibi-win-h-e::after, .bibi-win-h-s::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; border-right: 2px solid rgba(100, 116, 139, .55); border-bottom: 2px solid rgba(100, 116, 139, .55); border-radius: 0 0 3px 0; pointer-events: none; }
+.bibi-win-h-se::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; border-right: 2px solid rgba(100, 116, 139, .55); border-bottom: 2px solid rgba(100, 116, 139, .55); border-radius: 0 0 3px 0; pointer-events: none; }
+.bibi-win-h-n::after, .bibi-win-h-w::after, .bibi-win-h-nw::after, .bibi-win-h-ne::after, .bibi-win-h-sw::after { content: none; }
+@media (max-width: 600px) {
+  .bibi-win-max-btn { font-size: 12px; padding: 0 8px; min-height: 28px; }
+}
+
+/* ══ [2027.01.01.6] .72 17번 — `~~보기` 버튼 공통 클래스(.vb-btn): 흰 둥근 버튼 · 얇은 테두리 · 파란 굵은 글씨
+   내부 창 열기 `→`, 외부 원문 링크(새 탭) `↗` — 토지대장·건축물대장·정부24·세움터·행위제한·실거래 탭·원본 PDF·공시지가 공통 ══ */
+.vb-btn, button.vb-btn, a.vb-btn {
+  display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 4px !important;
+  min-height: 32px !important; height: auto !important; padding: 4px 12px !important; border-radius: 999px !important;
+  border: 1px solid var(--border, #dbe4f0) !important; background: var(--surface, #ffffff) !important;
+  color: #1d4ed8 !important; font-family: inherit !important; font-size: 12.5px !important; font-weight: 800 !important;
+  line-height: 1.25 !important; white-space: nowrap !important; text-decoration: none !important; cursor: pointer !important;
+  box-shadow: none !important; width: auto !important; max-width: 100% !important; word-break: keep-all !important;
+}
+.vb-btn:hover, button.vb-btn:hover, a.vb-btn:hover { border-color: #93c5fd !important; background: #eff6ff !important; color: #1d4ed8 !important; text-decoration: none !important; }
+.vb-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+html[data-theme="dark"] .vb-btn, html[data-theme="dark"] button.vb-btn, html[data-theme="dark"] a.vb-btn { background: #101c30 !important; border-color: rgba(148, 163, 184, .45) !important; color: #93c5fd !important; }
+html[data-theme="dark"] .vb-btn:hover { background: rgba(59, 130, 246, .18) !important; }
+@media (max-width: 600px) { .vb-btn, button.vb-btn, a.vb-btn { font-size: 12px !important; padding: 4px 10px !important; } }
+
+/* ══ [2027.01.01.6] .72 16번 — 팝업·모달 글자 최소 12px(전수 스캔: 토지대장·건축물대장·양도세 상세 계산·산정 기준·행위제한 팝업) ══ */
+.modal-card small, .modal-bg .modal small, .deck-tax-card small, .deck-pop-card small, .comp-map-card small { font-size: 12px !important; }
+.modal-card .val-help-btn, .deck-tax-card .val-help-btn, .deck-pop-card .val-help-btn, .comp-map-card .val-help-btn { font-size: 12px !important; }
+.modal-card .regui-btn, .modal-card .regui-link, .modal-card .regui-drop, .modal-card .regui-empty, .modal-card .regui-list, .modal-card .regui-label, .modal-card .regui-slot-name, .modal-card .regui-slot-kind, .modal-card .regui-chip, .modal-card .regui-storage, .modal-card .regui-head, .modal-card .regui-sub,
+.deck-tax-card .regui-btn, .deck-tax-card .regui-link, .deck-tax-card .regui-drop, .deck-tax-card .regui-empty, .deck-tax-card .regui-list, .deck-tax-card .regui-label, .deck-tax-card .regui-slot-name, .deck-tax-card .regui-slot-kind, .deck-tax-card .regui-chip, .deck-tax-card .regui-head,
+.deck-pop-card .regui-btn, .deck-pop-card .regui-link, .deck-pop-card .regui-drop, .deck-pop-card .regui-empty { font-size: 12px !important; }
+.modal-card .ledger-law, .modal-card .ledger-law strong, .modal-card .ledger-refbadge, .modal-card .ledger-mono, .modal-card .ledger-block-head,
+.modal-card .ledger-cell-sub, .modal-card .ledger-missing, .modal-card .ledger-unit, .modal-card .ledger-paper-size, .modal-card .ledger-legal-note { font-size: 12px !important; }
+.modal-card.ledger-modal-card th, .modal-card.ledger-modal-card td { font-size: 12px !important; }
+.modal-card table th, .modal-card table td, .deck-tax-card table th, .deck-tax-card table td { font-size: 12px; }
+
+/* 16번 — 대장 법정 서식 안 8~9px 초소형 글씨도 최소 12px 로 (ID 선택자 덮어쓰기) */
+#ledgerModal .ledger-foot-meta, #ledgerModal .ledger-foot-meta span, #ledgerModal .ledger-mini-note, #ledgerModal .ledger-bld-foot-mini, #ledgerModal .ledger-form-note,
+#ledgerModal .ledger-paper-size, #ledgerModal .ledger-unit, #ledgerModal .ledger-cell-sub, #ledgerModal .ledger-missing,
+#ledgerModal table.ledger-form tr.ledger-subtr td, #ledgerModal table.ledger-form td.ledger-mini-cell { font-size: 12px !important; }
