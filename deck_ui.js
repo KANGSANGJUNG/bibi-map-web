@@ -4811,6 +4811,8 @@
     HOUSE_TYPES: HOUSE_TYPES, HOUSE_FLOOR_CAP: HOUSE_FLOOR_CAP, HOUSE_AREA_LIMIT_M2: HOUSE_AREA_LIMIT_M2,
     HOUSE_EXCL_RATIO: HOUSE_EXCL_RATIO, HOUSE_DAHOUSE_MAX_HH: HOUSE_DAHOUSE_MAX_HH,
     /* [2027.01.01.9] .75 — 세대·전용면적·잔여 안내 공통 헬퍼(단위 테스트용 공개) */
+    houseSupplyM2: houseSupplyM2, houseUnitAreaText: houseUnitAreaText, roomNumberText: roomNumberText, floorNoFromLabel: floorNoFromLabel, floorCutawayPlan: floorCutawayPlan,
+    houseSumText: houseSumText, houseSumTitle: houseSumTitle,
     houseAreaSummary: houseAreaSummary, houseResidualNote: houseResidualNote, houseAreaLine: houseAreaLine,
     floorUsesSummaryText: floorUsesSummaryText, existingFloorUses: existingFloorUses,
     MECH_TOWER_SIZE: MECH_TOWER_SIZE, MECH_TOWER_EXCL_M2: MECH_TOWER_EXCL_M2, groupFacilityLayers: groupFacilityLayers,
@@ -6012,7 +6014,7 @@
       rebuildKpis = [
         { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + '<span class="deck-kpi-unit">원</span>', s: "토지 " + (r.includeLand ? "포함" : "제외") + " · " + costSub, cls: "" },
         { k: "예상 총분양가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + '<span class="deck-kpi-unit">원</span>' : "표본 부족",
-          s: "세대별 분양가 합계 — " + _hhK.total + "세대 × 세대별 " + (_hhK.perHouseholdSaleMan > 0 ? fmtMan(_hhK.perHouseholdSaleMan) + "원" : "-") + " (" + areaLabel("전용", _hhK.exclM2) + " · " + (_hhK.autoFit ? "자동 맞춤 평형" : _hhK.typeName) + ")" + _hhAreaNote, cls: "gold" },
+          s: "세대별 분양가 합계 — " + _hhK.total + "세대 × 세대별 " + (_hhK.perHouseholdSaleMan > 0 ? fmtMan(_hhK.perHouseholdSaleMan) + "원" : "-") + " (세대당 " + houseUnitAreaText(_hhK) + " · " + (_hhK.autoFit ? "자동 맞춤 평형" : _hhK.typeName) + ")" + _hhAreaNote, cls: "gold" },
         { k: _pl.profitKpi, v: _kpiProfitVal != null ? fmtMan(_kpiProfitVal) + '<span class="deck-kpi-unit">원</span>' : "-", s: _pl.owner ? _pl.profitKpiSub : (r.roePct != null ? "ROE " + r.roePct + "% · 이익률 " + r.marginPct + "%" : "분양가 입력 시 산출"), cls: _pl.profitCls },
         { k: "예상 세대수 / 평당 분양가", v: _hhK.total + '세대 <span class="deck-kpi-slash">/</span> ' + comma(Math.round(_saleUnitPy2)) + '<span class="deck-kpi-unit">만원</span>',
           s: "층당 " + _hhK.perFloor + "세대 × " + _hhK.usedFloors + "개층 · 평당 " + comma(Math.round(_saleUnitPy2)) + "만원" + (_hhK.capApplied ? " · 19세대 상한 자동 조정" : "") + (_hhK.parkCapApplied ? " · 주차 기준 자동 조정(" + houseParkCapLabel({ r: r }) + " 이하)" : ""), cls: "acc" },
@@ -6023,7 +6025,7 @@
         try {
           var _fpK2 = DeckCalc.floorProgram(D, S.cases.filter(function (x) { return x.key === ins.caseKey; })[0] || S.cases[0], ins, r);
           var _hsK2 = houseAreaSummary(r, _fpK2);
-          if (_hsK2) _hhSubNote = " · " + _hhK.total + "세대(" + (_hhK.autoFit ? "자동 맞춤 평형" : _hhK.typeName) + " · " + areaLabel("전용", _hhK.exclM2) + ") · 전체 전용 " + comma(_hsK2.totalPyeong) + "평 중 " + comma(_hsK2.usedPyeong) + "평 기준";
+          if (_hsK2) _hhSubNote = " · " + _hhK.total + "세대(" + (_hhK.autoFit ? "자동 맞춤 평형" : _hhK.typeName) + " · 세대당 " + houseUnitAreaText(_hhK) + ") · 전체 전용 " + comma(_hsK2.totalPyeong) + "평 중 " + comma(_hsK2.usedPyeong) + "평 기준";
         } catch (eHK2) {}
       }
       rebuildKpis = [
@@ -7535,7 +7537,7 @@
           var _fpT = DeckCalc.floorProgram(D, base, ins, r);
           var _hsT = houseAreaSummary(r, _fpT);
           if (_hsT && _hsT.totalExclM2 > 0) {
-            _saleExtra = "<br>· 면적 기준: 전체 전용 " + comma(_hsT.totalPyeong) + "평 중 " + comma(_hsT.usedPyeong) + "평(" + _hhTip.total + "세대 × " + esc(areaLabel("전용", _hhTip.exclM2)) + (" · " + (_hhTip.autoFit ? "자동 맞춤 평형" : _hhTip.typeName)) + ") 기준" + (_hhTip.isDadase && Number(_hhTip.perHouseholdSaleMan) > 0 ? (" — " + _hhTip.total + "세대 × 세대당 " + fmtMan(_hhTip.perHouseholdSaleMan) + "원") : "");
+            _saleExtra = "<br>· 면적 기준: 전체 전용 " + comma(_hsT.totalPyeong) + "평 중 " + comma(_hsT.usedPyeong) + "평(" + _hhTip.total + "세대 × 세대당 " + esc(houseUnitAreaText(_hhTip)) + (" · " + (_hhTip.autoFit ? "자동 맞춤 평형" : _hhTip.typeName)) + ") 기준" + (_hhTip.isDadase && Number(_hhTip.perHouseholdSaleMan) > 0 ? (" — " + _hhTip.total + "세대 × 세대당 " + fmtMan(_hhTip.perHouseholdSaleMan) + "원") : "");
             var _noteT = houseResidualNote(r, _fpT);
             if (_noteT) _saleExtra += "<br>· " + esc(_noteT);
           }
@@ -8078,6 +8080,8 @@
     document.addEventListener("keydown", function (e) {
       var k = e.key || e.keyCode;
       if (k === "Escape" || k === "Esc" || k === 27) {
+        /* [2027.01.01.12] .78 5번 — 전체 보기(3D 조감도·컷어웨이) 중이면 ESC 로 먼저 전체 보기만 닫는다(분석 창은 유지) */
+        if (S.open && S.fs) { try { e.preventDefault(); } catch (eEsc) {} try { closeDeckFullscreen(); } catch (eEsc2) {} }
         if (TIP_STATE.target) hideTipNow();
         if (S.ratePop) closeRatePop();
         var bp = document.getElementById("deckBasisPop"); if (bp && bp.classList.contains("open")) closeBasisPop();
@@ -9102,7 +9106,15 @@
   }
   /* 용도별 간략 내부 단면 계획(건물 각도 정렬):
      상가 = 오픈 홀 + 기둥 + 코어/화장실 · 주택(다가구·다세대) = 세대 경계 칸막이 + 방/거실 구획 · 오피스텔 = 중앙 복도 + 소형 호실 칸막이 */
-  function floorCutawayPlan(poly, cen, ang, use, core) {
+  /* [2027.01.01.12] .78 3번 — 컷어웨이 호실 번호 단일 헬퍼: 2층 1번째 → `201호`, 5층 → `501호` … 10호 이상은 그대로(2층 10번째 → `210호`) */
+  function roomNumberText(floorNo, idx) {
+    var n = idx + 1, fl = Math.max(0, Math.round(Number(floorNo) || 0));
+    return String(fl) + (n < 10 ? "0" + n : String(n)) + "호";
+  }
+  function floorNoFromLabel(label) { var m = String(label == null ? "" : label).match(/(\d+)/); return m ? Number(m[1]) : 0; }
+  /* [2027.01.01.12] .78 3번 — opts.units: 다세대·다가구 실제 층당 세대 수(households.perFloor)로 호실 칸을 나눈다.
+     값이 없으면(상가주택 등) 기존 면적 휴리스틱 유지. opts.floorNo > 0 이면 호실 번호 라벨(roomLabels)을 만든다. */
+  function floorCutawayPlan(poly, cen, ang, use, core, opts) {
     use = floorUseCat(use);   /* [2027.01.01.4] .70 — 세부 용도는 상가 배치 */
     var lp = polyLocalProject(poly, cen, ang);
     var plan = { lp: lp, walls: [], cols: [], boxes: [] };
@@ -9127,7 +9139,8 @@
       }
     } else if (use === "주택") {
       var area = polyArea(poly);
-      var units = Math.max(2, Math.min(8, Math.round(area / 55)));
+      var hhUnits = (opts && Number(opts.units) > 0) ? Math.max(1, Math.min(20, Math.round(Number(opts.units)))) : 0;
+      var units = hhUnits > 0 ? hhUnits : Math.max(2, Math.min(8, Math.round(area / 55)));
       for (var k = 1; k < units; k++) {
         var uD = u0 + W * k / units;
         plan.walls.push({ u0: uD, v0: v0 + 0.15, u1: uD, v1: v1 - 0.15, h: 1.4 });
@@ -9138,6 +9151,26 @@
         plan.walls.push({ u0: uM, v0: vC, u1: uM, v1: v1 - 0.15, h: 1.1 });
       }
       plan.units = units;
+      plan.unitSource = hhUnits > 0 ? "households" : "area";
+      plan.roomLabels = [];
+      if (hhUnits > 0 && opts && Number(opts.floorNo) > 0) {
+        var flNo = Number(opts.floorNo);
+        for (var k3 = 0; k3 < units; k3++) {
+          var uM3 = u0 + W * (k3 + 0.5) / units;
+          /* 호실 칸 중 실제 건물 안이면서 코어(계단·EL)를 피하는 자리 — 가운데 → 아래 → 위 → 좌우 미세 이동 */
+          var cands = [[uM3, vC], [uM3, v0 + (vC - v0) * 0.5], [uM3, vC + (v1 - vC) * 0.5],
+            [uM3 - (W / units) * 0.2, vC], [uM3 + (W / units) * 0.2, vC], [uM3, v0 + (v1 - v0) * 0.25], [uM3, v0 + (v1 - v0) * 0.72]];
+          var chosen = null;
+          for (var ci = 0; ci < cands.length; ci++) {
+            var cq = cands[ci];
+            var wp3 = localToWorld(cen, ang, cq[0], cq[1]);
+            if (!pointInPoly(wp3[0], wp3[1], poly)) continue;
+            if (inCore(cq[0], cq[1])) continue;
+            chosen = cq; break;
+          }
+          if (chosen) plan.roomLabels.push({ index: k3, u: chosen[0], v: chosen[1], text: roomNumberText(flNo, k3) });
+        }
+      }
     } else if (use === "오피스텔") {
       var cw2 = 1.6;
       var vc0 = vC - cw2 / 2, vc1 = vC + cw2 / 2;
@@ -10813,8 +10846,12 @@
     var hasShopRow = false;
     (fp.rows || []).forEach(function (r0) { if (r0.use === "상가") hasShopRow = true; });
     /* [2026.12.30.10] .45 — 7번: 단면도 층 칸의 창·문 작은 네모(.bld-winrow) 제거(외곽·옥상·지면·층 라벨은 유지) */
+    /* [2027.01.01.12] .78 3번 — 다세대·다가구: 주거 층(지상 주택) 행에 실제 세대 수(층당 호실 수)를 표시 — 1층 필로티(주차) 제외 */
+    var hhRow = (!isRemodel && snap.r && snap.r.households && snap.r.households.active && Number(snap.r.households.total) > 0) ? snap.r.households : null;
+    function isHhFloorRow(row) { return !!(hhRow && row && !row.isUnderground && floorUseCat(row.use) === "주택" && Number(hhRow.perFloor) > 0); }
     function cellHtml(k, row) {
       var isSel = (!isAll && k === selK);
+      var hhFloorRow = isHhFloorRow(row);
       var kind = row.isUnderground ? "base" : (Number(row.index) === 0 ? "ground" : "upper");
       var cls = "bld-row bld-kind-" + kind + " deck-fs-row" + (isSel ? " sel" : "") + (row.isUnderground ? " under" : "") + (row.added ? " added" : "") + ((row.isBasementShop || row.basement) ? " b1" : "");
       var tag = '<span class="bld-floor-tag">' + esc(row.label) + (isRemodel && row.added ? ' <span class="deck-floor-flag add">추가</span>' : '') +
@@ -10826,7 +10863,7 @@
       if (isRemodel && !row.isUnderground) useCell = remodelUseSelectHtml(row.index, row.use, row.label, useOptsRm, false);
       else if (isRemodel && row.isUnderground && row.use !== "주차장") useCell = remodelUseSelectHtml("b" + (row.basementNo || 1), row.use, row.label, useOptsRm, true);
       else if (!isRemodel && fp.isShophouse && !row.isUnderground && !row.isBasementShop) useCell = floorUseSelectHtml(row.index, row.use, row.label);
-      else useCell = '<span class="deck-floor-use-tag" data-use="' + esc(row.use) + '">' + esc(row.use === "필로티" ? "필로티(주차)" : row.use) + '</span>';
+      else useCell = '<span class="deck-floor-use-tag" data-use="' + esc(row.use) + '">' + esc(row.use === "필로티" ? "필로티(주차)" : (hhFloorRow ? row.use + " · " + hhRow.perFloor + "세대" : row.use)) + '</span>';
       var facCell = "";
       if (hasShopRow) {
         if (row.use === "상가") {
@@ -10842,6 +10879,8 @@
       /* [2026.12.31.12] .58 8번 — 단위 토글 연동: 평 모드면 `바닥 41.1평(136㎡)` · ㎡ 모드면 `바닥 136㎡(41.1평)` */
       meta1.push("바닥 " + areaPair(row.areaM2));
       if (row.exclM2 > 0) meta1.push("전용 " + areaPair(row.exclM2));
+      /* [2027.01.01.12] .78 2·3번 — 세대당 전용·공급(실무 기준)을 층 행에서도 바로 읽게 */
+      if (hhFloorRow) meta1.push("세대당 " + houseUnitAreaText(hhRow));
       meta1.push("층고 " + round1(row.floorHeightM) + "m");
       var badges1 = [];
       if (row.setbackM > 0) badges1.push('<span class="deck-fs-badge">일조 후퇴 ' + row.setbackM + "m</span>");
@@ -10881,6 +10920,9 @@
         money2.push(_saleTxt);
       }
       /* ══ [2026.12.31.13] .59 8번 — 1층 초록 배지를 2번째 줄(보증금/월세 왼쪽)에 놓아 오른쪽 2줄(바닥/전용/층고 + 보증금/월세)과 같은 높이로 정리 ══ */
+      /* [2027.01.01.12] .78 3번 — 우측 임대료·분양가 금액이 층 전체(세대 수 합계)임을 짧게 병기(이미 `세대 합계`가 있으면 중복 안 함) */
+      var moneyTxt = money2.join(" · ");
+      if (hhFloorRow && Number(hhRow.perFloor) > 1 && moneyTxt && moneyTxt.indexOf("세대 합계") < 0) moneyTxt += " (" + hhRow.perFloor + "세대 합계)";
       return '<div class="' + cls + '" data-deck-floorrow="' + k + '" role="button" tabindex="0"' + (isSel ? ' aria-selected="true"' : '') + '>' +
         '<div class="bld-cell">' + tag + '</div>' +
         '<div class="bld-content"><div class="floor-body">' +
@@ -10890,7 +10932,7 @@
           '</div>' +
           '<div class="floor-line floor-line2' + (partialBadge ? ' has-partial' : '') + '">' +
             (partialBadge ? '<span class="deck-fs-partial-line">' + partialBadge + '</span>' : '') +
-            '<div class="floor-money deck-fs-money">' + esc(money2.join(" · ")) + '</div>' +
+            '<div class="floor-money deck-fs-money">' + esc(moneyTxt) + '</div>' +
           '</div>' +
         '</div></div></div>';
     }
@@ -11001,6 +11043,22 @@
     };
   }
   /* 잔여 면적 안내 1줄 — 자동 맞춤 평형이면 주차 한도로 확장이 멈춘 이유, 직접 선택이면 자동 맞춤 안내 */
+  /* ══ [2027.01.01.12] .78 2번 — 전용·공급 한 줄 표기 단일 헬퍼(실무 기준: 몇 평 = 공급면적) ══
+     · 공급면적 = 전용면적 ÷ 전용률(HOUSE_EXCL_RATIO 0.82, 계단·EL 코어 제외 주거 전용 기준)
+     · 화면 한 줄 요약은 `전용 11.6평 · 공급 약 14.2평`으로 바로 읽히게 하고, 전용률 82%는 툴팁·리포트 산출 근거에만 남긴다. */
+  function houseSupplyM2(exclM2) { return (Number(exclM2) || 0) / HOUSE_EXCL_RATIO; }
+  function houseUnitAreaText(hh) {
+    if (!hh || !(Number(hh.exclM2) > 0)) return "";
+    return "전용 " + areaOne(hh.exclM2) + " · 공급 약 " + areaOne(houseSupplyM2(hh.exclM2));
+  }
+  /* 전용률 82%는 산출 근거이므로 ? 툴팁(title)로만 — 주차 한도 자동 조정 사유도 여기서 설명(화면 한 줄 요약 중복 제거) */
+  function houseSumTitle(snap) {
+    var hh = snap && snap.r && snap.r.households;
+    if (!hh || !hh.total) return "";
+    var t = "전용률 " + Math.round(HOUSE_EXCL_RATIO * 100) + "%(계단·EL 코어를 뺀 주거 전용 기준) — 공급면적 = 전용 ÷ " + HOUSE_EXCL_RATIO + " → 공급 약 " + areaOne(houseSupplyM2(hh.exclM2));
+    if (hh.parkCapApplied) t += " · 1층 필로티·옥외 배치 한도(" + houseParkCapLabel(snap) + " 이하)에 맞춰 세대 수를 자동 조정";
+    return t;
+  }
   function houseResidualNote(r, fp) {
     var s = houseAreaSummary(r, fp);
     if (!s || !s.hasResidual) return "";
@@ -11011,7 +11069,7 @@
   function houseAreaLine(r, fp) {
     var s = houseAreaSummary(r, fp);
     if (!s) return "";
-    return "전체 전용 " + comma(s.totalPyeong) + "평 중 " + comma(s.usedPyeong) + "평(" + s.total + "세대 × " + areaLabel("전용", s.exclM2) + (s.autoFit ? " · 자동 맞춤 평형" : " · " + s.typeName) + ") 기준";
+    return "전체 전용 " + comma(s.totalPyeong) + "평 중 " + comma(s.usedPyeong) + "평(" + s.total + "세대 × 세대당 " + houseUnitAreaText(s) + (s.autoFit ? " · 자동 맞춤 평형" : " · " + s.typeName) + ") 기준";
   }
   function houseParkCapLabel(snap) {
     var p = snap && snap.r && snap.r.parking;
@@ -11032,16 +11090,18 @@
     try { _resNote = houseResidualNote(snap && snap.r, snap && snap.fp); } catch (eRn) {}
     return '<span class="deck-house-ctl" id="deckHouseCtl"><label class="deck-ctl-lbl" for="deckHouseType">세대 타입</label>' +
       '<select id="deckHouseType" class="deck-house-sel" data-deck-housetype="1" aria-label="세대 타입">' + opts + '</select>' +
-      '<span class="deck-house-sum" id="deckHouseSum">' + esc(houseSumText(snap)) + '</span>' +
+      '<span class="deck-house-sum" id="deckHouseSum" title="' + esc(houseSumTitle(snap)) + '">' + esc(houseSumText(snap)) + '</span>' +
       (_resNote ? '<span class="deck-house-sum deck-house-residual" id="deckHouseResidual">' + esc(_resNote) + '</span>' : '<span class="deck-house-sum deck-house-residual" id="deckHouseResidual" hidden></span>') +
       (_hpw ? '<span class="deck-badge amber deck-house-parkwarn" id="deckHouseParkWarn" role="alert" title="법정 주차대수를 1층 필로티·옥외 실배치 용량 안으로 맞추려면 층당 1세대(1호) 미만으로 줄여야 합니다 — 세대 타입을 바꾸거나 대지를 늘려야 합니다">⚠ 법정 주차 대수 초과 — 세대 수 조정 불가</span>' : '') + '</span>';
   }
+  /* ══ [2027.01.01.12] .78 1·2번 — 상단 한 줄 요약: `· 주차 기준 자동 조정(… 이하)` 삭제(바로 위 🅿 법정 배지와 중복 · 두 줄 넘침)
+     + `전용 11.6평 · 전용률 82%` → `세대당 전용 11.6평 · 공급 약 14.2평`(실무 기준 공급면적을 바로 읽게).
+     전용률 82%·주차 한도 자동 조정 사유는 title 툴팁(houseSumTitle)에만 남긴다. */
   function houseSumText(snap) {
     var hh = snap && snap.r && snap.r.households;
     if (!hh || !hh.total) return "";
-    return "층당 " + hh.perFloor + "세대 × " + hh.usedFloors + "개층 = " + hh.total + "세대 (" + areaLabel("전용", hh.exclM2) + " · 전용률 82%" + (hh.autoFit ? " · 자동 맞춤 평형" : "") + ")"
+    return "층당 " + hh.perFloor + "세대 × " + hh.usedFloors + "개층 = " + hh.total + "세대 (세대당 " + houseUnitAreaText(hh) + (hh.autoFit ? " · 자동 맞춤 평형" : "") + ")"
       + (hh.capApplied ? " · 19세대 상한 자동 조정" : "")
-      + (hh.parkCapApplied ? " · 주차 기준 자동 조정(" + houseParkCapLabel(snap) + " 이하)" : "")
       + (hh.parkCapShort ? " · ⚠ 법정 주차 대수 초과 — 세대 수 조정 불가" : "");
   }
   /* ══ [2026.12.31.14] .60 3번 — 실무 권장 상한 초과 경고 배지(막지 않고 사유 안내) ══ */
@@ -11153,7 +11213,7 @@
     var b1t = document.getElementById("deckB1Toggle");
     if (b1t) { b1t.checked = !!snap.r.basementShop; b1t.disabled = !!(snap.r.parking && snap.r.parking.mode === "underground"); }
     var hSum = document.getElementById("deckHouseSum");
-    if (hSum) hSum.textContent = houseSumText(snap);
+    if (hSum) { hSum.textContent = houseSumText(snap); hSum.title = houseSumTitle(snap); }
     var hRes = document.getElementById("deckHouseResidual");
     if (hRes) {
       var _rnT = "";
@@ -11445,6 +11505,24 @@
           return sp;
         } catch (e) { return null; }
       }
+      /* [2027.01.01.12] .78 3번 — 컷어웨이 호실 칸 위 호실 번호 라벨(201호 · 202호 · 203호) — 층 라벨보다 작은 흰 바탕·파란 테두리 */
+      function roomLabelSprite(text, x, z) {
+        try {
+          var cv = document.createElement("canvas"); var c2 = cv.getContext("2d"); if (!c2) return null;
+          c2.font = "800 20px Pretendard, sans-serif";
+          var tw = Math.ceil(c2.measureText(text).width);
+          cv.width = tw + 26; cv.height = 38;
+          var g2 = cv.getContext("2d"); g2.font = "800 20px Pretendard, sans-serif";
+          g2.fillStyle = "rgba(255,255,255,0.95)";
+          if (g2.roundRect) { g2.beginPath(); g2.roundRect(2, 2, cv.width - 4, cv.height - 4, 9); g2.fill(); g2.strokeStyle = "#2563eb"; g2.lineWidth = 2.5; g2.stroke(); }
+          else g2.fillRect(2, 2, cv.width - 4, cv.height - 4);
+          g2.fillStyle = "#1d4ed8"; g2.textAlign = "center"; g2.textBaseline = "middle"; g2.fillText(text, cv.width / 2, cv.height / 2);
+          var tex = new THREE.CanvasTexture(cv);
+          var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+          sp.position.set(x, 2.15, z); sp.scale.set(1.35 * cv.width / cv.height, 1.35, 1); sp.renderOrder = 10;
+          return sp;
+        } catch (e) { return null; }
+      }
       /* ══ [2026.12.31.6] .52 4번 — 아래 3D 층별 컷어웨이에도 주차 구획 + `P` 라벨 표시 (필로티·주차층·기계식·옥외) ══ */
       function pLabelSprite(txt) {
         try {
@@ -11615,7 +11693,9 @@
           m.castShadow = true; group.add(m);
           group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.55 })));
           var cen = polyCentroid(poly);
-          var lbl = floorLabelSprite(row.label + " · " + row.use, cen[0], -cen[1]);
+          /* [2027.01.01.12] .78 3번 — 전체 보기(3D 입체) 층 라벨에도 세대 수를 붙인다(다세대·다가구 주거 층) */
+          var hhAllU = (!sn.remodel && sn.r && sn.r.households && sn.r.households.active && Number(sn.r.households.perFloor) > 0 && !row.isUnderground && floorUseCat(row.use) === "주택") ? Number(sn.r.households.perFloor) : 0;
+          var lbl = floorLabelSprite(row.label + " · " + row.use + (hhAllU ? " · " + hhAllU + "세대" : ""), cen[0], -cen[1]);
           if (lbl) { lbl.position.y = z0 + h * 0.55 + 0.9; lbl.scale.multiplyScalar(0.8); group.add(lbl); }
         });
       }
@@ -11853,7 +11933,13 @@
         var cl = floorLabelSprite("계단·EL", cp[0], -cp[1]);
         if (cl) { cl.position.y = 2.85; cl.scale.multiplyScalar(0.6); group.add(cl); }
         /* 용도별 간략 내부 단면(상가·주택·오피스텔) */
-        var plan = floorCutawayPlan(poly, cen, ang, fg.use, core);
+        /* [2027.01.01.12] .78 3번 — 다세대·다가구 주거 층: 실제 층당 세대 수로 칸을 나누고 호실 번호(201호…)를 띄운다 */
+        var hhCutUnits = 0;
+        try {
+          var hhCutNow = (!F.snap.remodel && F.snap.r && F.snap.r.households && F.snap.r.households.active) ? F.snap.r.households : null;
+          if (hhCutNow && Number(hhCutNow.perFloor) > 0 && row && !row.isUnderground && floorUseCat(fg.use) === "주택") hhCutUnits = Number(hhCutNow.perFloor);
+        } catch (eHhCut) { hhCutUnits = 0; }
+        var plan = floorCutawayPlan(poly, cen, ang, fg.use, core, { units: hhCutUnits, floorNo: hhCutUnits ? floorNoFromLabel(row.label) : 0 });
         plan.cols.forEach(function (cb) {
           var wp = localToWorld(cen, ang, cb.u, cb.v);
           addOBB(wp[0], wp[1], ang, cb.w, cb.d, cb.h, 0.14, 0x94a3b8, 1.0, 0x334155);
@@ -11870,6 +11956,13 @@
           var mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
           var wa = Math.atan2(b[1] - a[1], b[0] - a[0]);
           addOBB(mx, my, wa, len, 0.16, wl.h || 1.2, 0.14, 0x94a3b8, 1.0, 0x475569);
+        });
+        /* 호실 번호 라벨 — 경계벽으로 나뉜 각 호실 칸 위에 201호 · 202호 · 203호 */
+        var roomLabelsShown = [];
+        (plan.roomLabels || []).forEach(function (rl) {
+          var wpR = localToWorld(cen, ang, rl.u, rl.v);
+          var spR = roomLabelSprite(rl.text, wpR[0], -wpR[1]);
+          if (spR) { group.add(spR); roomLabelsShown.push(rl.text); }
         });
         /* 주차칸 — 필로티·지하주차장 층: 건물 각도 정렬 + 코어(blockedPoly) 회피, 실제 배치 N대 / 법정 M대 */
         if (fg.use === "필로티" || fg.use === "주차장") {
@@ -11938,8 +12031,14 @@
           }
         }
         /* 층 라벨 스프라이트 */
-        var lbl = floorLabelSprite(row.label + " · " + row.use, cen[0], -cen[1]);
-        if (lbl) group.add(lbl);
+        /* [2027.01.01.12] .78 3번 — 검증용: F.parts 에 호실 수·호실 번호 라벨 기록 */
+        if (F.parts) { F.parts.rooms = plan.units || 0; F.parts.unitSource = plan.unitSource || "area"; F.parts.roomLabels = roomLabelsShown; }
+        /* 층 라벨 스프라이트 — [2027.01.01.12] .78 3번: 호실 번호 라벨(201호·202호·203호)이 있으면 가운데 큰 층 라벨과
+           화면에서 겹치므로 생략한다(층·용도는 좌상단 칩 #deckFloorChip 에 이미 표시) */
+        if (!roomLabelsShown.length) {
+          var lbl = floorLabelSprite(row.label + " · " + row.use, cen[0], -cen[1]);
+          if (lbl) group.add(lbl);
+        }
         F.dirty = true;
       };
       F.applyCamera = function () {
@@ -12085,7 +12184,11 @@
         ctx.fillStyle = "#dbeafe"; ctx.fill(); ctx.strokeStyle = "#1d4ed8"; ctx.lineWidth = 1.5; ctx.stroke();
         var innerElev = localRectPoly(cen, ang2, core2.u - cw2d * 0.16, core2.v, Math.max(1.1, cw2d * 0.4), Math.max(1.1, cd2d * 0.56));
         ctx.beginPath(); innerElev.forEach(function (pt, i) { var q = P(pt); if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.closePath(); ctx.fillStyle = "#93c5fd"; ctx.fill(); ctx.strokeStyle = "#1d4ed8"; ctx.lineWidth = 1; ctx.stroke();
-        var plan2 = floorCutawayPlan(fg.poly, cen, ang2, fg.use, core2);
+        var plan2 = floorCutawayPlan(fg.poly, cen, ang2, fg.use, core2, (function () {
+          /* [2027.01.01.12] .78 3번 — 2D 폴백도 실제 층당 세대 수로 호실 칸·호실 번호 라벨 */
+          var hh2d = (!F.snap.remodel && F.snap.r && F.snap.r.households && F.snap.r.households.active && Number(F.snap.r.households.perFloor) > 0 && fg.row && !fg.row.isUnderground && floorUseCat(fg.use) === "주택") ? Number(F.snap.r.households.perFloor) : 0;
+          return { units: hh2d, floorNo: hh2d ? floorNoFromLabel(fg.row.label) : 0 };
+        })());
         plan2.cols.forEach(function (cb) {
           var wp = localToWorld(cen, ang2, cb.u, cb.v); var q = P(wp);
           ctx.fillStyle = "#64748b"; ctx.fillRect(q[0] - 2.5, q[1] - 2.5, 5, 5);
@@ -12098,6 +12201,14 @@
         plan2.walls.forEach(function (wl) {
           var a3 = P(localToWorld(cen, ang2, wl.u0, wl.v0)), b3 = P(localToWorld(cen, ang2, wl.u1, wl.v1));
           ctx.beginPath(); ctx.moveTo(a3[0], a3[1]); ctx.lineTo(b3[0], b3[1]); ctx.strokeStyle = "#475569"; ctx.lineWidth = 2; ctx.stroke();
+        });
+        /* [2027.01.01.12] .78 3번 — 2D 폴백 호실 번호 라벨 */
+        (plan2.roomLabels || []).forEach(function (rl) {
+          var wpR2 = localToWorld(cen, ang2, rl.u, rl.v); var qR2 = P(wpR2);
+          ctx.font = "800 12px Pretendard, sans-serif"; var twR = ctx.measureText(rl.text).width;
+          ctx.fillStyle = "rgba(255,255,255,0.95)"; ctx.fillRect(qR2[0] - twR / 2 - 4, qR2[1] - 9, twR + 8, 17);
+          ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 1; ctx.strokeRect(qR2[0] - twR / 2 - 4, qR2[1] - 9, twR + 8, 17);
+          ctx.fillStyle = "#1d4ed8"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(rl.text, qR2[0], qR2[1] + 1); ctx.textBaseline = "alphabetic";
         });
         if (SL2 && (fg.use === "필로티" || fg.use === "주차장")) {
           /* .77 — 단일 배치 그대로: 코어 · 기둥 전부 · 필로티/옥외 주차칸 (파란 P 원 라벨은 상단 칩으로 이동) */
@@ -12138,7 +12249,7 @@
         ctx.fillStyle = "#0f172a"; ctx.font = "800 13px Pretendard, sans-serif"; ctx.textAlign = "center";
         var cp = P([cen[0], cen[1] - bb.h * 0.28]);
         ctx.fillText(fg.row.label + " · " + fg.use + " · " + areaLabel("바닥", fg.row.areaM2), cp[0], cp[1]);
-        F._parts2d = { polygon: fg.poly.length, core: true };
+        F._parts2d = { polygon: fg.poly.length, core: true, rooms: plan2.units || 0, roomLabels: (plan2.roomLabels || []).map(function (x) { return x.text; }) };
       };
       F.capture = function () { F.resize(); F.draw(); try { return F.canvas.toDataURL("image/png"); } catch (e) { return null; } };
       F.resize();
@@ -13008,7 +13119,7 @@
       /* ══ [2027.01.01.9] .75 2·3번 — 세대 구성 · 자동 맞춤 평형 · 잔여 면적 · 혼합 주차를 3 통합 리포트에도 1:1 반영 ══ */
       if (r.households && r.households.active && Number(r.households.total) > 0) {
         var _hsRep = houseAreaSummary(r, fp);
-        var _hhL = ["<b>세대 구성</b> — " + esc(r.households.autoFit ? "자동 맞춤 평형" : r.households.typeName) + " · 층당 " + r.households.perFloor + "세대 × " + r.households.usedFloors + "개층 = <b>" + r.households.total + "세대</b> · 세대당 " + esc(areaLabel("전용", r.households.exclM2)) + " (전용률 82%)" + (_hsRep && _hsRep.totalExclM2 > 0 ? (" · 전체 전용 " + comma(_hsRep.totalPyeong) + "평 중 " + comma(_hsRep.usedPyeong) + "평 배정" + (_hsRep.hasResidual ? (" (전용 " + comma(_hsRep.leftPyeong) + "평 남음)") : " — 남는 전용 면적 없음")) : "")];
+        var _hhL = ["<b>세대 구성</b> — " + esc(r.households.autoFit ? "자동 맞춤 평형" : r.households.typeName) + " · 층당 " + r.households.perFloor + "세대 × " + r.households.usedFloors + "개층 = <b>" + r.households.total + "세대</b> · 세대당 " + esc(houseUnitAreaText(r.households)) + " (전용률 " + Math.round(HOUSE_EXCL_RATIO * 100) + "% 기준)" + (_hsRep && _hsRep.totalExclM2 > 0 ? (" · 전체 전용 " + comma(_hsRep.totalPyeong) + "평 중 " + comma(_hsRep.usedPyeong) + "평 배정" + (_hsRep.hasResidual ? (" (전용 " + comma(_hsRep.leftPyeong) + "평 남음)") : " — 남는 전용 면적 없음")) : "")];
         var _hhPay = "";
         if (r.households.isDadase && Number(r.households.perHouseholdSaleMan) > 0) _hhPay = "세대당 분양가 " + fmtMan(r.households.perHouseholdSaleMan) + "원 × " + r.households.total + "세대 = " + fmtMan(r.saleValueMan) + "원";
         if (r.households.isDahouse) _hhPay = "세대당 보증금 " + fmtMan(r.households.perHouseholdDepositMan || 0) + "원 / 월세 " + fmtMan(r.households.perHouseholdRentMan || 0) + "원 × " + r.households.total + "세대 = 월 " + fmtMan(r.monthlyRentMan) + "원";

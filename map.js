@@ -12587,16 +12587,28 @@ document.addEventListener("keydown", (e) => {
   if (kakaoState.roadviewOn) { e.preventDefault(); toggleKakaoRoadview(false); }
 });
 
-/* ── 좌측 정보 패널과 지도 사이 경계 드래그(데스크톱) ─────────────────────── */
+/* ── [2027.01.01.12] .78 4번 — 좌측 정보 패널 ↔ 지도 경계 좌우 드래그(데스크톱 레이아웃 >=900px) ────────────────
+   · 모양: 6px 경계선에 col-resize 커서 · 호버/포커스/드래그 중 강조(그립 점 3개 + 강조색)
+   · 폭 클램프: 최소 320px ~ 최대 min(680px, 화면 폭의 55%) — 지도가 너무 좁아지지 않게 화면 폭에 맞춰 계산
+   · 드래그 중/종료 시 카카오 지도 relayout() 즉시 호출(rAF 쓰로틀) · 로컬 지도 폴백은 renderLocalMap()
+   · 드래그 종료 시 localStorage(bibi_sidebar_w_v1) 저장 → 새로고침 후 유지 · 더블클릭하면 기본 폭 390px 복귀
+   · 키보드 ←/→ 16px, Home/End 최소·최대 · 모바일/폴드(<=899px, 세로 쌓임 레이아웃)에서는 CSS display:none + isDesktop() 가드
+     로 아무 동작도 하지 않아 기존 레이아웃과 충돌하지 않는다. */
 const SIDEBAR_W_KEY = "bibi_sidebar_w_v1";
 const SIDEBAR_W_MIN = 320;
-const SIDEBAR_W_MAX = 560;
+const SIDEBAR_W_MAX = 680;          /* 절대 상한 */
+const SIDEBAR_W_MAX_RATIO = 0.55;   /* 화면 폭의 55% — 지도 45% 확보 */
 const SIDEBAR_W_DEFAULT = 390;
+
+function sidebarMaxWidth() {
+  const vw = Number(window.innerWidth || (document.documentElement && document.documentElement.clientWidth)) || 1440;
+  return Math.max(SIDEBAR_W_MIN, Math.min(SIDEBAR_W_MAX, Math.round(vw * SIDEBAR_W_MAX_RATIO)));
+}
 
 function clampSidebarWidth(w) {
   const n = Number(w);
   if (!Number.isFinite(n)) return SIDEBAR_W_DEFAULT;
-  return Math.max(SIDEBAR_W_MIN, Math.min(SIDEBAR_W_MAX, Math.round(n)));
+  return Math.max(SIDEBAR_W_MIN, Math.min(sidebarMaxWidth(), Math.round(n)));
 }
 
 function currentSidebarWidth() {
@@ -12612,10 +12624,15 @@ function currentSidebarWidth() {
 }
 
 function relayoutMapsAfterSidebarResize() {
-  if (kakaoState.active && kakaoState.map) {
-    try { kakaoState.map.relayout(); } catch (e) {}
-  } else if (mapView.mode === "local") {
-    renderLocalMap();
+  /* [2027.01.01.12] .78 4번 — kakaoState 는 const(전역 어휘 스코프 · window.kakaoState 아님)라 직접 참조.
+     active 가 잠시 false/지연이어도 map 객체가 있으면 즉시 relayout() (드래그 중 타일 깨짐·잘림 방지) */
+  var km = null;
+  try { km = (typeof kakaoState !== "undefined" && kakaoState) ? kakaoState.map : null; } catch (e0) { km = null; }
+  if (km) {
+    try { km.relayout(); } catch (e) {}
+  }
+  if (mapView.mode === "local") {
+    try { renderLocalMap(); } catch (e2) {}
   }
 }
 
@@ -12623,18 +12640,29 @@ function applySidebarWidth(w, doRelayout) {
   const px = clampSidebarWidth(w);
   document.documentElement.style.setProperty("--sidebar-w", px + "px");
   const sp = document.getElementById("sidebarSplitter");
-  if (sp) sp.setAttribute("aria-valuenow", String(px));
+  if (sp) {
+    sp.setAttribute("aria-valuenow", String(px));
+    sp.setAttribute("aria-valuemin", String(SIDEBAR_W_MIN));
+    sp.setAttribute("aria-valuemax", String(sidebarMaxWidth()));
+  }
   if (doRelayout) relayoutMapsAfterSidebarResize();
   return px;
+}
+
+function resetSidebarWidth() {
+  const w = applySidebarWidth(SIDEBAR_W_DEFAULT, true);
+  try { window.localStorage.setItem(SIDEBAR_W_KEY, String(w)); } catch (err) {}
+  return w;
 }
 
 function initSidebarSplitter() {
   let saved = SIDEBAR_W_DEFAULT;
   try {
     const v = window.localStorage.getItem(SIDEBAR_W_KEY);
-    if (v) saved = Number(v);
+    if (v != null && Number.isFinite(Number(v))) saved = Number(v);
   } catch (e) {}
-  applySidebarWidth(saved, false);
+  let prefW = Math.max(SIDEBAR_W_MIN, Math.min(SIDEBAR_W_MAX, Math.round(saved)));  /* 사용자가 고른 폭(viewport 클램프 전) */
+  applySidebarWidth(prefW, false);
   const sp = document.getElementById("sidebarSplitter");
   if (!sp) return;
   const isDesktop = () => !window.matchMedia || window.matchMedia("(min-width: 900px)").matches;
@@ -12666,6 +12694,7 @@ function initSidebarSplitter() {
     window.removeEventListener("pointercancel", onEnd);
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     const finalW = clampSidebarWidth(done.width);
+    prefW = Math.max(SIDEBAR_W_MIN, Math.min(SIDEBAR_W_MAX, Math.round(done.width)));
     try { window.localStorage.setItem(SIDEBAR_W_KEY, String(finalW)); } catch (err) {}
     relayoutMapsAfterSidebarResize();
   };
@@ -12684,6 +12713,14 @@ function initSidebarSplitter() {
     window.addEventListener("pointercancel", onEnd);
   });
 
+  /* [2027.01.01.12] .78 4번 — 더블클릭(두 번 탭)하면 기본 폭 390px 로 복귀(저장값도 기본값으로) */
+  sp.addEventListener("dblclick", e => {
+    if (!isDesktop()) return;
+    e.preventDefault();
+    prefW = SIDEBAR_W_DEFAULT;
+    resetSidebarWidth();
+  });
+
   sp.addEventListener("keydown", e => {
     if (!isDesktop()) return;
     const cur = currentSidebarWidth();
@@ -12691,12 +12728,29 @@ function initSidebarSplitter() {
     if (e.key === "ArrowLeft") next = cur - 16;
     else if (e.key === "ArrowRight") next = cur + 16;
     else if (e.key === "Home") next = SIDEBAR_W_MIN;
-    else if (e.key === "End") next = SIDEBAR_W_MAX;
+    else if (e.key === "End") next = sidebarMaxWidth();
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); prefW = SIDEBAR_W_DEFAULT; resetSidebarWidth(); return; }
     if (next === null) return;
     e.preventDefault();
+    prefW = next;
     const w = applySidebarWidth(next, true);
     try { window.localStorage.setItem(SIDEBAR_W_KEY, String(w)); } catch (err) {}
   });
+
+  /* 창 크기 변경 시 화면 폭에 맞춰 클램프(모바일·폴드에서는 아무것도 바꾸지 않는다) */
+  let wraf = 0;
+  window.addEventListener("resize", () => {
+    if (!isDesktop()) return;
+    applySidebarWidth(prefW, false);
+    if (wraf) return;
+    wraf = requestAnimationFrame(() => { wraf = 0; relayoutMapsAfterSidebarResize(); });
+  });
+
+  window.__bibiSidebarSplit = {
+    get: currentSidebarWidth, set: function (v) { prefW = v; return applySidebarWidth(v, true); },
+    max: sidebarMaxWidth, min: function () { return SIDEBAR_W_MIN; }, def: function () { return SIDEBAR_W_DEFAULT; },
+    reset: function () { prefW = SIDEBAR_W_DEFAULT; return resetSidebarWidth(); }, relayout: relayoutMapsAfterSidebarResize,
+  };
 }
 
 initLocalMapEvents();

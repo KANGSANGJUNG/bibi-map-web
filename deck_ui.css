@@ -561,6 +561,11 @@ html[data-theme="dark"] .deck-floor-sec { background: linear-gradient(180deg, #1
 html[data-theme="dark"] .deck-3d.deck-fs, html[data-theme="dark"] .deck-floor-sec.deck-fs { background: #0f172a; }
 .deck-3d.deck-fs .deck-3d-stage { flex: 1 1 0; height: auto; min-height: 0; overflow: hidden; }
 .deck-3d.deck-fs .deck-3d-foot { display: none; }
+/* [2027.01.01.12] .78 5번 — 전체 보기 회귀 수정: .39 아코디언 도입 뒤 #deck3dBox 안쪽이 .deck-acc-body 로 감싸져
+   .deck-3d.deck-fs 의 flex 열이 .deck-acc-body 를 지나지 못해 스테이지 높이가 0(캔버스·우상단 도구 버튼 invisible)이 되던 문제.
+   컷어웨이(.deck-floor-sec)와 같은 공통 규칙으로 아코디언 본문이 남는 높이를 채우게 한다(단일 정의). */
+.deck-3d.deck-fs > .deck-acc-body,
+.deck-floor-sec.deck-fs > .deck-acc-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 /* [2027.01.01.6] .72 8번 — PC 전체화면에서 하단 컨트롤 바가 잘리지 않게: 헤더·하단 바는 고정(flex-shrink:0), 뷰어만 남는 높이 */
 .deck-3d.deck-fs > .deck-3d-head,
 .deck-3d.deck-fs > .deck-acc-head { flex: 0 0 auto; }
@@ -568,8 +573,8 @@ html[data-theme="dark"] .deck-3d.deck-fs, html[data-theme="dark"] .deck-floor-se
 .deck-3d.deck-fs .deck-3d-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .deck-3d.deck-fs .deck-3d-stage { position: relative; }
 .deck-floor-sec.deck-fs .deck-floor-stage { height: auto; flex: 1 1 0; min-height: 0; }
-/* [2026.12.31.15] .61 1번 — 전체 보기 왼쪽 층 목록(#deckFloorTableWrap)만 독립 세로 스크롤 · 오른쪽 3D 뷰어 고정 */
-.deck-floor-sec.deck-fs > .deck-acc-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* [2026.12.31.15] .61 1번 — 전체 보기 왼쪽 층 목록(#deckFloorTableWrap)만 독립 세로 스크롤 · 오른쪽 3D 뷰어 고정
+   (.78: .deck-acc-body 공통 규칙은 위 .deck-3d.deck-fs 규칙과 함께 단일 정의) */
 .deck-floor-sec.deck-fs .deck-floor-grid { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; overflow: hidden; }
 .deck-floor-sec.deck-fs .deck-floor-table-wrap { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: hidden; }
 .deck-floor-sec.deck-fs .deck-floor-table-wrap > .deck-ctl-row { flex: 0 0 auto; }

@@ -1010,6 +1010,29 @@ button:active { transform: scale(0.98); }
   .sidebar-splitter.dragging {
     background: var(--accent-soft);
   }
+  /* [2027.01.01.12] .78 4번 — 중앙 그립 점 3개(호버·포커스·드래그 중에만 보이는 미세한 강조) */
+  .sidebar-splitter::after {
+    content: "";
+    position: absolute;
+    left: 1px;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 50%;
+    background: #64748b;
+    box-shadow: 0 -8px 0 #64748b, 0 8px 0 #64748b;
+    opacity: 0;
+    transition: opacity 0.15s ease, background 0.15s ease;
+    pointer-events: none;
+  }
+  .sidebar-splitter:hover::after,
+  .sidebar-splitter:focus-visible::after,
+  .sidebar-splitter.dragging::after {
+    opacity: 1;
+    background: var(--accent);
+    box-shadow: 0 -8px 0 var(--accent), 0 8px 0 var(--accent);
+  }
   body.sidebar-resizing {
     cursor: col-resize;
     user-select: none;
