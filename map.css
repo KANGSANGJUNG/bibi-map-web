@@ -1204,7 +1204,16 @@ details.act-group[open] .act-group-caret { transform: rotate(180deg); }
 .ord-group { padding: 10px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); margin-top: 8px; }
 .ord-head { display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; flex-wrap: wrap; }
 .ord-name { font-size: var(--fs-strong); font-weight: 800; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; min-width: 0; flex: 1 1 150px; }
-.ord-link { display: inline-flex; align-items: center; min-height: 32px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-alt); color: var(--accent); font-size: var(--fs-body); font-weight: 700; text-decoration: none; white-space: nowrap; }
+/* [2027.01.01.18] .84 7번 — `~~보기`(조례 원문 보기 등 .ord-link) 버튼: 파란 배경(#2563eb) + 흰 글씨(대비 5.2:1 이상) · 마우스 올리면 짙은 파랑(#1d4ed8) */
+.ord-link { display: inline-flex; align-items: center; min-height: 32px; padding: 0 9px; border-radius: 8px; border: 1px solid #2563eb; background: #2563eb; color: #ffffff; font-size: var(--fs-body); font-weight: 700; text-decoration: none; white-space: nowrap; transition: background .12s, border-color .12s, color .12s; }
+.ord-link:hover, a.ord-link:hover, button.ord-link:hover { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; text-decoration: none; }
+.ord-link:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+:root[data-theme="dark"] .ord-link { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
+:root[data-theme="dark"] .ord-link:hover { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ord-link { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
+  :root:not([data-theme="light"]) .ord-link:hover { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
+}
 .ord-meta { font-size: var(--fs-sub); color: var(--ink-muted); font-weight: 600; margin-top: 3px; line-height: 1.5; word-break: keep-all; }
 .ord-url { font-size: var(--fs-body); color: var(--ink-muted); margin-top: 3px; word-break: break-all; line-height: 1.4; }
 .ord-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -2779,12 +2788,20 @@ html[data-view-mode="pc"] .modal-card,
   min-height: 30px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--accent);
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #ffffff;
   font-size: var(--fs-body);
   font-weight: 700;
   text-decoration: none;
+}
+/* [2027.01.01.18] .84 7번 — .ext-link-btn.ord-link 도 파란 배경 + 흰 글씨 통일 */
+.ext-link-btn.ord-link:hover { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; text-decoration: none; }
+:root[data-theme="dark"] .ext-link-btn.ord-link { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
+:root[data-theme="dark"] .ext-link-btn.ord-link:hover { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ext-link-btn.ord-link { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
+  :root:not([data-theme="light"]) .ext-link-btn.ord-link:hover { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
 }
 
 /* [2026.12.28.3] .modal-card 기본 틀(480px·고정 헤더/스크롤 본문)은 common_modal.css 로 이동 */
@@ -3261,11 +3278,12 @@ html[data-theme="dark"] .tax-table.tax-multi tr.total th.tax-total-col, html[dat
 .fl-field input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); }
 .fl-btn-field { justify-content:flex-end; }
 /* [2026.12.27.14] `은행별 금리 보기` 버튼 — `조례 조문 보기`·`법령 근거·시행일`(.ord-link)과 같은 알약/테두리 버튼으로 통일 */
-.fl-banks-btn, .fl-banks-btn.ord-link { min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--accent); font-family: inherit; font-size: var(--fs-body); font-weight: 700; line-height: 1.2; cursor: pointer; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; text-decoration: none; transition: background .12s, color .12s, border-color .12s; }
-.fl-banks-btn:hover, .fl-banks-btn.ord-link:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fl-banks-btn, .fl-banks-btn.ord-link { min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid #2563eb; background: #2563eb; color: #ffffff; font-family: inherit; font-size: var(--fs-body); font-weight: 700; line-height: 1.2; cursor: pointer; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; text-decoration: none; transition: background .12s, color .12s, border-color .12s; }
+.fl-banks-btn:hover, .fl-banks-btn.ord-link:hover { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
 .fl-banks-btn[aria-expanded="true"] { border-color: var(--accent); }
-:root[data-theme="dark"] .fl-banks-btn:hover, :root[data-theme="dark"] .fl-banks-btn.ord-link:hover { color: #0F141B; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fl-banks-btn:hover, :root:not([data-theme="light"]) .fl-banks-btn.ord-link:hover { color: #0F141B; } }
+:root[data-theme="dark"] .fl-banks-btn, :root[data-theme="dark"] .fl-banks-btn.ord-link { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
+:root[data-theme="dark"] .fl-banks-btn:hover, :root[data-theme="dark"] .fl-banks-btn.ord-link:hover { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fl-banks-btn, :root:not([data-theme="light"]) .fl-banks-btn.ord-link { background: #2563eb; border-color: #3b82f6; color: #ffffff; } :root:not([data-theme="light"]) .fl-banks-btn:hover, :root:not([data-theme="light"]) .fl-banks-btn.ord-link:hover { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; } }
 .fl-sub { font-size: var(--fs-sub); font-weight:900; color:var(--ink); margin:9px 0 5px; display:flex; align-items:center; gap:5px; }
 .fl-sub small { font-size: var(--fs-sub); font-weight:700; color:var(--ink-muted); }
 .fl-bank-list { margin-top:8px; border:1px solid var(--border); border-radius:10px; padding:8px 9px; background:var(--surface-alt); }
@@ -3763,3 +3781,19 @@ html[data-theme="dark"] .bibi-tip-body .vh-k { color: #fde68a; }
 #ordSearchBtn, .search-wrap > .pill-toggle { white-space: nowrap; flex-shrink: 0; word-break: keep-all; }
 .search-wrap { min-width: 0; }
 .search-wrap > input { min-width: 0; flex: 1 1 auto; }
+
+/* ══ [2027.01.01.18] .84 6번 — 통건물 다동(2동 이상) 건물 탭: [전체 합계] · [A동] · [B동] 탭 + 동별 표 ══ */
+.bld-dong-tabbar { margin-bottom: 8px; }
+.bld-dong-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.bld-dong-tab { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); font-family: inherit; font-size: var(--fs-sub); font-weight: 700; cursor: pointer; white-space: nowrap; }
+.bld-dong-tab:hover { border-color: var(--accent); color: var(--accent); }
+.bld-dong-tab.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.bld-dong-table-wrap { overflow-x: auto; margin-top: 6px; }
+.bld-dong-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sub); }
+.bld-dong-table th, .bld-dong-table td { padding: 6px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; line-height: 1.45; word-break: keep-all; }
+.bld-dong-table th { color: var(--ink-muted); font-weight: 700; white-space: nowrap; }
+.bld-dong-table td.r, .bld-dong-table th.r { text-align: right; white-space: nowrap; }
+.bld-dong-table tr.total td { font-weight: 800; border-bottom: 0; background: var(--surface-alt); }
+.bld-dong-table small { color: var(--ink-muted); font-size: var(--fs-sub); }
+:root[data-theme="dark"] .bld-dong-tab { background: var(--surface-alt); border-color: rgba(148, 163, 184, .35); color: var(--ink); }
+:root[data-theme="dark"] .bld-dong-tab.on { background: var(--accent); border-color: var(--accent); color: #ffffff; }

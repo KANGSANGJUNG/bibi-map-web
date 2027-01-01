@@ -360,9 +360,27 @@
     }
     return acc;
   };
-  /* 대지 가장자리 띠 — 도로 접면/북측 마당. 안쪽 법선은 양쪽을 다 시험해 실제로 안쪽인 쪽만 쓴다 */
+  /* [2027.01.01.18] .84 3번 — packStalls 결과는 건물 벽에 딱 붙어(여유 0.3m 미만) 검증에서 떨어진다.
+     건물 중심에서 바깥(마당) 방향으로 0.15m씩 밀어 최소 여유(FOOT_CLEAR)를 확보한 위치를 찾는다. */
+  ParkingSiteLayout.prototype._nudgeOutdoor = function (list, need) {
+    var self = this, fc = areaCentroid(this.foot || this.parcel), acc = [];
+    (list || []).forEach(function (s) {
+      if (acc.length >= need) return;
+      var dx = s.cx - fc[0], dy = s.cy - fc[1], dl = Math.hypot(dx, dy) || 1;
+      var ux = dx / dl, uy = dy / dl;
+      for (var t = 0; t <= 2.4 + 1e-6; t += 0.15) {
+        var st = { cx: s.cx + ux * t, cy: s.cy + uy * t, ang: s.ang, w: s.w, d: s.d };
+        if (self._validOutdoor(st, acc)) { acc.push(st); break; }
+      }
+    });
+    return acc;
+  };
+  /* 대지 가장자리 띠 — 도로 접면/북측 마당. 안쪽 법선은 양쪽을 다 시험해 실제로 안쪽인 쪽만 쓴다
+     [2027.01.01.18] .84 3번 — 변을 따라 앞쪽 끝(모서리)부터 채우던 것을 건물(발자국) 중심을 변에 내린 지점에 가장 가까운 칸부터 채우도록 바꿨다.
+     (합정동 52 5안 창고: 넓은 47m×47m 마당의 구석에 주차칸 2대가 생겨 3D에서 보이지 않던 문제) */
   ParkingSiteLayout.prototype._edgeBands = function (edges, need) {
     var out = [], self = this, p = this.parcel;
+    var fc = areaCentroid(this.foot || p);
     (edges || []).forEach(function (ei) {
       var n = p.length, a = p[ei], b = p[(ei + 1) % n];
       var ex = b[0] - a[0], ey = b[1] - a[1], len = Math.hypot(ex, ey);
@@ -373,12 +391,19 @@
         var nx = -uy * sgn, ny = ux * sgn;
         var pm = [(a[0] + b[0]) / 2 + nx * 1.2, (a[1] + b[1]) / 2 + ny * 1.2];
         if (!Geom().pointInPoly(pm[0], pm[1], p)) return;
+        var proj = (fc[0] - a[0]) * ux + (fc[1] - a[1]) * uy;
         [{ w: self.stallW, d: self.stallD }, { w: self.stallD, d: self.stallW }].forEach(function (v) {
-          var pitch = v.w + STALL_GAP, t = EDGE_OFFSET, acc = [];
-          for (; t + v.w <= len - EDGE_OFFSET + 1e-6 && acc.length < need; t += pitch) {
+          var pitch = v.w + STALL_GAP, cells = [];
+          for (var t = EDGE_OFFSET; t + v.w <= len - EDGE_OFFSET + 1e-6; t += pitch) {
             var cx = a[0] + ux * (t + v.w / 2) + nx * (v.d / 2 + EDGE_OFFSET);
             var cy = a[1] + uy * (t + v.w / 2) + ny * (v.d / 2 + EDGE_OFFSET);
-            var st = { cx: cx, cy: cy, ang: ang, w: v.w, d: v.d };
+            cells.push({ cx: cx, cy: cy, ang: ang, w: v.w, d: v.d, mid: t + v.w / 2 });
+          }
+          if (!cells.length) return;
+          cells.sort(function (c1, c2) { return Math.abs(c1.mid - proj) - Math.abs(c2.mid - proj); });
+          var acc = [];
+          for (var ci = 0; ci < cells.length && acc.length < need; ci++) {
+            var st = { cx: cells[ci].cx, cy: cells[ci].cy, ang: cells[ci].ang, w: cells[ci].w, d: cells[ci].d };
             if (self._validOutdoor(st, acc)) acc.push(st);
           }
           if (acc.length > out.length) out = acc;
@@ -387,23 +412,34 @@
     });
     return out;
   };
+  /* 후보 배치 점수 — 건물(발자국) 경계에 가까울수록(마당 안쪽·건물 옆) 높고, 같으면 발자국 중심에 가까울수록 높다.
+     3D 조감도에서 시선이 머무는 건물 바로 옆 마당에 주차칸이 놓이게 한다. */
+  ParkingSiteLayout.prototype._outdoorScore = function (stalls) {
+    if (!stalls || !stalls.length || !this.foot) return -Infinity;
+    var fc = areaCentroid(this.foot), sumC = 0, sumD = 0;
+    for (var i = 0; i < stalls.length; i++) {
+      sumC += rectPolyClearance(stalls[i], this.foot);
+      sumD += Math.hypot(stalls[i].cx - fc[0], stalls[i].cy - fc[1]);
+    }
+    return -(sumC / stalls.length) - (sumD / stalls.length) * 0.02;
+  };
   ParkingSiteLayout.prototype._placeOutdoor = function (fr) {
     var need = this.outdoorNeed;
     if (!(need > 0)) return { stalls: [], kind: "none" };
-    var g = Geom(), best = { stalls: [], kind: "none" };
+    var g = Geom(), self = this, cands = [];
     function consider(list, kind) {
       var acc = self._acceptStalls(list, need);
-      if (acc.length > best.stalls.length) best = { stalls: acc, kind: kind };
+      if (acc.length) cands.push({ stalls: acc, kind: kind });
       return acc.length >= need;
     }
-    var self = this;
+    var best = { stalls: [], kind: "none" };
     /* ① SitePlacementPlanner 실배치(도로 접면 직접 진입 → 북측 마당 → 차로형) — 검증 통과분만 */
     if (this.planner && typeof this.planner.outdoorLayout === "function") {
       var pl = null;
       try { pl = this.planner.outdoorLayout(need, this.foot); } catch (e) { pl = null; }
-      if (pl && pl.stalls && pl.stalls.length && consider(pl.stalls, pl.kind || "planner")) return best;
+      if (pl && pl.stalls && pl.stalls.length) consider(pl.stalls, pl.kind || "planner");
     }
-    /* ② 대지 가장자리 띠 — 도로 접면 변 우선, 다음 북측(마당) 변 */
+    /* ② 대지 가장자리 띠 — 도로 접면 변 우선, 다음 북측(마당) 변. 모든 변을 후보로 모은다(하나가 차도 즉시 반환하지 않음) */
     var n = this.parcel.length, roadIdx = [], northIdx = [], otherIdx = [];
     var cen = areaCentroid(this.parcel);
     for (var i = 0; i < n; i++) {
@@ -418,17 +454,25 @@
     var edgeTry = [roadIdx, northIdx, otherIdx];
     for (var ei = 0; ei < edgeTry.length; ei++) {
       if (!edgeTry[ei].length) continue;
-      if (consider(this._edgeBands(edgeTry[ei], need), "edge_band")) return best;
+      consider(this._edgeBands(edgeTry[ei], need), "edge_band");
     }
-    /* ③ 마당 자체 차로형(5.6m 피치) */
+    /* ③ 마당 자체 차로형(5.6m 피치) — 건물 바로 옆 마당에 놓이는 가장 자연스러운 배치 후보 */
     var angles = [fr.ang, fr.ang + Math.PI / 2];
     for (var ai = 0; ai < angles.length; ai++) {
       var arr = g.packStalls(this.parcel, this.foot, angles[ai], need * 3, { stallW: this.stallW, stallD: this.stallD, aisle: this.aisle });
-      if (consider(arr, "aisle")) return best;
+      if (arr.length) consider(this._nudgeOutdoor(arr, need), "aisle");
       var arr2 = g.packStalls(this.parcel, this.foot, angles[ai], need * 3, { stallW: this.stallW, stallD: this.stallD, aisle: 0 });
-      if (consider(arr2, "yard")) return best;
+      if (arr2.length) consider(this._nudgeOutdoor(arr2, need), "yard");
     }
-    return best;
+    /* ④ 후보 중 need 대수를 채운 것 우선 → 그중 건물 경계에 가장 가까운(마당 안쪽) 배치 선택 */
+    var full = cands.filter(function (c) { return c.stalls.length >= need; });
+    var pool = full.length ? full : cands;
+    var bestScore = -Infinity;
+    for (var pi = 0; pi < pool.length; pi++) {
+      var sc = this._outdoorScore(pool[pi].stalls) + pool[pi].stalls.length * 1000;
+      if (sc > bestScore) { bestScore = sc; best = pool[pi]; }
+    }
+    return { stalls: (best.stalls || []).slice(0, need), kind: best.kind || "none" };
   };
 
   /* 띠 조합(최소 깊이 순) — perp: 직각(폭 W × 깊이 D) · par: 종렬(폭 D × 깊이 W) */

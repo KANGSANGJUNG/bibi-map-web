@@ -973,6 +973,72 @@ function renderCoHouseFloorsHtml(p) {
   return `<div class="floor-summary"><span>층별 현황 <strong>${floors.length}개 층 · ${rooms.length}호</strong></span><span>전유 합계 <span class="floor-sum-area">${fmtSqm(totEx)}</span></span></div>
     ${buildingFrameHtml(collapseFloorRows(floors))}`;
 }
+
+/* ══ [2027.01.01.18] .84 6번 — 통건물 다동(2동 이상) 건물 탭: [전체 합계] · [A동] · [B동] 탭 + 동별 요약 ══
+   building.dongs(주건축물 + 부속건축물, 각 동 층별현황 포함)을 그대로 쓴다.
+   전체 합계 탭 = 동별 주용도·연면적·건축면적·층수·사용승인일 표 + 합계(건폐율·용적률 합산) */
+function renderBldDongsSection(p) {
+  const b = p && p.building;
+  const ds = (b && Array.isArray(b.dongs)) ? b.dongs.filter(d => d && ((Number(d.total_area) || 0) + (Number(d.arch_area) || 0) + (Number(d.grnd_flr) || 0) > 0)) : [];
+  if (ds.length < 2) return null;
+  const pnu = String(p.pnu || p.jibun || "");
+  if (appState.bldGenDongParc !== pnu) { appState.bldGenDong = ""; appState.bldGenDongParc = pnu; }
+  const curRaw = String(appState.bldGenDong == null ? "" : appState.bldGenDong);
+  const cur = (curRaw !== "" && ds[Number(curRaw)]) ? Number(curRaw) : null;
+  const fmtApr = (v) => { const s8 = String(v || "").replace(/\D/g, ""); return s8.length >= 8 ? `${s8.slice(0,4)}.${s8.slice(4,6)}.${s8.slice(6,8)}` : "-"; };
+  const fmtM2 = (v) => { const n = Number(v) || 0; return n > 0 ? `${fmtDecimalComma(n, 1)}㎡ (${fmtDecimalComma(n / PYEONG_SQM, 1)}평)` : "-"; };
+  const land = Number(p.landSqm) || Number(b.plat_area) || 0;
+  const totSum = ds.reduce((s, d) => s + (Number(d.total_area) || 0), 0);
+  const archSum = ds.reduce((s, d) => s + (Number(d.arch_area) || 0), 0);
+  const totSumF = Number(b.total_area_sum) || totSum;
+  const archSumF = Number(b.arch_area_sum) || archSum;
+  const tabs = `<div class="bld-dong-tabbar" id="bldGenDongTabbar"><div class="bld-dong-tabs ul-tabs" id="bldGenDongTabs" role="tablist" aria-label="통건물 동별 보기">` +
+    `<button type="button" role="tab" aria-selected="${cur == null ? "true" : "false"}" class="ul-tab bld-dong-tab${cur == null ? " on" : ""}" data-bldgendong="">전체 합계</button>` +
+    ds.map((d, i) => `<button type="button" role="tab" aria-selected="${cur === i ? "true" : "false"}" class="ul-tab bld-dong-tab${cur === i ? " on" : ""}" data-bldgendong="${i}" title="${escapeHtml([d.main_purps || "", "지상 " + (Number(d.grnd_flr) || 0) + "층", Math.round(Number(d.total_area) || 0) + "㎡"].join(" · "))}">${escapeHtml(d.name || ((i + 1) + "동"))}</button>`).join("") +
+    `</div></div>`;
+  let inner = "";
+  if (cur == null) {
+    const rows = ds.map((d, i) => {
+      const flTxt = `지상 ${Number(d.grnd_flr) || 0}층${(Number(d.ugrnd_flr) || 0) > 0 ? ` / 지하 ${Number(d.ugrnd_flr)}층` : ""}`;
+      return `<tr data-bldgendong-row="${i}"><td><b>${escapeHtml(d.name || ((i + 1) + "동"))}</b>${d.main_annex === "부속건축물" ? " <small>(부속)</small>" : ""}</td><td>${escapeHtml(d.main_purps || "-")}${d.etc_purps ? `<br><small>${escapeHtml(d.etc_purps)}</small>` : ""}</td><td class="r">${fmtM2(d.total_area)}</td><td class="r">${fmtM2(d.arch_area)}</td><td class="r">${flTxt}</td><td>${fmtApr(d.use_apr_day)}</td></tr>`;
+    }).join("");
+    const bcrTxt = land > 0 ? fmtDecimalComma(archSumF / land * 100, 1) + "%" : "-";
+    const farTxt = land > 0 ? fmtDecimalComma(totSumF / land * 100, 1) + "%" : "-";
+    const sumRow = `<tr class="total"><td><b>합계 (${ds.length}동)</b></td><td>-</td><td class="r">${fmtM2(totSumF)}</td><td class="r">${fmtM2(archSumF)}</td><td class="r">건폐율 ${bcrTxt} · 용적률 ${farTxt}</td><td>-</td></tr>`;
+    inner = `<div class="floor-summary"><span>통건물 <strong>${ds.length}동</strong> · 합계 건폐율 ${bcrTxt} · 용적률 ${farTxt}${land > 0 ? ` <small>(대지 ${fmtDecimalComma(land, 1)}㎡)</small>` : ""}</span><span>연면적 합계 <span class="floor-sum-area">${fmtM2(totSumF)}</span></span></div>` +
+      `<div class="bld-dong-table-wrap"><table class="bld-dong-table"><thead><tr><th>동</th><th>주용도</th><th class="r">연면적</th><th class="r">건축면적</th><th class="r">층수·합산 비율</th><th>사용승인일</th></tr></thead><tbody>${rows}${sumRow}</tbody></table></div>`;
+  } else {
+    const d = ds[cur];
+    const flrs = (Array.isArray(d.floors) ? d.floors : []).filter(f => f && Number(f.area) > 0).slice();
+    flrs.sort((a, c) => floorSortRank(String((c.flrNoNm || c.name) || "")) - floorSortRank(String((a.flrNoNm || a.name) || "")));
+    let flHtml = "";
+    if (flrs.length) {
+      const fSum = flrs.reduce((s, f) => s + (Number(f.area) || 0), 0);
+      const blocks = flrs.map((f) => {
+        const nm = String(f.flrNoNm || f.name || "");
+        const use = [f.mainPurps || "", f.etcPurps || ""].filter(Boolean).join(" · ") || "용도 미상";
+        const area = Number(f.area) || 0;
+        const kind = bldKindOf(nm);
+        const body = `<div class="floor-body"><div class="floor-use">${escapeHtml(f.mainPurps || "용도 미상")} <span class="floor-area">· 층 면적 ${fmtSqm(area)}</span>${f.etcPurps ? `<div class="floor-meta" style="display:inline;margin-left:4px;">${escapeHtml(f.etcPurps)}</div>` : ""}</div></div>`;
+        return { floor: nm, kind, html: bldRowHtml(kind, nm, "", body), sig: use + "|" + Math.round(area), sigLabel: `${use} · 층 면적 ${fmtSqm(area)}` };
+      });
+      flHtml = `<div class="floor-summary"><span>${escapeHtml(d.name || "")} · ${escapeHtml(d.main_purps || "")} <strong>${flrs.length}개 층</strong></span><span>층별 면적 합계 <span class="floor-sum-area">${fmtM2(fSum)}</span></span></div>` + buildingFrameHtml(collapseFloorRows(blocks));
+    } else {
+      flHtml = `<div class="lp-note">${escapeHtml(d.name || "")} 층별현황이 없습니다.</div>`;
+    }
+    const flTxt = `지상 ${Number(d.grnd_flr) || 0}층${(Number(d.ugrnd_flr) || 0) > 0 ? ` / 지하 ${Number(d.ugrnd_flr)}층` : ""}`;
+    inner = tabs + `<div class="kv-grid">
+      <div><div class="kv-label">동</div><div class="kv-val">${escapeHtml(d.name || "")}${d.main_annex ? ` · ${escapeHtml(d.main_annex)}` : ""}</div></div>
+      <div><div class="kv-label">주용도</div><div class="kv-val">${escapeHtml(d.main_purps || "-")}${d.etc_purps ? ` <small>(${escapeHtml(d.etc_purps)})</small>` : ""}</div></div>
+      <div><div class="kv-label">연면적</div><div class="kv-val">${fmtM2(d.total_area)}</div></div>
+      <div><div class="kv-label">건축면적</div><div class="kv-val">${fmtM2(d.arch_area)}</div></div>
+      <div><div class="kv-label">층수</div><div class="kv-val">${flTxt}</div></div>
+      <div><div class="kv-label">사용승인일</div><div class="kv-val">${fmtApr(d.use_apr_day)}</div></div>
+    </div>` + flHtml;
+  }
+  return { title: `동별 현황 (통건물 ${ds.length}동)${helpTipHtml(`<span class="vh-title">통건물 다동 현황</span><span class="vh-row">· 건축물대장 표제부(주건축물 + 부속건축물) ${ds.length}동 전체를 동별로 보여 줍니다.</span><span class="vh-row">· 합계 건폐율·용적률 = 모든 동 건축면적·연면적 합계 ÷ 대지면적</span>`, "통건물 동별 현황 자료 출처 보기")}`, body: tabs + (cur == null ? inner : inner.replace(tabs, "")) };
+}
+
 function renderDongFloorsHtml(p, dongName) {
   const dd = p.dongData || {};
   const meta = (dd.dongs || []).find(d => d.name === dongName) || {};
@@ -3796,7 +3862,9 @@ function renderSidebar() {
     const ac = p.aptCommercial || null;
     const hasShopTab = !!(ac && ac.available && (((ac.shop_floors || []).length) || ((ac.stores || []).length) || ((ac.listings || []).length) || ((ac.trades || []).length)));
     const dongParcKey = (p.pnu || p.jibun || "");
-    if (appState.bldDongParc !== dongParcKey) { appState.bldDong = ""; appState.shopDong = ""; appState.bldDongParc = dongParcKey; appState.bldDongScroll = 0; appState.aptRoomKey = ""; appState.aptRoomFloor = ""; appState.aptRoomHo = ""; }
+    if (appState.bldDongParc !== dongParcKey) { appState.bldDong = ""; appState.shopDong = ""; appState.bldDongParc = dongParcKey; appState.bldDongScroll = 0; appState.aptRoomKey = ""; appState.aptRoomFloor = ""; appState.aptRoomHo = ""; appState.bldGenDong = ""; appState.bldGenDongParc = dongParcKey; }
+    /* [2027.01.01.18] .84 6번 — 통건물 다동(2동 이상) 동별 현황 탭(기존 공동주택 동별 탭이 없을 때) */
+    const genDongSec = !hasDongTabs ? renderBldDongsSection(p) : null;
     /* [2026.12.27.1] 공동주택(아파트·연립·다세대·오피스텔) = 호실별 거래 유형. 적정 시세 단면도·층→호실 선택을 공통 적용 */
     const isCoHouse = ["아파트", "연립·다세대", "오피스텔"].indexOf(p.propKind || "") >= 0;
     /* [2026.12.28.6] 건물 탭 아코디언 개편 — 토지 탭의 details.land-acc 스타일 재사용, 섹션 순서는 기존 화면 그대로:
@@ -3866,6 +3934,7 @@ function renderSidebar() {
       : registryQuickBarHtml(p);
     body.innerHTML = `
       ${bldgAccWrap(p, "ledger", `건축물 대장 요약${shopHouseBadgeHtml(p)}${helpTipHtml(ledgerSourceBubble(p), "건축물 대장 요약 자료 출처·유의사항 보기")}`, bldgLedgerBodyHtml)}
+      ${genDongSec ? bldgAccWrap(p, "gendong", genDongSec.title, genDongSec.body) : ""}
       ${bldgAccWrap(p, "history", buildingHistoryAccTitle(p), renderBuildingHistoryCard(p))}
       ${floorAccHtml}
       ${storesAccHtml}
@@ -3881,6 +3950,13 @@ function renderSidebar() {
       });
     });
     bindBldgAccEvents(p);
+    /* [2027.01.01.18] .84 6번 — 통건물 동별 탭 클릭 → 그 동 요약·층별 현황 */
+    body.querySelectorAll("[data-bldgendong]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        appState.bldGenDong = btn.dataset.bldgendong || "";
+        renderSidebar();
+      });
+    });
     body.querySelectorAll("[data-shopdong]").forEach(btn => {
       btn.addEventListener("click", () => {
         appState.shopDong = btn.dataset.shopdong || "";

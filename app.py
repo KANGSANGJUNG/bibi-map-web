@@ -753,8 +753,68 @@ def _dong_parking_totals(dong_data):
     return {"parking_cnt": pk, "hhld_cnt": hh}
 
 
+def _fintate_dongs(detail):
+    """[2027.01.01.18] .84 6번 — 필지 안 모든 동(주건축물 + 부속건축물) 목록.
+    각 동의 표제부 필드 + 그 동의 층별현황(floors[])을 그대로 담는다(대표 1동 필드는 기존 그대로 유지)."""
+    blds = [b for b in ((detail or {}).get("buildings") or []) if isinstance(b, dict)]
+
+    def _num(v):
+        try:
+            return float(v or 0)
+        except Exception:
+            return 0.0
+
+    rows = []
+    for idx, b in enumerate(blds):
+        tot = _num(b.get("totalFloorArea"))
+        arch = _num(b.get("buildingArea"))
+        grnd = int(_num(b.get("groundFloors")))
+        ugrnd = int(_num(b.get("basementFloors")))
+        if not (tot > 0 or arch > 0 or grnd > 0 or ugrnd > 0):
+            continue
+        nm = (b.get("dongName") or b.get("buildingName") or "").strip()
+        floor_rows = _fintate_floors(detail, b)
+        apr = _fintate_ymd(b.get("approvalDate"))
+        hh = _pick_household_count(b)
+        pk = _pick_parking_count(b)
+        rows.append({
+            "idx": idx,
+            "name": nm or (str(len(rows) + 1) + "동"),
+            "main_annex": (b.get("mainAnnex") or "").strip() or "주건축물",
+            "main_purps": b.get("mainUse") or "",
+            "etc_purps": b.get("useEtc") or "",
+            "strct": b.get("structure") or "",
+            "total_area": round(tot, 2),
+            "arch_area": round(arch, 2),
+            "grnd_flr": grnd,
+            "ugrnd_flr": ugrnd,
+            "use_apr_day": apr,
+            "approval_year": int(apr[:4]) if len(apr) == 8 else None,
+            "hhld_cnt": hh,
+            "parking_cnt": pk,
+            "floors": floor_rows,
+        })
+    rows.sort(key=lambda r: (0 if r["main_annex"] != "부속건축물" else 1, -r["total_area"], r["idx"]))
+    out = []
+    for i, r in enumerate(rows):
+        r.pop("idx", None)
+        # 이름이 겹치면 뒤에 번호를 붙여 구분한다
+        base = r["name"]
+        used = {x["name"] for x in out}
+        if base in used:
+            k = 2
+            while (base + " " + str(k)) in used:
+                k += 1
+            r["name"] = base + " " + str(k)
+        r["order"] = i + 1
+        out.append(r)
+    return out
+
+
 def _fintate_building_to_fields(detail, pnu, query="", resolved_addr=""):
-    """핀테이트 필지 상세 → 로컬 건축물대장 building dict와 같은 모양(대표 주건축물 1동)."""
+    """핀테이트 필지 상세 → 로컬 건축물대장 building dict와 같은 모양(대표 주건축물 1동).
+    [2027.01.01.18] .84 6번 — 통건물 다동(2동 이상) 전부: dongs 목록 + 필지 전체 합산(total_area_sum · arch_area_sum).
+    대표 1동 호환 필드(tot_area · arch_area 등)는 그대로 유지해 기존 단동 로직이 깨지지 않게 한다."""
     b = _fintate_pick_building(detail)
     if not b:
         return None
@@ -774,6 +834,10 @@ def _fintate_building_to_fields(detail, pnu, query="", resolved_addr=""):
             floor_uses.append(u)
     jibun = b.get("jibunAddress") or ""
     _bpi = _building_parking_info(b)
+    # [2027.01.01.18] .84 6번 — 다동(2동 이상) 현황 + 필지 전체 합산(건폐율·용적률·철거비 기준)
+    _dongs = _fintate_dongs(detail)
+    _tot_sum = round(sum(float(x.get("total_area") or 0) for x in _dongs), 2) if _dongs else 0.0
+    _arch_sum = round(sum(float(x.get("arch_area") or 0) for x in _dongs), 2) if _dongs else 0.0
     return {
         "plat_plc": jibun or (resolved_addr or query or ""),
         "new_plat_plc": b.get("roadAddress") or "",
@@ -797,6 +861,10 @@ def _fintate_building_to_fields(detail, pnu, query="", resolved_addr=""):
         "dong_name": b.get("dongName") or "",
         "regstr_kind": str(b.get("ledgerKind") or "").strip(),
         "source": FINTATE_BUILDING_SOURCE,
+        "dongs": _dongs,
+        "dong_count": len(_dongs),
+        "total_area_sum": _tot_sum,
+        "arch_area_sum": _arch_sum,
     }
 
 
@@ -2277,10 +2345,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.01.17"
+APP_VERSION = "2027.01.01.18"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.01.17"
+CLASSIFIER_VERSION = "2027.01.01.18"
 
 
 @app.get("/healthz")
@@ -4719,6 +4787,41 @@ def compute_rent_market(lat, lng, prop_kind, target_area=0.0, sale_est=0, buildi
             pass
     return out
 
+def _fintate_industrial_purps_verdict(pnu):
+    """[2027.01.01.18] .84 1번 — 공장·창고 주변 실거래 필지의 건축물대장 주용도 교차 검증(단일 헬퍼).
+    핀테이트 INDUSTRIAL dots 에는 근린생활시설·상업·업무 같은 다른 용도 필지가 섞여 내려온다
+    (예: 경기 평택시 합정동 866-2 — 대지 405.7㎡·24.5억이지만 대장 주용도는 제1종근린생활시설).
+    · 반환: "yes" = 공장·창고(공장·창고 어느 한 동이라도 해당) · "no" = 공장·창고가 아님 · "unknown" = 대장으로 확인 불가
+    · 대장 상세는 _fintate_parcel_detail 7일 캐시를 그대로 쓴다(추가 호출 최소).
+    """
+    if not (isinstance(pnu, str) and re.fullmatch(r"\d{19}", pnu or "")):
+        return "unknown"
+    try:
+        det = _fintate_parcel_detail(pnu)
+    except Exception:
+        det = None
+    if det is None:
+        return "unknown"
+    blds = [b for b in (det.get("buildings") or []) if isinstance(b, dict)]
+    if not blds:
+        return "unknown"
+    any_cls = False
+    any_ind = False
+    for b in blds:
+        k = classify_main_purps(b.get("mainUse") or "")
+        if not k and b.get("useEtc"):
+            k = classify_main_purps(b.get("useEtc") or "")
+        if k:
+            any_cls = True
+            if k == "공장·창고":
+                any_ind = True
+    if any_ind:
+        return "yes"
+    if any_cls:
+        return "no"
+    return "unknown"
+
+
 def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out=None, stats_out=None):
     """핀테이트 주변 dots → 이 앱의 유사거래 항목(반경 500m 이내·동일 유형만).
     [2026.12.31.4] .50 — 격자 버킷 캐시(7일·최대 150버킷·8MB 상한)를 먼저 본다.
@@ -4772,10 +4875,58 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
                "r": NEARBY_CACHE_FETCH_RADIUS_M, "ts": time.time(), "dots": dots, "bundles": {}}
         fetched_now = True
     st["dots"] = len(dots)
+    # ══ [2027.01.01.18] .84 1번 — 공장·창고 주변 실거래 대장 주용도 교차 검증 ══
+    #   핀테이트 /api/map/dots?propertyType=INDUSTRIAL 이 근린생활시설·상업·주택 필지를 섞어 내려
+    #   866-2(근생) 같은 오분류 거래가 매각가 중앙값을 튀게 했다(합정동 52: 1,276만원/평 → 86.6억).
+    #   반경 500m 안 후보 필지의 건축물대장 주용도를 확인해 공장·창고가 아닌 필지(no)·확인 불가(unknown)는
+    #   자동 제외한다(확인 불가는 무조건 통과시키지 않는다 — 보수적 처리, stats 로 구분 보고).
+    ind_verdicts = {}
+    st["ind_checked"] = 0
+    st["ind_excluded"] = 0
+    st["ind_unverified"] = 0
+    if prop_kind == "공장·창고":
+        _ind_pnus = []
+        for x in dots:
+            _p = x.get("pnu") or ""
+            if not _p or (target_pnu and _p == target_pnu):
+                continue
+            _d = _haversine_m(latf, lngf, x.get("lat"), x.get("lon"))
+            if _d is None or _d <= 1.0 or _d > FINTATE_NEARBY_RADIUS_M:
+                continue
+            if _p not in _ind_pnus:
+                _ind_pnus.append(_p)
+        if _ind_pnus:
+            try:
+                with ThreadPoolExecutor(max_workers=min(6, len(_ind_pnus))) as _ex:
+                    for _p, _v in zip(_ind_pnus, _ex.map(_fintate_industrial_purps_verdict, _ind_pnus)):
+                        ind_verdicts[_p] = _v
+            except Exception:
+                for _p in _ind_pnus:
+                    if _p not in ind_verdicts:
+                        ind_verdicts[_p] = _fintate_industrial_purps_verdict(_p)
+        st["ind_checked"] = len(ind_verdicts)
+        for _v in ind_verdicts.values():
+            if _v == "no":
+                st["ind_excluded"] += 1
+            elif _v != "yes":
+                st["ind_unverified"] += 1
+
+    def _ind_ok(pnu):
+        """공장·창고 주변 실거래로 쓸 수 있는 필지인가(다른 유형은 그대로 통과)."""
+        if prop_kind != "공장·창고":
+            return True
+        _v = ind_verdicts.get(pnu)
+        if _v is None:
+            _v = _fintate_industrial_purps_verdict(pnu)
+            ind_verdicts[pnu] = _v
+        return _v == "yes"
+
     out = []
     for x in dots:
         pnu = x.get("pnu") or ""
         if target_pnu and pnu == target_pnu:
+            continue
+        if prop_kind == "공장·창고" and not _ind_ok(pnu):
             continue
         if prop_kind == "상업·업무" and (x.get("structureType") or "") == "집합":
             continue
@@ -4841,6 +4992,9 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
             continue
         if prop_kind == "상업·업무" and (x.get("structureType") or "") == "집합":
             continue
+        # [2027.01.01.18] .84 1번 — 공장·창고: 대장 주용도가 공장·창고로 확인된 필지만 다거래 번들을 받는다
+        if prop_kind == "공장·창고" and ind_verdicts.get(pnu) != "yes":
+            continue
         try:
             if int(x.get("dealCount") or 0) <= 1:
                 continue
@@ -4888,6 +5042,8 @@ def _fintate_nearby_items(lat, lng, prop_kind, umd="", target_pnu="", cancel_out
             if dist is None or dist > FINTATE_NEARBY_RADIUS_M:
                 continue
             if target_pnu and pnu == target_pnu:
+                continue
+            if prop_kind == "공장·창고" and ind_verdicts.get(pnu) != "yes":
                 continue
             bundle = bundles.get(pnu) or {}
             # [2026.12.29.5] 이 필지 추정시세 비교사례 후보 중 해제(취소)로 제외된 거래를 센다
@@ -5231,6 +5387,63 @@ def _parallel_result(futs, key, default=None, timeout=30.0):
 LIVE_CALL_TIMEOUT_SEC = float(os.environ.get("LIVE_CALL_TIMEOUT_SEC") or 4.0)
 
 
+def _filter_live_similar_industrial(sim_list, lat, lng, prop_kind, stats=None):
+    """[2027.01.01.18] .84 1번 — 공장·창고 유사거래에서 건축물대장 주용도가 공장·창고가 아닌 필지를 자동 제외(단일 헬퍼).
+
+    · 콘마켓·핀테이트 주변거래(반경 500m)에 근린생활시설·상업·업무·주택 필지가 섞여 내려온다
+      (예: 합정동 866-2 — 대지 405.7㎡·24.5억이지만 대장 주용도 제1종근린생활시설 → 매각가 중앙값을 1,276만원/평으로 튀게 함).
+    · 콘마켓 행은 pnu 가 매핑 id(M-…)라 좌표(lat·lon)로 가장 가까운 핀테이트 dot(≤60m)의 PNU 를 찾아 대장을 확인한다.
+    · 대장 결과 비(非)산업("no") → 제외 / 대장이 비어 판단 불가("unknown") → 보수적으로 제외(stats["ind_unverified"]).
+    · 필지 PNU 자체를 못 찾은 콘마켓 행은 유지(다른 지역 콘마켓 결과를 지우지 않는다).
+    · 다른 유형은 그대로 돌려준다.
+    """
+    if prop_kind != "공장·창고" or not sim_list:
+        return sim_list
+    stats = stats if isinstance(stats, dict) else {}
+    try:
+        dots_ind = _fintate_nearby_dots(lat, lng, prop_kind) or []
+    except Exception:
+        dots_ind = []
+    excl_n = int(stats.get("ind_excluded") or 0)
+    unv_n = int(stats.get("ind_unverified") or 0)
+
+    def _pnu_for_live(t):
+        for _k in ("pnu", "f_pnu", "cm_pnu"):
+            _v = str(t.get(_k) or "")
+            if len(_v) == 19 and _v.isdigit():
+                return _v
+        try:
+            _la = float(t.get("lat")); _lo = float(t.get("lng"))
+        except Exception:
+            return ""
+        _best, _bd = "", 1e9
+        for _d in dots_ind:
+            try:
+                _dm = _haversine_m(_la, _lo, float(_d.get("lat")), float(_d.get("lon")))
+            except Exception:
+                continue
+            if _dm < _bd:
+                _bd, _best = _dm, str(_d.get("pnu") or "")
+        return _best if (_best and _bd <= 60.0) else ""
+
+    kept = []
+    for t in sim_list:
+        p = _pnu_for_live(t)
+        if not p:
+            kept.append(t)
+            continue
+        v = _fintate_industrial_purps_verdict(p)
+        if v == "yes":
+            kept.append(t)
+        elif v == "no":
+            excl_n += 1
+        else:
+            unv_n += 1
+    stats["ind_excluded"] = excl_n
+    stats["ind_unverified"] = unv_n
+    return kept
+
+
 def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind="", danji_items=None, building=None, floors=None, include_rent_similar=True, fintate_detail=None, fintate_detail_checked=False):
     """로컬(사직동·동래구·평산동) 실거래에 전국 실시간(직방 아파트 실거래·콘마켓 유사거래)을 결합한다.
     [2026.12.28.4] include_rent_similar=False(lazy=1 첫 조회)면 유사거래 전·월세 보강(_fintate_rent_similar_items)을
@@ -5561,6 +5774,7 @@ def augment_with_live_trades(ctx, pnu, lat, lng, land=None, umd="", hint_kind=""
     if ft_similar or cm_similar:
         # pnu + 거래일 + 금액 기준 중복 제거(콘마켓은 매핑 id라 거래일+금액+대지면적으로 대조) 후 거리순
         cm_similar = _merge_live_similar(cm_similar, ft_similar)
+        cm_similar = _filter_live_similar_industrial(cm_similar, lat, lng, prop_kind, ft_stats)
 
     # 4) 정확 거래(이 필지)
     if prop_kind == "아파트":
@@ -13262,6 +13476,9 @@ def _parcel_tab_body_compute(tab, ctx):
             "building_history": building_history,
             "building_source": ctx.get("building_source") or "",
             "building_source_note": ctx.get("building_source_note") or "",
+            "dongs": ((building or {}).get("dongs") or []),
+            "total_area_sum": (building or {}).get("total_area_sum") or 0,
+            "arch_area_sum": (building or {}).get("arch_area_sum") or 0,
             "stores": stores,
             "store_stdr_ym": store_data.get("stdrYm"),
             "store_source": store_data.get("source") or "소상공인시장진흥공단 상가(상권)정보",

@@ -31,14 +31,20 @@
   "use strict";
   var PY = 3.305785;
 
+  /* [2027.01.01.18] .84 5번 — 법령 시행일·조문 번호 단일 출처 modules/law_texts.js(LawTexts) */
+  var LT = (typeof root !== "undefined" && root && root.LawTexts) || null;
+  var _LTZ = (LT && typeof LT.law === "function") ? LT.law("nationalPlanDecree") : null;
+  var _LTP = (LT && typeof LT.law === "function") ? LT.law("parkingDecree") : null;
   var LAW_ZONE = {
-    name: "국토의 계획 및 이용에 관한 법률 시행령 제71조 · 별표 12~20",
-    effective: "2027.01.01 시행 · 대통령령 제37050호"
+    name: (_LTZ ? _LTZ.name : "국토의 계획 및 이용에 관한 법률 시행령") + " 제71조 · 별표 12~20",
+    effective: (_LTZ ? _LTZ.effectiveShort : "2027.01.01 시행 · 대통령령 제37050호")
   };
   var LAW_PARK = {
-    name: "주차장법 시행령 [별표 1]",
-    effective: "2026.08.28 시행 · 대통령령 제36623호",
-    note: "소수점 0.5 이상 올림 · 전체 1대 미만 0대 · 지자체 조례 ±50% 범위 강화·완화 가능 · 비고 제9호: 화물차 등 승용차 외 차량 출입이 많으면 별도 구획 구분 설치(대수 산정은 승용차 기준)"
+    name: _LTP ? (_LTP.name + " " + _LTP.table) : "주차장법 시행령 [별표 1]",
+    effective: _LTP ? _LTP.effective : "2026.08.28 시행 · 대통령령 제36623호",
+    effectiveShort: _LTP ? _LTP.effectiveShort : "시행 2026.08.28 · 대통령령 제36623호",
+    basis: _LTP ? _LTP.basis : "주차장법 시행령 별표 1 · 시행 2026.08.28 · 대통령령 제36623호",
+    note: _LTP ? _LTP.note : "소수점 0.5 이상 올림 · 전체 1대 미만 0대 · 지자체 조례 ±50% 범위 강화·완화 가능 · 비고 제9호: 화물차 등 승용차 외 차량 출입이 많으면 별도 구획 구분 설치(대수 산정은 승용차 기준)"
   };
   var COND_TEXT = "첨단·식품·지산 등 조례 허용 업종만 가능 (배출기준·조례 확인)";
 
@@ -51,13 +57,13 @@
   /* 사업성 분석 신축 대안 정의 — deck_ui.js USE_DEFS 에 병합된다(단일 출처) */
   var USE_DEFS = {
     factory: {
-      key: "factory", name: "공장", label: "공장(제조업소 등)", floorUse: "상가",
+      key: "factory", name: "공장", label: "공장(제조업소 등)", floorUse: "공장",
       bcrFactor: 1.0, farFactor: 1.0, costFactor: 1.0, saleFactor: 1.0, rentFactor: 1.0, floorsMax: 20,
       industrial: true, parkDivisor: 350, parkLabel: "공장(아파트형 제외)",
       standardCostManPy: OFFICIAL_BUILD.factory.manPerPyeong
     },
     warehouse: {
-      key: "warehouse", name: "창고", label: "창고시설", floorUse: "상가",
+      key: "warehouse", name: "창고", label: "창고시설", floorUse: "창고",
       bcrFactor: 1.0, farFactor: 1.0, costFactor: 1.0, saleFactor: 1.0, rentFactor: 1.0, floorsMax: 20,
       industrial: true, parkDivisor: 400, parkLabel: "창고시설",
       standardCostManPy: OFFICIAL_BUILD.warehouse.manPerPyeong
@@ -66,6 +72,13 @@
   var KEYS = ["factory", "warehouse"];
 
   function isIndustrialUse(key) { return KEYS.indexOf(String(key || "")) >= 0; }
+  /* [2027.01.01.18] .84 2번 — 공장/창고 단독 모드의 층별 용도 단일 출처(상가·주거 혼합 용도를 쓰지 않는다) */
+  function floorUseFor(key) { return String(key || "") === "warehouse" ? "창고" : "공장"; }
+  /* 층별 표기 배지 — 예: `공장 · 350㎡/1대` · `창고 · 400㎡/1대` (주차장법 시행령 별표 1) */
+  function floorUseBadge(key) {
+    var r = parkRuleFor(key);
+    return floorUseFor(key) + " · " + (r ? r.divisor : (String(key || "") === "warehouse" ? 400 : 350)) + "㎡/1대";
+  }
 
   /* ── ① 용도지역 허용 게이트 ─────────────────────────────────────────────── */
   function zoneClass(zone) {
@@ -109,15 +122,15 @@
     if (k === "factory" || /공장/.test(k)) {
       return {
         key: "industrial_factory", divisor: 350, label: "공장(아파트형 제외)",
-        basis: "시설면적 350㎡당 1대(주차장법 시행령 별표 1 · 시행 2026.08.28 · 대통령령 제36623호)",
-        note: LAW_PARK.name + "(시행 2026.08.28 · 대통령령 제36623호) — " + LAW_PARK.note
+        basis: "시설면적 350㎡당 1대(" + LAW_PARK.basis + ")",
+        note: LAW_PARK.name + "(" + LAW_PARK.effectiveShort + ") — " + LAW_PARK.note
       };
     }
     if (k === "warehouse" || /창고/.test(k)) {
       return {
         key: "industrial_warehouse", divisor: 400, label: "창고시설",
-        basis: "시설면적 400㎡당 1대(주차장법 시행령 별표 1 · 시행 2026.08.28 · 대통령령 제36623호)",
-        note: LAW_PARK.name + "(시행 2026.08.28 · 대통령령 제36623호) — " + LAW_PARK.note
+        basis: "시설면적 400㎡당 1대(" + LAW_PARK.basis + ")",
+        note: LAW_PARK.name + "(" + LAW_PARK.effectiveShort + ") — " + LAW_PARK.note
       };
     }
     return null;
@@ -245,7 +258,7 @@
   var IndustrialMode = {
     LAW_ZONE: LAW_ZONE, LAW_PARK: LAW_PARK, COND_TEXT: COND_TEXT, OFFICIAL_BUILD: OFFICIAL_BUILD,
     USE_DEFS: USE_DEFS, KEYS: KEYS, PY: PY,
-    isIndustrialUse: isIndustrialUse, zoneClass: zoneClass, zoneAllowed: zoneAllowed,
+    isIndustrialUse: isIndustrialUse, floorUseFor: floorUseFor, floorUseBadge: floorUseBadge, zoneClass: zoneClass, zoneAllowed: zoneAllowed,
     industrialKeysForZone: industrialKeysForZone,
     parkRuleFor: parkRuleFor, parkCount: parkCount, countFromRaw: countFromRaw,
     standardBuildUnit: standardBuildUnit, saleSamplesOf: saleSamplesOf, saleUnitBasis: saleUnitBasis,

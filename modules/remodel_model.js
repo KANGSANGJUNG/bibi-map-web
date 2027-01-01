@@ -18,9 +18,80 @@
   "use strict";
   var PY = 3.305785;
 
+  /* ══ [2027.01.01.18] .84 6번 — 통건물 다동(2동 이상) 단일 헬퍼 ══
+     · dongsOf(D): 실데이터가 있는 동 목록 · isMulti(D): 2동 이상
+     · 다동이면 연면적·건축면적·층별 면적을 모든 동 합계(층별로 합산)로 돌려준다 */
+  function dongsOf(D) {
+    var b = (D && D.bld) || {};
+    var arr = Array.isArray(b.dongs) ? b.dongs : [];
+    return arr.filter(function (x) {
+      return x && ((Number(x.total_area) || 0) + (Number(x.arch_area) || 0) + (Number(x.grnd_flr) || 0) + (Number(x.ugrnd_flr) || 0) > 0);
+    });
+  }
+  function isMulti(D) { return dongsOf(D).length >= 2; }
+  /* 다동 층별 면적 합계 — 각 동의 층별현황(floors[])을 층 번호로 합산(없으면 그 동 연면적을 지상층수로 균등 배분) */
+  function multiFloorAreas(D) {
+    var dongs = dongsOf(D);
+    var gf = 0, uf = 0;
+    dongs.forEach(function (d) {
+      gf = Math.max(gf, Math.round(Number(d.grnd_flr) || 0));
+      uf = Math.max(uf, Math.round(Number(d.ugrnd_flr) || 0));
+    });
+    var g = [], u = [];
+    for (var i = 0; i < Math.max(gf, 1); i++) g.push(0);
+    for (var j = 0; j < uf; j++) u.push(0);
+    dongs.forEach(function (d) {
+      var dgf = Math.max(1, Math.round(Number(d.grnd_flr) || 1));
+      var duf = Math.max(0, Math.round(Number(d.ugrnd_flr) || 0));
+      var tot = Number(d.total_area) || 0;
+      var fls = Array.isArray(d.floors) ? d.floors : [];
+      var per = tot > 0 ? tot / Math.max(1, dgf + duf) : 0;
+      var used = 0;
+      if (fls.length) {
+        fls.forEach(function (f) {
+          if (!f) return;
+          var nm = String(f.flrNoNm || f.name || "");
+          var gb = String(f.flrGb || "");
+          var no = Math.abs(Number(f.flrNo) || 0);
+          if (!no) { var mm = /(\d+)/.exec(nm); no = mm ? Number(mm[1]) : 0; }
+          var a = Number(f.area) || 0;
+          if (!(no > 0) || !(a > 0)) return;
+          if (/지하/.test(gb) || /^지하/.test(nm) || /^지\s*\d/.test(nm)) { if (no - 1 < u.length) { u[no - 1] += a; used += a; } }
+          else if (/옥탑/.test(gb) || /옥탑/.test(nm)) { /* 옥탑은 지상 층수에 넣지 않음(면적은 총 연면적에 이미 포함) */ }
+          else if (no - 1 < g.length) { g[no - 1] += a; used += a; }
+        });
+      }
+      /* 층별현황이 없거나 모자라면 남은 면적을 지상층에 균등 보충 */
+      var rem = tot - used;
+      if (rem > 0.01) {
+        var each = rem / Math.max(1, dgf + duf);
+        for (var k = 0; k < dgf && k < g.length; k++) g[k] += each;
+        for (var m = 0; m < duf && m < u.length; m++) u[m] += each;
+      }
+    });
+    return { ground: g, under: u, groundFloors: gf, basementFloors: uf };
+  }
+
   function ledgerOf(D) {
     var BS = root.BibiShared;
     var b = (D && D.bld) || {};
+    if (isMulti(D)) {
+      var mf = multiFloorAreas(D);
+      var dlist = dongsOf(D);
+      var totM = dlist.reduce(function (s, d) { return s + (Number(d.total_area) || 0); }, 0);
+      var archM = dlist.reduce(function (s, d) { return s + (Number(d.arch_area) || 0); }, 0);
+      var gM = Math.max(1, mf.groundFloors), uM = mf.basementFloors;
+      var gArr = mf.ground.map(function (v) { return Math.round(v * 100) / 100; });
+      var uArr = mf.under.map(function (v) { return Math.round(v * 100) / 100; });
+      var gSum = gArr.reduce(function (a, c) { return a + c; }, 0);
+      var uSum = uArr.reduce(function (a, c) { return a + c; }, 0);
+      return {
+        groundFloors: gM, basementFloors: uM, totalFloors: gM + uM,
+        archAreaM2: archM, footprintM2: archM,
+        totalAreaM2: totM, groundAreaM2: gSum, basementAreaM2: uSum,
+        groundAreas: gArr, underAreas: uArr, fromRows: true, multiDong: true, dongCount: dlist.length,
+      };
+    }
     var rows = (D && Array.isArray(D.floorRows)) ? D.floorRows : (Array.isArray(b.floorRows) ? b.floorRows : []);
     if (BS && BS.BuildingLedger) return BS.BuildingLedger.parse(b, rows);
     /* 폴백(모듈 없이 단독 로드된 경우 최소 파싱) */
@@ -69,6 +140,30 @@
     D = D || {};
     var b = D.bld || {};
     var rows = Array.isArray(D.floorRows) && D.floorRows.length ? D.floorRows : (Array.isArray(b.floorRows) ? b.floorRows : []);
+    /* [2027.01.01.18] .84 6번 — 다동이면 모든 동의 층별현황을 층별로 합산해 대장 라벨을 만든다 */
+    if (isMulti(D)) {
+      var byF = {};
+      dongsOf(D).forEach(function (d) {
+        (Array.isArray(d.floors) ? d.floors : []).forEach(function (f) {
+          if (!f) return;
+          var nm = String(f.flrNoNm || f.name || "");
+          var gb = String(f.flrGb || "");
+          var under = /지하/.test(gb) || /^지하/.test(nm) || /^지\s*\d/.test(nm);
+          var no = Math.abs(Number(f.flrNo) || 0);
+          if (!no) { var mm = /(\d+)/.exec(nm); no = mm ? Number(mm[1]) : 0; }
+          if (!(no > 0)) return;
+          var key = (under ? "b" : "") + no;
+          var cur = byF[key] || (byF[key] = { flrGb: under ? "지하" : "지상", flrNoNm: nm || ((under ? "지하" : "") + no + "층"), flrNo: no, mainPurps: [], etcPurps: [], area: 0 });
+          if (f.mainPurps && cur.mainPurps.indexOf(f.mainPurps) < 0) cur.mainPurps.push(f.mainPurps);
+          if (f.etcPurps && cur.etcPurps.indexOf(f.etcPurps) < 0) cur.etcPurps.push(f.etcPurps);
+          cur.area += Number(f.area) || 0;
+        });
+      });
+      rows = Object.keys(byF).map(function (k) {
+        var r = byF[k];
+        return { flrGb: r.flrGb, flrNoNm: r.flrNoNm, flrNo: r.flrNo, mainPurps: r.mainPurps.join(" · "), etcPurps: r.etcPurps.join(" · "), area: r.area };
+      });
+    }
     var BS = root.BibiShared || {};
     var isUnder = (BS.BuildingLedger && BS.BuildingLedger.isUnderRow) ? BS.BuildingLedger.isUnderRow : function (r) {
       var gb = String((r && (r.flrGb || r.flr_gb)) || "");
@@ -122,6 +217,8 @@
 
   var RemodelModel = {
     parse: function (D) { return ledgerOf(D || {}); },
+    /* [2027.01.01.18] .84 6번 — 통건물 다동 헬퍼(단일 출처) */
+    dongsOf: dongsOf, isMulti: isMulti, multiFloorAreas: multiFloorAreas,
     /* [2026.12.31.14] .60 1번 — 층별개요 기반 층별 프로그램(용도·기타용도·면적·입점 상호) */
     useFromPurps: purpsUse,
     existingProgram: existingProgram,

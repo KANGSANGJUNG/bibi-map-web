@@ -32,14 +32,21 @@
 (function (root) {
   "use strict";
 
-  var LAW = {
+  /* [2027.01.01.18] .84 5번 — 법령 시행일·조문 번호 단일 출처 modules/law_texts.js(LawTexts).
+     LawTexts 없이 단독 로드(quickjs 단위 테스트)되면 기존 문구를 그대로 쓴다. */
+  var LT = (typeof root !== "undefined" && root && root.LawTexts) || null;
+  var _LTL = (LT && typeof LT.law === "function") ? LT.law("nationalPlanDecree") : null;
+  var LAW = _LTL ? {
+    name: _LTL.name, shortName: _LTL.short, article: _LTL.article, effective: _LTL.effective, url: _LTL.url
+  } : {
     name: "국토의 계획 및 이용에 관한 법률 시행령",
     shortName: "국토계획법 시행령",
     article: "제71조 · 별표 2~22",
     effective: "2027.01.01 시행 · 대통령령 제37050호 · 공포 2026.12.31",
     url: "https://www.law.go.kr/법령/국토의%20계획%20및%20이용에%20관한%20법률%20시행령/(20270101,37050,20261231)"
   };
-  var PILOTIS_NOTE = "필로티 1층도 층수에 포함(법제처 법령해석 25-0061 · 2025.05.20)";
+  var _LTI = (LT && typeof LT.interp === "function") ? LT.interp("pilotis") : null;
+  var PILOTIS_NOTE = (_LTI && _LTI.text) ? _LTI.text : "필로티 1층도 층수에 포함(법제처 법령해석 25-0061 · 2025.05.20)";
 
   /* 21개 용도지역 — 별표 2~22 원문 대조표 (순서 = 제71조 제1항 제1~21호) */
   var ZONES = [

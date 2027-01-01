@@ -1860,3 +1860,14 @@ html[data-theme="dark"] .deck-ind-row { background: rgba(148, 163, 184, .08); bo
 @media (max-width: 640px) {
   .deck-ind-row { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* ══ [2027.01.01.18] .84 6번 — 리모델링 층별 정보 [전체] · [A동] · [B동] 탭 + 공장/창고 층 용도 표기 ══ */
+.deck-dong-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+.deck-dong-tab { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border, #dbe4f0); background: var(--surface, #ffffff); color: var(--ink, #0f172a); font-family: inherit; font-size: var(--fs-sub, 13px); font-weight: 700; cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s, color .12s; }
+.deck-dong-tab:hover { border-color: var(--accent, #2563eb); color: var(--accent, #2563eb); }
+.deck-dong-tab.on { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: #ffffff; }
+.deck-dong-tab:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+html[data-theme="dark"] .deck-dong-tab { background: var(--surface-alt, #1b2432); border-color: rgba(148, 163, 184, .35); color: #e2e8f0; }
+html[data-theme="dark"] .deck-dong-tab.on { background: var(--accent, #2563eb); border-color: #3b82f6; color: #ffffff; }
+.deck-floor-use-ind { font-weight: 800; }
+.deck-floor-use-dong { opacity: .88; }

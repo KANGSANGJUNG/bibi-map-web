@@ -206,20 +206,26 @@
   .bibi-win-max-btn { font-size: 12px; padding: 0 8px; min-height: 28px; }
 }
 
-/* ══ [2027.01.01.6] .72 17번 — `~~보기` 버튼 공통 클래스(.vb-btn): 흰 둥근 버튼 · 얇은 테두리 · 파란 굵은 글씨
+/* ══ [2027.01.01.6] .72 17번 — `~~보기` 버튼 공통 클래스(.vb-btn)
+   [2027.01.01.18] .84 7번 — 흰 배경 + 파란 글씨가 흐릿해 보이던 문제 → 파란 배경(#2563eb) + 흰 글씨(대비 5.2:1 이상) · 마우스 올리면 짙은 파랑(#1d4ed8)
    내부 창 열기 `→`, 외부 원문 링크(새 탭) `↗` — 토지대장·건축물대장·정부24·세움터·행위제한·실거래 탭·원본 PDF·공시지가 공통 ══ */
 .vb-btn, button.vb-btn, a.vb-btn {
   display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 4px !important;
   min-height: 32px !important; height: auto !important; padding: 4px 12px !important; border-radius: 999px !important;
-  border: 1px solid var(--border, #dbe4f0) !important; background: var(--surface, #ffffff) !important;
-  color: #1d4ed8 !important; font-family: inherit !important; font-size: 12.5px !important; font-weight: 800 !important;
+  border: 1px solid #2563eb !important; background: #2563eb !important;
+  color: #ffffff !important; font-family: inherit !important; font-size: 12.5px !important; font-weight: 800 !important;
   line-height: 1.25 !important; white-space: nowrap !important; text-decoration: none !important; cursor: pointer !important;
   box-shadow: none !important; width: auto !important; max-width: 100% !important; word-break: keep-all !important;
+  transition: background .12s, border-color .12s, color .12s !important;
 }
-.vb-btn:hover, button.vb-btn:hover, a.vb-btn:hover { border-color: #93c5fd !important; background: #eff6ff !important; color: #1d4ed8 !important; text-decoration: none !important; }
-.vb-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
-html[data-theme="dark"] .vb-btn, html[data-theme="dark"] button.vb-btn, html[data-theme="dark"] a.vb-btn { background: #101c30 !important; border-color: rgba(148, 163, 184, .45) !important; color: #93c5fd !important; }
-html[data-theme="dark"] .vb-btn:hover { background: rgba(59, 130, 246, .18) !important; }
+.vb-btn:hover, button.vb-btn:hover, a.vb-btn:hover { border-color: #1d4ed8 !important; background: #1d4ed8 !important; color: #ffffff !important; text-decoration: none !important; }
+.vb-btn:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+html[data-theme="dark"] .vb-btn, html[data-theme="dark"] button.vb-btn, html[data-theme="dark"] a.vb-btn { background: #2563eb !important; border-color: #3b82f6 !important; color: #ffffff !important; }
+html[data-theme="dark"] .vb-btn:hover, html[data-theme="dark"] button.vb-btn:hover, html[data-theme="dark"] a.vb-btn:hover { background: #1d4ed8 !important; border-color: #1d4ed8 !important; color: #ffffff !important; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vb-btn, :root:not([data-theme="light"]) button.vb-btn, :root:not([data-theme="light"]) a.vb-btn { background: #2563eb !important; border-color: #3b82f6 !important; color: #ffffff !important; }
+  :root:not([data-theme="light"]) .vb-btn:hover, :root:not([data-theme="light"]) button.vb-btn:hover, :root:not([data-theme="light"]) a.vb-btn:hover { background: #1d4ed8 !important; border-color: #1d4ed8 !important; color: #ffffff !important; }
+}
 @media (max-width: 600px) { .vb-btn, button.vb-btn, a.vb-btn { font-size: 12px !important; padding: 4px 10px !important; } }
 
 /* ══ [2027.01.01.6] .72 16번 — 팝업·모달 글자 최소 12px(전수 스캔: 토지대장·건축물대장·양도세 상세 계산·산정 기준·행위제한 팝업) ══ */

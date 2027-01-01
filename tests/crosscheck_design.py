@@ -595,9 +595,9 @@ def check_industrial(browser):
           return { bcr:z('deckZoneApplyBcr'), ratio:z('deckZoneApplyBcrRatio'), far:z('deckZoneApplyFar'), farRatio:z('deckZoneApplyFarRatio'),
             warn: !!document.getElementById('deckZoneWarn'), floorWarn: !!document.getElementById('deckZoneFloorWarn'), zc: zc,
             bar:(document.getElementById('deckZoneSummary')||{}).innerText.replace(/\\s+/g,' ').trim() }; }""")
-        ok(rm83["bcr"] == "14.3%" and rm83.get("warn") is False and "법정 상한 초과" not in rm83["bar"]
-           and rm83.get("far") and "42.9%" in rm83["far"] and (rm83.get("zc") or {}).get("bcrPct") == 14.3,
-           label + " (+.83-12) 리모델링 상단 법정 기준 바 — 적용 건폐율 14.3%(건축면적 320.92㎡ ÷ 대지 2,246㎡ · 달성 " + str(rm83.get("ratio") or "?") + ") ≤ 법정 20% · 가짜 `법정 상한 초과` 경고 0 · 용적률 42.9% 유지",
+        ok(rm83["bcr"] == "19.9%" and rm83.get("warn") is False and "법정 상한 초과" not in rm83["bar"]
+           and rm83.get("far") and "48.5%" in rm83["far"] and (rm83.get("zc") or {}).get("bcrPct") == 19.9,
+           label + " (+.83-12·.84) 리모델링 상단 법정 기준 바 — 다동 합산 적용 건폐율 19.9%(건축면적 448.02㎡ ÷ 대지 2,246㎡ · 달성 " + str(rm83.get("ratio") or "?") + ") ≤ 법정 20% · 가짜 `법정 상한 초과` 경고 0 · 용적률 48.5%",
            {"bcr": rm83.get("bcr"), "ratio": rm83.get("ratio"), "far": rm83.get("far"), "warn": rm83.get("warn"), "zc": rm83.get("zc"), "bar": (rm83.get("bar") or "")[:260]})
     # (+.83-13) 합정동 52 용도지역 ? 툴팁 중복 정리
     page.evaluate("() => { const b=document.querySelector('#deckZoneSummary [data-deck-tip=\"zone\"]'); if (b) b.click(); }")
@@ -605,10 +605,61 @@ def check_industrial(browser):
     zt83b = page.evaluate("""() => { const tb=document.getElementById('deckTipBox'); const t = tb ? ((tb.querySelector('.deck-tip-body')||{}).innerText||'').replace(/\\s+/g,' ').trim() : '';
       const cnt=(s)=>t.split(s).length-1;
       return { open: !!(tb && tb.classList.contains('open') && tb.getBoundingClientRect().width > 0), body: t.slice(0, 600), nCap: cnt('법정 층수 상한'), nPil: cnt('필로티 1층도 층수에 포함'), nDup: cnt('법정 층수 상한: 4층 이하 — 법정'),
-        hasCur: t.indexOf('건폐율 14.3%') >= 0 || t.indexOf('건폐율 14.3') >= 0 || t.indexOf('14.3%') >= 0, over: t.indexOf('초과했습니다') >= 0 }; }""")
+        hasCur: t.indexOf('건폐율 19.9%') >= 0 || t.indexOf('건폐율 19.9') >= 0 || t.indexOf('19.9%') >= 0, over: t.indexOf('초과했습니다') >= 0 }; }""")
     page.keyboard.press("Escape"); page.wait_for_timeout(250)
     ok(zt83b["open"] is True and zt83b["nCap"] <= 1 and zt83b["nPil"] <= 1 and zt83b["nDup"] == 0 and zt83b["hasCur"] is True and zt83b["over"] is False,
-       label + " (+.83-13) 용도지역 ? 툴팁 — 중복 문구 0 · 현재 적용 건폐율 14.3% 일치 · 가짜 초과 경고 0", zt83b)
+       label + " (+.83-13) 용도지역 ? 툴팁 — 중복 문구 0 · 현재 적용 건폐율 19.9% 일치 · 가짜 초과 경고 0", zt83b)
+    # ══ [2027.01.01.18] .84 — 오분류 제외 · 공장/창고 층별 용도 · 3D 주차칸 · 가정치 헤더 · LawTexts · 다동 · 보기 버튼 색 (영구) ══
+    p84 = page.evaluate("""() => { const S=DeckUI.state(), C=DeckCalc, D=S.D||{};
+      const cases=C.recommendCases(D,{target:S.target||'owner'});
+      const wh=cases.filter(c=>c.useKey==='warehouse')[0], fc=cases.filter(c=>c.useKey==='factory')[0];
+      let rw=null, fpw=null, fpf=null;
+      try { const iw=C.rebuildCaseInput(D,wh,S.target||'owner'); rw=C.calcRebuild(iw,D,cases); fpw=C.floorProgram(D,wh,iw,rw);
+            const ifc=C.rebuildCaseInput(D,fc,S.target||'owner'); fpf=C.floorProgram(D,fc,ifc,C.calcRebuild(ifc,D,cases)); } catch(e){}
+      const simInd=(D.similar||[]).filter(t=>String(t.kind||'').includes('공장'));
+      const dongs=(D.bld&&D.bld.dongs)||[];
+      const lt=window.LawTexts||null, zf=window.ZoneFloorRules||null, im=window.IndustrialMode||null;
+      const vb=[...document.querySelectorAll('.vb-btn')].slice(0,3).map(e=>{const c=getComputedStyle(e); return [c.backgroundColor,c.color];});
+      const ord=[...document.querySelectorAll('.ord-link')].slice(0,3).map(e=>{const c=getComputedStyle(e); return [c.backgroundColor,c.color];});
+      const ah=document.getElementById('deckRemodelAssumpPanel'); let head=null;
+      if(ah){ const h=ah.querySelector('.deck-acc-head'); if(h) head=h.innerText.replace(/\\s+/g,' ').trim(); }
+      let stall=null; try { const P=window.ParkingSiteLayout;
+        const L=new P({parcel:[[-23.696,-23.696],[23.696,-23.696],[23.696,23.696],[-23.696,23.696]], foot:[[-10.597,-23.196],[10.597,-23.196],[10.597,-2.0017],[-10.597,-2.0017]], front:[0,1], mode:'outdoor', required:2, outdoorNeed:2, planner:null});
+        const o=L.compute(); stall={n:o.outdoor.stalls.length, d:o.outdoor.stalls.map(s=>Math.round(Math.hypot(s.cx, s.cy+12.6)*10)/10), outside:o.checks.outdoorOutsideParcel, hit:o.checks.outdoorFootHits}; } catch(e){ stall={err:String(e)}; }
+      const tabs=(function(){ const el=document.getElementById('deckFloorDongTabs'); return el? [...el.querySelectorAll('[data-deck-floordong]')].map(b=>b.innerText.trim()) : []; })();
+      let rep=''; try { const sl=DeckUI.buildSlides(S.purpose||'remodel', S.inputs[S.purpose||'remodel']||{}, {purposes:S.purposes}); rep=(sl&&sl.html)||''; } catch(e){ rep='ERR '+String(e); }
+      return { simTitles:simInd.map(t=>t.title||t.name||''), simN:simInd.length, whSale:rw?rw.saleValueMan:null,
+        whUses:fpw?(fpw.uses||[]):[], whRowUses:fpw?((fpw.rows||[]).map(r=>r.use)):[], whRentSum:fpw?(fpw.rows||[]).reduce((a,r)=>a+(r.rentMan||0),0):null, whRent:rw?rw.monthlyRentMan:null,
+        whSaleSum:fpw?(fpw.rows||[]).reduce((a,r)=>a+(r.saleMan||0),0):null,
+        faUses:fpf?(fpf.uses||[]):[], whBadge:im?im.floorUseBadge('warehouse'):'', faBadge:im?im.floorUseBadge('factory'):'',
+        dongN:dongs.length, dongNames:dongs.map(d=>d.name), multi:C.isMultiDong(D), tot:Math.round(C.bldTotArea(D)*100)/100, arch:Math.round(C.bldArchArea(D)*100)/100, demo:C.demolitionCostMan(D),
+        ltV:lt&&lt.VERSION, ltEff:lt&&lt.law('nationalPlanDecree').effective, zfEff:zf&&zf.LAW.effective, imBasis:im&&im.parkRuleFor('공장').basis, imNote:im&&im.parkRuleFor('공장').note,
+        head, tabList: tabs, stall, vb, ord,
+        rep:{ multi:rep.indexOf('통건물 다동 현황')>=0, sum2:rep.indexOf('합계 (2동)')>=0, tot:rep.indexOf('1,089.9')>=0||rep.indexOf('1,089.86')>=0||rep.indexOf('329.7')>=0, demo:rep.indexOf('철거비')>=0 } }; }""")
+    ok(p84["simN"] == 1 and all("866-2" not in t for t in p84["simTitles"]) and 370000 <= (p84["whSale"] or 0) <= 380000,
+       label + " (+.84-1) 공장·창고 오분류 자동 제외 — 합정동 866-2(제1종근린생활시설) 유사거래 0건 · 유효 1건(합정동 83-1 555만원/평) · 5안 창고 예상 매각가 " + str(p84.get("whSale")) + "만원(37억대)",
+       {"sim": p84["simTitles"], "sale": p84["whSale"]})
+    ok(p84["whBadge"] == "창고 · 400㎡/1대" and p84["faBadge"] == "공장 · 350㎡/1대" and p84["whUses"] and all(u == "창고" for u in p84["whUses"])
+       and all(u == "창고" for u in p84["whRowUses"]) and p84["whRentSum"] == p84["whRent"] and p84["whSaleSum"] == p84["whSale"]
+       and p84["faUses"] and all(u == "공장" for u in p84["faUses"]),
+       label + " (+.84-2) 공장/창고 층별 — 상가·200㎡/1대 0건 · 공장 350㎡/1대·창고 400㎡/1대 단일 표기 · 층별 임대료·분양가 합계 KPI 일치",
+       {"whUses": p84["whUses"], "faUses": p84["faUses"], "whRentSum": p84["whRentSum"], "whRent": p84["whRent"]})
+    ok((p84.get("stall") or {}).get("n") == 2 and max((p84.get("stall") or {}).get("d") or [99]) <= 15 and (p84.get("stall") or {}).get("outside") == 0 and (p84.get("stall") or {}).get("hit") == 0,
+       label + " (+.84-3) 3D 옥외 주차칸 2대 — 대지 끝 모서리 대신 건물 옆 마당(건물 중심에서 15m 이내) · 대지 밖 0 · 건물 겹침 0", p84.get("stall"))
+    hd = p84.get("head") or ""
+    ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
+       label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
+    ok(p84["ltV"] == "2027.01.01.18" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.85→.84-5) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.01.18 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용",
+       {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
+    ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
+       and p84["tabList"] == ["전체", "주건축물제A동", "주건축물제B동"] and all(p84["rep"].values()),
+       label + " (+.84-6) 통건물 다동 전체 표시 — dongs 2동(A동·B동) · 합계 1,089.86/448.02 · 철거비 16,348만원 · 리모델링 탭 [전체]·[A동]·[B동] · 리포트 다동 현황/합계 1:1",
+       {"dongs": p84["dongNames"], "tot": p84["tot"], "arch": p84["arch"], "demo": p84["demo"], "tabs": p84["tabList"], "rep": p84["rep"]})
+    blue = ["rgb(37, 99, 235)", "rgb(255, 255, 255)"]
+    ok(bool(p84["vb"] or p84["ord"]) and all(x == blue for x in p84["vb"]) and all(x == blue for x in p84["ord"]),
+       label + " (+.84-7) `~~보기` 버튼 — 파란 배경(#2563eb) + 흰 글씨(#ffffff) · 대비 4.5:1 이상 (모달 닫기 ×·새로고침 ↻ 미변경)", {"vb": p84["vb"], "ord": p84["ord"]})
+
     # (e) 콘솔 오류 · 5xx · 가로 넘침
     ov = page.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")
     ok(not console, label + " (+.83) (e) JS 콘솔 오류 0건", console[:4])
