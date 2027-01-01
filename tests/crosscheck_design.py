@@ -15,6 +15,8 @@
   (+.81-1~6) 상가 월세 탭 호실별 전용면적 반영 · 상가 매매 주변 실거래(ac.trades) 폴백 ·
               리모델링(보유) 보유 시 수익률·2줄 부제 · 매도 정산 처분 시 2줄 부제·중개보수 0건 ·
               명칭 통일(그냥 매도 0건) · 전 화면 글자 크기 CSS 변수(--fs-*, 15px 미만 고정값 0건)
+  (+.82-1~4) 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22 · ZoneFloorRules) — 추천·계산·곡선 상한,
+              상단 법정 기준 바·리포트 1:1 표기, 15년 미만 신축급 건물 연식 안내(철거·신축 기본 해제·배지)
 를 자동으로 검사한다.
 
 실행(로컬 서버 또는 라이브):
@@ -389,6 +391,57 @@ def check_parcel(browser, label, addr, target, tabs):
         bad_lit.append(("err", str(e)))
     ok(len(css81) == 3 and bad_lit == [] and all(var_n.get(fn, 0) >= 20 for fn in ("map.css", "deck_ui.css", "report_ui.css")),
        label + " (+.81-6) 전 화면 글자 크기 통일 — map.css·deck_ui.css·report_ui.css 15px 미만 고정 font-size 0건 · 공통 변수 사용", (bad_lit[:6], var_n))
+
+    # ══ [2027.01.01.16] .82 — 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22) · 15년 미만 연식 안내 (영구) ══
+    if "rebuild" in st["purposes"]:
+        ptab(page, "rebuild")  # 상단 법정 기준 바(zoneSummaryHtml)는 신축·리모델링 탭에만 렌더
+    p82 = page.evaluate("""() => { const S=DeckUI.state(), C=DeckCalc, D=S.D; const out={};
+      out.zone = D.zone; out.info = C.zoneFloorInfo(D.zone);
+      out.cap = C.zoneMaxFloors(D.zone, 'shophouse');
+      out.cases = (S.cases||[]).map(c=>({use:c.useKey, fl:c.floors, cap:c.zoneFloorCap}));
+      out.calc = (S.cases||[]).map(c=>{ const ins=C.rebuildDefaults(D,S.cases,{target:S.target}); ins._target=S.target; ins.caseKey=c.key; ins.floors=10; const r=C.calcRebuild(ins,D,S.cases); return {use:c.useKey, fl:r.floors, cap:r.zoneFloorCap, applied:r.zoneCapApplied}; });
+      out.curves = (S.cases||[]).map(c=>{ const cv=C.optimalFloorCurve(D,c.useKey,S.target); return {use:c.useKey, maxF:cv&&cv.maxF, bestF:cv&&cv.bestF, top: (cv&&cv.points&&cv.points.length)?Math.max.apply(null,cv.points.map(p=>p.f)):0}; });
+      const zi = document.getElementById('deckZoneFloorLimit'); const zb = document.getElementById('deckZoneFloorItem');
+      out.dom = zi ? { text: zi.innerText.trim(), basis: (document.getElementById('deckZoneFloorBasis')||{}).innerText||'', has: true, title: zb?zb.getAttribute('title'):'' } : {has:false};
+      try { const pp = S.purpose || 'rebuild'; const sl = DeckUI.buildSlides(pp, (S.inputs&&S.inputs[pp])||{}, {purposes:S.purposes}); const h=(sl&&sl.html)||'';
+        out.rep = { hasCap: h.indexOf('reportZoneFloorCap') >= 0, hasBadge: out.info ? h.indexOf(out.info.badge.replace(/&/g,'&amp;').replace(/</g,'&lt;')) >= 0 : false, zoneCapTxt: (out.info&&out.info.hasLimit) ? (h.indexOf('법정 층수 상한: '+out.info.maxFloors+'층 이하')>=0) : (h.indexOf('법정 층수 상한 없음')>=0) };
+      } catch(e) { out.rep = {err:String(e)}; }
+      const D2 = JSON.parse(JSON.stringify(D)); D2.propKind='상업·업무'; D2.jimok='대'; D2.bld = Object.assign({}, D2.bld, {exists:true, totArea:900, approval:'20180529', mainPurps:'근린생활시설'});
+      const ai = C.buildingAgeInfo(D2);
+      out.age = { years: ai.years, text: ai.ageText, rb: (C.purposeAgeBadge('rebuild',D2)||{}).text, rm: (C.purposeAgeBadge('remodel',D2)||{}).text, defBuyer: C.defaultPurposesFor(D2,'buyer'), defOwner: C.defaultPurposesFor(D2,'owner'), full: C.purposesForTypeTarget('B','owner') };
+      out.ageDom = { n: document.querySelectorAll('.deck-purpose-age').length };
+      if (S.purposes.indexOf('remodel')>=0) { const L=C.remodelLegalLimit(D); out.rm = { maxAdd:L.maxAdd, cap:L.zoneFloorCap, existing:L.existingFloors, short:L.shortBasis }; }
+      return out; }""")
+    i82 = p82.get("info") or {}
+    ok(i82.get("zone") == p82.get("zone") and i82.get("known") is True,
+       label + " (+.82-1) 용도지역 분류 인식 — ZoneFloorRules(별표 2~22 21개 용도지역)", p82.get("info"))
+    if i82.get("hasLimit"):
+        cap82 = i82.get("maxFloors")
+        ok(cap82 == 4 and all(c["fl"] <= cap82 and c["cap"] == cap82 for c in p82["cases"])
+           and all(c["fl"] == cap82 and c["cap"] == cap82 and c["applied"] for c in p82["calc"])
+           and all(c["maxF"] <= cap82 and c["top"] <= cap82 for c in p82["curves"]),
+           label + " (+.82-1) 용도지역 법정 층수 상한 %d층 이하(%s, %s) — 추천·계산(10층 요청 클램프)·최적 층수 곡선 전부 상한 이하" % (cap82, i82.get("bylaw"), p82.get("zone")),
+           (p82["cases"], p82["calc"], p82["curves"]))
+        ok(p82["dom"].get("has") and p82["dom"].get("text") == "법정 층수 상한: %d층 이하" % cap82 and ("별표" in (p82["dom"].get("basis") or "")) and ("국토의 계획 및 이용에 관한 법률 시행령" in (p82["dom"].get("title") or "")) and ("25-0061" in (p82["dom"].get("title") or "")),
+           label + " (+.82-2) 상단 법정 기준 바 — 법정 층수 상한: %d층 이하 (%s) · 필로티 포함 근거 툴팁" % (cap82, p82["dom"].get("basis")), p82["dom"])
+    else:
+        ok(all(c["cap"] == 0 for c in p82["cases"]) and all(c["cap"] == 0 for c in p82["calc"])
+           and p82["dom"].get("has") and p82["dom"].get("text") == "법정 층수 상한 없음",
+           label + " (+.82-1) 용도지역 %s — 별표 원문에 층수 상한 없음(null) · 상단 바 `법정 층수 상한 없음`" % p82.get("zone"), (p82["cases"], p82["dom"]))
+        ok(True, label + " (+.82-2) 층수 상한 없는 용도지역 — 상단 바 제한 없음 표기 확인(스킵 없음)")
+    rep82 = p82.get("rep") or {}
+    ok(rep82.get("hasCap") is True and rep82.get("hasBadge") is True and rep82.get("zoneCapTxt") is True,
+       label + " (+.82-3) 3 통합 리포트 1:1 — 물건 개요·목적 페이지에 용도지역 법정 층수 상한 표기", rep82)
+    a82 = p82.get("age") or {}
+    ok(a82.get("years") == 8 and a82.get("text") == "준공 8년차" and a82.get("rb") == "준공 8년차 · 철거 실익 낮음" and a82.get("rm") == "준공 8년차 · 주로 용도변경 검토"
+       and a82.get("defBuyer") == ["remodel"] and a82.get("defOwner") == ["remodel", "sell"] and a82.get("full") == ["rebuild", "remodel", "sell"]
+       and (p82.get("ageDom") or {}).get("n") == 0,
+       label + " (+.82-4) 15년 미만(2018.05.29 준공 = 준공 8년차) 신축급 건물 — 철거·신축 기본 해제(매수인 리모델링만·주인 리모델링+매도 정산) · 배지 2종 · 15년 이상 필지는 배지 0건", (p82.get("age"), p82.get("ageDom")))
+    rm82 = p82.get("rm") or {}
+    if "remodel" in st["purposes"]:
+        if i82.get("hasLimit"):
+            ok(rm82.get("cap") == i82.get("maxFloors") and rm82.get("existing", 0) + rm82.get("maxAdd", 0) <= i82.get("maxFloors") and "4층 이하" in (rm82.get("short") or ""),
+               label + " (+.82-4) 리모델링 수직증축 상한 — 용도지역 법정 %d층 이하(기존 %d층 + 증축 %d층) · shortBasis 근거" % (i82.get("maxFloors"), rm82.get("existing", 0), rm82.get("maxAdd", 0)), rm82)
 
     # (e) 콘솔 오류 · 5xx · 가로 넘침
     ov = page.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")

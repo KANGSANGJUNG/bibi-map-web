@@ -1805,3 +1805,22 @@ html[data-theme="dark"] .deck-seg-radio { background: #0f172a; border-color: rgb
 
 /* [2027.01.01.11] .77 — 1층 컷어웨이 주차 칩(주차칸 위 큰 라벨 대신 상단 칩) */
 #deckFloorParkChip[hidden] { display: none !important; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * [2027.01.01.16] .82 — 1번 용도지역 법정 층수 상한 배지 · 2번 15년 미만 연식 안내 배지
+ *   · purpose 카드 안 작은 안내 배지(철거·신축: 준공 N년차 · 철거 실익 낮음 / 리모델링: 주로 용도변경 검토)
+ *   · 상단 법정 기준 바의 `법정 층수 상한: 4층 이하 (국토계획법 시행령 별표 17)` 항목
+ * ══════════════════════════════════════════════════════════════════════════ */
+.deck-purpose-btn .deck-purpose-age { display: inline-flex; align-items: center; max-width: 100%; margin-top: 2px; padding: 2px 7px; border: 1px solid #f59e0b; border-radius: 999px; background: #fffbeb; color: #92400e; font-size: var(--fs-sub); font-weight: 800; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.deck-purpose-btn.on .deck-purpose-age { background: #fef3c7; }
+.deck-zone-item.deck-zone-floor b { color: #92400e; }
+.deck-zone-item.deck-zone-floor b.over { color: #b91c1c; }
+html[data-theme="dark"] .deck-purpose-btn .deck-purpose-age { background: rgba(120, 53, 15, .45); border-color: #fbbf24; color: #fde68a; }
+html[data-theme="dark"] .deck-zone-item.deck-zone-floor b { color: #fde68a; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .deck-purpose-btn .deck-purpose-age { background: rgba(120, 53, 15, .45); border-color: #fbbf24; color: #fde68a; }
+  :root:not([data-theme="light"]) .deck-zone-item.deck-zone-floor b { color: #fde68a; }
+}
+@media (max-width: 768px) {
+  .deck-purpose-btn .deck-purpose-age { padding: 1px 6px; }
+}

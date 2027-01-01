@@ -427,6 +427,31 @@
     }
     return null;
   }
+  /* ══ [2027.01.01.16] .82 1번 — 용도지역별 법정 층수 상한 단일 출처: 공통 모듈 ZoneFloorRules ══
+     · 「국토의 계획 및 이용에 관한 법률 시행령」 제71조·별표 2~22 (2027.01.01 시행 · 대통령령 제37050호)
+     · 자연녹지·보전/생산녹지·보전/생산/계획관리·제1종일반주거 = 4층 이하(필로티 포함 · 법제처 25-0061)
+     · 나머지 용도지역은 별표 원문에 층수 상한 없음 → null(조례·일조권·용적률 따름) */
+  function zoneFloorRules() {
+    var Z = global.ZoneFloorRules;
+    if (Z && typeof Z.maxFloorsFor === "function") return Z;
+    return null;
+  }
+  function zoneFloorInfo(zone, useKey, opts) {
+    var Z = zoneFloorRules();
+    if (!Z) return null;
+    return Z.infoFor(zone, useKey, opts);
+  }
+  /* 용도지역 법정 최대 층수(지상) — 제한 없음·미확인이면 null */
+  function zoneMaxFloors(zone, useKey, opts) {
+    var Z = zoneFloorRules();
+    if (!Z) return null;
+    return Z.maxFloorsFor(zone, useKey, opts);
+  }
+  /* 용도지역 상한 적용 시 최대 층수 — 상한이 없으면 null */
+  function zoneCapText(zone, useKey) {
+    var zi = zoneFloorInfo(zone, useKey);
+    return zi ? zi.badge : "";
+  }
   function legalLimitInfo(D, base) {
     D = D || {}; base = base || {};
     var vb = Number(D && D.bcrPct) || 0, vf = Number(D && D.farPct) || 0;
@@ -1255,6 +1280,10 @@
   function housePilotisRecommendable(D, def) {
     var key = String((def && def.key) || "");
     if (key !== "dahouse" && key !== "dadase") return false;
+    /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(예: 제1종일반·자연녹지 4층 이하)이 있으면
+       필로티 1층도 층수에 포함(법제처 25-0061) → 필로티+주거 4층(지상 5층) 추천 불가 */
+    var zCap = zoneMaxFloors(D && D.zone, key);
+    if (zCap != null && zCap < HOUSE_FLOOR_CAP + 1) return false;
     var dims = siteDims(D || {});
     if (!(dims.land >= 100) || !(dims.short >= 7)) return false;
     var bcr = legalBcrOf(D, def);
@@ -1272,8 +1301,13 @@
   }
   function recommendedFloors(D, def, ratioFloors) {
     D = D || {}; def = def || {};
-    var fl = Math.max(2, Math.min(Math.max(ratioFloors, 2), def.floorsMax || 20));
-    /* C4 — 필로티 확정 가능한 다가구·다세대는 ratioFloors ≥ 4면 주거 4개 층 + 필로티 1층 = 지상 5층 추천 */
+    /* [2027.01.01.16] .82 1번 — 유형별 상한과 용도지역 법정 층수 상한 중 더 엄격한 값 */
+    var zCapR = zoneMaxFloors(D.zone, def.key);
+    var maxDef = def.floorsMax || 20;
+    if (zCapR != null) maxDef = Math.min(maxDef, zCapR);
+    var fl = Math.max(2, Math.min(Math.max(ratioFloors, 2), maxDef));
+    /* C4 — 필로티 확정 가능한 다가구·다세대는 ratioFloors ≥ 4면 주거 4개 층 + 필로티 1층 = 지상 5층 추천
+       (용도지역 상한이 4층 이하면 housePilotisRecommendable 이 false → 4층 유지) */
     if ((def.key === "dahouse" || def.key === "dadase") && ratioFloors >= HOUSE_FLOOR_CAP && housePilotisRecommendable(D, def)) {
       fl = Math.min(Math.max(fl, HOUSE_FLOOR_CAP + 1), def.floorsMax || (HOUSE_FLOOR_CAP + 1));
       if (!zoneAppliesSetback(D.zone)) return fl;
@@ -1431,13 +1465,20 @@
   function rebuildScanMaxFloors(D, def) {
     var hInfo = null;
     try { hInfo = houseLegalInfo(D || {}, def || {}); } catch (eH) { hInfo = null; }
-    if (hInfo && hInfo.active) return Math.max(2, Math.min(20, HOUSE_FLOOR_CAP + (housePilotisRecommendable(D || {}, def || {}) ? 1 : 0)));
+    /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(모듈 ZoneFloorRules)을 스캔 상한에도 적용 */
+    var zCapS = zoneMaxFloors(D && D.zone, def && def.key);
+    if (hInfo && hInfo.active) {
+      var hMax = Math.max(2, Math.min(20, HOUSE_FLOOR_CAP + (housePilotisRecommendable(D || {}, def || {}) ? 1 : 0)));
+      return zCapS != null ? Math.max(1, Math.min(hMax, zCapS)) : hMax;
+    }
     var bcr = 0, far = 0;
     try { bcr = Number(legalBcrOf(D || {}, def || {})) || 0; far = Number(legalFarOf(D || {}, def || {})) || 0; } catch (eL) { bcr = 0; far = 0; }
     if (!(bcr > 0)) bcr = Number(D && D.bcrPct) || 0;
     if (!(far > 0)) far = Number(D && D.farPct) || 0;
     var maxLegal = Math.max(1, Math.ceil(far / Math.max(1, bcr) - 1e-9));
-    return Math.max(2, Math.min(20, maxLegal + 2));
+    var maxF = Math.max(2, Math.min(20, maxLegal + 2));
+    if (zCapS != null) maxF = Math.max(1, Math.min(maxF, zCapS));
+    return maxF;
   }
   /* 신축 대안 기본 입력 단일 출처 — 화면 대안 전환·층수 ± 버튼·추천 층수 스캔이 모두 이 함수를 쓴다 */
   function rebuildCaseInput(D, c, target) {
@@ -1598,9 +1639,14 @@
       var reason = (idx === 0 ? "추천안 — " : "") + def.label + " · " + def.name + " " + fl + "층 — " + ap.reason + " · 건폐율 " + bcrUse + "%·용적률 " + farUse + "% (법정 " + bcr + "%·" + far + "% 기준)";
       if (pendingLimits) reason = (idx === 0 ? "추천안 — " : "") + def.label + " · " + def.name + " " + fl + "층 — " + limInfo.note;
       else if (limInfo.reference) reason += " · " + limInfo.note;
+      /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한 근거를 대안 이유에 명시 */
+      var zCapCase = zoneMaxFloors(D.zone, k);
+      var zInfoCase = zoneFloorInfo(D.zone, k);
+      if (zCapCase != null) reason += " · 법정 층수 상한 " + zCapCase + "층 이하(" + (zInfoCase && zInfoCase.clause ? zInfoCase.clause : "용도지역") + ")";
       if ((k === "dahouse" || k === "dadase") && fl >= HOUSE_FLOOR_CAP + 1) reason += " · 1층 필로티 + 주거 " + HOUSE_FLOOR_CAP + "층 = 지상 " + fl + "층(「건축법 시행령」 별표 1 단서)";
       var c = mk("c" + (idx + 1), def, tags[idx], reason, bcrUse, farUse, fl, def.costFactor, def.saleFactor, def.rentFactor);
       c.pendingLimits = pendingLimits; c.limitReference = !!limInfo.reference; c.limitNote = limInfo.note; c.limitSource = limInfo.source;
+      c.zoneFloorCap = zCapCase != null ? zCapCase : 0; c.zoneFloorInfo = zInfoCase; c.zoneCapCapped = !!(zCapCase != null && fl >= zCapCase);
       c.allowed = ap;
       c.conditional = (ap.status === "conditional");
       c.condText = c.conditional ? (ap.condText || ap.reason || "") : "";
@@ -1956,6 +2002,10 @@
       houseAltOutdoor: pp.houseAltOutdoor || null,
       legalFloorCap: Number(pp.legalFloorCap) || 0,
       legalCapApplied: !!pp.legalCapApplied,
+      /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22) */
+      zoneFloorCap: Number(pp.zoneFloorCap) || 0,
+      zoneCapApplied: !!pp.zoneCapApplied,
+      zoneFloorInfo: zoneFloorInfo(D && D.zone, base && base.useKey),
       mechEmbedded: !!pp.mechEmbedded,
       mechExclM2: Number(pp.mechExclM2) || 0,
       houseAreaM2: _houseAreaM2,
@@ -2075,6 +2125,70 @@
     }
     return null;
   }
+  /* ══ [2027.01.01.16] .82 2번 — 건축물 경과 연수(정밀) — 사용승인일로 연·월까지 계산(단일 출처) ══
+     · 합정동 52(사용승인 2018.05.29) → 2027.01.01 기준 103개월 = 8년 7개월 → `준공 8년차`
+     · 건축물대장 경과연수(ageYears)는 연도 차이(9)라 반올림이 크므로 사용승인일이 있으면 사용승인일을 우선한다.
+     · 15년 미만 신축급 건물 안내(철거·신축 기본 해제 · 리모델링 배지)의 단일 판정 기준. */
+  function pad2(n) { n = Number(n) || 0; return (n < 10 ? "0" : "") + n; }
+  function buildingAgeInfo(D) {
+    var b = (D && D.bld) || {};
+    if (!(b.exists && Number(b.totArea) > 0)) return { known: false, years: null, months: null, ageText: "", approval: "", under15: false, yearsTo15: null };
+    var ap = String(b.approval || "").replace(/\D/g, "");
+    var now = new Date();
+    var ny = now.getFullYear(), nm = now.getMonth() + 1, nd = now.getDate();
+    if (ap.length >= 8) {
+      var y = Number(ap.slice(0, 4)), m = Number(ap.slice(4, 6)), d = Number(ap.slice(6, 8));
+      if (y > 1900 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        var totM = (ny - y) * 12 + (nm - m) - (nd < d ? 1 : 0);
+        if (totM >= 0) {
+          var yrs = Math.floor(totM / 12);
+          return { known: true, years: yrs, months: totM, remMonths: totM % 12, ageText: "준공 " + yrs + "년차", approval: y + "." + pad2(m) + "." + pad2(d), under15: yrs < 15, yearsTo15: Math.max(0, 15 - yrs) };
+        }
+      }
+    }
+    if (b.ageYears != null && isFinite(Number(b.ageYears)) && Number(b.ageYears) >= 0) {
+      var yr = Math.floor(Number(b.ageYears));
+      return { known: true, years: yr, months: yr * 12, remMonths: 0, ageText: "준공 " + yr + "년차", approval: ap.length >= 8 ? (ap.slice(0, 4) + "." + ap.slice(4, 6) + "." + ap.slice(6, 8)) : "", under15: yr < 15, yearsTo15: Math.max(0, 15 - yr) };
+    }
+    if (ap.length >= 4) {
+      var y2 = Number(ap.slice(0, 4));
+      if (y2 > 1900 && ny >= y2) {
+        var yr2 = ny - y2;
+        return { known: true, years: yr2, months: yr2 * 12, remMonths: 0, ageText: "준공 " + yr2 + "년차", approval: ap.slice(0, 4), under15: yr2 < 15, yearsTo15: Math.max(0, 15 - yr2) };
+      }
+    }
+    return { known: false, years: null, months: null, remMonths: null, ageText: "", approval: "", under15: false, yearsTo15: null };
+  }
+  var FRESH_BUILDING_YEARS = 15;   /* 15년 미만 = 신축급 건물(B안 기준) */
+  /* 15년 미만 신축급 통건물(유형 B · 건축물 있음)일 때만 연식 정보, 아니면 null */
+  function freshBuildingUnder15(D) {
+    if (!D || feasibilityTypeOf(D) !== "B") return null;
+    var ai = buildingAgeInfo(D);
+    if (!ai.known || !(ai.years < FRESH_BUILDING_YEARS)) return null;
+    return ai;
+  }
+  /* 1단계 목적 카드 안 연식 안내 배지 — 철거·신축: 기본 해제 + '준공 N년차 · 철거 실익 낮음' / 리모델링: 비주택 '주로 용도변경 검토' · 공동주택 '주택법 15년 미만 제한' */
+  function purposeAgeBadge(k, D) {
+    var ai = freshBuildingUnder15(D);
+    if (!ai) return null;
+    if (k === "rebuild") {
+      return { text: ai.ageText + " · 철거 실익 낮음", title: "사용승인일 " + (ai.approval || "") + " 기준 " + ai.ageText + " — " + FRESH_BUILDING_YEARS + "년 미만 신축급 건물이라 철거·신축을 기본 선택에서 풀었습니다. 필요하면 눌러 직접 선택할 수 있습니다." };
+    }
+    if (k === "remodel") {
+      if (isCommonHousingKind(D)) {
+        return { text: ai.ageText + " · 주택법 15년 미만 리모델링 제한", title: "「주택법」 제2조 제25호 — 공동주택은 사용검사일부터 15년이 지나야 리모델링(수직증축) 대상입니다(현재 " + ai.ageText + ")." };
+      }
+      return { text: ai.ageText + " · 주로 용도변경 검토", title: "" + ai.ageText + " 신축급 건물 — 철거·신축보다 용도변경·보수 검토가 일반적입니다." };
+    }
+    return null;
+  }
+  /* 유형 × 대상자별 기본 선택 목적 — 15년 미만 신축급 통건물은 철거·신축(rebuild)을 기본 해제(리모델링·매도 정산 유지) */
+  function defaultPurposesFor(D, target) {
+    var ft = feasibilityTypeOf(D || {});
+    var list = purposesForTypeTarget(ft, target).slice();
+    if (freshBuildingUnder15(D)) list = list.filter(function (k) { return k !== "rebuild"; });
+    return list;
+  }
   var REMODEL_OLD_AGE_YEARS = 30;   /* 노후 건물 기준 — 이 나이 이상이면 수직증축 실무 상한 +1층 */
   var REMODEL_OLD_PRACTICAL_ADD = 1;
   /* 수직증축 한도 — 공동주택: 「주택법 시행령」 제13조(14층 이하 2개층 · 15층 이상 3개층 · 신축 당시 구조도 보유)
@@ -2091,6 +2205,8 @@
     var out = {
       common: common, existingFloors: floors, maxAdd: 0, practicalMaxAdd: 0, oldBuilding: oldBuilding, ageYears: ageYears, practicalReason: "",
       limits: [], basis: [], shortBasis: "", structureDrawingRequired: common, canExtend: false, existingHeightM: 0,
+      /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22) */
+      zoneFloorCap: 0, zoneFloorLabel: "",
       law: common ? REMODEL_LAW.housing : REMODEL_LAW.building,
     };
     if (!exists) {
@@ -2146,7 +2262,20 @@
         out.householdLimit = null; out.limitsUnverified = true;
         out.basis.push("세대수·전용면적 자료 부족 — 「주택법」 제2조 제25호 다목(세대수 15% 이내)·나목(세대당 전용면적 30%, 85제곱미터 미만 40% 이내) 한도는 인허가 시 검증 필요");
       }
-      lim = lim;
+      /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22)도 함께 적용 */
+      var zUseC = remodelFloorUse(D);
+      var zCapC = zoneMaxFloors(D.zone, zUseC);
+      var zInfC = zoneFloorInfo(D.zone, zUseC);
+      if (zCapC != null) {
+        var zAddC = Math.max(0, zCapC - floors);
+        out.zoneFloorCap = zCapC; out.zoneFloorLabel = zInfC ? zInfC.badge : "";
+        out.limits.push({ key: "zoneFloor", floors: zAddC, label: "용도지역 층수 상한",
+          text: "용도지역 " + (D.zone || "") + " — 법정 " + zCapC + "층 이하(" + (zInfC && zInfC.clause ? zInfC.clause : "국토계획법 시행령") + ") · 기존 " + floors + "층 → 증축 최대 +" + zAddC + "개층" });
+        if (zAddC < lim) {
+          out.basis.push("「국토의 계획 및 이용에 관한 법률 시행령」 " + (zInfC && zInfC.clause ? zInfC.clause : "별표") + " — " + (D.zone || "용도지역") + "은 " + zCapC + "층 이하 건축물만 허용(필로티 포함 · 법제처 25-0061) → 기존 " + floors + "층에서 증축 최대 +" + zAddC + "개층");
+          lim = Math.min(lim, zAddC);
+        }
+      }
       out.maxAdd = lim; out.canExtend = lim > 0;
       out.limits.push({ key: "housing", floors: structuralLim, label: "「주택법 시행령」 제13조 제1항",
         text: "기존 " + floors + "층(" + (floors >= 15 ? "15층 이상" : "14층 이하") + ") → 수직증축 최대 " + structuralLim + "개층" });
@@ -2154,6 +2283,7 @@
       out.basis.push("같은 조 제2항 — 수직증축형 리모델링은 신축 당시 구조도를 보유해야 합니다.");
       out.practicalMaxAdd = oldBuilding ? Math.min(lim, REMODEL_OLD_PRACTICAL_ADD) : lim;
       out.shortBasis = "「주택법 시행령」 제13조 제1항 — 기존 " + floors + "층(" + (floors >= 15 ? "15층 이상" : "14층 이하") + ") → 최대 " + lim + "개층"
+        + (out.zoneFloorCap ? " · 용도지역 법정 " + out.zoneFloorCap + "층 이하(" + (zInfC && zInfC.bylaw ? "별표 " + zInfC.bylawNo : "국토계획법") + ")" : "")
         + (out.householdLimit ? " (세대수 15%·전용면적 " + out.householdLimit.exclusiveRatioPct + "% 한도 검증)" : " (세대수·전용면적 한도는 자료 부족으로 인허가 시 검증 필요)")
         + (oldBuilding ? " · 실무 권장 +" + out.practicalMaxAdd + "층" : "");
       return out;
@@ -2194,14 +2324,25 @@
       bySetback = Math.max(0, Math.floor((maxHsb - existingH) / typicalH + 1e-6));
       out.limits.push({ key: "setback", floors: bySetback, label: "정북 일조권 사선(제61조 제1항)", text: "정북 이격 1.5m 기준·최대 후퇴 " + round1(depthN * 0.5) + "m 가정 → 허용 높이 " + round1(maxHsb) + "m(기존 " + round1(existingH) + "m) → " + bySetback + "개층" });
     }
-    var mx = Math.max(0, Math.min(byFar, byBcr, byHeight, bySetback));
+    /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22)을 증축 한도에도 적용 */
+    var zCapN = zoneMaxFloors(D.zone, useU);
+    var zInfN = zoneFloorInfo(D.zone, useU);
+    var byZone = 99;
+    if (zCapN != null) {
+      byZone = Math.max(0, zCapN - floors);
+      out.zoneFloorCap = zCapN; out.zoneFloorLabel = zInfN ? zInfN.badge : "";
+      out.limits.push({ key: "zoneFloor", floors: byZone, label: "용도지역 층수 상한",
+        text: "용도지역 " + (D.zone || "") + " — 법정 " + zCapN + "층 이하(" + (zInfN && zInfN.clause ? zInfN.clause : "국토계획법 시행령") + ") · 기존 " + floors + "층 → 증축 최대 +" + byZone + "개층" });
+    }
+    var mx = Math.max(0, Math.min(byFar, byBcr, byHeight, bySetback, byZone));
     if (!isFinite(mx)) mx = 0;
     mx = Math.min(mx, 10);
     out.maxAdd = mx; out.canExtend = mx > 0;
     out.practicalMaxAdd = mx > 0 ? (oldBuilding ? Math.min(mx, REMODEL_OLD_PRACTICAL_ADD) : mx) : 0;
     out.basis.push("「건축법」 적용 — 용도지역 잔여 건폐율·용적률(" + bcr + "% / " + far + "%)" + (Number(D.maxHeightM || 0) > 0 ? "·높이(" + D.maxHeightM + "m)" : "") + (zoneAppliesSetback(D.zone) ? "·정북 일조권 사선제한(「건축법」 제61조 제1항(법률 제21880호 · 2026.11.12 시행))" : "") + " 안에서 최대 " + mx + "개층");
+    if (zCapN != null) out.basis.push("「국토의 계획 및 이용에 관한 법률 시행령」 " + (zInfN && zInfN.clause ? zInfN.clause : "별표") + "(2027.01.01 시행 · 대통령령 제37050호) — " + (D.zone || "용도지역") + "은 " + zCapN + "층 이하 건축물만 허용(필로티 포함 · 법제처 25-0061) → 기존 " + floors + "층에서 증축 최대 +" + byZone + "개층");
     out.basis.push("구조안전진단 통과 및 관할 구청 건축심의·허가가 필요합니다.");
-    out.shortBasis = "「건축법」 한도(잔여 용적률·높이·일조권) — 최대 " + mx + "개층" + (oldBuilding ? " · 실무 권장 +" + out.practicalMaxAdd + "층" : "");
+    out.shortBasis = "「건축법」 한도(잔여 용적률·높이·일조권) — 최대 " + mx + "개층" + (zCapN != null ? " · 용도지역 법정 " + zCapN + "층 이하(" + (zInfN && zInfN.bylaw ? zInfN.bylaw : "국토계획법") + ")" : "") + (oldBuilding ? " · 실무 권장 +" + out.practicalMaxAdd + "층" : "");
     return out;
   }
   /* ══ [2027.01.01.6] .72 4번 — 건물 탭 '층별 적정 보증금·월세'(직방 층별 실호가) 합계 단일 헬퍼 ══
@@ -4291,6 +4432,18 @@
         return ppShrink;
       }
     }
+    /* ══ [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22) 강제 ══
+       · 제1종일반주거·자연녹지·보전/생산녹지·보전/생산/계획관리 = 4층 이하(필로티 포함 · 법제처 25-0061)
+       · 유형(상가·근생·다세대·다가구·오피스텔·리모델링)과 무관하게 지상 층수가 상한을 넘으면 상한층으로 되돌려 재계산 */
+    var zCapP = zoneMaxFloors(D && D.zone, base && (base.useKey || base.key));
+    if (zCapP != null && floors > zCapP && !(inputs && inputs._zoneFloorClamp)) {
+      var inZClamp = {}; Object.keys(inputs).forEach(function (k0) { inZClamp[k0] = inputs[k0]; });
+      inZClamp.floors = zCapP; inZClamp._zoneFloorClamp = true;
+      var zClamped = parkingPlan(D, base, inZClamp, extraB1);
+      zClamped.zoneFloorCap = zCapP;
+      zClamped.zoneCapApplied = true;
+      return zClamped;
+    }
     /* [2026.12.31.5] .51 — 9번: 다가구·다세대 주택 층수 4개 층 이하(1층 필로티+비주거 시 지상 5층) 강제 — 초과 시 상한층으로 되돌려 재계산 */
     if (hInfo.active && !inputs._legalClamp) {
       var floorCapNow = isPilotisMode(resolved.mode) ? (HOUSE_FLOOR_CAP + 1) : HOUSE_FLOOR_CAP;
@@ -4447,6 +4600,9 @@
       houseLegal: hInfo.active ? hInfo : null,
       legalFloorCap: hInfo.active ? (isPilotisMode(resolved.mode) ? (HOUSE_FLOOR_CAP + 1) : HOUSE_FLOOR_CAP) : 0,
       legalCapApplied: !!(inputs && inputs._legalClamp),
+      /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(제한 없음이면 0) */
+      zoneFloorCap: zCapP != null ? zCapP : 0,
+      zoneCapApplied: !!(inputs && inputs._zoneFloorClamp),
       mechEmbedded: !hInfo.active && resolved.mode === "mechanical",
       mechExclM2: (!hInfo.active && resolved.mode === "mechanical") ? MECH_TOWER_EXCL_M2 : 0,
       /* [2027.01.01.7] .73 8번 — 소규모 대지 기계식 차단(요청 층수에서 불가·축소 여부) */
@@ -4938,6 +5094,9 @@
     floorUsesSummaryText: floorUsesSummaryText, existingFloorUses: existingFloorUses,
     MECH_TOWER_SIZE: MECH_TOWER_SIZE, MECH_TOWER_EXCL_M2: MECH_TOWER_EXCL_M2, groupFacilityLayers: groupFacilityLayers,
     legalBcrOf: legalBcrOf, legalFarOf: legalFarOf, legalLimitInfo: legalLimitInfo, zoneLawLimitFor: zoneLawLimitFor, ZONE_LAW_LIMITS: ZONE_LAW_LIMITS,
+    /* [2027.01.01.16] .82 1·2번 — 용도지역 법정 층수 상한(공통 모듈 ZoneFloorRules) · 15년 미만 연식 안내 단일 헬퍼 */
+    zoneFloorRules: zoneFloorRules, zoneFloorInfo: zoneFloorInfo, zoneMaxFloors: zoneMaxFloors, zoneCapText: zoneCapText,
+    buildingAgeInfo: buildingAgeInfo, freshBuildingUnder15: freshBuildingUnder15, purposeAgeBadge: purposeAgeBadge, defaultPurposesFor: defaultPurposesFor, FRESH_BUILDING_YEARS: FRESH_BUILDING_YEARS,
     rebuildPlate: rebuildPlate, rebuildPlatePilotis: rebuildPlatePilotis, setbackPlateAreas: setbackPlateAreas, sumPlateAreas: sumPlateAreas, sumGfaAreas: sumGfaAreas,
     buildingOrdinanceFor: buildingOrdinanceFor, buildingOrdinanceLabel: buildingOrdinanceLabel, loadBuildingOrdinances: loadBuildingOrdinances, noticeForUse: noticeForUse,
     ordinancesReady: function () { return !!(PARK_ORD && global.BibiShared && global.BibiShared.BuildingOrdinance && global.BibiShared.BuildingOrdinance.getData()); },
@@ -5399,7 +5558,7 @@
     clearDraftStatus();
     if (S.D) {
       var ftN = feasibilityTypeOf(S.D);
-      if (ftN === "A" || ftN === "B") S.purposes = DeckCalc.purposesForTypeTarget(ftN, S.target).slice();
+      if (ftN === "A" || ftN === "B") S.purposes = DeckCalc.defaultPurposesFor(S.D, S.target);
     }
     destroyViewer();
     try { teardownDeckPreview(); } catch (eTd0) {}
@@ -5477,8 +5636,8 @@
       toast(exNot.text);
       return;
     }
-    /* 대상자(기본 매수인)에게 가능한 목적을 모두 자동 체크 */
-    S.purposes = purposesForTypeTarget(ftype0, S.target).slice();
+    /* 대상자(기본 매수인)에게 가능한 목적을 모두 자동 체크 — [2027.01.01.16] .82 2번: 15년 미만 신축급 통건물은 철거·신축 기본 해제 */
+    S.purposes = DeckCalc.defaultPurposesFor(S.D, S.target);
     /* openModal 로 #infoModal 열기 — 제목 '📊 사업성 분석' */
     if (typeof H.openModal === "function") {
       H.openModal("📊 사업성 분석 · " + (p.jibun || ""), `<div class="deck-root" id="deckRoot"><div class="deck-loading">분석 자료를 불러오는 중…</div></div>`);
@@ -5545,12 +5704,12 @@
     try { CURRENT_BROKER_REGION = brokerRegionKeyOf({ address: (S.D && S.D.address) || "", pnu: (S.D && S.D.pnu) || "" }); } catch (eBRG) {}
     /* [2026.12.31.10] .56 — 금감원 주담대 평균 금리가 늦게 도착하거나 실패로 바뀌면 손대지 않은 대출 금리·비율을 새 기준금리로 다시 채운다 */
     try { syncLoanPolicyWithRates(); } catch (eLR) {}
-    /* [2026.12.30.2] 37번 — 유형 판별이 뒤늦게 확정되면 가능한 목적 전체 자동 체크(사용자가 손대지 않은 경우만) */
+    /* [2026.12.30.2] 37번 — 유형 판별이 뒤늦게 확정되면 가능한 목적 전체 자동 체크(사용자가 손대지 않은 경우만)
+       [2027.01.01.16] .82 2번 — 15년 미만 신축급 통건물은 철거·신축을 기본 해제(리모델링·매도 정산 유지) */
     if (S.D && !S._purposesTouched && S.step === 1) {
       var ftR = feasibilityTypeOf(S.D);
       if (ftR === "A" || ftR === "B") {
-        var allowR = DeckCalc.purposesForTypeTarget(ftR, normTarget(S.target));
-        S.purposes = allowR.slice();
+        S.purposes = DeckCalc.defaultPurposesFor(S.D, normTarget(S.target));
       }
     }
     /* [2026.12.29.5] 토지이용계획이 뒤늦게 도착하면 그 전에 기본값으로 만들어진 입력 초기값을 버리고
@@ -5861,9 +6020,13 @@
     typeList.forEach(function (k) {
       var p = PURPOSE_MAP[k] || { k: k, icon: "📊", nm: k };
       var on = (S.purposes || []).indexOf(k) >= 0;
+      /* [2027.01.01.16] .82 2번 B안 — 15년 미만 신축급 건물 연식 안내 배지(철거·신축: 기본 해제 · 리모델링: 용도변경/주택법 제한) */
+      var ageB = DeckCalc.purposeAgeBadge(k, D);
       html += '<button type="button" class="deck-purpose-btn' + (on ? " on" : "") + '" data-deck-purpose="' + k + '" aria-pressed="' + (on ? "true" : "false") + '">' +
         '<span class="chk">✓</span><span class="ico" aria-hidden="true">' + p.icon + '</span>' +
-        '<span class="nm">' + esc(purposeLabel(k, D)) + '</span><span class="sub">' + esc(purposeSub(k, D)) + '</span></button>';
+        '<span class="nm">' + esc(purposeLabel(k, D)) + '</span><span class="sub">' + esc(purposeSub(k, D)) + '</span>' +
+        (ageB ? '<span class="deck-purpose-age" data-age-badge="' + esc(k) + '" title="' + esc(ageB.title || "") + '">' + esc(ageB.text) + '</span>' : '') +
+        '</button>';
     });
     if (!D) html += '<div class="deck-loading">필지 유형을 확인하는 중…</div>';
     html += '</div>';
@@ -7609,6 +7772,7 @@
       var rb0 = lb > 0 ? round1(ab / lb * 100) : null, rf0 = lf > 0 ? round1(af / lf * 100) : null;
       var overTxt = ((lb > 0 && ab > lb + 0.05) || (lf > 0 && af > lf + 0.05)) ? "<br><b>⚠ 적용 건폐율·용적률이 법정 상한을 초과했습니다.</b>" : "";
       return { title: "용도지역 · 건폐율 · 용적률", html: "용도지역: <b>" + esc(zone) + "</b><br>조례(법정) 상한: 건폐율 <b>" + (lb > 0 ? lb + "%" : "미확인") + "</b> · 용적률 <b>" + (lf > 0 ? lf + "%" : "미확인") + "</b> (토지이음·지자체 건축조례 기준)" +
+        (function () { var zt = zoneFloorInfo(zone, (S.inputs && S.inputs.rebuild && S.inputs.rebuild.useKey) || ""); return zt ? "<br><b>" + esc(zt.badge) + "</b> — " + esc(zt.line) + (zt.hasLimit ? "<br>· " + esc(zt.pilotisNote) : "") : ""; })() +
         (nmZ ? "<br>현재 적용 (" + esc(nmZ) + "): 건폐율 <b>" + ab + "%</b>" + (rb0 != null ? " (달성 " + rb0 + "%)" : "") + " · 용적률 <b>" + af + "%</b>" + (rf0 != null ? " (달성 " + rf0 + "%)" : "") : "") +
         (S.purpose === "rebuild" ? "<br><b>계산 방식</b> — 최대 바닥면적 = 대지면적 × 법정 건폐율, 총 지상 연면적 = min(대지면적 × 법정 용적률, 층수 × 최대 바닥면적), 층당 바닥면적 = 총 지상 연면적 ÷ 층수.<br>· 기본 추천 층수는 ceil(법정 용적률 ÷ 법정 건폐율)이며, 층수를 올리면 층당 바닥면적이 줄고 내리면 최대 바닥면적까지 늘어납니다.<br>· 일조권 사선제한(「건축법」 제61조 제1항(법률 제21880호 · 2026.11.12 시행))으로 후퇴하는 상층부는 그만큼 바닥면적을 줄여 합계·적용 비율에 반영합니다." : "") + overTxt };
     }
@@ -7628,7 +7792,7 @@
         var pAddT = (lgT.practicalMaxAdd != null) ? Number(lgT.practicalMaxAdd) : (lgT.maxAdd || 0);
         var oldT = !!lgT.oldBuilding;
         var rmLegalLines = [
-          "<b>법적 한도</b>: " + (lgT.common ? "「주택법」 제2조 제25호·시행령 제13조(15년 경과·세대수 15%·전용 30/40%)" : "잔여 용적률·건폐율(" + (D.bcrPct || 0) + "%/" + (D.farPct || 0) + "%)·높이·일조권") + " 기준 최대 <b>+" + (lgT.maxAdd || 0) + "층</b>",
+          "<b>법적 한도</b>: " + (lgT.common ? "「주택법」 제2조 제25호·시행령 제13조(15년 경과·세대수 15%·전용 30/40%)" : "잔여 용적률·건폐율(" + (D.bcrPct || 0) + "%/" + (D.farPct || 0) + "%)·높이·일조권") + " 기준 최대 <b>+" + (lgT.maxAdd || 0) + "층</b>" + (lgT.zoneFloorCap ? " · 용도지역 법정 " + lgT.zoneFloorCap + "층 이하(국토계획법 시행령 별표) 포함" : ""),
           "<b>실무 권장</b>: " + (oldT ? (Number(lgT.ageYears) || 30) + "년 된 노후 건물 → <b>+" + pAddT + "층</b>까지 (구조안전·추가 주차·피난·방화 한계)" : "<b>+" + pAddT + "층</b>까지"),
           "<b>주의</b>: +2층 이상은 기초·기둥 보강비가 커 신축이 유리할 수 있어요",
           "<b>추가 의무</b>: 증축분 주차장(지역 조례 기준) · 승강기·피난·방화 기준 적용",
@@ -7678,7 +7842,7 @@
     if (key === "floorLimit") {
       if (S.purpose === "remodel" && rmR) {
         var lgF = rmR.legal || {};
-        return { title: "수직증축 층수 한도", html: "현재 <b>" + (rmIns && rmIns.addFloors != null ? rmIns.addFloors : rmR.addFloors) + "층</b> 증축 · 최대 <b>" + (lgF.maxAdd || 0) + "개층</b> (" + (lgF.common ? "공동주택 · 「주택법 시행령」 제13조" : "일반건물 · 「건축법」 잔여 용적률·높이·일조권") + ")" +
+        return { title: "수직증축 층수 한도", html: "현재 <b>" + (rmIns && rmIns.addFloors != null ? rmIns.addFloors : rmR.addFloors) + "층</b> 증축 · 최대 <b>" + (lgF.maxAdd || 0) + "개층</b> (" + (lgF.common ? "공동주택 · 「주택법 시행령」 제13조" : "일반건물 · 「건축법」 잔여 용적률·높이·일조권") + (lgF.zoneFloorCap ? " · 용도지역 법정 " + lgF.zoneFloorCap + "층 이하" : "") + ")" +
           (lgF.basis && lgF.basis.length ? "<br>" + lgF.basis.map(function (t) { return "· " + esc(t); }).join("<br>") : "") };
       }
       var snF = null;
@@ -7687,7 +7851,8 @@
         var Df = snF.D || D || {};
         var mfF = floorMaxFloors(Df, snF.base || {}, snF);
         return { title: "층수 자동 추천 기준", html: esc(houseCtlHintText(Df, snF.base || {}, snF, mfF)) +
-          "<br>· 현재 <b>" + (snF.r.floors || 1) + "층</b> · 기본 추천 <b>" + mfF.maxLegal + "층</b> · 최대 <b>" + mfF.maxFloors + "층</b> (기본 + 2층 여유)<br>· 기본 추천 층수 = ceil(법정 용적률 ÷ 법정 건폐율)이며, 층수를 올리면 층당 바닥면적이 줄고 내리면 최대 바닥면적까지 늘어납니다." };
+          "<br>· 현재 <b>" + (snF.r.floors || 1) + "층</b> · 기본 추천 <b>" + mfF.maxLegal + "층</b> · 최대 <b>" + mfF.maxFloors + "층</b>" + (mfF.zoneFloorCap ? " (용도지역 법정 " + mfF.zoneFloorCap + "층 이하)" : " (기본 + 2층 여유)") + "<br>· 기본 추천 층수 = ceil(법정 용적률 ÷ 법정 건폐율)이며, 층수를 올리면 층당 바닥면적이 줄고 내리면 최대 바닥면적까지 늘어납니다." +
+          (mfF.zoneFloorCap && mfF.zoneFloorInfo ? "<br>· " + esc(mfF.zoneFloorInfo.line) + "<br>· " + esc(mfF.zoneFloorInfo.pilotisNote) : "") };
       }
       return { title: "층수 자동 추천 기준", html: "분석 값이 준비되면 추천 층수 기준을 보여 드립니다." };
     }
@@ -8005,6 +8170,13 @@
     var overB = legalBcr > 0 && appBcr > legalBcr + 0.05;
     var overF = legalFar > 0 && appFar > legalFar + 0.05;
     var wB = zoneRatioPair(appBcr, legalBcr), wF = zoneRatioPair(appFar, legalFar);
+    /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22)을 상단 법정 기준 바에 표시 */
+    var zFl = zoneFloorInfo(zone, baseCase.useKey || "");
+    var flNow = Number(baseCase.floors) || 0;
+    var overZ = !!(zFl && zFl.hasLimit && flNow > zFl.maxFloors);
+    var zFlHtml = zFl
+      ? '<div class="deck-zone-item applied deck-zone-floor" id="deckZoneFloorItem" title="' + esc(zFl.line) + '"><span class="lbl">층수</span><b id="deckZoneFloorLimit"' + (overZ ? ' class="over"' : '') + '>' + esc(zFl.hasLimit ? ("법정 층수 상한: " + zFl.maxFloors + "층 이하") : "법정 층수 상한 없음") + '</b><span class="deck-zone-ratio" id="deckZoneFloorBasis">' + esc(zFl.basis) + '</span></div>'
+      : '';
     /* [2026.12.31.2] .48 — 3번①: 상단 요약 바에 연면적(㎡·평) 추가 */
     var gfaVal = Number(baseCase.gfaM2) || 0, flVal = Number(baseCase.floors) || 0;
     var warn = "";
@@ -8014,8 +8186,10 @@
       if (overF) bitsW.push("용적률 " + appFar + "% > 법정 " + legalFar + "%");
       warn = '<div class="deck-zone-warn" id="deckZoneWarn" role="alert">⚠ 법정 상한 초과 — ' + esc(bitsW.join(" · ")) + '</div>';
     }
-    return '<div class="deck-zone-summary' + ((overB || overF) ? " is-over" : "") + '" id="deckZoneSummary">' +
+    if (overZ) warn += '<div class="deck-zone-warn" id="deckZoneFloorWarn" role="alert">⚠ 용도지역 법정 층수 상한 초과 — ' + esc(flNow + "층 > " + zFl.maxFloors + "층 이하") + '</div>';
+    return '<div class="deck-zone-summary' + ((overB || overF || overZ) ? " is-over" : "") + '" id="deckZoneSummary">' +
       '<div class="deck-zone-item"><span class="lbl">용도지역</span><b id="deckZoneName">' + esc(zone) + '</b></div>' +
+      zFlHtml +
       '<div class="deck-zone-item applied deck-zone-rate" id="deckZoneBcrItem"><span class="lbl">건폐율</span>' +
         '<span class="deck-zone-flow"><span class="lbl">조례(법정)</span><b id="deckZoneLegalBcr">' + (legalBcr > 0 ? legalBcr + "%" : "미확인") + '</b></span>' +
         '<span class="deck-zone-arrow" aria-hidden="true">→</span>' +
@@ -8426,10 +8600,9 @@
       if (tBtn) {
         S.target = normTarget(tBtn.dataset.deckTarget);
         S._purposesTouched = false;
-        /* 대상자를 바꾸면 그 조합의 가능한 목적 전체를 다시 자동 체크 */
+        /* 대상자를 바꾸면 그 조합의 가능한 목적 전체를 다시 자동 체크 — [2027.01.01.16] .82 2번: 15년 미만 신축급 통건물은 철거·신축 기본 해제 */
         if (S.D) {
-          var ftt = feasibilityTypeOf(S.D);
-          S.purposes = DeckCalc.purposesForTypeTarget(ftt, S.target).slice();
+          S.purposes = DeckCalc.defaultPurposesFor(S.D, S.target);
         }
         /* [2026.12.29.5] 4번 — 토지비 포함/제외 기본값도 대상자 규칙으로 (손대지 않은 경우만) */
         var insT = S.inputs.rebuild;
@@ -11232,6 +11405,10 @@
   }
   /* [2026.12.30.7] .42 — 11·13번: 층수·수직증축 층수 [ − ] N [ ＋ ] 컨트롤(단면도 바로 위) + 지하1층 상가 옵션 */
   function floorMaxFloors(D, base, snap) {
+    /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22 · 필로티 포함) */
+    var zCapF = zoneMaxFloors(D && D.zone, base && (base.useKey || base.key));
+    var zInfoF = zoneFloorInfo(D && D.zone, base && (base.useKey || base.key));
+    var zTxtF = zCapF != null ? ("용도지역 " + ((D && D.zone) || "") + " — 법정 " + zCapF + "층 이하(" + (zInfoF && zInfoF.bylaw ? zInfoF.bylaw : "국토계획법") + ")") : "";
     /* [2026.12.31.5] .51 — 9번: 다가구·다세대는 「건축법 시행령」 별표 1 상한을 강제
        — 주택 4개 층 이하(1층 필로티+비주거 시 지상 5층) · 1개 동 주택 바닥면적 1,000㎡ 미만 */
     var hInfo = DeckCalc.houseLegalInfo(D || {}, base || {});
@@ -11241,28 +11418,35 @@
       var cap = pilotisNow ? (DeckCalc.HOUSE_FLOOR_CAP + 1) : DeckCalc.HOUSE_FLOOR_CAP;
       var overArea = !!r0.overHouseAreaLimit;
       var curFl = Math.max(1, Math.round(Number(r0.floors) || 1));
-      return { maxLegal: cap, maxFloors: overArea ? curFl : cap, hardCap: cap, houseLegal: hInfo, pilotisNow: pilotisNow, overArea: overArea };
+      if (zCapF != null) cap = Math.min(cap, zCapF);
+      return { maxLegal: cap, maxFloors: overArea ? curFl : cap, hardCap: cap, houseLegal: hInfo, pilotisNow: pilotisNow, overArea: overArea, zoneFloorCap: zCapF || 0, zoneFloorText: zTxtF, zoneFloorInfo: zInfoF };
     }
     /* [2026.12.30.9] .44 — 2번: 조례(법정) 용적률 ÷ 건폐율 기준 — 기본 추천 층수 = ceil(법정 용적률 ÷ 법정 건폐율), 최대 = 기본 + 2층 */
     var bcr = DeckCalc.legalBcrOf(D || {}, base || {});
     var legalFar = DeckCalc.legalFarOf(D || {}, base || {});
     var maxLegal = Math.max(1, Math.ceil(legalFar / Math.max(1, bcr) - 1e-9));
     if (!(maxLegal > 0)) maxLegal = 20;
-    return { maxLegal: maxLegal, maxFloors: Math.max(1, Math.min(20, maxLegal + 2)) };
+    var maxF3 = Math.max(1, Math.min(20, maxLegal + 2));
+    if (zCapF != null) maxF3 = Math.min(maxF3, zCapF);
+    return { maxLegal: Math.min(maxLegal, maxF3), maxFloors: maxF3, zoneFloorCap: zCapF || 0, zoneFloorText: zTxtF, zoneFloorInfo: zInfoF };
   }
   function houseCtlHintText(D, base, snap, mf) {
     var hInfo = (mf && mf.houseLegal) || DeckCalc.houseLegalInfo(D || {}, base || {});
     var r0 = (snap && snap.r) || {};
+    /* [2027.01.01.16] .82 1번 — 용도지역 법정 층수 상한(필로티 포함)이 있으면 함께 안내 */
+    var zCapT = (mf && mf.zoneFloorCap) || 0;
+    var zInfoT = (mf && mf.zoneFloorInfo) || zoneFloorInfo(D && D.zone, base && (base.useKey || base.key));
+    var zLineT = zCapT ? (" · 용도지역 " + ((D && D.zone) || "") + " 법정 층수 상한 " + zCapT + "층 이하(" + (zInfoT && zInfoT.bylaw ? zInfoT.bylaw : "국토계획법") + " · 필로티 포함) → 지상 " + zCapT + "층까지") : "";
     if (hInfo.active) {
       var t = hInfo.isDahouse
         ? "「건축법 시행령」 별표 1 — 다가구주택: 주택 4개 층 이하(1층 필로티+비주거 시 5층) · 1개 동 주택 바닥면적 1,000㎡ 미만 · 19세대 이하"
         : "「건축법 시행령」 별표 1 — 다세대주택: 주택 4개 층 이하(1층 필로티+비주거 시 5층) · 1개 동 주택 바닥면적 1,000㎡ 미만(이상이면 연립주택 전환)";
-      if (mf && mf.pilotisNow) t += " · 1층 필로티 → 지상 5층까지 허용";
+      if (mf && mf.pilotisNow && !zCapT) t += " · 1층 필로티 → 지상 5층까지 허용";
       if (r0.overHouseAreaLimit) t += " · ⚠ 주택 " + areaLabel("바닥면적", Number(r0.houseAreaM2) || 0) + " ≥ 법정 1,000㎡" + (hInfo.isDadase ? " — 연립주택 전환 대상" : " — 상한 초과");
-      return t;
+      return t + zLineT;
     }
     var legalFar = Number(D.farPct) || 0;
-    return "법정 용적률 " + (legalFar ? legalFar + "%" : "미확인") + " ÷ 건폐율 " + DeckCalc.legalBcrOf(D || {}, base || {}) + "% → 기본 " + mf.maxLegal + "층 · 최대 " + mf.maxFloors + "층";
+    return "법정 용적률 " + (legalFar ? legalFar + "%" : "미확인") + " ÷ 건폐율 " + DeckCalc.legalBcrOf(D || {}, base || {}) + "% → 기본 " + mf.maxLegal + "층 · 최대 " + mf.maxFloors + "층" + zLineT;
   }
   /* ══ [2027.01.01.9] .75 2번 — 다세대·다가구 세대·전용면적·잔여 면적 단일 헬퍼(화면 KPI·툴팁·세대 타입 줄·3 통합 리포트 공용) ══ */
   function houseAreaSummary(r, fp) {
@@ -13123,6 +13307,8 @@
     var lines = [];
     var hasBldB = !!(D && D.bld && D.bld.exists && Number(D.bld.totArea) > 0);
     if (hasBldB) lines.push("<b>철거비</b> — " + esc(r.basisDemolition));
+    var zInfB = zoneFloorInfo(D && D.zone, "");
+    if (zInfB) lines.push("<b>층수</b> — " + esc(zInfB.badge) + (zInfB.hasLimit ? " · 지상 " + zInfB.maxFloors + "층 이하(필로티 포함 · 법제처 25-0061)" : ""));
     lines.push("<b>신축비</b> — " + esc(r.basisConstruction));
     lines.push("<b>예상 매각가</b> — " + esc(r.basisSale));
     lines.push("<b>주차</b> — 법정 " + r.parking.parking.count + "대 (" + esc(r.parking.parking.label) + " · " + esc(r.parking.parking.basis) + ") · " + esc(r.parking.modeLabel) + " 배치" + (r.parking.mode === "hybrid" ? " — 겹치는 면적 없음(필로티는 건물 안 · 옥외는 잔여 마당)" : ""));
@@ -13221,15 +13407,30 @@
     return { kicker: "01 · 물건 소개", title: "물건 위치와 외부 전경", sub: D.address || "", blocks: blocks };
   }
 
+  function ageNoticeReportBoxHtml(D) {
+    var ai = freshBuildingUnder15(D);
+    if (!ai) return "";
+    if (isCommonHousingKind(D)) {
+      return '<div class="deck-b-box gold" id="reportAgeNotice"><b>🏷️ ' + esc(ai.ageText) + ' — 15년 미만 신축급 건물</b> (사용승인 ' + esc(ai.approval || "-") + ')<br>「주택법」 제2조 제25호 — 공동주택은 사용검사일부터 15년이 지나야 리모델링(수직증축) 대상입니다. 1단계에서 철거·신축은 기본 선택에서 제외했고(원하면 직접 선택 가능), 리모델링은 15년 미만 제한을 안내합니다.</div>';
+    }
+    return '<div class="deck-b-box gold" id="reportAgeNotice"><b>🏷️ ' + esc(ai.ageText) + ' — 15년 미만 신축급 건물</b> (사용승인 ' + esc(ai.approval || "-") + ')<br>철거·신축 실익이 낮아 1단계 기본 선택에서 제외했습니다(원하면 직접 선택 가능). 리모델링은 주로 용도변경을 검토합니다.</div>';
+  }
   function deckObjBlocks(D) {
     /* ① 물건 개요 — 대지 · 용도지역 · 건폐율/용적률 · 추정시세 · 토지/건물 비율 */
     var objBlocks = [];
+    /* [2027.01.01.16] .82 1·2번 — 용도지역 법정 층수 상한 · 15년 미만 연식 안내를 리포트에도 1:1 반영 */
+    var zInfoRep = zoneFloorInfo(D.zone, "");
+    var zS = D.bcrPct > 0 ? "건폐율 " + D.bcrPct + "% / 용적률 " + D.farPct + "%" : "토지이용계획 미확인";
+    if (zInfoRep && zInfoRep.hasLimit) zS += " · " + zInfoRep.maxFloors + "층 이하(" + zInfoRep.bylaw + ")";
     objBlocks.push(blkKpis([
       { k: "비비맵 추정시세", v: D.estTotalMan > 0 ? fmtMan(D.estTotalMan) + "원" : "산정 전", s: D.estLowMan > 0 ? "범위 " + fmtMan(D.estLowMan) + " ~ " + fmtMan(D.estHighMan) : "공적자료 기준", cls: "acc" },
       { k: "개별공시지가", v: D.officialWonPerM2 > 0 ? comma(Math.round(D.officialWonPerM2 / 10000)) + "만원/㎡" : "-", s: D.officialYm ? "기준 " + D.officialYm : "" },
       { k: "대지면적", v: D.landAreaM2 > 0 ? areaOne(D.landAreaM2) : "-", s: (D.jimok || "지목 미상") },
-      { k: "용도지역 · 상한", v: esc(D.zone || "-"), s: D.bcrPct > 0 ? "건폐율 " + D.bcrPct + "% / 용적률 " + D.farPct + "%" : "토지이용계획 미확인" },
+      { k: "용도지역 · 상한", v: esc(D.zone || "-"), s: zS },
     ]));
+    if (zInfoRep) objBlocks.push(blkText('<div class="deck-b-box gold" id="reportZoneFloorCap"><b>🏗️ ' + esc(zInfoRep.badge) + '</b><br>' + esc(zInfoRep.line) + (zInfoRep.hasLimit ? '<br>· ' + esc(zInfoRep.pilotisNote) : '') + '</div>'));
+    var ageNoticeB = ageNoticeReportBoxHtml(D);
+    if (ageNoticeB) objBlocks.push(blkText(ageNoticeB));
     objBlocks.push(blkTable("물건 개요", '<tr><th style="width:16%">구분</th><th>내용</th><th style="width:16%">구분</th><th>내용</th></tr>', [
       '<tr><td>소재지</td><td colspan="3">' + esc(D.address || "-") + (D.roadAddress ? ' · ' + esc(D.roadAddress) : '') + (D.pnu ? ' (PNU ' + esc(D.pnu) + ')' : '') + '</td></tr>',
       '<tr><td>부동산 유형</td><td>' + esc(D.propKind || "-") + '</td><td>지목</td><td>' + esc(D.jimok || "-") + '</td></tr>',
@@ -13291,6 +13492,11 @@
     var simBlocks = [];
     simBlocks.push(blkKpis(purposeKpis(purpose, r)));
     simBlocks.push(blkText('<div class="deck-b-box tint">' + esc(summarySentence(purpose, r, D)) + '</div>'));
+    /* [2027.01.01.16] .82 1번 — 3 通合 리포트 목적별 페이지에도 용도지역 법정 층수 상한 1:1 표기 */
+    if (purpose === "rebuild" || purpose === "remodel") {
+      var zInfoRP = zoneFloorInfo(D && D.zone, (purpose === "rebuild" && inputs && inputs.useKey) || "");
+      if (zInfoRP) simBlocks.push(blkText('<div class="deck-b-box gold" id="reportZoneFloorCapPurpose"><b>🏗️ ' + esc(zInfoRP.badge) + '</b> — ' + esc(zInfoRP.line) + (zInfoRP.hasLimit ? '<br>· ' + esc(zInfoRP.pilotisNote) : '') + '</div>'));
+    }
     var rebuildCostBlocks = [];
     if (purpose === "rebuild") {
       var curKey = inputs.caseKey;
