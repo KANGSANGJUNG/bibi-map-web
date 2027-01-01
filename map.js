@@ -781,7 +781,7 @@ function fmtSqm(v) {
 }
 
 function storeLineHtml(s) {
-  return `<strong>${escapeHtml(s.bizesNm)}</strong>${s.category ? `<span style="font-size: 12.5px;color:var(--ink-muted);"> (${escapeHtml(s.category)})</span>` : ""}${s.ho ? `<span style="font-size: 12.5px;color:var(--ink-muted);"> · ${escapeHtml(s.ho)}호</span>` : ""}`;
+  return `<strong>${escapeHtml(s.bizesNm)}</strong>${s.category ? `<span style="font-size: var(--fs-body);color:var(--ink-muted);"> (${escapeHtml(s.category)})</span>` : ""}${s.ho ? `<span style="font-size: var(--fs-body);color:var(--ink-muted);"> · ${escapeHtml(s.ho)}호</span>` : ""}`;
 }
 
 function floorSortRank(raw) {
@@ -890,7 +890,7 @@ function collapseFloorRows(rows, sigOf, minRun) {
     const run = j - i;
     if (run >= min) {
       out.push(rows[i]);
-      out.push({ kind: "mid", html: `<div class="bld-row bld-kind-upper bld-more-row"><div class="bld-cell"><span class="bld-floor-tag" style="font-size: 12.5px;">⋯</span></div><div class="bld-content"><div class="floor-body"><div class="floor-meta" style="margin:0;">중간 ${run - 2}개 층 생략 · 같은 구조 반복 (${escapeHtml(rows[i].sigLabel || "")})</div></div></div></div>` });
+      out.push({ kind: "mid", html: `<div class="bld-row bld-kind-upper bld-more-row"><div class="bld-cell"><span class="bld-floor-tag" style="font-size: var(--fs-body);">⋯</span></div><div class="bld-content"><div class="floor-body"><div class="floor-meta" style="margin:0;">중간 ${run - 2}개 층 생략 · 같은 구조 반복 (${escapeHtml(rows[i].sigLabel || "")})</div></div></div></div>` });
       out.push(rows[j - 1]);
       i = j;
     } else {
@@ -1111,11 +1111,43 @@ function shopFloorRentRow(p, floor) {
   const row = fr.rows.find(x => x && (x.floor === grp || x.label === grp || x.floor === String(floor || ""))) || null;
   return { fr: fr, row: row };
 }
-function shopFloorRentShortHtml(p, floor) {
-  const q = shopFloorRentRow(p, floor);
-  if (!q.fr) return `<span style="color:var(--ink-muted);">상가층 임대 호가 정보 없음</span>`;
-  if (!q.row || q.row.noSample) return `<span style="color:var(--ink-muted);">표본 없음</span>`;
-  return `보증금 ${frFmtMan(q.row.estDeposit)} / 월 ${Number(q.row.estRent).toLocaleString()}만원`;
+/* ══ [2027.01.01.15] .81 1번 — 상가 월세 탭 호실별 전용면적 반영 단일 헬퍼(단면도 .rl-est · 상단 선택 호실 카드 공용) ══
+   · 층별 임대 호가(floor_rent)의 평당 단가(depositPerPyeong·rentPerPyeong·premiumPerPyeong) × 호실 전유면적(exclusive_m2)으로 호실별 값을 낸다.
+     (예전에는 층 전체 면적으로 낸 estDeposit·estRent 를 그대로 보여 101호(9.6평)와 209호(29.3평)가 같은 금액으로 복붙됐다.)
+   · 평당 단가가 없는 응답은 층 대표 면적(areaM2) 대비 호실 면적 비율로 비례 보정한다.
+   · 호실 전용면적이 없으면 숫자를 만들지 않고 `면적 없음`, 표본이 없으면 `표본 없음`을 정직하게 돌려준다. */
+function shopFloorRentForRoom(p, room) {
+  const q = shopFloorRentRow(p, room && room.floor);
+  if (!q.fr) return { ok: false, status: "noinfo", text: "상가층 임대 호가 정보 없음" };
+  const row = q.row;
+  if (!row || row.noSample) return { ok: false, status: "nosample", text: "표본 없음" };
+  const m2 = Number(room && room.exclusive_m2) || 0;
+  if (!(m2 > 0)) return { ok: false, status: "noarea", text: "면적 없음" };
+  const py = m2 / PYEONG_SQM;
+  const depPy = Number(row.depositPerPyeong) || 0;
+  const rentPy = Number(row.rentPerPyeong) || 0;
+  const premPy = (row.premiumPerPyeong === null || row.premiumPerPyeong === undefined) ? null : Number(row.premiumPerPyeong);
+  const premFallback = (row.estPremium === null || row.estPremium === undefined) ? null : Number(row.estPremium);
+  let dep = 0, rent = 0, prem = null, basis = "";
+  if (depPy > 0 || rentPy > 0) {
+    /* ① 평당 보증금·월세 단가 × 호실 전용면적 */
+    dep = Math.round(depPy * py);
+    rent = Math.round(rentPy * py);
+    prem = (premPy != null && premPy > 0) ? Math.round(premPy * py) : premFallback;
+    basis = "평당 단가";
+  } else {
+    /* ② 평당 단가가 없으면 층 대표 면적(areaM2) 대비 호실 전용면적 비율로 비례 보정 */
+    const refM2 = Number(row.areaM2) || 0;
+    const estDep = Number(row.estDeposit) || 0, estRent = Number(row.estRent) || 0;
+    if (!(refM2 > 0) || !(estDep > 0 || estRent > 0)) return { ok: false, status: "noarea", text: "면적 없음" };
+    const f = m2 / refM2;
+    dep = Math.round(estDep * f);
+    rent = Math.round(estRent * f);
+    prem = (premFallback === null) ? null : Math.round(premFallback * f);
+    basis = "층 면적 비례";
+  }
+  return { ok: true, status: "ok", py: py, m2: m2, deposit: dep, rent: rent, premium: prem, basis: basis,
+    text: `보증금 ${frFmtMan(dep)} / 월 ${Number(rent).toLocaleString()}만원` };
 }
 /* ══ [2027.01.01.10] .76 — 상가 시세 섹션 3탭(매매 · 전세 · 월세) 공통 헬퍼 ══
    · 아파트 동 `적정 매매 · 전세 · 월세 시세`(aptRentTabs)와 같은 탭 마크업·상태 헬퍼를 그대로 쓴다(rentModeTabsHtml · rentModeTabState).
@@ -1146,21 +1178,30 @@ function shopListingUnitManPy(listings) {
     return (py > 0 && amt > 0) ? amt / py : 0;
   }));
 }
-/* 상가 매매 표본 — ① 이 필지(단지) 상가 실거래 ② 직방 상가 매매 호가. 둘 다 없으면 빈 표본(가짜 숫자 금지) */
+/* 상가 매매 표본 — ① 이 필지(단지) 상가 실거래 → ② 직방 상가 매매 호가 → ③ 주변 상가 매매 실거래(ac.trades · 반경 500m 핀테이트·국토부 상업·업무). 셋 다 없으면 빈 표본(가짜 숫자 금지) */
 function shopSaleSamples(p) {
   const ac = (p && p.aptCommercial) || {};
   if (p && p._shopSaleCache && p._shopSaleCache.ac === ac) return p._shopSaleCache.v;
   const direct = (ac.direct_trades || []).map(parseTradeItem);
   const listings = (ac.listings || []).map(parseListingItem).filter(it => it.tradeType === "매매");
+  const nearby = (ac.trades || []).map(parseTradeItem);
   let unitManPy = fmtMedian(direct.map(it => Number(it.unitManPy) || 0));
   let fromDirect = unitManPy > 0;
+  let fromNearby = false;
   let source = direct.length ? "이 필지 상가 실거래" : "";
+  let n = direct.length;
   if (!(unitManPy > 0) && listings.length) {
     const u = shopListingUnitManPy(listings);
-    if (u > 0) { unitManPy = u; source = "직방 상가 매매 호가"; fromDirect = false; }
+    if (u > 0) { unitManPy = u; source = "직방 상가 매매 호가"; fromDirect = false; fromNearby = false; n = listings.length; }
   }
-  const out = { direct: direct, listings: listings, unitManPy: unitManPy, source: source, fromDirect: fromDirect,
-    n: direct.length ? direct.length : listings.length, nearbyN: (ac.trades || []).length };
+  if (!(unitManPy > 0) && nearby.length) {
+    /* [2027.01.01.15] .81 2번 — 오표본(이 필지 실거래·직방 매매 호가 모두 없음)일 때 이미 받아 둔 주변 상가 매매 실거래(ac.trades)로 폴백 */
+    const u = fmtMedian(nearby.map(it => Number(it.unitManPy) || 0));
+    const validN = nearby.filter(it => (Number(it.unitManPy) || 0) > 0).length;
+    if (u > 0) { unitManPy = u; source = "주변 상가 매매 실거래"; fromDirect = false; fromNearby = true; n = validN; }
+  }
+  const out = { direct: direct, listings: listings, nearby: nearby, unitManPy: unitManPy, source: source, fromDirect: fromDirect, fromNearby: fromNearby,
+    n: n, nearbyN: nearby.length };
   if (p) p._shopSaleCache = { ac: ac, v: out };
   return out;
 }
@@ -1177,7 +1218,11 @@ function shopRentModeSuffix(mode) { return mode === "sale" ? "층별 매매 시�
 function shopRentSummaryText(p, mode) {
   if (mode === "sale") {
     const s = shopSaleSamples(p);
-    if (s.n > 0) return s.direct.length ? `이 필지 상가 매매 실거래 ${s.direct.length}건 기준` : `직방 상가 매매 호가 ${s.listings.length}건 기준`;
+    if (s.unitManPy > 0 && s.n > 0) {
+      if (s.fromDirect) return `이 필지 상가 매매 실거래 ${s.n}건 기준`;
+      if (s.fromNearby) return `주변 상가 매매 실거래 ${s.n}건 참고`;
+      return `직방 상가 매매 호가 ${s.n}건 기준`;
+    }
     return "매매 표본 없음";
   }
   if (mode === "jeonse") {
@@ -1189,12 +1234,16 @@ function shopRentSummaryText(p, mode) {
 /* 호실별 시세 단면도 오른쪽(.rl-est) 한 줄 — 탭(매매·전세·월세)마다 같은 규칙, 표본 없으면 `표본 없음` */
 function shopRoomEstShortHtml(p, room) {
   const mode = shopRentTabState();
-  if (mode === "monthly") return shopFloorRentShortHtml(p, room.floor);
+  if (mode === "monthly") {
+    const r = shopFloorRentForRoom(p, room);
+    if (!r.ok) return `<span style="color:var(--ink-muted);">${escapeHtml(r.text)}</span>`;
+    return r.text;
+  }
   const py = (Number(room && room.exclusive_m2) || 0) / PYEONG_SQM;
   if (!(py > 0)) return `<span style="color:var(--ink-muted);">면적 없음</span>`;
   if (mode === "sale") {
     const s = shopSaleSamples(p);
-    if (s.unitManPy > 0) return `${s.fromDirect ? "" : "호가 "}약 ${fmtManShort(py * s.unitManPy)}`;
+    if (s.unitManPy > 0) return `${s.fromDirect ? "" : (s.fromNearby ? "주변 실거래 " : "호가 ")}약 ${fmtManShort(py * s.unitManPy)}`;
     return `<span style="color:var(--ink-muted);">표본 없음</span>`;
   }
   const j = shopJeonseSamples(p);
@@ -1209,19 +1258,24 @@ function renderShopRoomEstHtml(p, dongName, selRoom) {
   const supLbl = supplyLabelByMode(sup);
   const areaTxt = isPyeongUnit() ? `전용 ${fmtDecimalComma(excl / PYEONG_SQM, 1)}평` : `전용 ${fmtDecimalComma(excl, 1)}㎡`;
   const roomPy = excl / PYEONG_SQM;
-  const head = `<div class="apt-room-est-head">🏪 ${escapeHtml(dongName)} ${escapeHtml(hoLabel(selRoom.ho))} <small>· ${escapeHtml(String(selRoom.floor || ""))}${supLbl ? ` · <b>${escapeHtml(supLbl)}</b>` : ""} · ${escapeHtml(areaTxt)}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · 1호실 기준</small>${helpTipHtml(`<span class="vh-title">상가 호실 시세 안내</span><span class="vh-row">· 선택한 호실의 면적은 건축물대장 전유부 기준</span><span class="vh-row">· 보는 탭(매매·전세·월세)마다 표본이 다르며, 표본이 없으면 숫자를 만들지 않고 '표본 없음'으로 표시합니다.</span><span class="vh-row">· 월세 탭은 인근 상가 임대 호가 중앙값을 해당 층·면적에 적용한 참고치입니다.</span>`, "상가 호실 시세 안내 보기")}</div>`;
+  const head = `<div class="apt-room-est-head">🏪 ${escapeHtml(dongName)} ${escapeHtml(hoLabel(selRoom.ho))} <small>· ${escapeHtml(String(selRoom.floor || ""))}${supLbl ? ` · <b>${escapeHtml(supLbl)}</b>` : ""} · ${escapeHtml(areaTxt)}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · 1호실 기준</small>${helpTipHtml(`<span class="vh-title">상가 호실 시세 안내</span><span class="vh-row">· 선택한 호실의 면적은 건축물대장 전유부 기준</span><span class="vh-row">· 보는 탭(매매·전세·월세)마다 표본이 다르며, 표본이 없으면 숫자를 만들지 않고 '표본 없음'으로 표시합니다.</span><span class="vh-row">· 월세 탭은 해당 층 인근 상가 임대 호가의 평당 단가 중앙값 × 이 호실의 전용면적(exclusive_m2)으로 계산한 참고치입니다.</span>`, "상가 호실 시세 안내 보기")}</div>`;
   const row = (label, val, o) => {
     o = o || {};
     return `<div class="apt-room-est-row${o.empty ? " is-empty" : ""}${o.on ? " on" : ""}"><span class="are-k">${label}</span><span class="are-v">${val}${o.sub ? `<span class="are-s">${escapeHtml(o.sub)}</span>` : ""}</span></div>`;
   };
   let rowsHtml = "", noteTxt = "";
   if (mode === "monthly") {
+    /* [2027.01.01.15] .81 1번 — 단면도 .rl-est 와 같은 shopFloorRentForRoom 헬퍼(호실 전용면적 반영)로 금액을 낸다 */
     const q = shopFloorRentRow(p, selRoom.floor);
-    const noData = !q.fr || !q.row || q.row.noSample;
-    const depVal = noData ? "표본 없음" : frFmtMan(q.row.estDeposit);
-    const rentVal = noData ? "표본 없음" : `${Number(q.row.estRent).toLocaleString()}만원`;
-    const premVal = noData ? "표본 없음" : ((q.row.estPremium === null || q.row.estPremium === undefined) ? "정보 없음" : (Number(q.row.estPremium) === 0 ? "무권리(0)" : frFmtMan(q.row.estPremium)));
-    noteTxt = noData ? (q.fr ? "해당 층 인근 상가 임대 호가 표본이 없습니다." : "상가층 임대 호가 정보가 없습니다.") : `${String(selRoom.floor || "")} 같은 층 인근 상가 임대 호가 참고치 (보증금·월세·권리금)`;
+    const rf = shopFloorRentForRoom(p, selRoom);
+    const noData = !rf.ok;
+    const depVal = noData ? rf.text : frFmtMan(rf.deposit);
+    const rentVal = noData ? rf.text : `${Number(rf.rent).toLocaleString()}만원`;
+    const premVal = noData ? rf.text : ((rf.premium === null || rf.premium === undefined) ? "정보 없음" : (Number(rf.premium) === 0 ? "무권리(0)" : frFmtMan(rf.premium)));
+    noteTxt = noData
+      ? (rf.status === "noarea" ? "이 호실의 전용면적이 없어 같은 층 임대 호가를 적용하지 못했습니다."
+        : (rf.status === "nosample" && q.fr ? "해당 층 인근 상가 임대 호가 표본이 없습니다." : "상가층 임대 호가 정보가 없습니다."))
+      : `${String(selRoom.floor || "")} 같은 층 인근 상가 임대 호가의 ${rf.basis} × 호실 전용 ${areaTxt.replace(/^전용\s*/, "")} 기준 (보증금·월세·권리금)`;
     rowsHtml = [
       row("보증금", escapeHtml(depVal), { empty: noData }),
       row("월세", escapeHtml(rentVal), { empty: noData, on: !noData }),
@@ -1229,11 +1283,12 @@ function renderShopRoomEstHtml(p, dongName, selRoom) {
     ].join("");
   } else if (mode === "sale") {
     const s = shopSaleSamples(p);
-    if (s.n > 0) {
-      if (s.unitManPy > 0 && roomPy > 0) {
-        rowsHtml += row(s.fromDirect ? "💰 매매(실거래)" : "💰 매매(호가)", `약 ${fmtManShort(roomPy * s.unitManPy)}`, { on: true, sub: `${areaTxt} × ${fmtUnitManPerPyeong(s.unitManPy)} (${s.source} ${s.n}건)` });
+    if (s.n > 0 && s.unitManPy > 0) {
+      const saleLbl = s.fromDirect ? "💰 매매(실거래)" : (s.fromNearby ? "💰 매매(주변 실거래)" : "💰 매매(호가)");
+      if (roomPy > 0) {
+        rowsHtml += row(saleLbl, `약 ${fmtManShort(roomPy * s.unitManPy)}`, { on: true, sub: `${areaTxt} × ${fmtUnitManPerPyeong(s.unitManPy)} (${s.source} ${s.n}건)` });
       } else {
-        rowsHtml += row("💰 매매", s.fromDirect ? `실거래 ${s.direct.length}건` : `호가 ${s.listings.length}건`, { on: true });
+        rowsHtml += row(saleLbl, `${s.source} ${s.n}건`, { on: true });
       }
       if (s.direct.length) {
         const f = s.direct[0];
@@ -1241,10 +1296,16 @@ function renderShopRoomEstHtml(p, dongName, selRoom) {
       } else if (s.listings.length) {
         const l = s.listings[0];
         rowsHtml += row("매매 호가", escapeHtml(l.priceText), { sub: [listingAreaText(l), l.floor, l.distM > 0 ? `${Math.round(l.distM)}m` : ""].filter(Boolean).join(" · ") });
+      } else if (s.fromNearby && s.nearby.length) {
+        /* [2027.01.01.15] .81 2번 — 주변 상가 매매 실거래 폴백: 가장 최근 거래 1건을 출처와 함께 보여 준다 */
+        const f = s.nearby.slice().sort((a, b) => String(b.dateSort || "").localeCompare(String(a.dateSort || "")))[0];
+        rowsHtml += row("주변 실거래", escapeHtml(f.amountText), { sub: [f.title || f.name, f.dateText, f.areaSqm > 0 ? fmtArea(f.areaSqm) : "", f.distText || ""].filter(Boolean).join(" · ") });
       }
       noteTxt = s.fromDirect
-        ? `이 필지(단지) 상가 매매 실거래 ${s.direct.length}건에서 낸 평당 매매가 중앙값으로 계산한 참고치입니다.`
-        : `직방 상가 매매 호가 ${s.listings.length}건의 평당 호가 중앙값으로 계산한 참고치입니다.`;
+        ? `이 필지(단지) 상가 매매 실거래 ${s.n}건에서 낸 평당 매매가 중앙값으로 계산한 참고치입니다.`
+        : (s.fromNearby
+          ? `주변 상가 매매 실거래 ${s.n}건(반경 500m · 국토부 상업·업무 실거래)의 평당 매매가 중앙값으로 계산한 참고치입니다. 이 필지 상가 실거래·직방 매매 호가는 표본이 없어 주변 실거래로 대신했습니다.`
+          : `직방 상가 매매 호가 ${s.n}건의 평당 호가 중앙값으로 계산한 참고치입니다.`);
     } else {
       rowsHtml = row("💰 매매", "표본 없음", { empty: true });
       noteTxt = "국토부 상가 매매 실거래 표본 없음 — 이 단지 상가·근생 동의 매매 실거래가 없습니다." + (s.nearbyN ? ` 인근 500m 상가 매매 실거래 ${s.nearbyN}건은 유사거래 탭에서 참고하세요.` : "");
@@ -1338,7 +1399,7 @@ function shopCurrentDong(p) {
 }
 function renderShopRentTitleHtml(p) {
   const dong = shopCurrentDong(p);
-  return `층별 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${dong ? ` <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">🏪 ${escapeHtml(dong.name)} 기준</span>` : ""}`;
+  return `층별 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${dong ? ` <span style="font-weight:600;color:var(--ink-muted);font-size: var(--fs-body);">🏪 ${escapeHtml(dong.name)} 기준</span>` : ""}`;
 }
 function renderShopRentHtml(p) {
   const dong = shopCurrentDong(p);
@@ -1383,7 +1444,7 @@ function renderShopRentHtml(p) {
 }
 function shopStoreListHtml(stores) {
   if (!stores.length) return "";
-  return `<div style="margin-top:8px;"><div style="font-size: 12.5px;font-weight:800;">입점 업체 <span style="color:var(--ink-muted);font-weight:600;">${stores.length}곳 · 소상공인 상가정보</span>${helpTipHtml(`<span class="vh-title">입점 업체 자료 안내</span><span class="vh-row">· 소상공인시장진흥공단 상가(상권)정보 — 층 정보까지만 제공(동 구분 없음)</span><span class="vh-row">· 갱신 시차로 실제와 다를 수 있습니다.</span>`, "입점 업체 자료 안내 보기")}</div>${stores.map(s => `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size: 12.5px;"><span style="font-weight:700;word-break:keep-all;">${escapeHtml(s.name)}</span><span style="color:var(--ink-muted);flex-shrink:0;white-space:nowrap;">${escapeHtml([s.category, s.floor ? `${s.floor}층` : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>`;
+  return `<div style="margin-top:8px;"><div style="font-size: var(--fs-body);font-weight:800;">입점 업체 <span style="color:var(--ink-muted);font-weight:600;">${stores.length}곳 · 소상공인 상가정보</span>${helpTipHtml(`<span class="vh-title">입점 업체 자료 안내</span><span class="vh-row">· 소상공인시장진흥공단 상가(상권)정보 — 층 정보까지만 제공(동 구분 없음)</span><span class="vh-row">· 갱신 시차로 실제와 다를 수 있습니다.</span>`, "입점 업체 자료 안내 보기")}</div>${stores.map(s => `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size: var(--fs-body);"><span style="font-weight:700;word-break:keep-all;">${escapeHtml(s.name)}</span><span style="color:var(--ink-muted);flex-shrink:0;white-space:nowrap;">${escapeHtml([s.category, s.floor ? `${s.floor}층` : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>`;
 }
 function renderAptShopTabHtml(p) {
   const ac = p.aptCommercial || {};
@@ -1443,13 +1504,13 @@ function renderFloorStoreHtml(p) {
   if (p.floorRows === undefined || p.stores === undefined) {
     ensureFloors(p);
     ensureStores(p);
-    return `<div style="padding:14px 8px;text-align:center;color:var(--ink-muted);font-size: 12.5px;">층별현황·입점 업체 정보를 불러오는 중...</div>`;
+    return `<div style="padding:14px 8px;text-align:center;color:var(--ink-muted);font-size: var(--fs-body);">층별현황·입점 업체 정보를 불러오는 중...</div>`;
   }
   const floors = p.floorRows || [];
   const stores = p.stores || [];
   const meta = p.storeMeta || {};
   if (!floors.length && !stores.length) {
-    return `<div style="padding:14px 8px;text-align:center;color:var(--ink-muted);font-size:13px;">건축물대장 층별현황과 상가정보가 없습니다</div>`;
+    return `<div style="padding:14px 8px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);">건축물대장 층별현황과 상가정보가 없습니다</div>`;
   }
 
   // 건축물대장 층별현황이 없는 필지: 상가정보만 층별로 묶어 표시 (업체 누락 없음)
@@ -1564,16 +1625,16 @@ function renderRentMarketBodyHtml(p) {
   const refBadge = rm.ref_label ? ` <span class="val-badge" style="margin-left:2px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(rm.ref_label)}</span>` : "";
   const meta = `${scopeTxt}${refBadge} · 전·월세 실거래 ${rm.sampleN || 0}건 (전세 ${rm.jeonseN || 0} · 월세 ${rm.monthlyN || 0}) · ${escapeHtml(rm.source || "")} · 기준 ${escapeHtml(rm.basisTime || "")}`;
   if (!rm.available) {
-    return `<div style="font-size: 12.5px;color:var(--ink-muted);line-height:1.6;word-break:keep-all;">${escapeHtml(rm.note || "주변 전·월세 실거래 표본이 없어 적정 전세·월세를 계산하지 않았습니다.")}</div>`;
+    return `<div style="font-size: var(--fs-body);color:var(--ink-muted);line-height:1.6;word-break:keep-all;">${escapeHtml(rm.note || "주변 전·월세 실거래 표본이 없어 적정 전세·월세를 계산하지 않았습니다.")}</div>`;
   }
-  const cell = (label, val, sub) => `<div><div class="kv-label">${label}</div><div class="kv-val" style="color:var(--accent);">${val}</div>${sub ? `<div style="font-size: 12.5px;color:var(--ink-muted);font-weight:600;margin-top:2px;">${sub}</div>` : ""}</div>`;
+  const cell = (label, val, sub) => `<div><div class="kv-label">${label}</div><div class="kv-val" style="color:var(--accent);">${val}</div>${sub ? `<div style="font-size: var(--fs-body);color:var(--ink-muted);font-weight:600;margin-top:2px;">${sub}</div>` : ""}</div>`;
   return `<div class="kv-grid">
       ${cell("매매 추정시세", escapeHtml(saleTxt), "이 필지 실거래 기반")}
       ${cell("적정 전세", escapeHtml(jTxt), j ? `${fmtUnitManPerPyeong(j.unit_man_py)} · ${j.n}건` : "전세 표본 없음")}
       ${cell("적정 월세", escapeHtml(mTxt), m ? `범위 월 ${m.rent_low_man}~${m.rent_high_man}만원 · ${m.n}건` : "월세 표본 없음")}
       ${cell("전세가율", escapeHtml(ratioTxt), "적정 전세 ÷ 매매 추정시세")}
     </div>
-    <div style="font-size: 12.5px;color:var(--ink-muted);line-height:1.55;margin-top:6px;word-break:keep-all;">${meta}${rm.note ? ` ${helpTipHtml(`<span class="vh-title">적정 매매·전세·월세 시세 안내</span><span class="vh-row"><span class="vh-k">출처</span> ${escapeHtml(rm.source || "")}${rm.basisTime ? ` · 기준 ${escapeHtml(rm.basisTime)}` : ""}</span><span class="vh-row">· ${escapeHtml(rm.note)}</span>`, "적정 시세 출처·안내 보기")}` : ""}</div>`;
+    <div style="font-size: var(--fs-body);color:var(--ink-muted);line-height:1.55;margin-top:6px;word-break:keep-all;">${meta}${rm.note ? ` ${helpTipHtml(`<span class="vh-title">적정 매매·전세·월세 시세 안내</span><span class="vh-row"><span class="vh-k">출처</span> ${escapeHtml(rm.source || "")}${rm.basisTime ? ` · 기준 ${escapeHtml(rm.basisTime)}` : ""}</span><span class="vh-row">· ${escapeHtml(rm.note)}</span>`, "적정 시세 출처·안내 보기")}` : ""}</div>`;
 }
 function renderRentMarketHtml(p) {
   const pk = p.propKind || "";
@@ -1584,7 +1645,7 @@ function renderRentMarketHtml(p) {
     ? (isPyeongUnit() ? `전용 ${fmtDecimalComma(rm.target_area_m2 / PYEONG_SQM, 1)}평` : `전용 ${fmtDecimalComma(rm.target_area_m2, 1)}㎡`)
     : "";
   return `<div class="info-card" id="rentMarketCard">
-    <h3>적정 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">${escapeHtml(areaTxt)} 기준</span>` : ""}</h3>
+    <h3>적정 매매 · 전세 · 월세 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size: var(--fs-body);">${escapeHtml(areaTxt)} 기준</span>` : ""}</h3>
     ${renderRentMarketBodyHtml(p)}
   </div>`;
 }
@@ -1864,7 +1925,7 @@ function renderAptRentCrossHtml(p) {
       const kind = bldKindOf(f);
       const body = `<div class="floor-body">
       <div class="floor-use">${escapeHtml(useTxt)} <span class="floor-area">· 층 면적 ${fmtSqm(areaM2)}</span></div>
-      <div class="floor-est" style="display:flex;justify-content:space-between;gap:8px;font-size: 12.5px;"><span style="color:var(--ink-muted);">${escapeHtml(mode === "sale" ? "매매 추정(층 전체)" : (mode === "jeonse" ? "전세 추정(층 전체)" : "월세 추정(층 전체)"))}</span><span style="font-weight:800;color:var(--accent);">${valHtml}</span></div>
+      <div class="floor-est" style="display:flex;justify-content:space-between;gap:8px;font-size: var(--fs-body);"><span style="color:var(--ink-muted);">${escapeHtml(mode === "sale" ? "매매 추정(층 전체)" : (mode === "jeonse" ? "전세 추정(층 전체)" : "월세 추정(층 전체)"))}</span><span style="font-weight:800;color:var(--accent);">${valHtml}</span></div>
     </div>`;
       return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${useTxt}|${Math.round(areaM2)}|${mode}|${valHtml}`, sigLabel: `${useTxt} · 층 면적 ${fmtSqm(areaM2)}` };
     });
@@ -1892,7 +1953,7 @@ function renderAptRentCrossTitleHtml(p) {
     ? (isPyeongUnit() ? `전용 ${fmtDecimalComma(rm.target_area_m2 / PYEONG_SQM, 1)}평` : `전용 ${fmtDecimalComma(rm.target_area_m2, 1)}㎡`)
     : "";
   const refBadge = (rm && rm.ref_label) ? ` <span class="val-badge" style="margin-left:4px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(rm.ref_label)}</span>` : "";
-  return `적정 매매 · 전세 · 월세 시세 ${refBadge || `<span class="val-badge" style="margin-left:4px;">참고</span>`}${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">${escapeHtml(areaTxt)} 기준</span>` : ""}`;
+  return `적정 매매 · 전세 · 월세 시세 ${refBadge || `<span class="val-badge" style="margin-left:4px;">참고</span>`}${areaTxt ? ` <span style="font-weight:600;color:var(--ink-muted);font-size: var(--fs-body);">${escapeHtml(areaTxt)} 기준</span>` : ""}`;
 }
 
 /* [2026.12.27.3] 나대지(건물 없음) 판별 — 건물 탭 '층별 적정 보증금·월세·권리금'(floorRentCard) 이중 차단.
@@ -2063,7 +2124,7 @@ function renderValuationSplit(use) {
     <div class="val-split-box">
       <div class="val-split-head">
         <span>토지 / 건물 분리 추정 <span style="font-weight:600;color:var(--ink-muted);">(참고용)</span>${sp.bld_cost_split ? helpTipHtml(`<span class="vh-title">층별 용도 면적 분리 적용</span><span class="vh-row">· 상가 ${escapeHtml(fmtArea(sp.bld_cost_split.commercial_area_m2))} × ${Number(sp.bld_cost_split.commercial_unit_man_py || 635).toLocaleString()}만원/평</span><span class="vh-row">· 주택 ${escapeHtml(fmtArea(sp.bld_cost_split.residential_area_m2))} × ${Number(sp.bld_cost_split.residential_unit_man_py || 687.6).toLocaleString()}만원/평</span>`, "층별 용도 면적 분리 안내 보기") : ""}</span>
-        <span style="font-size: 12.5px;color:var(--ink-muted);font-weight:600;">${escapeHtml(modeLabel)}</span>
+        <span style="font-size: var(--fs-body);color:var(--ink-muted);font-weight:600;">${escapeHtml(modeLabel)}</span>
       </div>
       <div class="val-split-bar" aria-hidden="true">
         <div class="val-split-bar-land" style="width:${landPct}%;"></div>
@@ -2236,18 +2297,18 @@ function renderValuationHero(p) {
   if (p && p.partialBlocked) {
     return `
       <div class="val-hero val-hero-partial" id="valPartialBlocked">
-        <div class="val-hero-top"><span class="val-hero-title">추정시세 <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">(참고용)</span></span><span class="val-badge muted" id="valPartialBadge">산정 보류</span></div>
+        <div class="val-hero-top"><span class="val-hero-title">추정시세 <span style="font-weight:600;color:var(--ink-muted);font-size: var(--fs-body);">(참고용)</span></span><span class="val-badge muted" id="valPartialBadge">산정 보류</span></div>
         <div class="val-hero-sub val-partial-msg" id="valPartialMsg" style="line-height:1.6;word-break:keep-all;">실거래 비교사례 일부가 지연되어 추정시세를 보류했어요.<br>[다시 조회]를 눌러 주세요.</div>
         <div class="val-partial-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;">
-          <button type="button" class="btn btn-primary" id="btnValPartialRetry" style="flex:0 0 auto;padding:7px 16px;min-height:34px;font-size:12.5px;font-weight:800;cursor:pointer;">다시 조회</button>
-          <span class="vi-note" style="font-size: 12.5px;color:var(--ink-muted);">실거래 응답이 늦어 일부 자료가 빠져 계산하지 않았습니다</span>
+          <button type="button" class="btn btn-primary" id="btnValPartialRetry" style="flex:0 0 auto;padding:7px 16px;min-height:34px;font-size:var(--fs-body);font-weight:800;cursor:pointer;">다시 조회</button>
+          <span class="vi-note" style="font-size: var(--fs-body);color:var(--ink-muted);">실거래 응답이 늦어 일부 자료가 빠져 계산하지 않았습니다</span>
         </div>
       </div>`;
   }
   if (!v) {
     return `
       <div class="val-hero">
-        <div class="val-hero-top"><span class="val-hero-title">추정시세 <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">(참고용)</span></span></div>
+        <div class="val-hero-top"><span class="val-hero-title">추정시세 <span style="font-weight:600;color:var(--ink-muted);font-size: var(--fs-body);">(참고용)</span></span></div>
         <div class="val-hero-sub">${p.tradesLoading ? "추정시세를 계산하는 중…" : "이 필지는 주소·지번으로 조회하면 실제 공시지가·실거래로 추정시세를 계산합니다."}</div>
       </div>`;
   }
@@ -2255,7 +2316,7 @@ function renderValuationHero(p) {
   if (!use) {
     return `
       <div class="val-hero">
-        <div class="val-hero-top"><span class="val-hero-title">추정시세 <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">(참고용)</span></span><span class="val-badge muted">산정 보류</span></div>
+        <div class="val-hero-top"><span class="val-hero-title">추정시세 <span style="font-weight:600;color:var(--ink-muted);font-size: var(--fs-body);">(참고용)</span></span><span class="val-badge muted">산정 보류</span></div>
         <div class="val-hero-sub">${escapeHtml(v.reason || "추정시세를 계산할 자료가 부족합니다.")}</div>
       </div>`;
   }
@@ -2408,7 +2469,7 @@ function repPriceCardHtml(p) {
   if (!it) {
     return `<div class="info-card rep-price-card" id="repPriceCard" style="padding:10px 12px;">
       <div class="kv-label">${label}</div>
-      <div class="kv-val" style="color:var(--ink-muted);font-size:13px;">${escapeHtml(p.priceText || "실거래 내역 없음")}</div>
+      <div class="kv-val" style="color:var(--ink-muted);font-size:var(--fs-body);">${escapeHtml(p.priceText || "실거래 내역 없음")}</div>
       <div class="rep-foot"><button type="button" class="rep-deals-link vb-btn" data-open-deals="1">실거래 탭 보기 →</button></div>
     </div>`;
   }
@@ -2456,7 +2517,7 @@ function kindUnknownNoticeHtml(p) {
   const msg = pk === "기타"
     ? "기타 시설(학교 등)은 거래·추정시세 자동 분석 대상이 아닙니다."
     : "부동산 유형을 확인할 수 없어<br>추정시세·유사거래·매물·사업성 자동 분석을 표시하지 않습니다.";
-  return `<div class="info-card kind-unknown-note" id="kindUnknownNotice" style="padding:14px 14px;text-align:center;color:var(--ink-muted);font-size:12.5px;font-weight:700;line-height:1.6;word-break:keep-all;">${escapeHtml(msg)}</div>`;
+  return `<div class="info-card kind-unknown-note" id="kindUnknownNotice" style="padding:14px 14px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);font-weight:700;line-height:1.6;word-break:keep-all;">${escapeHtml(msg)}</div>`;
 }
 
 /* [2026.12.28.3] 토지 탭 4단 아코디언 열림/닫힘 상태 — 필지별로 기억 */
@@ -2537,7 +2598,7 @@ function valInfoHtml(p, useObj, valObj) {
     : "";
   const top = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface-alt);">
-      <div><div class="vi-note" style="font-weight:700;">어떻게 계산했나요?</div><div style="font-size:14px;font-weight:900;color:var(--accent);margin-top:2px;">${escapeHtml(badgeTxt)}</div></div>
+      <div><div class="vi-note" style="font-weight:700;">어떻게 계산했나요?</div><div style="font-size:var(--fs-strong);font-weight:900;color:var(--accent);margin-top:2px;">${escapeHtml(badgeTxt)}</div></div>
       <div style="text-align:right;"><div class="vi-note" style="font-weight:700;">추정 금액</div><div style="font-size:15px;font-weight:900;color:var(--ink);">약 ${escapeHtml(fmtEokShort(useObj.est_total))}</div><div class="vi-note">범위 ${escapeHtml(fmtEokShort(useObj.est_low))} ~ ${escapeHtml(fmtEokShort(useObj.est_high))}</div></div>
     </div>`;
 
@@ -2817,7 +2878,7 @@ function renderValuationDetail(p) {
     return `
       <div class="info-card">
         <h3>추정시세 산정 근거</h3>
-        <div style="font-size: 12.5px;color:var(--ink-muted);line-height:1.6;word-break:keep-all;">${escapeHtml(v.reason || "추정시세를 계산할 자료가 부족합니다.")}</div>
+        <div style="font-size: var(--fs-body);color:var(--ink-muted);line-height:1.6;word-break:keep-all;">${escapeHtml(v.reason || "추정시세를 계산할 자료가 부족합니다.")}</div>
       </div>`;
   }
   const isJiga = use.method === "jiga_ratio";
@@ -2868,7 +2929,7 @@ function renderValuationDetail(p) {
       <div class="val-formula">${escapeHtml(fmtBasisText(use.basis || ""))}</div>
       ${rangeLine}
       <div class="val-comp-list">
-        ${compRows || `<div style="font-size: 12.5px;color:var(--ink-muted);padding:8px 0;">비교 사례가 없습니다.</div>`}
+        ${compRows || `<div style="font-size: var(--fs-body);color:var(--ink-muted);padding:8px 0;">비교 사례가 없습니다.</div>`}
       </div>
       <div class="val-disc">${escapeHtml(fmtUnitWordText(v.note || use.note || ""))}${droppedTxt ? ` ${droppedTxt}` : ""}<br>${escapeHtml(fmtUnitWordText(use.disclaimer || v.disclaimer || "감정평가액이 아닌 참고용 추정치입니다."))}</div>
     </div>`;
@@ -2905,12 +2966,12 @@ function renderViolationBadge(p) {
 
 function renderRemodelBadge(p) {
   const h = p.buildingHistory;
-  if (!h) return `<span style="color:var(--ink-muted);font-weight:600;font-size: 12.5px;">건축 인허가 이력 없음</span>`;
-  if (!h.ok) return `<span style="color:var(--ink-muted);font-weight:600;font-size: 12.5px;">조회 불가</span>`;
+  if (!h) return `<span style="color:var(--ink-muted);font-weight:600;font-size: var(--fs-body);">건축 인허가 이력 없음</span>`;
+  if (!h.ok) return `<span style="color:var(--ink-muted);font-weight:600;font-size: var(--fs-body);">조회 불가</span>`;
   const alts = Array.isArray(h.alterations) ? h.alterations : [];
-  if (!alts.length) return `<span style="color:var(--ink-muted);font-weight:600;font-size: 12.5px;">증축·대수선·개축·용도변경 이력 없음</span>`;
+  if (!alts.length) return `<span style="color:var(--ink-muted);font-weight:600;font-size: var(--fs-body);">증축·대수선·개축·용도변경 이력 없음</span>`;
   const types = Array.from(new Set(alts.map(e => e.gubun).filter(Boolean)));
-  return `<span class="val-badge" style="margin-left:0;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">🏗 ${escapeHtml(h.badge || ("리모델링 " + types.join("·")))}</span> <span style="font-size: 12.5px;color:var(--ink-muted);font-weight:600;">${alts.length}건 (${escapeHtml(types.join("·"))})</span>`;
+  return `<span class="val-badge" style="margin-left:0;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">🏗 ${escapeHtml(h.badge || ("리모델링 " + types.join("·")))}</span> <span style="font-size: var(--fs-body);color:var(--ink-muted);font-weight:600;">${alts.length}건 (${escapeHtml(types.join("·"))})</span>`;
 }
 
 /* [2026.12.28.6] 건물 탭 아코디언 개편 — 제목은 아코디언 요약줄(buildingHistoryAccTitle)로 옮기고 본문만 반환 */
@@ -2919,7 +2980,7 @@ function renderBuildingHistoryCard(p) {
   if (!h) return "";
   if (!h.ok) return `<div id="bldHistoryCard"><div class="lp-note">건축 인허가 이력을 불러오지 못했습니다.<br>잠시 후 다시 조회해 주세요.</div></div>`;
   const ev = Array.isArray(h.events) ? h.events : [];
-  const rows = ev.map(e => `<div style="display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size: 12.5px;line-height:1.5;word-break:keep-all;"><span style="font-weight:800;color:var(--accent);flex-shrink:0;">${escapeHtml(e.date || "")}</span><div style="min-width:0;"><span style="font-weight:800;">${escapeHtml(e.kind || "")}${e.gubun ? ` · ${escapeHtml(e.gubun)}` : ""}</span>${e.use ? ` <span style="color:var(--ink-muted);">${escapeHtml(e.use)}</span>` : ""}${e.area_text ? ` · ${escapeHtml(e.area_text)}` : ""}${e.name ? ` — ${escapeHtml(e.name)}` : ""}${e.progress ? `<div style="font-size: 12.5px;color:var(--ink-muted);">${escapeHtml(e.progress)}</div>` : ""}</div></div>`).join("");
+  const rows = ev.map(e => `<div style="display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size: var(--fs-body);line-height:1.5;word-break:keep-all;"><span style="font-weight:800;color:var(--accent);flex-shrink:0;">${escapeHtml(e.date || "")}</span><div style="min-width:0;"><span style="font-weight:800;">${escapeHtml(e.kind || "")}${e.gubun ? ` · ${escapeHtml(e.gubun)}` : ""}</span>${e.use ? ` <span style="color:var(--ink-muted);">${escapeHtml(e.use)}</span>` : ""}${e.area_text ? ` · ${escapeHtml(e.area_text)}` : ""}${e.name ? ` — ${escapeHtml(e.name)}` : ""}${e.progress ? `<div style="font-size: var(--fs-body);color:var(--ink-muted);">${escapeHtml(e.progress)}</div>` : ""}</div></div>`).join("");
   return `<div id="bldHistoryCard">${rows || `<div class="lp-note" style="margin-top:0;">조회된 이력 없음</div>`}</div>`;
 }
 function buildingHistoryAccTitle(p) {
@@ -3525,34 +3586,34 @@ function renderSidebar() {
       const scopeTxt = aptRow ? (c.scope || (c.same_complex ? "동일 단지" : "인근 단지")) : "";
       const aptTitle = [jibunTxt || String(c.name || c.label || ""), floorTxt].filter(Boolean).join(" · ");
       const leadBadge = aptRow
-        ? `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent);font-size: 12.5px;font-weight:800;flex-shrink:0;">${escapeHtml(scopeTxt)}</span>`
-        : (hasCoord ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size: 12.5px;font-weight:800;flex-shrink:0;">${idx + 1}</span>` : `<span style="display:inline-flex;align-items:center;padding:1px 5px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size: 12.5px;font-weight:700;flex-shrink:0;">위치 비공개</span>`);
+        ? `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent);font-size: var(--fs-body);font-weight:800;flex-shrink:0;">${escapeHtml(scopeTxt)}</span>`
+        : (hasCoord ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size: var(--fs-body);font-weight:800;flex-shrink:0;">${idx + 1}</span>` : `<span style="display:inline-flex;align-items:center;padding:1px 5px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size: var(--fs-body);font-weight:700;flex-shrink:0;">위치 비공개</span>`);
       const mainTxt = aptRow ? (aptTitle || "-") : (c.label || "-");
       const areaTxt = c.comp_area ? `${aptRow ? "전용" : "대지"} ${fmtArea(c.comp_area)}` : "";
       return `
         <div class="sim-item-row" data-sim-idx="${idx}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 4px;${idx > 0 ? "border-top:1px solid var(--border);" : ""}">
           <div style="min-width:0;flex:1;">
-            <div style="display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size: 12.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            <div style="display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size: var(--fs-body);font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
               ${leadBadge}
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(mainTxt)}</span>
             </div>
-            <div style="font-size: 12.5px;color:var(--ink-muted);margin-top:2px;">${escapeHtml(fmtValYm(c.deal_ym))}${distTxt ? ` · ${escapeHtml(distTxt)}` : ""}${areaTxt ? ` · ${escapeHtml(areaTxt)}` : ""}${aptRow && c.name && jibunTxt ? ` · ${escapeHtml(c.name)}` : ""}</div>
+            <div style="font-size: var(--fs-body);color:var(--ink-muted);margin-top:2px;">${escapeHtml(fmtValYm(c.deal_ym))}${distTxt ? ` · ${escapeHtml(distTxt)}` : ""}${areaTxt ? ` · ${escapeHtml(areaTxt)}` : ""}${aptRow && c.name && jibunTxt ? ` · ${escapeHtml(c.name)}` : ""}</div>
           </div>
           <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:3px;">
-            <div style="font-size: 12.5px;font-weight:800;color:var(--ink);">${escapeHtml(amtTxt)}${ratioTxt ? ` <span style="font-size: 12.5px;color:var(--accent);font-weight:700;">${escapeHtml(ratioTxt)}</span>` : ""}</div>
-            ${c.label ? `<button type="button" class="pill-toggle" data-comp-analyze="${idx}" style="min-height:22px;padding:0 7px;font-size: 12.5px;font-weight:700;">매물분석</button>` : ""}
+            <div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);">${escapeHtml(amtTxt)}${ratioTxt ? ` <span style="font-size: var(--fs-body);color:var(--accent);font-weight:700;">${escapeHtml(ratioTxt)}</span>` : ""}</div>
+            ${c.label ? `<button type="button" class="pill-toggle" data-comp-analyze="${idx}" style="min-height:22px;padding:0 7px;font-size: var(--fs-body);font-weight:700;">매물분석</button>` : ""}
           </div>
         </div>`;
     }).join("");
     body.innerHTML = heroHtml + repPriceCardHtml(p) + `
       ${comps.length ? `
       <details class="info-card" id="compListDetails" style="padding:10px 12px;">
-        <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;font-weight:800;font-size:13px;">
-          <span>주변 비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">${comps.length}건</span></span>
-          <span style="font-size: 12.5px;color:var(--accent);font-weight:700;">펼쳐보기 ▾</span>
+        <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;font-weight:800;font-size:var(--fs-body);">
+          <span>주변 비교사례 <span style="font-weight:600;color:var(--ink-muted);font-size: var(--fs-body);">${comps.length}건</span></span>
+          <span style="font-size: var(--fs-body);color:var(--accent);font-weight:700;">펼쳐보기 ▾</span>
         </summary>
         <div style="display:flex;justify-content:flex-end;margin:8px 0 6px;">
-          <select id="compSortSelect" aria-label="비교사례 정렬" style="padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size: 12.5px;font-weight:700;">
+          <select id="compSortSelect" aria-label="비교사례 정렬" style="padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size: var(--fs-body);font-weight:700;">
             <option value="dist" ${cSort === "dist" ? "selected" : ""}>거리순</option>
             <option value="date" ${cSort === "date" ? "selected" : ""}>최신순</option>
             <option value="ratio" ${cSort === "ratio" ? "selected" : ""}>배수순</option>
@@ -4016,8 +4077,8 @@ function renderSidebar() {
     const dealNumBadge = (it, idx, pinOn) => {
       if (!pinOn) return "";
       return dealHasCoord(it)
-        ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size: 12.5px;font-weight:800;flex-shrink:0;">${idx + 1}</span>`
-        : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size: 12.5px;font-weight:700;flex-shrink:0;">위치 비공개</span>`;
+        ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size: var(--fs-body);font-weight:800;flex-shrink:0;">${idx + 1}</span>`
+        : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size: var(--fs-body);font-weight:700;flex-shrink:0;">위치 비공개</span>`;
     };
     const dealRowOpen = (it, idx, pinOn) => {
       const clickable = pinOn && dealHasCoord(it);
@@ -4030,17 +4091,17 @@ function renderSidebar() {
           <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;">
             ${dealNumBadge(it, idx, pinOn)}
             <span class="sim-deal-badge ${dtCls(it.dealType)}">${escapeHtml(it.dealType || "매매")}</span>
-            <span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size: 12.5px;${it.kind === "아파트" ? "" : "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);"}">${escapeHtml(it.kind || "실거래")}</span>
+            <span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size: var(--fs-body);${it.kind === "아파트" ? "" : "border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);"}">${escapeHtml(it.kind || "실거래")}</span>
             ${it.prevBuilding ? `<span class="prev-bldg-badge" title="현재 건물이 아닌 같은 필지의 이전 건물(옛 건물) 실거래입니다. 참고용으로만 표시하며 추정시세 산정에서는 제외합니다.">참고 · 이전 건물</span>` : ""}
           </span>
-          <span style="font-size: 12.5px;color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.dateText || "")}</span>
+          <span style="font-size: var(--fs-body);color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.dateText || "")}</span>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:800;font-size:15px;">
           <span>${escapeHtml(it.amountText)}</span>
-          <span style="color:var(--accent);font-size: 12.5px;font-weight:700;">${escapeHtml(it.unitManPy > 0 ? fmtUnitManPerPyeong(it.unitManPy) : (it.unitText || ""))}</span>
+          <span style="color:var(--accent);font-size: var(--fs-body);font-weight:700;">${escapeHtml(it.unitManPy > 0 ? fmtUnitManPerPyeong(it.unitManPy) : (it.unitText || ""))}</span>
         </div>
-        <div style="font-size:12.5px;font-weight:600;margin-top:3px;word-break:keep-all;">${escapeHtml(it.name || "-")}${it.jibun ? ` <span style="color:var(--ink-muted);font-weight:500;">${escapeHtml(it.umd || "")} ${escapeHtml(it.jibun)}</span>` : ""}</div>
-        <div style="display:flex;justify-content:space-between;font-size: 12.5px;color:var(--ink-muted);margin-top:3px;">
+        <div style="font-size:var(--fs-body);font-weight:600;margin-top:3px;word-break:keep-all;">${escapeHtml(it.name || "-")}${it.jibun ? ` <span style="color:var(--ink-muted);font-weight:500;">${escapeHtml(it.umd || "")} ${escapeHtml(it.jibun)}</span>` : ""}</div>
+        <div style="display:flex;justify-content:space-between;font-size: var(--fs-body);color:var(--ink-muted);margin-top:3px;">
           <span>${escapeHtml(it.areaSqm > 0 ? `${it.areaQual || "전용"} ${fmtArea(it.areaSqm)}` : "-")}${it.floor ? ` · ${escapeHtml(it.floor)}층` : ""}</span>
           <span>${it.masked ? "지번 일부 비공개" : ""}</span>
         </div>
@@ -4051,13 +4112,13 @@ function renderSidebar() {
           <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;">
             ${dealNumBadge(it, idx, pinOn)}
             <span class="sim-deal-badge ${dtCls(it.tradeType)}">${escapeHtml(it.tradeType || "매물")}</span>
-            <span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size: 12.5px;">${escapeHtml(it.badge || it.kind)}</span>
+            <span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size: var(--fs-body);">${escapeHtml(it.badge || it.kind)}</span>
           </span>
-          <span style="font-size: 12.5px;color:var(--ink-muted);flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52%;">${escapeHtml(it.dong || it.name || "")}</span>
+          <span style="font-size: var(--fs-body);color:var(--ink-muted);flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52%;">${escapeHtml(it.dong || it.name || "")}</span>
         </div>
-        <div style="font-weight:800;font-size:14px;color:var(--ink);">${escapeHtml(it.priceText)}</div>
-        <div style="font-size: 12.5px;color:var(--ink);font-weight:600;margin-top:3px;line-height:1.5;word-break:keep-all;">${escapeHtml(it.title)}</div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size: 12.5px;color:var(--ink-muted);margin-top:3px;">
+        <div style="font-weight:800;font-size:var(--fs-strong);color:var(--ink);">${escapeHtml(it.priceText)}</div>
+        <div style="font-size: var(--fs-body);color:var(--ink);font-weight:600;margin-top:3px;line-height:1.5;word-break:keep-all;">${escapeHtml(it.title)}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size: var(--fs-body);color:var(--ink-muted);margin-top:3px;">
           <span title="직방 상가 매물 원본에는 전용·공급(계약) 구분이 없어 면적 그대로 표시합니다.">${escapeHtml(listingAreaText(it))}${it.floor ? ` · ${escapeHtml(it.floor)}` : ""}${it.biz ? ` · ${escapeHtml(it.biz)}` : ""}${it.premium > 0 ? ` · 권리금 ${fmtKoreanWonMan(it.premium)}` : ""}${it.distM > 0 ? ` · ${Math.round(it.distM)}m` : ""}</span>
           <span style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;">
             ${it.agentCount ? `<span>중개 ${it.agentCount}건</span>` : ""}
@@ -4093,12 +4154,12 @@ function renderSidebar() {
       subHtml = `
         <div class="info-card" style="padding:10px 12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
-            <span style="font-size: 12.5px;color:var(--ink-muted);line-height:1.5;">${aptView === "shop" ? (tradeExactBase.length ? escapeHtml((shopDirectMeta && shopDirectMeta.label) || "") : "") : escapeHtml(metaLine)}</span>
+            <span style="font-size: var(--fs-body);color:var(--ink-muted);line-height:1.5;">${aptView === "shop" ? (tradeExactBase.length ? escapeHtml((shopDirectMeta && shopDirectMeta.label) || "") : "") : escapeHtml(metaLine)}</span>
           </div>
           ${tradeFilterBase.length ? typeFilterHtml(tradeFilterBase, dtOfTrade) : ""}
-          <div style="font-size: 12.5px;font-weight:800;color:var(--ink);">${escapeHtml(tradeHeadTxt)} <span style="color:var(--accent);">${tradeExactBase.length}건</span>${appState.dealsTypeFilter !== "전체" && tradeExactBase.length ? ` <span style="color:var(--ink-muted);font-weight:600;">· ${escapeHtml(appState.dealsTypeFilter)} ${exactShown.length}건</span>` : ""}${tradeNote ? helpTipHtml(`<span class="vh-title">실거래 자료 출처</span><span class="vh-row">${tradeNote}</span>`, "실거래 자료 출처 보기") : ""}</div>
-          ${tradeExactBase.length ? (exactShown.length ? exactShown.map((it, i) => tradeCard(it, i, false)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 거래가 없습니다.</div>`) : `
-            <div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">
+          <div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);">${escapeHtml(tradeHeadTxt)} <span style="color:var(--accent);">${tradeExactBase.length}건</span>${appState.dealsTypeFilter !== "전체" && tradeExactBase.length ? ` <span style="color:var(--ink-muted);font-weight:600;">· ${escapeHtml(appState.dealsTypeFilter)} ${exactShown.length}건</span>` : ""}${tradeNote ? helpTipHtml(`<span class="vh-title">실거래 자료 출처</span><span class="vh-row">${tradeNote}</span>`, "실거래 자료 출처 보기") : ""}</div>
+          ${tradeExactBase.length ? (exactShown.length ? exactShown.map((it, i) => tradeCard(it, i, false)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 거래가 없습니다.</div>`) : `
+            <div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);line-height:1.6;">
               ${escapeHtml((aptView === "shop") ? ((shopDirectMeta && shopDirectMeta.empty_note) || "이 필지의 상가 실거래 내역이 없습니다.") : ((meta && meta.empty_note) || "이 필지의 실거래 내역이 없습니다."))}
             </div>
           `}
@@ -4130,16 +4191,16 @@ function renderSidebar() {
         subHtml = `
           <div class="info-card" style="padding:10px 12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-              <div style="font-size: 12.5px;font-weight:800;color:var(--ink);line-height:1.5;">🏪 단지 내 상가${helpTipHtml(`<span class="vh-title">단지 내 상가 · 매물 자료 출처</span><span class="vh-row">· 출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황 · 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.</span><span class="vh-row">· 직방 상가 매물의 면적은 직방 원본에 전용·공급(계약) 구분이 없어 ‘면적’으로 표시합니다.</span>`, "단지 내 상가·매물 자료 출처 보기")}</div>
+              <div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);line-height:1.5;">🏪 단지 내 상가${helpTipHtml(`<span class="vh-title">단지 내 상가 · 매물 자료 출처</span><span class="vh-row">· 출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황 · 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.</span><span class="vh-row">· 직방 상가 매물의 면적은 직방 원본에 전용·공급(계약) 구분이 없어 ‘면적’으로 표시합니다.</span>`, "단지 내 상가·매물 자료 출처 보기")}</div>
             </div>
-            ${shopFloors.length ? `<div style="margin-top:6px;font-size: 12.5px;color:var(--ink);line-height:1.6;"><b>단지 내 상가 연면적</b> <span style="color:var(--ink-muted);font-weight:600;">· 건축물대장 층별현황 — 총 ${escapeHtml(fmtArea(aptCom.shop_area_m2))}</span>${shopFloors.map(f => `<div style="color:var(--ink-muted);">· ${escapeHtml(String(f.floor))} ${escapeHtml(f.use || "")} <span style="font-weight:600;">층 면적 ${escapeHtml(fmtArea(f.area))}</span></div>`).join("")}</div>` : ""}
-            ${stores.length ? `<div style="margin-top:8px;"><div style="font-size: 12.5px;font-weight:800;color:var(--ink);">입점 업체 <span style="color:var(--ink-muted);font-weight:600;">${stores.length}곳 · 소상공인 상가정보</span></div>${stores.map(s => `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size: 12.5px;"><span style="font-weight:700;color:var(--ink);word-break:keep-all;">${escapeHtml(s.name)}</span><span style="color:var(--ink-muted);flex-shrink:0;">${escapeHtml([s.category, s.floor ? `${s.floor}층` : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>` : ""}
+            ${shopFloors.length ? `<div style="margin-top:6px;font-size: var(--fs-body);color:var(--ink);line-height:1.6;"><b>단지 내 상가 연면적</b> <span style="color:var(--ink-muted);font-weight:600;">· 건축물대장 층별현황 — 총 ${escapeHtml(fmtArea(aptCom.shop_area_m2))}</span>${shopFloors.map(f => `<div style="color:var(--ink-muted);">· ${escapeHtml(String(f.floor))} ${escapeHtml(f.use || "")} <span style="font-weight:600;">층 면적 ${escapeHtml(fmtArea(f.area))}</span></div>`).join("")}</div>` : ""}
+            ${stores.length ? `<div style="margin-top:8px;"><div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);">입점 업체 <span style="color:var(--ink-muted);font-weight:600;">${stores.length}곳 · 소상공인 상가정보</span></div>${stores.map(s => `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size: var(--fs-body);"><span style="font-weight:700;color:var(--ink);word-break:keep-all;">${escapeHtml(s.name)}</span><span style="color:var(--ink-muted);flex-shrink:0;">${escapeHtml([s.category, s.floor ? `${s.floor}층` : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>` : ""}
             <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
-              <div style="font-size: 12.5px;font-weight:800;color:var(--ink);line-height:1.5;">${escapeHtml(smeta.label || "단지 인근 상가 매물")}</div>
+              <div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);line-height:1.5;">${escapeHtml(smeta.label || "단지 인근 상가 매물")}</div>
             </div>
-            <div style="font-size: 12.5px;color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(smeta.note || "")}${smeta.total ? ` · 총 ${smeta.total}건 중 ${viewListings.length}건 표시` : ""}</div>
+            <div style="font-size: var(--fs-body);color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(smeta.note || "")}${smeta.total ? ` · 총 ${smeta.total}건 중 ${viewListings.length}건 표시` : ""}</div>
             ${viewListings.length ? typeFilterHtml(viewListings, dtOfListing) : ""}
-            ${shown.length ? shown.map((it, i) => listingCard(it, i, true)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.7;">${viewListings.length ? `${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.` : escapeHtml(smeta.note || "등록된 상가 매물이 없습니다.")}</div>`}
+            ${shown.length ? shown.map((it, i) => listingCard(it, i, true)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);line-height:1.7;">${viewListings.length ? `${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.` : escapeHtml(smeta.note || "등록된 상가 매물이 없습니다.")}</div>`}
           </div>`;
       } else {
         const listingMeta = p.listingMeta || null;
@@ -4150,14 +4211,14 @@ function renderSidebar() {
           <div class="info-card" style="padding:10px 12px;">
             ${listingItems.length ? `
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                <div style="font-size: 12.5px;font-weight:800;color:var(--ink);line-height:1.5;">${escapeHtml((listingMeta && listingMeta.label) || "매물")}${helpTipHtml(`<span class="vh-title">매물 자료 출처</span><span class="vh-row">· 출처: 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.</span>${(shown.some(x => String((x && x.kind) || "") === "상가 매물" || (x && x.badge) === "상가")) ? `<span class="vh-row">· 직방 상가 매물의 면적은 직방 원본에 전용·공급(계약) 구분이 없어 ‘면적’으로 표시합니다.</span>` : ""}`, "매물 자료 출처 보기")}</div>
+                <div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);line-height:1.5;">${escapeHtml((listingMeta && listingMeta.label) || "매물")}${helpTipHtml(`<span class="vh-title">매물 자료 출처</span><span class="vh-row">· 출처: 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.</span>${(shown.some(x => String((x && x.kind) || "") === "상가 매물" || (x && x.badge) === "상가")) ? `<span class="vh-row">· 직방 상가 매물의 면적은 직방 원본에 전용·공급(계약) 구분이 없어 ‘면적’으로 표시합니다.</span>` : ""}`, "매물 자료 출처 보기")}</div>
               </div>
-              <div style="font-size: 12.5px;color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(listingNote)}${listingTotalSuffix}${lCounts ? ` · 매매 ${Number(lCounts["매매"] || 0)} · 전세 ${Number(lCounts["전세"] || 0)} · 월세 ${Number(lCounts["월세"] || 0)}` : ""}</div>
+              <div style="font-size: var(--fs-body);color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(listingNote)}${listingTotalSuffix}${lCounts ? ` · 매매 ${Number(lCounts["매매"] || 0)} · 전세 ${Number(lCounts["전세"] || 0)} · 월세 ${Number(lCounts["월세"] || 0)}` : ""}</div>
               ${typeFilterHtml(listingItems, dtOfListing)}
               ${dongHtml}
-              ${shown.length ? shown.map((it, i) => listingCard(it, i, true)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.${appState.listingDong !== "전체" ? ` (${escapeHtml(appState.listingDong)})` : ""}</div>`}
+              ${shown.length ? shown.map((it, i) => listingCard(it, i, true)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);line-height:1.6;">${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.${appState.listingDong !== "전체" ? ` (${escapeHtml(appState.listingDong)})` : ""}</div>`}
             ` : `
-              <div style="padding:16px 6px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.7;">
+              <div style="padding:16px 6px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);line-height:1.7;">
                 ${escapeHtml(listingNote)}
               </div>
             `}
@@ -4235,19 +4296,19 @@ function renderSidebar() {
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
             <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;">
               ${shopHasCoord(it)
-                ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size: 12.5px;font-weight:800;flex-shrink:0;">${idx + 1}</span>`
-                : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size: 12.5px;font-weight:700;flex-shrink:0;">위치 비공개</span>`}
+                ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size: var(--fs-body);font-weight:800;flex-shrink:0;">${idx + 1}</span>`
+                : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size: var(--fs-body);font-weight:700;flex-shrink:0;">위치 비공개</span>`}
               <span class="sim-deal-badge ${dtCls(dtOf(it))}">${escapeHtml(dtOf(it))}</span>
-              <span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size: 12.5px;border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(it.kind || "상업·업무")}</span>
+              <span class="pill-toggle on" style="min-height:22px;padding:0 8px;font-size: var(--fs-body);border-color:var(--amber);background:var(--amber-soft);color:var(--amber-ink);">${escapeHtml(it.kind || "상업·업무")}</span>
             </span>
-            <span style="font-size: 12.5px;color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.dateText || "")}</span>
+            <span style="font-size: var(--fs-body);color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.dateText || "")}</span>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:800;font-size:15px;">
             <span>${escapeHtml(it.amountText)}</span>
-            <span style="color:var(--accent);font-size: 12.5px;font-weight:700;">${escapeHtml(it.unitManPy > 0 ? fmtUnitManPerPyeong(it.unitManPy) : "")}</span>
+            <span style="color:var(--accent);font-size: var(--fs-body);font-weight:700;">${escapeHtml(it.unitManPy > 0 ? fmtUnitManPerPyeong(it.unitManPy) : "")}</span>
           </div>
-          <div style="font-size:12.5px;font-weight:600;margin-top:3px;word-break:keep-all;">${escapeHtml(it.title || "-")}</div>
-          <div style="display:flex;justify-content:space-between;font-size: 12.5px;color:var(--ink-muted);margin-top:3px;">
+          <div style="font-size:var(--fs-body);font-weight:600;margin-top:3px;word-break:keep-all;">${escapeHtml(it.title || "-")}</div>
+          <div style="display:flex;justify-content:space-between;font-size: var(--fs-body);color:var(--ink-muted);margin-top:3px;">
             <span>${escapeHtml(it.areaSqm > 0 ? `${it.areaQual || "전용"} ${fmtArea(it.areaSqm)}` : "-")}${it.floor ? ` · ${escapeHtml(it.floor)}층` : ""}${it.distText ? ` · ${escapeHtml(it.distText)}` : ""}</span>
             <span>${it.masked ? "지번 일부 비공개" : ""}</span>
           </div>
@@ -4255,9 +4316,9 @@ function renderSidebar() {
       body.innerHTML = `
         ${simSwitchHtml ? `<div class="deal-sticky-head" id="dealStickyHead">${simSwitchHtml}</div>` : ""}
         <div class="info-card" style="padding:10px 12px;">
-          <div style="font-size: 12.5px;color:var(--ink-muted);line-height:1.5;margin-bottom:4px;">${escapeHtml((shopTrMeta && shopTrMeta.label) || "단지 인근 상가 실거래 참고 (반경 500m)")}</div>
-          <div style="font-size: 12.5px;font-weight:800;color:var(--ink);">단지 인근 상가 실거래 <span style="color:var(--accent);">${shopShown.length}건</span>${(shopShown.length && shopTrMeta && (shopTrMeta.note || shopTrMeta.source)) ? helpTipHtml(`<span class="vh-title">단지 인근 상가 실거래 자료 출처</span><span class="vh-row">· ${escapeHtml(shopTrMeta.note || "")}</span><span class="vh-row"><span class="vh-k">출처</span> ${escapeHtml(shopTrMeta.source || "핀테이트 · 국토교통부 상업·업무 실거래")}</span>`, "상가 실거래 자료 출처 보기") : ""}</div>
-          ${shopShown.length ? shopCards : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:12.5px;line-height:1.6;">${escapeHtml((shopTrMeta && shopTrMeta.note) || "반경 500m 안에 확인된 상가 실거래가 없습니다.")}</div>`}
+          <div style="font-size: var(--fs-body);color:var(--ink-muted);line-height:1.5;margin-bottom:4px;">${escapeHtml((shopTrMeta && shopTrMeta.label) || "단지 인근 상가 실거래 참고 (반경 500m)")}</div>
+          <div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);">단지 인근 상가 실거래 <span style="color:var(--accent);">${shopShown.length}건</span>${(shopShown.length && shopTrMeta && (shopTrMeta.note || shopTrMeta.source)) ? helpTipHtml(`<span class="vh-title">단지 인근 상가 실거래 자료 출처</span><span class="vh-row">· ${escapeHtml(shopTrMeta.note || "")}</span><span class="vh-row"><span class="vh-k">출처</span> ${escapeHtml(shopTrMeta.source || "핀테이트 · 국토교통부 상업·업무 실거래")}</span>`, "상가 실거래 자료 출처 보기") : ""}</div>
+          ${shopShown.length ? shopCards : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);line-height:1.6;">${escapeHtml((shopTrMeta && shopTrMeta.note) || "반경 500m 안에 확인된 상가 실거래가 없습니다.")}</div>`}
         </div>`;
       body.querySelectorAll("[data-aptview]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -4288,16 +4349,16 @@ function renderSidebar() {
       const pr = list.filter(x => x.unitManPy > 0);
       if (!pr.length) return "";
       const avg = Math.round(pr.reduce((s, x) => s + x.unitManPy, 0) / pr.length);
-      return `${fmtUnitManPerPyeong(avg)} <span style="font-size: 12.5px;color:var(--ink-muted);font-weight:600;">(${pr.length}건)</span>`;
+      return `${fmtUnitManPerPyeong(avg)} <span style="font-size: var(--fs-body);color:var(--ink-muted);font-weight:600;">(${pr.length}건)</span>`;
     };
     const saleAvgHtml = avgHtmlOf(items.filter(it => dtOf(it) === "매매"));
     const otherTypes = typeOrder.filter(t => t !== "전체" && t !== "매매" && typeCounts[t]);
-    const otherAvgHtml = otherTypes.map(t => `<div style="margin-top:5px;"><div class="kv-label">${escapeHtml(t)} 평균 단가</div><div class="kv-val" style="font-size:13.5px;color:var(--ink);">${avgHtmlOf(items.filter(it => dtOf(it) === t)) || "-"}</div></div>`).join("");
+    const otherAvgHtml = otherTypes.map(t => `<div style="margin-top:5px;"><div class="kv-label">${escapeHtml(t)} 평균 단가</div><div class="kv-val" style="font-size:var(--fs-body);color:var(--ink);">${avgHtmlOf(items.filter(it => dtOf(it) === t)) || "-"}</div></div>`).join("");
 
     body.innerHTML = `
       ${simSwitchHtml ? `<div class="deal-sticky-head" id="dealStickyHead">${simSwitchHtml}</div>` : ""}
       <div class="info-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;">
-        <span style="font-size: 12.5px;font-weight:700;color:var(--ink-muted);line-height:1.5;">유사거래 출처 · 안내</span>
+        <span style="font-size: var(--fs-body);font-weight:700;color:var(--ink-muted);line-height:1.5;">유사거래 출처 · 안내</span>
         <button type="button" class="sim-info-btn" id="btnSimInfoModal" title="유사거래 출처·안내 보기" aria-label="유사거래 출처·안내 보기" style="width:22px;height:22px;border-radius:999px;border:0;background:transparent;color:var(--accent);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;opacity:.92;transition:transform .12s,opacity .12s;" onmouseover="this.style.transform='scale(1.12)';this.style.opacity='1';" onmouseout="this.style.transform='';this.style.opacity='.92';"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12.5"/><circle cx="12" cy="16" r="0.8" fill="currentColor" stroke="none"/></svg></button>
       </div>
       <div class="info-card" style="padding:10px 12px;">
@@ -4307,7 +4368,7 @@ function renderSidebar() {
             <div class="kv-val" style="color:var(--accent);font-size:15px;">${saleAvgHtml || "-"}</div>
             ${otherAvgHtml}
           </div>
-          <select id="simSortSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size: 12.5px;font-weight:700;">
+          <select id="simSortSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size: var(--fs-body);font-weight:700;">
             <option value="dist" ${appState.similarSort === "dist" ? "selected" : ""}>거리순</option>
             <option value="date" ${appState.similarSort === "date" ? "selected" : ""}>최신순</option>
             <option value="price" ${appState.similarSort === "price" ? "selected" : ""}>단가순</option>
@@ -4328,27 +4389,27 @@ function renderSidebar() {
           return `
             <div class="sim-item-row" data-sim-idx="${idx}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;font-weight:700;font-size:var(--fs-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                   ${hasCoord
-                    ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size: 12.5px;font-weight:800;flex-shrink:0;">${idx + 1}</span>`
-                    : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size: 12.5px;font-weight:700;flex-shrink:0;">위치 비공개</span>`}
+                    ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:999px;background:#2563eb;color:#fff;font-size: var(--fs-body);font-weight:800;flex-shrink:0;">${idx + 1}</span>`
+                    : `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:var(--surface-alt);border:1px solid var(--border);color:var(--ink-muted);font-size: var(--fs-body);font-weight:700;flex-shrink:0;">위치 비공개</span>`}
                   <span class="sim-deal-badge ${dtCls(dt)}">${escapeHtml(dt)}</span>
                   ${it.refLabel ? `<span class="prev-bldg-badge" style="flex-shrink:0;">${escapeHtml(it.refLabel)}</span>` : ""}
                   <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.title)}</span>
                 </span>
-                <span style="font-size: 12.5px;color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.distText)}</span>
+                <span style="font-size: var(--fs-body);color:var(--ink-muted);flex-shrink:0;">${escapeHtml(it.distText)}</span>
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
-                <span style="font-weight:800;font-size:14px;color:var(--ink);">${escapeHtml(it.amountText)}</span>
-                <span style="font-size: 12.5px;font-weight:700;color:var(--accent);">${escapeHtml(uText)}</span>
+                <span style="font-weight:800;font-size:var(--fs-strong);color:var(--ink);">${escapeHtml(it.amountText)}</span>
+                <span style="font-size: var(--fs-body);font-weight:700;color:var(--accent);">${escapeHtml(uText)}</span>
               </div>
-              <div style="display:flex;justify-content:space-between;font-size: 12.5px;color:var(--ink-muted);margin-top:3px;">
+              <div style="display:flex;justify-content:space-between;font-size: var(--fs-body);color:var(--ink-muted);margin-top:3px;">
                 <span>${escapeHtml(aText === it.kind ? it.kind : `${aText} · ${it.kind}`)}</span>
                 <span>${escapeHtml(it.dateText)}</span>
               </div>
             </div>
           `;
-        }).join("") : `<div style="padding:18px 8px;text-align:center;color:var(--ink-muted);font-size:13px;">${appState.similarTypeFilter === "전체" ? `현재 유형(${escapeHtml(kindLabel)})의 유사 거래 이력이 없습니다.` : `${escapeHtml(appState.similarTypeFilter)} 거래가 없습니다.`}</div>`}
+        }).join("") : `<div style="padding:18px 8px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);">${appState.similarTypeFilter === "전체" ? `현재 유형(${escapeHtml(kindLabel)})의 유사 거래 이력이 없습니다.` : `${escapeHtml(appState.similarTypeFilter)} 거래가 없습니다.`}</div>`}
       </div>
     `;
     const simInfoBtn = document.getElementById("btnSimInfoModal");
@@ -4372,15 +4433,15 @@ function renderSidebar() {
           <div class="vi-card">
             <div class="vi-card-head">⚠️ 주의사항</div>
             <div class="vi-card-body">
-              <div class="vi-note" style="font-size: 12.5px;">※ ${escapeHtml(note || "국토교통부 실거래가공개시스템 신고 기준입니다.")}</div>
-              <div class="vi-note" style="font-size: 12.5px;margin-top:6px;">※ 평균 단가는 거래유형별로 따로 계산하며,<br>실제 거래 가격은 층·향·상태에 따라 달라질 수 있습니다.</div>
+              <div class="vi-note" style="font-size: var(--fs-body);">※ ${escapeHtml(note || "국토교통부 실거래가공개시스템 신고 기준입니다.")}</div>
+              <div class="vi-note" style="font-size: var(--fs-body);margin-top:6px;">※ 평균 단가는 거래유형별로 따로 계산하며,<br>실제 거래 가격은 층·향·상태에 따라 달라질 수 있습니다.</div>
             </div>
           </div>
           ${propKind === "상업·업무" ? `
           <div class="vi-card">
             <div class="vi-card-head">🏪 상업·업무 거래 안내</div>
             <div class="vi-card-body">
-              <div class="vi-note" style="font-size: 12.5px;">상업·업무용은 국토교통부·콘마켓·핀테이트 모두 매매 실거래만 공개해 전·월세는 제공되지 않습니다.<br>상가 임대 시세는 건물 탭과 매물 탭의 직방 상가 호가를 참고하세요.</div>
+              <div class="vi-note" style="font-size: var(--fs-body);">상업·업무용은 국토교통부·콘마켓·핀테이트 모두 매매 실거래만 공개해 전·월세는 제공되지 않습니다.<br>상가 임대 시세는 건물 탭과 매물 탭의 직방 상가 호가를 참고하세요.</div>
             </div>
           </div>` : ""}
           <div class="vi-card">
@@ -5595,7 +5656,7 @@ function renderLandPlanSection(p) {
     }
     ensureLandPlan(pnu, p);
     return `
-      <div class="info-card" style="text-align:center;padding:22px 14px;color:var(--ink-muted);font-size:12.5px;">
+      <div class="info-card" style="text-align:center;padding:22px 14px;color:var(--ink-muted);font-size:var(--fs-body);">
         토지이음·법제처에서 토지이용계획 상세(건폐율·용적률)를 불러오는 중…
       </div>`;
   }
@@ -6088,7 +6149,7 @@ function renderActTab(body, p) {
     const qTry = (p.jibun || p.road || "").trim();
     if (qTry && !p._actPnuTried) {
       p._actPnuTried = true;
-      body.innerHTML = `<div class="info-card" style="text-align:center;padding:22px 14px;"><div style="font-weight:800;font-size:14px;margin-bottom:6px;">토지이음 행위제한</div><div style="font-size: 12.5px;color:var(--ink-muted);">필지번호(PNU)를 자동으로 조회하는 중…</div></div>`;
+      body.innerHTML = `<div class="info-card" style="text-align:center;padding:22px 14px;"><div style="font-weight:800;font-size:var(--fs-strong);margin-bottom:6px;">토지이음 행위제한</div><div style="font-size: var(--fs-body);color:var(--ink-muted);">필지번호(PNU)를 자동으로 조회하는 중…</div></div>`;
       fetch(`api/quick_parcel?q=${encodeURIComponent(qTry)}`).then(r => r.json()).then(qp => {
         if (qp && qp.ok && /^\d{19}$/.test(String(qp.pnu || ""))) {
           p.pnu = String(qp.pnu);
@@ -6101,8 +6162,8 @@ function renderActTab(body, p) {
     }
     body.innerHTML = `
       <div class="info-card" style="text-align:center;padding:22px 14px;">
-        <div style="font-weight:800;font-size:14px;margin-bottom:6px;">토지이음 행위제한</div>
-        <div style="font-size: 12.5px;color:var(--ink-muted);line-height:1.7;">이 필지는 토지이음 필지번호(PNU)가 없어 행위제한을 조회할 수 없습니다.<br>상단 검색창에서 지번을 입력해 조회하면 토지이음 행위제한을 불러옵니다.</div>
+        <div style="font-weight:800;font-size:var(--fs-strong);margin-bottom:6px;">토지이음 행위제한</div>
+        <div style="font-size: var(--fs-body);color:var(--ink-muted);line-height:1.7;">이 필지는 토지이음 필지번호(PNU)가 없어 행위제한을 조회할 수 없습니다.<br>상단 검색창에서 지번을 입력해 조회하면 토지이음 행위제한을 불러옵니다.</div>
       </div>
     `;
     return;
@@ -6127,7 +6188,7 @@ function renderActTab(body, p) {
     if (!LAND_ACT.error[pnu]) {
       ensureLandAct(pnu, p);
       body.innerHTML = `
-        <div class="info-card" style="text-align:center;padding:26px 14px;color:var(--ink-muted);font-size:13px;">
+        <div class="info-card" style="text-align:center;padding:26px 14px;color:var(--ink-muted);font-size:var(--fs-body);">
           토지이음에서 행위제한을 불러오는 중…
         </div>
       `;
@@ -6147,8 +6208,8 @@ function renderActTab(body, p) {
     const ordLabel = sido ? `법제처 ${sido} 도시계획 조례 원문 ↗` : "법제처 자치법규 원문 검색 ↗";
     body.innerHTML = `
       <div class="info-card" style="text-align:center;padding:22px 14px;">
-        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${escapeHtml(errTitle)}</div>
-        <div style="font-size: 12.5px;color:var(--ink-muted);line-height:1.6;">${escapeHtml(errMsg)}</div>
+        <div style="font-size:var(--fs-body);font-weight:700;margin-bottom:6px;">${escapeHtml(errTitle)}</div>
+        <div style="font-size: var(--fs-body);color:var(--ink-muted);line-height:1.6;">${escapeHtml(errMsg)}</div>
         <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px;">
           <button type="button" class="pill-toggle on ext-link-btn" data-ext-url="${escapeHtml(ordUrl)}" data-ext-label="${escapeHtml(ordName)}" style="min-height:36px;height:auto;max-width:100%;padding:8px 14px;white-space:normal;word-break:keep-all;line-height:1.35;text-align:center;background:var(--accent,#2563eb);border-color:var(--accent,#2563eb);color:#fff;font-weight:700;">${escapeHtml(ordLabel)}</button>
           <button type="button" class="pill-toggle" id="actRetryBtn" style="min-height:36px;">다시 시도</button>
@@ -6182,21 +6243,21 @@ function renderActTab(body, p) {
 
   const f = appState.actFilter || "all";
   const filterBtn = (val, label) => `
-    <button type="button" class="pill-toggle ${f === val ? "on" : ""}" data-actfilter="${val}" style="min-height:36px;padding:0 11px;font-size:12.5px;">${label}</button>
+    <button type="button" class="pill-toggle ${f === val ? "on" : ""}" data-actfilter="${val}" style="min-height:36px;padding:0 11px;font-size:var(--fs-body);">${label}</button>
   `;
 
   body.innerHTML = `
     <div class="info-card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <h3 style="margin:0;">토지이음 행위제한 · 건축가능 시설</h3>
-        <span class="pill-toggle on" style="min-height:26px;padding:0 9px;font-size: 12.5px;">${escapeHtml(zoneMain)}</span>
+        <span class="pill-toggle on" style="min-height:26px;padding:0 9px;font-size: var(--fs-body);">${escapeHtml(zoneMain)}</span>
       </div>
       <div style="display:flex;gap:6px;margin-top:10px;">
         <div class="act-stat"><strong style="color:var(--green-ink);">${counts.allowed}</strong><span>가능</span></div>
         <div class="act-stat"><strong style="color:var(--red);">${counts.blocked}</strong><span>불가(X)</span></div>
         <div class="act-stat"><strong style="color:var(--amber-ink);">${counts.conditional}</strong><span>조건부(△)</span></div>
       </div>
-      <div style="margin-top:10px;font-size: 12.5px;color:var(--ink-muted);line-height:1.6;">
+      <div style="margin-top:10px;font-size: var(--fs-body);color:var(--ink-muted);line-height:1.6;">
         <div><strong style="color:var(--ink);">용도지역·지구</strong> ${escapeHtml(landUse.join(" · ") || zoneMain)}</div>
         ${otherLaws.length
           ? `<div style="margin-top:3px;"><strong style="color:var(--ink);">다른 법령</strong> ${escapeHtml(otherLaws.join(" / "))}</div>`
@@ -6217,7 +6278,7 @@ function renderActTab(body, p) {
           ${filterBtn("allowed", `가능 <strong>${counts.allowed}</strong>`)}
           ${filterBtn("blocked", `불가(X) <strong>${counts.blocked}</strong>`)}
           ${filterBtn("conditional", `조건부(△) <strong>${counts.conditional}</strong>`)}
-          <span id="actResultCount" style="margin-left:auto;font-size: 12.5px;color:var(--ink-muted);font-weight:700;"></span>
+          <span id="actResultCount" style="margin-left:auto;font-size: var(--fs-body);color:var(--ink-muted);font-weight:700;"></span>
         </div>
       </div>
       <div id="actList" style="margin-top:8px;">
@@ -6242,11 +6303,11 @@ function renderActTab(body, p) {
             </div>
           </details>`;
         }).join("")}
-        <div id="actEmpty" style="display:none;padding:20px 8px;text-align:center;color:var(--ink-muted);font-size:13px;">조건에 맞는 시설이 없습니다.</div>
+        <div id="actEmpty" style="display:none;padding:20px 8px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);">조건에 맞는 시설이 없습니다.</div>
       </div>
     </div>
 
-    <div style="padding:2px 4px 8px;font-size: 12.5px;color:var(--ink-muted);line-height:1.6;">
+    <div style="padding:2px 4px 8px;font-size: var(--fs-body);color:var(--ink-muted);line-height:1.6;">
       행위제한 기준 안내 ${helpTipHtml(`<span class="vh-title">행위제한 기준 안내</span><span class="vh-row">· 토지이음 「국토의 계획 및 이용에 관한 법률」 행위제한 기준입니다.</span><span class="vh-row">· 최종 인허가·용도변경 가능 여부는 다른 법령(건축법·소방·지자체 조례), 유해업소·주차 기준 등에 따라 달라질 수 있으니 구청 건축과와 토지이음에서 확인하세요.</span>`, "행위제한 기준 안내 보기")}
     </div>
   `;
@@ -6893,7 +6954,7 @@ function lookupLoadingHtml() {
   /* [2026.12.30.4] .39 — 조회 중 문구에서 주소를 빼고 '조회 중'만 표시 */
   const label = "조회 중";
   return `<div class="val-hero" id="valLookupLoading" aria-busy="true" role="status">
-    <div class="val-hero-top"><span class="val-hero-title">추정시세 <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">(참고용)</span></span></div>
+    <div class="val-hero-top"><span class="val-hero-title">추정시세 <span style="font-weight:600;color:var(--ink-muted);font-size: var(--fs-body);">(참고용)</span></span></div>
     <div class="val-lookup-pill" id="valLookupPill">
       <span class="val-lookup-spinner" aria-hidden="true"></span>
       <span class="val-lookup-pill-label">${escapeHtml(label)}</span>
@@ -7690,7 +7751,7 @@ if (copyCmBtn) {
     const url = buildConmarketUrl(p);
     openModal(
       `콘마켓 지도 링크 · ${p.jibun}`,
-      `<p style="font-size: 12.5px;color:var(--ink-muted);margin-bottom:8px;word-break:keep-all;">폰 앱 보안 정책상 동적 외부 링크는 바로 열기 버튼에 못 넣어, 아래 주소를 길게 눌러 복사한 뒤 브라우저에 붙여넣어 주세요.</p><div style="user-select:text;-webkit-user-select:text;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-sub);font-size: 12.5px;word-break:break-all;line-height:1.5;">${escapeHtml(url)}</div>`
+      `<p style="font-size: var(--fs-body);color:var(--ink-muted);margin-bottom:8px;word-break:keep-all;">폰 앱 보안 정책상 동적 외부 링크는 바로 열기 버튼에 못 넣어, 아래 주소를 길게 눌러 복사한 뒤 브라우저에 붙여넣어 주세요.</p><div style="user-select:text;-webkit-user-select:text;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-sub);font-size: var(--fs-body);word-break:break-all;line-height:1.5;">${escapeHtml(url)}</div>`
     );
   });
 }
@@ -7733,7 +7794,7 @@ function renderFeasibilityModeHtml(p, d, tab) {
         : (f.rent_unit_man_py ? `월 ${Number(f.rent_unit_man_py).toLocaleString()}만원/평 · ${escapeHtml(f.rent_basis || "")}` : "");
       const body = `<div class="floor-body">
         <div class="floor-use">${escapeHtml(f.use || "")} <span class="floor-area">· 층 면적 ${fmtArea(f.area_m2)}</span></div>
-        <div class="room-line"><span style="color:var(--ink-muted);font-size: 12.5px;">${unitTxt}</span><span style="font-weight:800;color:var(--accent);">${val}</span></div>
+        <div class="room-line"><span style="color:var(--ink-muted);font-size: var(--fs-body);">${unitTxt}</span><span style="font-weight:800;color:var(--accent);">${val}</span></div>
       </div>`;
       return { kind, html: bldRowHtml(kind, f.floor, "", body) };
     });
@@ -8066,7 +8127,7 @@ function openLegacyFeasibilityModal(p) {
     const q = String(p.jibun || p.road || "").trim();
     if (q && !p._feasPnuTried) {
       p._feasPnuTried = true;
-      detailHtml = `<div class="info-card" style="margin-top:10px;text-align:center;padding:18px 12px;color:var(--ink-muted);font-size:12.5px;">필지번호를 자동으로 찾고 사업성 정보를 불러오는 중…</div>`;
+      detailHtml = `<div class="info-card" style="margin-top:10px;text-align:center;padding:18px 12px;color:var(--ink-muted);font-size:var(--fs-body);">필지번호를 자동으로 찾고 사업성 정보를 불러오는 중…</div>`;
       fetch(`api/quick_parcel?q=${encodeURIComponent(q)}`).then(r => r.json()).then(qp => {
         if (qp && qp.ok && qp.pnu) {
           p.pnu = qp.pnu;
@@ -8092,7 +8153,7 @@ function openLegacyFeasibilityModal(p) {
   } else {
     appState.feasibilityModalPnu = pnu;
     ensureLandPlan(pnu, p);
-    detailHtml = `<div class="info-card" style="margin-top:10px;text-align:center;padding:18px 12px;color:var(--ink-muted);font-size:12.5px;">토지이음·법제처에서 신축 가능 규모·예상 건축비를 불러오는 중…</div>`;
+    detailHtml = `<div class="info-card" style="margin-top:10px;text-align:center;padding:18px 12px;color:var(--ink-muted);font-size:var(--fs-body);">토지이음·법제처에서 신축 가능 규모·예상 건축비를 불러오는 중…</div>`;
   }
   const lim = pnu && LAND_PLAN.cache[pnu] && LAND_PLAN.cache[pnu].limits;
   const bcrFarText = (lim && lim.bcr && lim.far)
@@ -8110,9 +8171,9 @@ function openLegacyFeasibilityModal(p) {
   openModal(`사업성 분석 · ${p.jibun}`, `
     <table style="width:100%;border-collapse:collapse;border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:10px;">
       <tbody>
-        <tr><th style="text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);color:var(--ink-muted);font-size: 12.5px;width:36%;">용도지역</th><td style="text-align:right;padding:7px 9px;border-bottom:1px solid var(--border);font-weight:700;font-size:12.5px;">${escapeHtml(p.zone || "")}${p.roadCond ? ` (${escapeHtml(p.roadCond)})` : ""}</td></tr>
-        <tr><th style="text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);color:var(--ink-muted);font-size: 12.5px;">법정 건폐율 / 용적률</th><td style="text-align:right;padding:7px 9px;border-bottom:1px solid var(--border);font-weight:700;font-size:12.5px;color:var(--accent);">${escapeHtml(bcrFarText)}</td></tr>
-        <tr><th style="text-align:left;padding:7px 9px;color:var(--ink-muted);font-size: 12.5px;">검토 의견</th><td style="text-align:right;padding:7px 9px;font-weight:700;font-size:12.5px;">${escapeHtml(p.feasibility.estFloor || "")} · ${escapeHtml(p.feasibility.yield || "")}</td></tr>
+        <tr><th style="text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);color:var(--ink-muted);font-size: var(--fs-body);width:36%;">용도지역</th><td style="text-align:right;padding:7px 9px;border-bottom:1px solid var(--border);font-weight:700;font-size:var(--fs-body);">${escapeHtml(p.zone || "")}${p.roadCond ? ` (${escapeHtml(p.roadCond)})` : ""}</td></tr>
+        <tr><th style="text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);color:var(--ink-muted);font-size: var(--fs-body);">법정 건폐율 / 용적률</th><td style="text-align:right;padding:7px 9px;border-bottom:1px solid var(--border);font-weight:700;font-size:var(--fs-body);color:var(--accent);">${escapeHtml(bcrFarText)}</td></tr>
+        <tr><th style="text-align:left;padding:7px 9px;color:var(--ink-muted);font-size: var(--fs-body);">검토 의견</th><td style="text-align:right;padding:7px 9px;font-weight:700;font-size:var(--fs-body);">${escapeHtml(p.feasibility.estFloor || "")} · ${escapeHtml(p.feasibility.yield || "")}</td></tr>
       </tbody>
     </table>
     ${detailHtml}
@@ -8217,12 +8278,12 @@ function showExtUrlModal(url, label) {
   openModal(
     label || "원문 링크",
     `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">` +
-      `<a class="btn btn-primary" href="${escapeHtml(url)}" style="flex:1 1 0;min-width:84px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:38px;font-size:12.5px;padding:0 8px;">바로 열기</a>` +
-      `<button type="button" class="btn btn-outline" id="btnExtSelectCopy" style="flex:1 1 0;min-width:84px;min-height:38px;font-size:12.5px;padding:0 8px;">링크 복사</button>` +
-      `<a class="btn btn-outline" href="${escapeHtml(chromeIntentUrl)}" style="flex:1 1 0;min-width:84px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:38px;font-size:12.5px;padding:0 8px;">크롬 열기</a>` +
+      `<a class="btn btn-primary" href="${escapeHtml(url)}" style="flex:1 1 0;min-width:84px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:38px;font-size:var(--fs-body);padding:0 8px;">바로 열기</a>` +
+      `<button type="button" class="btn btn-outline" id="btnExtSelectCopy" style="flex:1 1 0;min-width:84px;min-height:38px;font-size:var(--fs-body);padding:0 8px;">링크 복사</button>` +
+      `<a class="btn btn-outline" href="${escapeHtml(chromeIntentUrl)}" style="flex:1 1 0;min-width:84px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:38px;font-size:var(--fs-body);padding:0 8px;">크롬 열기</a>` +
     `</div>` +
-    `<p id="extCopyHint" style="font-size: 12.5px;color:var(--ink-muted);margin-bottom:8px;word-break:keep-all;">안 열리거나 자동 복사가 안 되면 아래 주소를 길게 눌러 복사한 뒤 브라우저에 붙여넣어 주세요.</p>` +
-    `<div id="extUrlText" style="user-select:text;-webkit-user-select:text;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-sub);font-size: 12.5px;word-break:break-all;line-height:1.5;">${escapeHtml(url)}</div>`
+    `<p id="extCopyHint" style="font-size: var(--fs-body);color:var(--ink-muted);margin-bottom:8px;word-break:keep-all;">안 열리거나 자동 복사가 안 되면 아래 주소를 길게 눌러 복사한 뒤 브라우저에 붙여넣어 주세요.</p>` +
+    `<div id="extUrlText" style="user-select:text;-webkit-user-select:text;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-sub);font-size: var(--fs-body);word-break:break-all;line-height:1.5;">${escapeHtml(url)}</div>`
   );
   const copyBtn = document.getElementById("btnExtSelectCopy");
   const urlEl = document.getElementById("extUrlText");
@@ -8283,13 +8344,13 @@ function _bibiDialogCss() {
     + "#bibiDialogIcon.danger{background:rgba(220,38,38,.13);color:#dc2626;}"
     + "#bibiDialogIcon.prompt{background:rgba(13,148,136,.14);color:#0d9488;}"
     + "#bibiDialogTitle{font-size:17px;font-weight:900;letter-spacing:-.01em;line-height:1.35;margin:0 0 5px;color:var(--ink,#0f172a);}"
-    + "#bibiDialogMsg{font-size:13.5px;line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;}"
+    + "#bibiDialogMsg{font-size:var(--fs-body);line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;}"
     + "#bibiDialogInputWrap{margin-top:13px;text-align:left;}"
-    + "#bibiDialogInput{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:11px;border:1.5px solid var(--border,#cbd5e1);background:var(--surface-sub,var(--bg,#fff));color:var(--ink,#0f172a);font-size:14px;outline:none;font-family:inherit;}"
+    + "#bibiDialogInput{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:11px;border:1.5px solid var(--border,#cbd5e1);background:var(--surface-sub,var(--bg,#fff));color:var(--ink,#0f172a);font-size:var(--fs-strong);outline:none;font-family:inherit;}"
     + "#bibiDialogInput:focus{border-color:var(--accent,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.18);}"
     + "#bibiDialogBtns{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:19px;}"
     + "#bibiDialogBtns.single{grid-template-columns:1fr;}"
-    + ".bibi-dlg-btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;line-height:1.1;min-height:44px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
+    + ".bibi-dlg-btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;line-height:1.1;min-height:44px;padding:0 14px;border-radius:12px;font-size:var(--fs-strong);font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
     + ".bibi-dlg-btn:active{transform:scale(.97);}"
     + "#bibiDialogCancel{border:1.5px solid var(--border,#cbd5e1);background:transparent;color:var(--ink,#0f172a);}"
     + "#bibiDialogCancel:hover{background:var(--surface-alt,var(--surface-sub,rgba(148,163,184,.12)));}"
@@ -9421,7 +9482,7 @@ function taxTransferFormHtml(p) {
   const assetBadge = (o) => {
     if (!o || !o.asset) return "";
     const lbl = o.asset === "land" ? "토지" : "건물";
-    return `<span class="tax-asset-badge" style="display:inline-block;margin-right:4px;padding:1px 6px;border-radius:999px;font-size: 12.5px;font-weight:800;border:1px solid var(--border,#cbd5e1);color:var(--ink-muted,#64748b);vertical-align:middle;">${lbl}</span>`;
+    return `<span class="tax-asset-badge" style="display:inline-block;margin-right:4px;padding:1px 6px;border-radius:999px;font-size: var(--fs-body);font-weight:800;border:1px solid var(--border,#cbd5e1);color:var(--ink-muted,#64748b);vertical-align:middle;">${lbl}</span>`;
   };
   const rows = (taxState.owners || []).map((o, i) => `
     <tr>
@@ -10847,7 +10908,7 @@ function renderKakaoRoadviewInto(box, msgEl, lat, lng) {
     }
     client.getNearestPanoId(pos, 120, (panoId) => {
       if (!panoId) {
-        box.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;min-height:180px;color:var(--ink-muted);font-size:12.5px;font-weight:700;">이 위치 주변 로드뷰가 없어요</div>`;
+        box.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;min-height:180px;color:var(--ink-muted);font-size:var(--fs-body);font-weight:700;">이 위치 주변 로드뷰가 없어요</div>`;
         if (msgEl) msgEl.textContent = "이 위치 주변 로드뷰가 없어요";
         return;
       }
@@ -10864,8 +10925,8 @@ function openKakaoRoadviewModal(lat, lng) {
   ensureRoadviewCone(lat, lng);
   openModal("🛣️ 로드뷰",
     `<div id="rvBox" style="width:100%;height:320px;min-height:220px;border-radius:10px;overflow:hidden;background:#0f172a;"></div>` +
-    `<div id="rvMsg" style="font-size: 12.5px;color:var(--ink-muted);margin-top:8px;min-height:18px;">가장 가까운 로드뷰를 불러오는 중…</div>` +
-    `<div style="font-size: 12.5px;color:var(--ink-muted);margin-top:4px;">로드뷰 안내 ${helpTipHtml(`<span class="vh-title">로드뷰 안내</span><span class="vh-row">· ※ 카카오 실시간 로드뷰 · 화면 캡처·저장 없음</span>`, "로드뷰 안내 보기")}</div>`
+    `<div id="rvMsg" style="font-size: var(--fs-body);color:var(--ink-muted);margin-top:8px;min-height:18px;">가장 가까운 로드뷰를 불러오는 중…</div>` +
+    `<div style="font-size: var(--fs-body);color:var(--ink-muted);margin-top:4px;">로드뷰 안내 ${helpTipHtml(`<span class="vh-title">로드뷰 안내</span><span class="vh-row">· ※ 카카오 실시간 로드뷰 · 화면 캡처·저장 없음</span>`, "로드뷰 안내 보기")}</div>`
   );
   const card = document.querySelector("#infoModal .modal-card");
   if (card) { card.classList.add("rv-modal"); card.classList.remove("rv-max"); card.style.width = ""; card.style.height = ""; card.style.position = ""; }
@@ -11143,7 +11204,7 @@ function renderKakaoSimilarPins(p, items) {
         const hEl = document.createElement("div");
         /* [2026.12.31.6] .52 6번 — 좁고 길던 비교사례 핀 툴팁을 3줄 좌우 배치로 정리
            줄1: #번호 · 금액 / 줄2: 2026.09 거래(좌) · 대지 45.2평 (평당 502만)(우) / 줄3: 지번(작고 흐리게) */
-        hEl.style.cssText = "background:#0f172a;color:#f8fafc;border:1.5px solid #fcd34d;border-radius:10px;padding:8px 11px;font-size:12.5px;line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.38);pointer-events:none;white-space:normal;min-width:168px;max-width:270px;";
+        hEl.style.cssText = "background:#0f172a;color:#f8fafc;border:1.5px solid #fcd34d;border-radius:10px;padding:8px 11px;font-size:var(--fs-body);line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.38);pointer-events:none;white-space:normal;min-width:168px;max-width:270px;";
         const parts3 = String(it.subText || "").split(" · ").map(x => x.trim()).filter(Boolean);
         const dateT = it.dateText || parts3.find(x => /^\d{4}[.\-]\d{2}$/.test(x)) || "";
         const areaT = it.areaText || parts3.find(x => /(평|㎡)$/.test(x)) || "";
@@ -11157,11 +11218,11 @@ function renderKakaoSimilarPins(p, items) {
           `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">` +
             `<span style="font-weight:900;color:#fcd34d;white-space:nowrap;">${numLabel} · ${escapeHtml(it.amountText || "-")}${extra}</span>` +
           `</div>` +
-          `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:1px;font-size:12px;">` +
+          `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:1px;font-size:var(--fs-sub);">` +
             `<span style="color:#e2e8f0;white-space:nowrap;">${escapeHtml(line2L || "-")}</span>` +
             `<span style="color:#e2e8f0;text-align:right;white-space:nowrap;">${line2R}</span>` +
           `</div>` +
-          `<div style="margin-top:1px;font-size:11px;font-weight:600;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:250px;">${escapeHtml(it.title || "-")}</div>`;
+          `<div style="margin-top:1px;font-size:var(--fs-sub);font-weight:600;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:250px;">${escapeHtml(it.title || "-")}</div>`;
         _pinHoverOv = new kakao.maps.CustomOverlay({ position: pos, content: hEl, yAnchor: 1.55, zIndex: 25 });
         _pinHoverOv.setMap(map);
       } catch (e) {}
@@ -11289,7 +11350,7 @@ function renderKakaoDealPins(p, items, opts) {
       try {
         if (_pinHoverOv) _pinHoverOv.setMap(null);
         const hEl = document.createElement("div");
-        hEl.style.cssText = "background:#0f172a;color:#f8fafc;border:1.5px solid #fcd34d;border-radius:10px;padding:7px 10px;font-size: 12.5px;line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.38);white-space:nowrap;pointer-events:none;";
+        hEl.style.cssText = "background:#0f172a;color:#f8fafc;border:1.5px solid #fcd34d;border-radius:10px;padding:7px 10px;font-size: var(--fs-body);line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.38);white-space:nowrap;pointer-events:none;";
         const head = `#${firstIdx + 1} ${escapeHtml(it.title || it.name || "-")}`;
         const sub = isShop
           ? `${escapeHtml(it.amountText || "-")}${it.dateText ? ` · ${escapeHtml(it.dateText)}` : ""}${it.distNum ? ` · ${Math.round(it.distNum)}m` : ""}`
@@ -12375,12 +12436,12 @@ function selectCompKakaoIdx(idx, panTo) {
     const meta = [c.deal_ymd || c.deal_ym || "", c.dist_m ? `${c.dist_m}m` : "", c.ratio ? `공시지가 ${Number(c.ratio).toFixed(2)}배` : ""].filter(Boolean).join(" · ");
     det.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <strong style="font-size:13px;">${idx + 1}. ${escapeHtml(c.label || c.jibun || "비교사례")}</strong>
-        <span style="font-size: 12.5px;color:var(--ink-muted);">${escapeHtml(meta)}</span>
+        <strong style="font-size:var(--fs-body);">${idx + 1}. ${escapeHtml(c.label || c.jibun || "비교사례")}</strong>
+        <span style="font-size: var(--fs-body);color:var(--ink-muted);">${escapeHtml(meta)}</span>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
-        <span style="font-weight:800;font-size:14px;color:var(--ink);">${escapeHtml(totalTxt)}</span>
-        ${areaTxt ? `<span style="font-size: 12.5px;font-weight:700;color:var(--accent);">${escapeHtml(areaTxt)}</span>` : (unit > 0 ? `<span style="font-size: 12.5px;font-weight:700;color:var(--accent);">${escapeHtml(fmtUnitManPerPyeong(unit))}</span>` : "")}
+        <span style="font-weight:800;font-size:var(--fs-strong);color:var(--ink);">${escapeHtml(totalTxt)}</span>
+        ${areaTxt ? `<span style="font-size: var(--fs-body);font-weight:700;color:var(--accent);">${escapeHtml(areaTxt)}</span>` : (unit > 0 ? `<span style="font-size: var(--fs-body);font-weight:700;color:var(--accent);">${escapeHtml(fmtUnitManPerPyeong(unit))}</span>` : "")}
       </div>
     `;
   }
@@ -12412,7 +12473,7 @@ function renderCompMapKakaoBody(p, idx) {
   if (titleEl) titleEl.textContent = `${p.jibun || "필지"} 비교사례 지도 (${comps.length}건)`;
 
   if (!comps.length) {
-    body.innerHTML = `<div style="padding:28px 12px;text-align:center;color:var(--ink-muted);font-size:13px;">표시할 비교사례가 없습니다.</div>`;
+    body.innerHTML = `<div style="padding:28px 12px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);">표시할 비교사례가 없습니다.</div>`;
     return;
   }
 
@@ -12846,7 +12907,7 @@ syncUnitToggle();
     hasAddrParam = !!(String(q0.get("addr") || "").trim() || String(q0.get("q") || "").trim() || String(q0.get("pnu") || "").trim());
   } catch (e) {}
   const sb = document.getElementById("sidebarBody");
-  if (sb) sb.innerHTML = `<div class="lp-note init-addr-loading" id="initAddrLoading" style="margin:18px 12px;text-align:center;font-size:13px;font-weight:700;">⏳ 불러오는 중…</div>`;
+  if (sb) sb.innerHTML = `<div class="lp-note init-addr-loading" id="initAddrLoading" style="margin:18px 12px;text-align:center;font-size:var(--fs-body);font-weight:700;">⏳ 불러오는 중…</div>`;
   if (hasAddrParam) return;
   const mb0 = document.getElementById("mapBadgeAddr"); if (mb0) mb0.textContent = "위치 확인 중…";
 })();

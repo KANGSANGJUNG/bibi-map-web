@@ -12,6 +12,9 @@
   (+21) 비주택 매도 정산에 주택 전용 세법 입력(주택 수·조정대상지역·거주연수) 0건
   (+.80-1~6) 그냥 매도/리모델링 칼럼 통합 · AlternativeComparer 배너 정상화 · 리모델링 1등 ·
               지하1층 직방 실호가 반영(>= 전) · 종합 대안 비교 글자 축소 수치
+  (+.81-1~6) 상가 월세 탭 호실별 전용면적 반영 · 상가 매매 주변 실거래(ac.trades) 폴백 ·
+              리모델링(보유) 보유 시 수익률·2줄 부제 · 매도 정산 처분 시 2줄 부제·중개보수 0건 ·
+              명칭 통일(그냥 매도 0건) · 전 화면 글자 크기 CSS 변수(--fs-*, 15px 미만 고정값 0건)
 를 자동으로 검사한다.
 
 실행(로컬 서버 또는 라이브):
@@ -122,7 +125,7 @@ def check_parcel(browser, label, addr, target, tabs):
     if "sell" not in st["purposes"] and "remodel" not in st["purposes"]:
         ptab(page, "rebuild")
         rows = page.evaluate("() => { const el=document.getElementById('deckAllCompare'); return el ? [...el.querySelectorAll('#deckAllCompareTable tbody tr')].map(r=>r.innerText) : null; }")
-        ok(bool(rows) and not any(("그냥 매도" in r or "리모델링" in r) for r in rows), label + " (+18) 종합 비교에 불가능한 목적(매도·리모델링) 0건", rows)
+        ok(bool(rows) and not any(("그냥 매도" in r or "매도 정산" in r or "리모델링" in r) for r in rows), label + " (+18) 종합 비교에 불가능한 목적(매도 정산·리모델링) 0건", rows)
     # (+21) 비주택이면 매도 정산 주택 세법 입력 없음
     if "sell" in st["purposes"]:
         ptab(page, "sell")
@@ -216,7 +219,7 @@ def check_parcel(browser, label, addr, target, tabs):
     # ══ [2027.01.01.14] .80 6건 — 경고 배너 정상화 · 매도/리모델링 칼럼 통합 · 지하1층 실호가 · 리모델링 1등 · 글자 축소 (영구) ══
     p80 = page.evaluate("""() => { const S=DeckUI.state(), C=DeckCalc, D=S.D; const out={};
       const data = DeckUI.overviewRows((S.purposes||[]).slice());
-      out.rows = data && data.rows ? data.rows.map(x=>({go:x.go,kind:x.kind,disposeBig:x.disposeBig,disposeSub:x.disposeSub,holdBig:x.holdBig,holdSub:x.holdSub,good:x.good,holdPct:x.holdPct})) : [];
+      out.rows = data && data.rows ? data.rows.map(x=>({go:x.go,kind:x.kind,disposeBig:x.disposeBig,disposeSub:x.disposeSub,holdBig:x.holdBig,holdSub:x.holdSub,holdNote:x.holdNote,holdCls:x.holdCls,good:x.good,holdPct:x.holdPct})) : [];
       out.verdict = data ? (data.verdict||'') : '';
       const sr = out.rows.find(x=>x.kind==='sell');
       out.sell = sr ? { noBroker: (((sr.disposeSub||'')+(sr.holdBig||'')+(sr.holdSub||'')).indexOf('중개보수')<0),
@@ -224,8 +227,9 @@ def check_parcel(browser, label, addr, target, tabs):
         holdDash: sr.holdBig==='—' && !(sr.holdSub||'') } : null;
       const rr = out.rows.find(x=>x.kind==='remodel');
       out.remodel = rr ? { disposeDash: rr.disposeBig==='—' && !(rr.disposeSub||''),
-        holdOk: /^월 순수익 /.test(rr.holdBig||'') && (rr.holdBig||'').indexOf('→')>=0,
-        subOk: ['수익률','회수','개월','가치 변화'].every(t=>((rr.holdSub||'').indexOf(t)>=0)), good: !!rr.good } : null;
+        holdOk: /^보유 시 수익률 -?[0-9.]+%$/.test(rr.holdBig||'') && rr.holdNote === '(추가 투자 대비)',
+        subOk: ['월 순수익','→','회수','개월','가치 변화'].every(t=>((rr.holdSub||'').indexOf(t)>=0)) && (rr.holdSub||'').split('\\n').length === 2,
+        clsOk: rr.holdCls === 'acc', good: !!rr.good } : null;
       out.remodelVerdict = !!(rr && /리모델링/.test(out.verdict) && /가장 유리해요/.test(out.verdict));
       try {
         const cases = C.recommendCases(D, {target: S.target}); const rb = {};
@@ -257,7 +261,7 @@ def check_parcel(browser, label, addr, target, tabs):
     else:
         ok(True, label + " (+.80-1) 그냥 매도 행 없음 — 해당 없음(스킵)")
     if p80.get("remodel"):
-        ok(p80["remodel"]["disposeDash"] and p80["remodel"]["holdOk"] and p80["remodel"]["subOk"] and p80["remodel"]["good"], label + " (+.80-2) 리모델링(보유) — 처분 시 — · 보유 시 월 순수익 → 수익률·회수·가치 변화 · good", p80["remodel"])
+        ok(p80["remodel"]["disposeDash"] and p80["remodel"]["holdOk"] and p80["remodel"]["subOk"] and p80["remodel"]["good"], label + " (+.80-2·.81) 리모델링(보유) — 처분 시 — · 보유 시 수익률 X% (추가 투자 대비) · 2줄 부제(월 순수익 → / 회수·가치 변화) · good", p80["remodel"])
     else:
         ok(True, label + " (+.80-2) 리모델링 행 없음 — 해당 없음(스킵)")
     cc = p80.get("comp") or {}
@@ -284,6 +288,107 @@ def check_parcel(browser, label, addr, target, tabs):
     f80 = p80.get("font") or {}
     ok(f80.get("summary") == 14 and f80.get("th") == 12.5 and f80.get("td") == 14 and f80.get("b") == 14.5 and f80.get("sub") == 12,
        label + " (+.80-6) 종합 대안 비교 글자 축소 — 결론 14 · 머리 12.5 · 본문 14 · 강조 14.5 · 부제 12px", f80)
+
+    # ══ [2027.01.01.15] .81 6건 — 상가 호실별 월세 · 주변 매매 실거래 폴백 · 리모델링/매도 정산 칼럼 · 명칭 통일 · 글자 크기 CSS 변수 (영구) ══
+    p81 = page.evaluate("""async () => { const out = {}; const S = DeckUI.state();
+      /* 1) 상가 월세 탭 — 호실 전용면적 반영(shopFloorRentForRoom 단일 헬퍼 · 단면도/상세 카드 공용) */
+      try {
+        const fr = { available:true, rows:[
+          {floor:"1층", label:"1층", areaM2:330.37, pyeong:99.9, sampleN:9, depositPerPyeong:133.3, rentPerPyeong:6.7, premiumPerPyeong:120, estDeposit:13322, estRent:670, estPremium:11993, noSample:false},
+          {floor:"2층", label:"2층", areaM2:523.35, pyeong:158.3, sampleN:1, depositPerPyeong:52.6, rentPerPyeong:3.2, premiumPerPyeong:null, estDeposit:8327, estRent:507, estPremium:0, noSample:false} ] };
+        const p = { pnu:"2626010900110410000", propKind:"아파트", aptCommercial:{ floor_rent:fr, direct_trades:[], listings:[], trades:[] }, floorRent:fr };
+        const r101 = {ho:"101", floor:"1층", exclusive_m2:31.79}, r209 = {ho:"209", floor:"2층", exclusive_m2:96.8}, r212 = {ho:"212", floor:"2층", exclusive_m2:98.59};
+        appState.shopRentTab = "monthly";
+        const a = shopFloorRentForRoom(p, r101), b = shopFloorRentForRoom(p, r209), c = shopFloorRentForRoom(p, r212);
+        out.mon = { a:{dep:a.deposit,rent:a.rent,prem:a.premium}, b:{dep:b.deposit,rent:b.rent,prem:b.premium}, c:{dep:c.deposit,rent:c.rent},
+          sa: shopRoomEstShortHtml(p, r101), sb: shopRoomEstShortHtml(p, r209), sc: shopRoomEstShortHtml(p, r212),
+          est101: renderShopRoomEstHtml(p, "201동", r101), area: shopFloorRentForRoom(p, {ho:"1",floor:"1층",exclusive_m2:0}).text };
+      } catch(e) { out.monErr = String(e); }
+      /* 2) 상가 매매 — 주변 상가 매매 실거래(ac.trades) 폴백 */
+      try {
+        const p2 = { pnu:"2626010900110410000", propKind:"아파트", aptCommercial:{ available:true, direct_trades:[], listings:[{tradeType:"월세", amount:6000, rent:210, areaM2:79.34}],
+          trades:[{deal_amount:"58,000", deal_ym:"201106", deal_day:"29", area:466.95, kind:"상업·업무", jibun:"", umd_nm:"반경 164m", name:"사직동 127-1", unit_man_py:411},
+                  {deal_amount:"50,000", deal_ym:"201304", deal_day:"01", area:398.77, kind:"상업·업무", jibun:"", umd_nm:"반경 173m", name:"사직동 127-11", unit_man_py:400}] } };
+        appState.shopRentTab = "sale";
+        const s = shopSaleSamples(p2), room = { ho:"101", floor:"1층", exclusive_m2:31.79 };
+        out.sale = { unit:s.unitManPy, src:s.source, fromDirect:s.fromDirect, fromNearby:s.fromNearby, n:s.n,
+          sum: shopRentSummaryText(p2, "sale"), short: shopRoomEstShortHtml(p2, room), est: renderShopRoomEstHtml(p2, "201동", room) };
+        appState.shopRentTab = "monthly";
+      } catch(e) { out.saleErr = String(e); }
+      /* 3·4·5) 종합 대안 비교 — 리모델링(보유) · 매도 정산 · 명칭 통일 */
+      const data = DeckUI.overviewRows((S.purposes||[]).slice());
+      out.rows = data && data.rows ? data.rows.map(x=>({go:x.go,kind:x.kind,name:x.name,vName:x.vName,disposeBig:x.disposeBig,disposeSub:x.disposeSub,holdBig:x.holdBig,holdSub:x.holdSub,holdNote:x.holdNote,holdCls:x.holdCls})) : [];
+      out.verdict = data ? (data.verdict||'') : '';
+      out.oldNameHits = (document.body.innerText.match(/그냥 매도/g) || []).length;
+      const el = document.getElementById('deckAllCompare');
+      out.cmpText = el ? el.innerText.replace(/\\s+/g, ' ') : '';
+      out.cmpOldName = (out.cmpText.match(/그냥 매도/g) || []).length;
+      /* 6) 글자 크기 — CSS 변수 실측 + CSS 원문(15px 미만 고정값 0건) */
+      const cs = (sel) => { const e = document.querySelector(sel); return e ? parseFloat(getComputedStyle(e).fontSize) : null; };
+      out.vars = ['--fs-body','--fs-strong','--fs-head','--fs-sub','--fs-verdict'].map(k => getComputedStyle(document.documentElement).getPropertyValue(k).trim());
+      out.font = { summary: cs('#deckAllCompareSummary'), th: cs('#deckAllCompareTable th'), td: cs('#deckAllCompareTable td'), b: cs('#deckAllCompareTable td b'),
+        sub: cs('#deckAllCompareTable .deck-cc-sub'), dtab: cs('.d-tab') };
+      out.css = {};
+      try { for (const f of ['map.css','deck_ui.css','report_ui.css']) out.css[f] = await (await fetch('/' + f + '?x=' + Date.now())).text(); } catch(e) { out.cssErr = String(e); }
+      return out; }""")
+    if not p81.get("monErr"):
+        m81 = p81.get("mon") or {}
+        a81, b81, c81 = m81.get("a") or {}, m81.get("b") or {}, m81.get("c") or {}
+        ok(a81.get("dep") == 1282 and a81.get("rent") == 64 and b81.get("dep") == 1540 and b81.get("rent") == 94 and c81.get("dep") == 1569 and c81.get("rent") == 95
+           and a81.get("rent") != b81.get("rent") and b81.get("rent") != c81.get("rent") and m81.get("area") == "면적 없음"
+           and m81.get("sa") != m81.get("sb") and m81.get("sb") != m81.get("sc"),
+           label + " (+.81-1) 상가 월세 탭 호실별 전용면적 반영 — 101호 1,282만/64만 ≠ 209호 1,540만/94만 ≠ 212호 1,569만/95만 · 면적 없음 정직 표시", m81)
+    else:
+        ok(False, label + " (+.81-1) 상가 월세 탭 호실별 전용면적 반영", p81.get("monErr"))
+    if not p81.get("saleErr"):
+        s81 = p81.get("sale") or {}
+        ok(s81.get("fromNearby") is True and s81.get("fromDirect") is False and s81.get("src") == "주변 상가 매매 실거래" and s81.get("unit") == 405.5 and s81.get("n") == 2
+           and s81.get("sum") == "주변 상가 매매 실거래 2건 참고" and s81.get("short").startswith("주변 실거래 약 ")
+           and "💰 매매(주변 실거래)" in (s81.get("est") or "") and "주변 상가 매매 실거래 2건)" in (s81.get("est") or ""),
+           label + " (+.81-2) 상가 매매 — 이 필지·직방 매매 호가 없음 → 주변 상가 매매 실거래(ac.trades) 폴백 · 출처 표시", s81)
+    else:
+        ok(False, label + " (+.81-2) 상가 매매 — 주변 상가 매매 실거래 폴백", p81.get("saleErr"))
+    r81 = [x for x in (p81.get("rows") or []) if x.get("kind") == "remodel"]
+    if r81:
+        x = r81[0]
+        hs = (x.get("holdSub") or "").split("\n")
+        ok(x.get("disposeBig") == "—" and not (x.get("disposeSub") or "") and x.get("holdBig") == "보유 시 수익률 9.7%" and x.get("holdNote") == "(추가 투자 대비)"
+           and x.get("holdCls") == "acc" and len(hs) == 2 and hs[0].startswith("월 순수익 615만원 → ") and hs[0].endswith("만원")
+           and hs[1].startswith("회수 ") and "개월" in hs[1] and "가치 변화" in hs[1] and "중개보수" not in (x.get("disposeSub") or ""),
+           label + " (+.81-3) 리모델링(보유) 보유 시 — 큰 숫자 `보유 시 수익률 9.7%`(추가 투자 대비) · 부제 2줄(월 순수익 → / 회수·가치 변화) · acc", x)
+    else:
+        ok(True, label + " (+.81-3) 리모델링(보유) 행 없음 — 해당 없음(스킵)")
+    s81r = [x for x in (p81.get("rows") or []) if x.get("kind") == "sell"]
+    if s81r:
+        x = s81r[0]
+        ds = (x.get("disposeSub") or "").split("\n")
+        blob = (x.get("disposeBig") or "") + (x.get("disposeSub") or "") + (x.get("holdBig") or "") + (x.get("holdSub") or "")
+        ok(x.get("name") == "매도 정산" and x.get("vName") == "매도 정산" and len(ds) == 2 and ds[0].startswith("세후 실수령액 · 실수령률 ")
+           and ds[1].startswith("양도세 약 ") and " · 참고 매도가 " in ds[1] and "중개보수" not in blob and x.get("holdBig") == "—" and not (x.get("holdSub") or "")
+           and "매도 정산" in (p81.get("cmpText") or ""),
+           label + " (+.81-4) 매도 정산 — 행 이름 통일 · 처분 시 부제 2줄(세후 실수령액·실수령률 / 양도세 약·참고 매도가) · 중개보수 0건 · 보유 시 —", x)
+    else:
+        ok(True, label + " (+.81-4) 매도 정산 행 없음(매수인·매도 불가 목적) — 해당 없음(스킵)")
+    ok(p81.get("oldNameHits") == 0 and p81.get("cmpOldName") == 0 and "그냥 매도" not in (p81.get("verdict") or ""),
+       label + " (+.81-5) 명칭 통일 — 화면 본문·종합 대안 비교·결론에 `그냥 매도` 0건", (p81.get("oldNameHits"), p81.get("cmpOldName")))
+    f81 = p81.get("font") or {}
+    v81 = p81.get("vars") or []
+    ok(v81 == ["14px", "14.5px", "12.5px", "12px", "14px"] and f81.get("summary") == 14 and f81.get("th") == 12.5 and f81.get("td") == 14 and f81.get("b") == 14.5
+       and f81.get("sub") == 12 and f81.get("dtab") == 14,
+       label + " (+.81-6) 글자 크기 CSS 변수 — :root 14/14.5/12.5/12/14px 실측 · 종합 대안 비교 14/12.5/14/14.5/12 · 사이드바 탭 14", (v81, f81))
+    css81 = p81.get("css") or {}
+    bad_lit = []
+    var_n = {}
+    try:
+        import re as _re81
+        for fn, txt in css81.items():
+            var_n[fn] = txt.count("var(--fs-")
+            for mm in _re81.finditer(r"font-size\s*:\s*([0-9.]+)px", txt):
+                if float(mm.group(1)) < 15: bad_lit.append((fn, mm.group(0)))
+    except Exception as e:
+        bad_lit.append(("err", str(e)))
+    ok(len(css81) == 3 and bad_lit == [] and all(var_n.get(fn, 0) >= 20 for fn in ("map.css", "deck_ui.css", "report_ui.css")),
+       label + " (+.81-6) 전 화면 글자 크기 통일 — map.css·deck_ui.css·report_ui.css 15px 미만 고정 font-size 0건 · 공통 변수 사용", (bad_lit[:6], var_n))
 
     # (e) 콘솔 오류 · 5xx · 가로 넘침
     ov = page.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")

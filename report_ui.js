@@ -418,7 +418,7 @@ function _renderReportBody() {
 
   if (tgt) {
     html += `<div class="no-print" style="margin-top:14px;">
-      <div class="rep-step-title">2. ${esc(tgt.name)} 리포트에 넣을 내용을 입력하세요 <span style="font-weight:600;color:var(--muted);font-size:11px;">(비워 둔 항목은 ‘확인 필요’로 표시)</span></div>
+      <div class="rep-step-title">2. ${esc(tgt.name)} 리포트에 넣을 내용을 입력하세요 <span style="font-weight:600;color:var(--muted);font-size:var(--fs-sub);">(비워 둔 항목은 ‘확인 필요’로 표시)</span></div>
       <div class="rep-input-grid">` +
       tgt.fields.map(f => {
         const val = reportInputVal(it, f.k);
