@@ -773,7 +773,8 @@ html[data-theme="dark"] .deck-3d-head .deck-acc-head-3d { background: rgba(15, 2
 /* ══ [2026.12.30.4] .39 — 사업성 분석 창 내부 세금 상세 계산 팝업(취득세·양도소득세) ══════════ */
 .deck-tax-pop { position: fixed; inset: 0; z-index: 12000; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 42, .55); }
 .deck-tax-pop.open { display: flex; }
-.deck-tax-card { width: min(880px, 96vw); max-height: 90vh; display: flex; flex-direction: column; background: var(--panel, #fff); color: var(--ink, #0f172a); border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); overflow: hidden; }
+/* [2027.01.01.8] .74 13번 — PC에서 처음 열 때 소유자 열(4명 공유·5열+합계)이 가로 스크롤 없이 한눈에 보이도록 초기 폭을 넓게(min(1280px, 95vw)) — 모바일은 95vw + 가로 스크롤 + 불투명 sticky 합계 열(#11) */
+.deck-tax-card { width: min(1280px, 95vw); max-width: 95vw; max-height: 90vh; display: flex; flex-direction: column; background: var(--panel, #fff); color: var(--ink, #0f172a); border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); overflow: hidden; }
 .deck-tax-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border, #e2e8f0); }
 .deck-tax-head h3 { margin: 0; font-size: 15px; font-weight: 900; }
 .deck-tax-x { border: 0; background: transparent; font-size: 16px; cursor: pointer; color: var(--ink-muted, #64748b); padding: 4px 8px; border-radius: 8px; }
@@ -1751,3 +1752,8 @@ html[data-theme="dark"] .deck-assump-cell input { background: #0f172a; color: #f
 .deck-sell-taxnote { flex: 1 1 200px; min-width: 0; font-size: 12px; font-weight: 600; color: var(--ink-muted, #64748b); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 html[data-theme="dark"] .deck-sell-taxrow { background: #1e293b; border-color: rgba(148, 163, 184, .3); }
 html[data-theme="dark"] .deck-seg-radio { background: #0f172a; border-color: rgba(148, 163, 184, .35); }
+
+/* [2027.01.01.8] .74 — 3 통합 리포트 표는 A4 가로 폭에 맞춰 줄바꿈 허용(넘침 0) */
+.deck-slide .deck-b-table .deck-nw { white-space: normal; }
+/* [2027.01.01.8] .74 — 리포트(A4 가로) 표의 오른쪽 정렬 칸도 줄바꿈 허용(긴 보유 시 문구로 표가 가로 넘치지 않게) */
+.deck-slide .deck-b-table td.r, .deck-slide .deck-b-table th.r { white-space: normal; }

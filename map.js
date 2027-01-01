@@ -871,8 +871,10 @@ function bldRoomEstimateHtml(p, rooms, mode) {
   return `보증금 ${fmtManShort(py * u.monthDep)} / 월 ${Math.round(py * u.monthRent).toLocaleString()}만원`;
 }
 /* 연속으로 같은 구조가 반복되는 층을 '⋯' 한 줄로 축약 */
+/* [2027.01.01.8] .74 15번 — 연속 3개 층 이상부터 같은 구조 반복 구간을 각각 접는다(예: 104동 30~33층처럼 3호씩 같은 구조가 반복되는 꼬리 구간도 누락 없이).
+   · 동별 현황 · 호실별 시세 단면도 모두 이 공통 헬퍼를 그대로 쓴다. 위·아래 경계층만 남기고 가운데 N개 층을 `… 중간 N개 층 생략 · 같은 구조 반복`으로. */
 function collapseFloorRows(rows, sigOf, minRun) {
-  const min = minRun || 5;
+  const min = minRun || 3;
   const sigF = typeof sigOf === "function" ? sigOf : (r => String(r && (r.sig != null ? r.sig : r.html) || ""));
   const out = [];
   let i = 0;
@@ -1133,41 +1135,30 @@ function renderShopRoomEstHtml(p, dongName, selRoom) {
     <div class="apt-room-est-note">${escapeHtml(noteTxt)}</div>
   </div>`;
 }
-/* 상가 호실 줄 — 아파트 roomLineHtml 과 같은 구조(왼쪽 호실·면적 / 오른쪽 층별 임대 시세) */
-function shopRoomLineHtml(p, room) {
+/* 상가 호실 줄 — 아파트 roomLineHtml 과 같은 구조. [2027.01.01.8] .74 14번 — 위(동별 현황)는 호실 구조만, 아래(층별 임대 시세)는 시세(rl-est)까지:
+   withEst=false → 호실·공급/전용 면적·용도만 / withEst=true → 오른쪽 층별 임대 시세 포함(단일 헬퍼, DRY) */
+function shopRoomLineHtml(p, room, withEst) {
   const excl = Number(room.exclusive_m2) || 0;
   const supLbl = fmtSupplyMain(p, room);
   const parts = [];
   if (supLbl) parts.push(`<span class="rl-area"><b>${escapeHtml(supLbl)}</b></span>`);
   parts.push(`<span class="rl-area">전용 ${fmtSqm(excl)}</span>`);
   if (room.use) parts.push(`<span class="rl-area rl-use">${escapeHtml(String(room.use))}</span>`);
-  return `<div class="room-line"><span class="rl-main"><strong>${escapeHtml(hoLabel(room.ho))}</strong> ${parts.join(" ")}</span><span class="rl-est">${shopFloorRentShortHtml(p, room.floor)}</span></div>`;
+  const est = withEst ? `<span class="rl-est">${shopFloorRentShortHtml(p, room.floor)}</span>` : "";
+  return `<div class="room-line"><span class="rl-main"><strong>${escapeHtml(hoLabel(room.ho))}</strong> ${parts.join(" ")}</span>${est}</div>`;
 }
-/* [2027.01.01.7] .73 5·6번 — 단지 내 상가: 건축물대장 동별(근생-1동·근생-2동 …) 선택 탭 + 각 동 기준 단면도·호실 시세 */
+/* ══ [2027.01.01.7] .73 5·6번 → [2027.01.01.8] .74 14번 — 단지 내 상가를 아파트 동과 같은 2단 구조로 분리 ══
+   · 위 `동별 현황 · 층별 단면도 · 🏪 상가`(이 함수): 동별 탭 + 호실 구조·공급/전용 면적·용도만(시세·층→호실 선택 제거)
+   · 아래 `층별 임대 시세`(renderShopRentHtml): 층 → 호실 선택 + 보증금·월세·권리금 + 호실별 시세 단면도 전담 */
 function renderShopDongSectionHtml(p, dong) {
   const dongName = String(dong.name || "");
   const meta = dong && dong.main_purps ? ` · ${escapeHtml(dong.main_purps)}` : "";
   const rr = unitRoomsFor(p, dongName);
   const rooms = rr.rooms || [];
-  const rp = shopRoomPickerState(p, dongName);
   const cacheKey = shopExclCacheKey(p, dongName);
   const cacheData = SHOP_EXCL.data[cacheKey];
   const noteTxt = (cacheData && cacheData.note) || "건축물대장 전유부 기준 호실별 전용·공용면적입니다.";
-  const headSummary = `<div class="floor-summary"><span>🏪 ${escapeHtml(dongName)}${meta} <strong>${rooms.length ? `${rooms.length}호` : "호실 정보 없음"}</strong></span><span>${helpTipHtml(`<span class="vh-title">상가동 호실 자료 안내</span><span class="vh-row">· ${escapeHtml(noteTxt)}</span><span class="vh-row">· 단면도는 위층 → 아래층(1층 아래) 정방향 순서입니다.</span>`, "상가동 호실 자료 안내 보기")}</span></div>`;
-  let pickerHtml = "";
-  if (rooms.length) {
-    const floorOpts = `<option value="">층 선택</option>` + rp.floors.map(f => `<option value="${escapeHtml(f)}"${rp.selFloor === f ? " selected" : ""}>${escapeHtml(f)}</option>`).join("");
-    const hoOpts = `<option value="">호실 선택</option>` + rp.floorRooms.map(r => {
-      const sup = fmtSupplyMain(p, r) || (Number(r.exclusive_m2) > 0 ? `전용 ${fmtSqm(r.exclusive_m2)}` : "");
-      return `<option value="${escapeHtml(String(r.ho))}"${rp.selHo === String(r.ho) ? " selected" : ""}>${escapeHtml(hoLabel(r.ho))}${sup ? ` · ${escapeHtml(sup)}` : ""}</option>`;
-    }).join("");
-    pickerHtml = `<div class="apt-room-pick" id="shopRoomPick">
-      <span class="arp-lbl">층 → 호실</span>
-      <select data-shop-room-kind="floor" data-shop-room-key="${escapeHtml(rp.key)}" aria-label="상가 층 선택">${floorOpts}</select>
-      <span class="arp-arrow">→</span>
-      <select data-shop-room-kind="ho" data-shop-room-key="${escapeHtml(rp.key)}" aria-label="상가 호실 선택"${rp.selFloor ? "" : " disabled"}>${hoOpts}</select>
-    </div>${renderShopRoomEstHtml(p, dongName, rp.selRoom)}`;
-  }
+  const headSummary = `<div class="floor-summary"><span>🏪 ${escapeHtml(dongName)}${meta} <strong>${rooms.length ? `${rooms.length}호` : "호실 정보 없음"}</strong></span><span>${helpTipHtml(`<span class="vh-title">상가동 호실 자료 안내</span><span class="vh-row">· ${escapeHtml(noteTxt)}</span><span class="vh-row">· 단면도는 위층 → 아래층(1층 아래) 정방향 순서입니다.</span><span class="vh-row">· 보증금·월세·권리금 시세는 바로 아래 '층별 임대 시세' 섹션에 있습니다.</span>`, "상가동 호실 자료 안내 보기")}</span></div>`;
   let frameHtml = "";
   if (rooms.length) {
     const byFloor = {};
@@ -1175,7 +1166,7 @@ function renderShopDongSectionHtml(p, dong) {
     const fls = Object.keys(byFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
       const rs = byFloor[f].slice().sort((a, b) => String(a.ho).localeCompare(String(b.ho), "ko", { numeric: true }));
       const kind = bldKindOf(f);
-      const body = `<div class="floor-body">${rs.map(r => shopRoomLineHtml(p, r)).join("")}</div>`;
+      const body = `<div class="floor-body">${rs.map(r => shopRoomLineHtml(p, r, false)).join("")}</div>`;
       const sig = rs.map(r => `${Math.round(Number(r.exclusive_m2) || 0)}|${roomSupplyInfo(p, r).supply_pyeong}|${r.use || ""}`).join(",");
       const firstSup = rs.map(r => fmtSupplyMain(p, r)).filter(Boolean)[0] || "";
       return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${rs.length}|${sig}`, sigLabel: `${rs.length}호 · ${firstSup}` };
@@ -1200,7 +1191,57 @@ function renderShopDongSectionHtml(p, dong) {
     }
   }
   const msg = rooms.length ? "" : (rr.errMsg || SHOP_EXCL.err[cacheKey] || "상가동 호실(전유부) 정보를 불러오는 중…");
-  return `${headSummary}${pickerHtml}${msg ? `<div class="lp-note" style="margin-top:0;">${escapeHtml(msg)}</div>` : ""}${frameHtml}`;
+  return `${headSummary}${msg ? `<div class="lp-note" style="margin-top:0;">${escapeHtml(msg)}</div>` : ""}${frameHtml}`;
+}
+/* ── [2027.01.01.8] .74 14번 — 아래 `층별 임대 시세` 섹션(상가 선택 시): 층 → 호실 선택 + 보증금·월세·권리금 + 호실별 시세 단면도 ── */
+function shopCurrentDong(p) {
+  const shopDongs = shopDongCandidates(p);
+  if (!shopDongs.length) return null;
+  const cur = appState.shopDong || "";
+  return (cur && shopDongs.some(d => d.name === cur)) ? (shopDongs.find(d => d.name === cur) || shopDongs[0]) : shopDongs[0];
+}
+function renderShopRentTitleHtml(p) {
+  const dong = shopCurrentDong(p);
+  return `층별 임대 시세 <span class="val-badge" style="margin-left:4px;">참고</span>${dong ? ` <span style="font-weight:600;color:var(--ink-muted);font-size: 12.5px;">🏪 ${escapeHtml(dong.name)} 기준</span>` : ""}`;
+}
+function renderShopRentHtml(p) {
+  const dong = shopCurrentDong(p);
+  if (!dong) return "";
+  const dongName = String(dong.name || "");
+  const rr = unitRoomsFor(p, dongName);
+  const rooms = rr.rooms || [];
+  const rp = shopRoomPickerState(p, dongName);
+  let pickerHtml = "";
+  if (rooms.length) {
+    const floorOpts = `<option value="">층 선택</option>` + rp.floors.map(f => `<option value="${escapeHtml(f)}"${rp.selFloor === f ? " selected" : ""}>${escapeHtml(f)}</option>`).join("");
+    const hoOpts = `<option value="">호실 선택</option>` + rp.floorRooms.map(r => {
+      const sup = fmtSupplyMain(p, r) || (Number(r.exclusive_m2) > 0 ? `전용 ${fmtSqm(r.exclusive_m2)}` : "");
+      return `<option value="${escapeHtml(String(r.ho))}"${rp.selHo === String(r.ho) ? " selected" : ""}>${escapeHtml(hoLabel(r.ho))}${sup ? ` · ${escapeHtml(sup)}` : ""}</option>`;
+    }).join("");
+    pickerHtml = `<div class="apt-room-pick" id="shopRoomPick">
+      <span class="arp-lbl">층 → 호실</span>
+      <select data-shop-room-kind="floor" data-shop-room-key="${escapeHtml(rp.key)}" aria-label="상가 층 선택">${floorOpts}</select>
+      <span class="arp-arrow">→</span>
+      <select data-shop-room-kind="ho" data-shop-room-key="${escapeHtml(rp.key)}" aria-label="상가 호실 선택"${rp.selFloor ? "" : " disabled"}>${hoOpts}</select>
+    </div>${renderShopRoomEstHtml(p, dongName, rp.selRoom)}`;
+  }
+  let frameHtml = "";
+  if (rooms.length) {
+    const byFloor = {};
+    rooms.forEach(r => { const f = String(r.floor || "층 미상").trim() || "층 미상"; (byFloor[f] = byFloor[f] || []).push(r); });
+    const fls = Object.keys(byFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
+      const rs = byFloor[f].slice().sort((a, b) => String(a.ho).localeCompare(String(b.ho), "ko", { numeric: true }));
+      const kind = bldKindOf(f);
+      const body = `<div class="floor-body">${rs.map(r => shopRoomLineHtml(p, r, true)).join("")}</div>`;
+      const sig = rs.map(r => `${Math.round(Number(r.exclusive_m2) || 0)}|${r.use || ""}|${shopFloorRentShortHtml(p, r.floor)}`).join(",");
+      return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${rs.length}|${sig}`, sigLabel: `${rs.length}호 · 층별 임대 시세` };
+    });
+    frameHtml = `<div class="floor-summary"><span>🏪 ${escapeHtml(dongName)} 호실별 시세 단면도 <strong>${fls.length}개 층 · ${rooms.length}호</strong></span><span>보증금·월세·권리금 (같은 층 인근 상가 호가 참고)</span></div>${buildingFrameHtml(collapseFloorRows(fls))}`;
+  } else {
+    const msg = rr.errMsg || SHOP_EXCL.err[shopExclCacheKey(p, dongName)] || "상가동 호실(전유부) 정보를 불러오는 중…";
+    frameHtml = `<div class="lp-note" style="margin-top:0;">${escapeHtml(msg)}</div>`;
+  }
+  return `<div id="shopRentCard" class="bldg-acc-inner">${pickerHtml}${frameHtml}</div>`;
 }
 function shopStoreListHtml(stores) {
   if (!stores.length) return "";
@@ -3595,7 +3636,12 @@ function renderSidebar() {
       floorAccHtml = bldgAccWrap(p, "floors", legacyStoreTitle + helpTipHtml(floorStoreSourceBubble(p), "층별현황·입점 업체 자료 출처 보기"), legacyStoreBody);
     }
     /* [2026.12.27.1] 건물 탭 배치 순서 전 유형 통일: 건물 현황(동·층·호실) → 적정 시세(매매·전세·월세) → 등기부등본 */
+    /* [2027.01.01.8] .74 14번 — 상가 선택 시에도 아래 `적정 시세` 아코디언을 `층별 임대 시세`로 보여 준다(아파트 동과 같은 2단 구조) */
     const showRentCross = isCoHouse && appState.bldDong !== "__shop__";
+    const showShopRent = isCoHouse && appState.bldDong === "__shop__";
+    const rentAccHtml = showShopRent
+      ? bldgAccWrap(p, "rent", renderShopRentTitleHtml(p), renderShopRentHtml(p))
+      : (showRentCross ? bldgAccWrap(p, "rent", renderAptRentCrossTitleHtml(p), renderAptRentCrossHtml(p)) : "");
     const bldgLedgerBodyHtml = `
         ${p.isCmBuilding ? `<div class="lp-warn" style="margin-bottom:8px;">콘마켓 건축물 요약 · 공적 건축물대장과 연면적/승인일 차이 가능</div>` : ""}
         <div class="kv-grid">
@@ -3606,7 +3652,6 @@ function renderSidebar() {
           ${(() => { const sh = shopHouseInfo(p); if (!sh) return ""; return `<div style="grid-column:1 / -1;"><div class="kv-label">상가주택 구성 <small>층별 용도 면적</small></div><div class="kv-val">상가 ${fmtArea(sh.commercial_area_m2)}${(sh.commercial_floors && sh.commercial_floors.length) ? ` (${escapeHtml(sh.commercial_floors.join("·"))})` : ""} · 주택 ${fmtArea(sh.residential_area_m2)}${(sh.residential_floors && sh.residential_floors.length) ? ` (${escapeHtml(sh.residential_floors.join("·"))})` : ""}</div></div>`; })()}
           ${p.parkingText ? `<div><div class="kv-label">주차대수</div><div class="kv-val">${escapeHtml(p.parkingText)}</div></div>` : ""}
           <div style="grid-column:1 / -1;"><div class="kv-label">위반건축물 여부</div><div class="kv-val">${renderViolationBadge(p)}</div></div>
-          <div style="grid-column:1 / -1;"><div class="kv-label">건축 이력 · 리모델링</div><div class="kv-val">${renderRemodelBadge(p)}</div></div>
         </div>
         ${ledgerActionsHtml("building", p)}`;
     const floorRentAccHtml = (!isCoHouse && p.propKind !== "토지" && !isUnknownKindParcel(p) && p.floorRent && !isVacantLandParcel(p))
@@ -3625,7 +3670,7 @@ function renderSidebar() {
       ${bldgAccWrap(p, "history", buildingHistoryAccTitle(p), renderBuildingHistoryCard(p))}
       ${floorAccHtml}
       ${storesAccHtml}
-      ${showRentCross ? bldgAccWrap(p, "rent", renderAptRentCrossTitleHtml(p), renderAptRentCrossHtml(p)) : ""}
+      ${rentAccHtml}
       ${floorRentAccHtml}
       ${bldgAccWrap(p, "reg", "📄 등기부등본", bldgRegBody)}
     `;
@@ -9125,10 +9170,11 @@ const taxState = {
   acqInput: "", acqKind: "", acqCount: "1", acqAdjusted: false, acqOver85: false,
   /* [2026.12.29.6] 토지·건물 등기부 2슬롯: regSplit=분리 계산, regSame=취득일·가액 같아 일괄 1건 */
   regSplit: false, regSame: false,
-  /* [2027.01.01.7] .73 1·2번 — 섹션 접기/펼치기 상태(기본: 소유자 목록 열림 · 산출 근거 닫힘 · 산출 항목 열림) */
-  acc: { owner: true, grounds: false, table: true },
+  /* [2027.01.01.7] .73 1·2번 — 섹션 접기/펼치기 상태(기본: 소유자 목록 열림 · 산출 근거 닫힘 · 산출 항목 열림)
+     [2027.01.01.8] .74 10번 — 등기부 정보 · 첨부 아코디언 추가(기본 열림) */
+  acc: { owner: true, grounds: false, table: true, registry: true },
 };
-const TAX_ACC_DEFAULTS = { owner: true, grounds: false, table: true };
+const TAX_ACC_DEFAULTS = { owner: true, grounds: false, table: true, registry: true };
 function taxAccIsOpen(key) {
   if (!taxState.acc) taxState.acc = Object.assign({}, TAX_ACC_DEFAULTS);
   return (key in taxState.acc) ? !!taxState.acc[key] : (TAX_ACC_DEFAULTS[key] !== false);
@@ -9210,8 +9256,29 @@ function initTaxState(p) {
   taxState.officialWonPerM2 = Number(p && (p.officialWon || (p.valuation && p.valuation.official_won))) || 0;
 }
 
-function taxTransferFormHtml(p) {
+/* ══ [2027.01.01.8] .74 10번 — 등기부 관련 항목(업로드·파싱 상태·요약·지분 안내)을 하나의 접힘 아코디언(`등기부 정보 · 첨부`)으로 ══
+   · .73 의 taxAccWrapHtml 공통 아코디언 컴포넌트를 그대로 재사용(열림/닫힘 상태는 taxState.acc.registry 로 재렌더에도 유지) */
+function taxRegNoteHtml(p, reg) {
+  if (reg && taxState.regSplit) {
+    return `<div class="tax-reg-note" id="taxRegNote">📄 등기부 2슬롯(토지·건물) — 취득일·취득가액이 달라 <b>토지분·건물분을 나눠 계산</b>합니다. 입력값은 수정할 수 있어요.</div>`;
+  }
+  if (reg && taxState.regSame) {
+    return `<div class="tax-reg-note" id="taxRegNote">📄 등기부 2슬롯(토지·건물) — 취득일·거래가액이 같아 <b>일괄 1건</b>으로 계산했습니다. (수정 가능)</div>`;
+  }
+  if (reg) {
+    return `<div class="tax-reg-note" id="taxRegNote">📄 등기부 갑구 OCR 자동 반영 — 소유자 ${(taxState.owners || []).length}명의 지분·등기원인·등기접수일·거래가액을 채웠습니다. (수정 가능)</div>`;
+  }
+  return `<div class="tax-reg-note" id="taxRegNote"><b>📄 등기부 자동 입력 안내</b><br>• <b>등기부 PDF</b>를 올리거나 건물·토지 탭에서 분석하면<br>&nbsp;&nbsp;갑구 소유자·지분·등기원인·등기접수일·거래가액이 여기에 자동으로 채워집니다.<br>• 지금은 직접 입력하세요.</div>`;
+}
+function taxRegAccordionHtml(p) {
   const reg = (typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
+  const sumTxt = reg ? ("첨부됨 · 소유자 " + ((taxState.owners || []).length || 0) + "명") : "미첨부";
+  const body =
+    registryQuickBarHtml(p, "taxReg", { label: "📄 등기부등본", sub: "갑구(소유자·지분·원인·접수일·거래가액) 자동 입력 · 토지·건물 최대 2개 · 서버 미저장" }) +
+    taxRegNoteHtml(p, reg);
+  return taxAccWrapHtml("registry", "📄 등기부 정보 · 첨부", body, escapeHtml(sumTxt));
+}
+function taxTransferFormHtml(p) {
   const assetBadge = (o) => {
     if (!o || !o.asset) return "";
     const lbl = o.asset === "land" ? "토지" : "건물";
@@ -9227,16 +9294,6 @@ function taxTransferFormHtml(p) {
       <td><input type="text" data-owner-idx="${i}" data-owner-field="expense" value="${escapeHtml(o.expense || "")}" placeholder="0원"></td>
       <td><button type="button" class="tax-row-del" data-owner-del="${i}" aria-label="소유자 삭제" title="소유자 삭제">✕</button></td>
     </tr>`).join("");
-  let regNote;
-  if (reg && taxState.regSplit) {
-    regNote = `<div class="tax-reg-note" id="taxRegNote">📄 등기부 2슬롯(토지·건물) — 취득일·취득가액이 달라 <b>토지분·건물분을 나눠 계산</b>합니다. 입력값은 수정할 수 있어요.</div>`;
-  } else if (reg && taxState.regSame) {
-    regNote = `<div class="tax-reg-note" id="taxRegNote">📄 등기부 2슬롯(토지·건물) — 취득일·거래가액이 같아 <b>일괄 1건</b>으로 계산했습니다. (수정 가능)</div>`;
-  } else if (reg) {
-    regNote = `<div class="tax-reg-note" id="taxRegNote">📄 등기부 갑구 OCR 자동 반영 — 소유자 ${(taxState.owners || []).length}명의 지분·등기원인·등기접수일·거래가액을 채웠습니다. (수정 가능)</div>`;
-  } else {
-    regNote = `<div class="tax-reg-note" id="taxRegNote"><b>📄 등기부 자동 입력 안내</b><br>• 위 <b>등기부 PDF</b>를 올리거나 건물·토지 탭에서 분석하면<br>&nbsp;&nbsp;갑구 소유자·지분·등기원인·등기접수일·거래가액이 여기에 자동으로 채워집니다.<br>• 지금은 직접 입력하세요.</div>`;
-  }
   return `
     <div class="tax-field-grid">
       <label class="tax-field"><span>양도가액 <small>기본값: 현재 추정시세</small></span>
@@ -9261,7 +9318,6 @@ function taxTransferFormHtml(p) {
       <div class="tax-reg-note">※ 2027-01-01 시행 소득세법 반영 — 제104조⑧ 다주택 중과 한시 완화(2027년 2주택 +5%p·3주택↑ +10%p / 2028년 +10%p·+15%p / 2029년 원복), 제95조② 중과 대상 장특공제 배제, 제103조① 단서 장기거주 기본공제 2,500만원.</div>
     </div>` : ""}
     ${taxAccWrapHtml("owner", "소유자 목록", `
-      ${regNote}
       <div class="tax-owner-head"><strong>소유자별 취득 정보</strong><span class="tax-owner-note">공동소유 1~6명 · 1/4 · 25% · 0.25 모두 인식 · 필요경비는 1인분 기준</span></div>
       <div class="tax-owner-scroll">
         <table class="tax-owner-table">
@@ -9508,12 +9564,46 @@ function taxTransferResultHtmlSafe() {
   if (!(res.salePrice > 0)) {
     return `<div class="tax-empty">양도가액을 입력하면 산출표가 표시됩니다. (예: 26억)</div>`;
   }
-  /* [2027.01.01.7] .73 1·2번 — 초록 산출 근거 박스는 디자인 그대로 두고 접힘 아코디언 안으로(기본 닫힘),
-     산출 항목 표는 바로 위 한 줄 요약 + 열림 아코디언(기본 열림)으로 정리 */
-  const groundsParts = [ratioLine, splitLine, splitTip, acqModeLine, ruleBadges, acqBadgeList.join(""), badgeList.join("")].filter(Boolean);
-  const nGrounds = (ratioLine ? 1 : 0) + (splitLine ? 1 : 0) + (acqModeLine ? 1 : 0) + acqBadgeList.length + badgeList.length
-    + (res.surchargePct > 0 ? 1 : 0) + (res.longResident ? 1 : 0) + (res.aggregated ? 1 : 0);
-  const groundsHtml = taxAccWrapHtml("grounds", `산출 근거 ${nGrounds}건 보기`, groundsParts.join(""), "");
+  /* ══ [2027.01.01.8] .74 12번 — 초록 산출 근거 12개 박스 → `공통 1박스 + 소유자별 1박스`(총 5박스 안팎)로 묶고,
+     각 박스 안은 긴 한 줄이 아니라 항목별 줄바꿈(이름 볼드 헤더 → 취득가액 / 공시지가 추정 / 보유·장특 / 이월과세 여부)으로 정리.
+     초록 톤(.tax-badge.ok) · 접힘 기본 상태(TAX_ACC_DEFAULTS.grounds=false) 유지 ══ */
+  const tgLine = (k, vHtml) => `<div class="tg-line"><span class="tg-k">${escapeHtml(k)}</span><span class="tg-v">${vHtml}</span></div>`;
+  const taxGroundOwnerBoxHtml = (r, i) => {
+    const nm = escapeHtml(r.name || `소유자 ${i + 1}`);
+    const sharePctTxt = escapeHtml(String(Number(r.sharePct).toFixed(2).replace(/\.?0+$/, "")));
+    const est = r.acqEst || { mode: "user", label: "직접 입력" };
+    let acqTxt, acqModeTxt;
+    if (est.mode === "gongsi") {
+      acqTxt = `${escapeHtml(TaxCalc.fmtWon(r.cost))} <small>(${escapeHtml(est.label || "공시지가 추정")})</small>`;
+      acqModeTxt = `<b>취득가액 자동 추정(공시지가)</b> — ${escapeHtml(est.note || "")}<br>${escapeHtml(est.basisText || "")} = <b>${escapeHtml(TaxCalc.fmtWon(Math.round((Number(est.costMan) || 0) * 10000)))}</b>`;
+    } else if (est.mode === "hwanSan") {
+      acqTxt = `${escapeHtml(TaxCalc.fmtWon(r.cost))} <small>(${escapeHtml(est.label || "환산취득가액")})</small>`;
+      acqModeTxt = `<b>취득가액 자동 산출(환산취득가액)</b> — ${escapeHtml(est.note || "")}<br>${escapeHtml(est.basisText || "")} = <b>${escapeHtml(TaxCalc.fmtWon(Math.round((Number(est.costMan) || 0) * 10000)))}</b>`;
+    } else if (est.mode === "unknown") {
+      acqTxt = `<small>취득가액 미확인 — 직접 입력 필요</small>`;
+      acqModeTxt = `취득가액 미확인 — ${escapeHtml(est.note || "취득가액을 직접 입력하세요.")}`;
+    } else {
+      acqTxt = `${escapeHtml(TaxCalc.fmtWon(r.cost))} <small>(직접 입력·등기 거래가액)</small>`;
+      acqModeTxt = "해당 없음 — 직접 입력·등기 거래가액";
+    }
+    let holdTxt;
+    if (!r.hasDate) holdTxt = "취득일 입력 시 자동 계산";
+    else if (Number(r.shortTermRate) > 0) holdTxt = `보유 ${r.years}년 — 단기세율 ${r.shortTermRate}% 적용`;
+    else holdTxt = `보유 ${r.years}년 · 장기보유특별공제 ${r.ltcgRate}%` + (r.ltcgExcluded ? " (중과 대상 — 장특공제 배제)" : "");
+    let carryTxt;
+    if (r.cause === "증여" && r.carryover) carryTxt = `증여 후 10년 미만 — <b>이월과세 대상</b> (남은 기간 약 ${r.carryoverLeft}년 · 소득세법 제97조의2①)`;
+    else if (r.cause === "증여") carryTxt = `증여 후 10년 경과 — 이월과세 아님 (보유 ${r.years}년 · 장특 ${r.ltcgRate}%)`;
+    else carryTxt = "해당 없음" + (r.cause ? ` (취득원인: ${escapeHtml(r.cause)})` : "");
+    return `<div class="tax-badge ok tax-ground-box tax-acq-badge" data-ground="owner" data-acq-mode="${escapeHtml(est.mode || "user")}" data-owner-idx="${i}">` +
+      `<div class="tg-h"><b>${nm}</b> <small>${escapeHtml(r.assetLabel ? r.assetLabel + "분" : "소유")} · 지분 ${sharePctTxt}%</small></div>` +
+      tgLine("취득가액", acqTxt) + tgLine("공시지가 추정", acqModeTxt) + tgLine("보유·장특", escapeHtml(holdTxt)) + tgLine("이월과세", carryTxt) +
+      `</div>`;
+  };
+  const commonGroundLines = [ratioLine, splitLine, acqModeLine, splitTip, ruleBadges].filter(Boolean).join("");
+  const commonBoxHtml = commonGroundLines ? `<div class="tax-badge ok tax-ground-box" data-ground="common"><div class="tg-h"><b>공통 기준</b> <small>양도가액 안분 · 취득가액 산출 방식 · 세율 규칙</small></div>${commonGroundLines}</div>` : "";
+  const ownerBoxesHtml = res.rows.map(taxGroundOwnerBoxHtml).join("");
+  const nGrounds = (commonBoxHtml ? 1 : 0) + res.rows.length;
+  const groundsHtml = taxAccWrapHtml("grounds", `산출 근거 ${nGrounds}건 보기`, commonBoxHtml + ownerBoxesHtml, "");
   const tableHtml = `
     ${taxCompactSummaryHtml(res)}
     <div class="tax-table-scroll">
@@ -9625,7 +9715,7 @@ function taxModalBodyHtml(p) {
       <button type="button" role="tab" aria-selected="${tab === "acq"}" class="ul-tab${tab === "acq" ? " active" : ""}" data-taxtab="acq">취득세</button>
     </div>
     <div class="tax-disclaimer">세금 계산 참고 안내 ${helpTipHtml(`<span class="vh-title">세금 계산 참고 안내</span><span class="vh-row">· ※ 참고용 추정치 · 최종 세무사 확인 필요</span><span class="vh-row">· 실제 세액은 개별 사정(감면·중과·비사업용 토지 등)에 따라 달라집니다.</span>`, "세금 계산 참고 안내 보기")}</div>
-    ${registryQuickBarHtml(p, "taxReg", { label: "📄 등기부등본", sub: "갑구(소유자·지분·원인·접수일·거래가액) 자동 입력 · 토지·건물 최대 2개 · 서버 미저장" })}
+    ${taxRegAccordionHtml(p)}
     ${tab === "transfer" ? taxTransferFormHtml(p) : taxAcqFormHtml(p)}
   </div>`;
 }

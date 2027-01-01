@@ -162,7 +162,9 @@
   white-space: nowrap; cursor: pointer;
 }
 .bibi-win-max-btn:hover { border-color: #2563eb; color: #1d4ed8; }
-.modal-head.bibi-win-head-act, .deck-tax-head.bibi-win-head-act, .deck-pop-head.bibi-win-head-act, .comp-map-head.bibi-win-head-act { display: flex; align-items: center; gap: 6px; }
+.modal-head.bibi-win-head-act, .deck-tax-head.bibi-win-head-act, .deck-pop-head.bibi-win-head-act, .comp-map-head.bibi-win-head-act { display: flex; align-items: center; justify-content: flex-start; gap: 6px; }
+/* [2027.01.01.8] .74 11번(덤) — 최대화 버튼까지 생긴 헤더에서 제목이 남는 폭을 차지해 `최대화` 버튼이 `×` 버튼 바로 옆에 깔끔하게 우측 정렬되게 */
+.modal-head.bibi-win-head-act > :first-child, .deck-tax-head.bibi-win-head-act > :first-child, .deck-pop-head.bibi-win-head-act > :first-child, .comp-map-head.bibi-win-head-act > :first-child { flex: 1 1 auto; min-width: 0; }
 /* 모서리·가장자리 리사이즈 핸들 8방향(터치 포함) — 모서리 14px, 가장자리 7px 띠 */
 .bibi-win-h { position: absolute; z-index: 6; touch-action: none; }
 .bibi-win-h-n { top: -3px; left: 12px; right: 12px; height: 8px; cursor: ns-resize; }

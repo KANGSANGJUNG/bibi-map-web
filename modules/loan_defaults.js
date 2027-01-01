@@ -118,11 +118,13 @@
     var br = Math.max(0, Number(opts.bldRatePct) || 0);
     var landRaw = landLoan * lr / 100 * st.total / 12;
     var bldRaw = bldLoan * br / 100 * st.build / 12 * BUILD_PROGRESS_AVG;
+    /* [2027.01.01.8] .74 — 합계 이자 = 표시되는 토지 이자(반올림) + 건축 이자(반올림): 합계와 각 줄의 합이 1만원 어긋나지 않게 */
+    var landIntM = Math.round(landRaw), bldIntM = Math.round(bldRaw);
     return {
       stages: st,
-      landInterestMan: Math.round(landRaw),
-      bldInterestMan: Math.round(bldRaw),
-      interestMan: Math.round(landRaw + bldRaw),
+      landInterestMan: landIntM,
+      bldInterestMan: bldIntM,
+      interestMan: landIntM + bldIntM,
       buildProgressAvg: BUILD_PROGRESS_AVG,
     };
   }

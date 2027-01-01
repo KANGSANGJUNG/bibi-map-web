@@ -3088,7 +3088,8 @@ html[data-view-mode="pc"] .modal-card,
 .sidebar-foot-btns .btn { min-height:38px; padding:0 8px; font-size:12.5px; white-space:nowrap; }
 #feasibilityNotice { flex:1 1 100%; }
 /* [2026.12.27.12] 슬림한 세금 계산 팝업 (940px → 740px) · 다소유자 표는 래퍼 안에서 가로 스크롤 */
-.modal-card.feas-modal.tax-modal { width:min(740px, 96vw); max-width:96vw; height:86vh; }
+/* [2027.01.01.8] .74 13번 — PC 세금 팝업도 넓게(min(1280px, 95vw)) · 좁은 화면은 기존 가로 스크롤 + sticky 합계 열 */
+.modal-card.feas-modal.tax-modal { width:min(1280px, 95vw); max-width:95vw; height:86vh; }
 .tax-wrap { font-size:12.5px; line-height:1.55; color:var(--ink); }
 .tax-wrap #taxTabs { margin-bottom:8px; }
 .tax-disclaimer { font-size: 12.5px; font-weight:700; color:var(--amber-ink, #92400e); background:var(--amber-soft, rgba(245,158,11,.14)); border:1px solid rgba(245,158,11,.4); border-radius:8px; padding:6px 9px; margin:4px 0 10px; word-break:keep-all; }
@@ -3137,6 +3138,17 @@ html[data-view-mode="pc"] .modal-card,
 .tax-badge { font-size: 12.5px; font-weight:700; border-radius:8px; padding:5px 8px; margin-bottom:5px; line-height:1.5; word-break:keep-all; }
 .tax-badge.warn { color:var(--amber-ink, #92400e); background:var(--amber-soft, rgba(245,158,11,.14)); border:1px solid rgba(245,158,11,.45); }
 .tax-badge.ok { color:#059669; background:rgba(16,185,129,.10); border:1px solid rgba(16,185,129,.4); }
+/* [2027.01.01.8] .74 12번 — 산출 근거 초록 박스 재구성: 공통 1박스 + 소유자별 1박스 · 항목별 줄바꿈(이름 볼드 헤더 → 취득가액 / 공시지가 추정 / 보유·장특 / 이월과세) */
+.tax-badge.tax-ground-box { padding:8px 10px; margin-bottom:6px; color:#065f46; line-height:1.55; }
+.tax-ground-box .tg-h { font-size:13px; font-weight:900; color:#047857; margin-bottom:4px; word-break:keep-all; }
+.tax-ground-box .tg-h small { font-weight:700; color:#059669; font-size:12.5px; }
+.tax-ground-box .tg-line { display:flex; align-items:flex-start; gap:6px; font-size:12.5px; line-height:1.55; margin:1px 0; word-break:keep-all; }
+.tax-ground-box .tg-k { flex:0 0 68px; font-weight:900; color:#047857; }
+.tax-ground-box .tg-v { flex:1 1 auto; min-width:0; color:#065f46; }
+.tax-ground-box .tax-ratio-line { margin:2px 0 4px; color:#065f46; }
+.tax-ground-box .tax-acq-badge { margin:0; }
+html[data-theme="dark"] .tax-ground-box .tg-h, html[data-theme="dark"] .tax-ground-box .tg-k { color:#6ee7b7; }
+html[data-theme="dark"] .tax-ground-box .tg-v, html[data-theme="dark"] .tax-badge.tax-ground-box { color:#a7f3d0; }
 .tax-table-scroll { overflow-x:auto; border:1px solid var(--border); border-radius:10px; }
 .tax-table { width:100%; border-collapse:collapse; font-size: 12.5px; }
 .tax-table th, .tax-table td { padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:middle; }
@@ -3155,11 +3167,26 @@ html[data-view-mode="pc"] .modal-card,
 .tax-table.tax-multi td small, .tax-table.tax-multi th small { white-space:nowrap; }
 .tax-table.tax-multi .tax-total-col { background:var(--surface-alt); }
 .tax-table.tax-multi thead th.tax-total-col { color:var(--heading, #1E3A5F); font-weight:900; }
-/* 합계 열은 오른쪽에 고정(sticky)해 가로 스크롤 전에도 항상 보이게 */
-.tax-table.tax-multi th.tax-total-col, .tax-table.tax-multi td.tax-total-col { position:sticky; right:0; z-index:1; background:var(--surface); box-shadow:-6px 0 8px -6px rgba(15,23,42,.18); }
-.tax-table.tax-multi thead th.tax-total-col { background:var(--surface-alt); }
-.tax-table.tax-multi tr.sub td.tax-total-col { background:var(--surface-alt); }
-.tax-table.tax-multi tr.total td.tax-total-col { background:rgba(37,99,235,.12); }
+/* 합계 열은 오른쪽에 고정(sticky)해 가로 스크롤 전에도 항상 보이게
+   ══ [2027.01.01.8] .74 11번 — sticky 합계 열(th/td)은 모든 행(일반·짝수·sub·파란 강조 total·다크모드)에서 '불투명 단색 배경 + z-index + 좌측 구분 그림자'로
+      뒤쪽 스크롤 셀 텍스트가 비치거나 겹치지 않게 한다(반투명 rgba 배경 금지 → surface 단색 위에 linear-gradient 색조 레이어). ══ */
+.tax-table.tax-multi th.tax-total-col, .tax-table.tax-multi td.tax-total-col {
+  position:sticky; right:0; z-index:3;
+  background-color:var(--surface); background-image:none;
+  box-shadow:-7px 0 9px -6px rgba(15,23,42,.26); }
+.tax-table.tax-multi thead th.tax-total-col { background-color:var(--surface-alt); background-image:none; }
+.tax-table.tax-multi tr.sub th.tax-total-col, .tax-table.tax-multi tr.sub td.tax-total-col { background-color:var(--surface-alt); background-image:none; }
+.tax-table.tax-multi tr.total th.tax-total-col, .tax-table.tax-multi tr.total td.tax-total-col {
+  background-color:var(--surface);
+  background-image:linear-gradient(rgba(37,99,235,.12), rgba(37,99,235,.12)); }
+html[data-theme="dark"] .tax-table.tax-multi tr.total th.tax-total-col, html[data-theme="dark"] .tax-table.tax-multi tr.total td.tax-total-col {
+  background-color:var(--surface);
+  background-image:linear-gradient(rgba(96,165,250,.18), rgba(96,165,250,.18)); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tax-table.tax-multi tr.total th.tax-total-col, :root:not([data-theme="light"]) .tax-table.tax-multi tr.total td.tax-total-col {
+    background-color:var(--surface);
+    background-image:linear-gradient(rgba(96,165,250,.18), rgba(96,165,250,.18)); }
+}
 .tax-table.tax-multi thead th { font-size: 12.5px; }
 .tax-table.tax-multi tbody th { font-size: 12.5px; }
 .tax-table.tax-multi td small, .tax-table.tax-multi th small { font-size: 12.5px; }
