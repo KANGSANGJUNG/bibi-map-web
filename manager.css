@@ -1071,3 +1071,43 @@ html[data-theme="dark"] .bibi-tip-body .vh-k { color: #fde68a; }
 }
 .buyer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 560px) { .buyer-grid { grid-template-columns: 1fr; } }
+
+/* ══ [2027.01.02.2] .89 6·7번 — 법무부 표준 임대차계약서 서식 + 확인·설명서 입력 글자 크기 ══ */
+.lform .sc-form { font-size: var(--fs-head); }
+.lform .sc-notice { border: 1px dashed #7c3aed; color: #5b21b6; background: #faf5ff; font-size: 9px; padding: 4px 7px; margin: 0 0 6px; line-height: 1.45; border-radius: 3px; word-break: keep-all; }
+.lform .sc-title { text-align: center; font-size: 19px; font-weight: 900; letter-spacing: 3px; margin: 4px 0 6px; color: #000; }
+.lform .sc-topcheck { text-align: right; font-size: var(--fs-sub); margin: 0 0 2px; }
+.lform .sc-partyline { border: 1.2px solid #222; padding: 5px 8px; font-size: var(--fs-head); margin: 4px 0 6px; text-align: center; font-weight: 700; }
+.lform .sc-article { font-size: var(--fs-head); line-height: 1.55; margin: 5px 0; color: #111; word-break: keep-all; }
+.lform .sc-article b.t { font-weight: 800; }
+.lform .sc-dotbox { border: 1px dashed #555; padding: 5px 8px; margin: 3px 0 6px; font-size: var(--fs-sub); }
+.lform .sc-p { font-size: var(--fs-sub); line-height: 1.55; margin: 3px 0; word-break: keep-all; }
+.lform .sc-p b { font-weight: 800; }
+.lform .sc-sub { font-size: 8.5px; color: #475569; font-weight: 500; }
+.lform .sc-footnote { font-size: 8.5px; color: #333; margin: 4px 0; line-height: 1.5; word-break: keep-all; }
+.lform .sc-notice-big { border: 1.5px solid #4c1d95; color: #1e1b4b; background: #f5f3ff; text-align: center; font-weight: 900; font-size: 9.5px; padding: 5px 6px; margin: 4px 0 8px; }
+.lform .sc-box { border: 1.5px solid #64748b; border-radius: 8px; padding: 6px 9px; margin: 6px 0; }
+.lform .sc-box h4 { font-size: 9.5px; margin: 0 0 4px; font-weight: 900; text-align: center; }
+.lform .sc-inner { margin: 2px 0 3px; }
+.lform .sc-inner th, .lform .sc-inner td { padding: 2px 3px; font-size: 8.5px; }
+.lform .sc-sign th, .lform .sc-sign td { font-size: 8.5px; padding: 2.5px 3px; }
+.lform .sc-sign .sc-vlabel { font-size: 9px; line-height: 1.35; }
+.lform .sc-sig { font-size: 8px; color: #444; text-align: center; }
+.lform .sc-dotted th, .lform .sc-dotted td { border-style: dashed; }
+.lform .lchk-inline { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; vertical-align: middle; }
+.lform .lchk-inline-group { display: inline-flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
+.lform .lchk-inline .lchk-glabel { font-weight: 800; color: #111; }
+.lform .lchk-inline label.lchk-item { display: inline-flex; flex-direction: row; align-items: center; gap: 3px; font-weight: 600; color: #111; cursor: pointer; white-space: nowrap; }
+.lform .lchk-inline input[type="checkbox"] { width: 13px; height: 13px; padding: 0; margin: 0; accent-color: #2563eb; flex: 0 0 auto; }
+/* 확인·설명서·표준계약서 '입력 화면'은 본문 크기로 키운다 — 인쇄/미리보기(#legalPrintArea)의 A4 크기는 그대로 */
+#legalFormBody .lform { font-size: var(--fs-body); line-height: 1.55; }
+#legalFormBody .lform .lform-tbl th, #legalFormBody .lform .lform-tbl td { font-size: var(--fs-body); }
+#legalFormBody .lform .lin { font-size: var(--fs-body); }
+#legalFormBody .lform .lchk-inline label.lchk-item, #legalFormBody .lform .lchk-inline .lchk-glabel,
+#legalFormBody .lform .lform-chk-ed, #legalFormBody .lform .lform-chk-ed label.lchk-item, #legalFormBody .lform .lform-chk-ed .lchk-glabel { font-size: var(--fs-body); }
+#legalFormBody .lform .lform-chk-ed input[type="checkbox"], #legalFormBody .lform .lchk-inline input[type="checkbox"] { width: 16px; height: 16px; }
+#legalFormBody .lform .sc-article, #legalFormBody .lform .sc-p, #legalFormBody .lform .sc-dotbox, #legalFormBody .lform .sc-partyline { font-size: var(--fs-body); }
+#legalFormBody .lform .sc-sub, #legalFormBody .lform .sc-footnote, #legalFormBody .lform .sc-sig, #legalFormBody .lform .sc-sign th, #legalFormBody .lform .sc-sign td, #legalFormBody .lform .sc-inner th, #legalFormBody .lform .sc-inner td { font-size: var(--fs-sub); }
+#legalFormBody .lform .lform-req-list, #legalFormBody .lform .lform-chk, #legalFormBody .lform .lform-box-note, #legalFormBody .lform .lform-foot, #legalFormBody .lform .lform-date, #legalFormBody .lform .lform-sec, #legalFormBody .lform .lform-sub, #legalFormBody .lform .lform-guide-p, #legalFormBody .lform .legal-inline-item > .legal-item-lbl, #legalFormBody .lform .legal-basis-note, #legalFormBody .lform .lform-btn { font-size: var(--fs-body); }
+#legalFormBody .lform .lform-tag { font-size: var(--fs-sub); }
+#legalFormBody .lform .lform-hint { font-size: var(--fs-sub); }

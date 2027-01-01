@@ -3935,3 +3935,9 @@ html[data-theme="dark"] .bibi-tip-body .vh-k { color: #fde68a; }
 .bld-dong-table small { color: var(--ink-muted); font-size: var(--fs-sub); }
 :root[data-theme="dark"] .bld-dong-tab { background: var(--surface-alt); border-color: rgba(148, 163, 184, .35); color: var(--ink); }
 :root[data-theme="dark"] .bld-dong-tab.on { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+
+/* ══ [2027.01.02.2] .89 3번 — 매물분석 · 건물 탭 맨 위 외관 로드뷰(사이드바 폭에 맞춤) ══ */
+.bld-roadview-wrap { display: block; }
+.bld-roadview-box { width: 100%; height: 200px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #0f172a; }
+.bld-roadview-msg { font-size: var(--fs-head); color: var(--ink-muted); margin-top: 5px; min-height: 16px; }
+@media (max-width: 768px) { .bld-roadview-box { height: 180px; } }

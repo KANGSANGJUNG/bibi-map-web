@@ -345,8 +345,9 @@ function parseTradeItem(t) {
     const mUnit = rawAmt.match(/3\.3㎡당\s*([\d,]+)만/);
     if (mAvg) amountText = fmtKoreanWonMan(Number(mAvg[1].replace(/,/g, "")));
     if (mUnit) unitManPy = Number(mUnit[1].replace(/,/g, ""));
-    const mKm = String(t.umd_nm || "").match(/([\d.]+)\s*km/);
-    const distNum = mKm ? Math.round(Number(mKm[1]) * 1000) : 999999;
+    /* [2027.01.02.2] .89 1번 — 단지 시세 거리 라벨이 `반경 416m`/`반경 0.6km` 둘 다 올 수 있어 m·km 모두 읽는다 */
+    const mRadius = String(t.umd_nm || "").match(/^반경\s*([\d.]+)\s*(km|m)/);
+    const distNum = mRadius ? (mRadius[2] === "km" ? Math.round(Number(mRadius[1]) * 1000) : Math.round(Number(mRadius[1]))) : 999999;
     return {
       title: t.name || t.umd_nm || "주변 단지",
       name: t.name || t.umd_nm || "주변 단지",
@@ -387,10 +388,14 @@ function parseTradeItem(t) {
   const dateText = ym.length === 6 ? `${ym.slice(0, 4)}-${ym.slice(4, 6)}${t.deal_day ? `-${dd}` : ""}` : ym;
   const title = t.jibun ? `${t.umd_nm || ""} ${t.jibun}${t.name ? ` · ${t.name}` : ""}`.trim() : (t.name || t.umd_nm || "-");
   const mDist = String(t.umd_nm || "").match(/^반경\s*([\d.]+)\s*(km|m)/);
-  let distNum = 500;
-  if (mDist) {
+  /* [2027.01.02.2] .89 1번 — 서버가 실제 거리(dist_m)를 주면 그 값을 우선 쓴다(지번 제목 거래도 거리 정확히). */
+  const _dmRaw = Number(t.dist_m);
+  const _hasDm = Number.isFinite(_dmRaw) && _dmRaw > 0;
+  let distNum = _hasDm ? Math.round(_dmRaw) : 500;
+  if (!_hasDm && mDist) {
     distNum = mDist[2] === "km" ? Math.round(parseFloat(mDist[1]) * 1000) : Math.round(parseFloat(mDist[1]));
   }
+  const _distText = _hasDm ? (distNum < 1000 ? `${distNum}m` : `${(distNum / 1000).toFixed(1)}km`) : (t.umd_nm || "인근");
   return {
     title,
     name: t.name || t.umd_nm || "-",
@@ -398,7 +403,7 @@ function parseTradeItem(t) {
     umd: t.umd_nm || "",
     floor: t.floor || "",
     masked: jibun.indexOf("*") !== -1,
-    distText: t.umd_nm || "인근",
+    distText: _distText,
     distNum,
     amountText,
     unitManPy,
@@ -3748,6 +3753,47 @@ function clearParcelTabCaches(pnu, q) {
   } catch (e) {}
 }
 
+/* ══ [2027.01.02.2] .89 3번 — 매물분석 · 건물 탭 맨 위 외관 로드뷰 ══
+   매물관리 `매물 상세`의 카카오 실시간 로드뷰 컴포넌트(modules/exterior_roadview.js)를 그대로 재사용,
+   사이드바 폭에 맞춰 보여 준다. 건물 탭을 열 때만 클라이언트에서 띄우므로 /api/lookup 첫 조회 속도에는 영향이 없다. */
+const BLD_RV = { key: "", wrap: null, rv: null };
+function bldExteriorRoadviewHtml(p) {
+  const lat = Number(p && p.lat), lng = Number(p && p.lng);
+  const ok = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
+  return `<div class="info-card bld-roadview-card" id="bldRoadviewSection" style="padding:10px 12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+      <div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);line-height:1.5;">🛣️ 외관 로드뷰 <span style="color:var(--ink-muted);font-weight:600;font-size:var(--fs-head);">카카오 실시간 · 캡처·저장 없음</span></div>
+      ${helpTipHtml(`<span class="vh-title">외관 로드뷰 안내</span><span class="vh-row">· 카카오 실시간 로드뷰를 위젯으로만 보여 주며 화면 캡처·저장은 하지 않습니다.</span><span class="vh-row">· 가장 가까운 도로의 로드뷰를 자동으로 찾아 매물 방향으로 보여 줍니다.</span>`, "외관 로드뷰 안내 보기")}
+    </div>
+    ${ok ? `<div id="bldRoadviewSlot"></div>` : `<div class="lp-note" id="bldRoadviewNone">위치 좌표가 없어 외관 로드뷰를 표시할 수 없습니다.</div>`}
+  </div>`;
+}
+function mountBldExteriorRoadview(p) {
+  const slot = document.getElementById("bldRoadviewSlot");
+  if (!slot) { BLD_RV.key = ""; BLD_RV.wrap = null; BLD_RV.rv = null; return; }
+  const lat = Number(p && p.lat), lng = Number(p && p.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) return;
+  const key = `${p.pnu || p.id || p.jibun || ""}:${lat.toFixed(6)}:${lng.toFixed(6)}`;
+  /* 같은 필지를 다시 그리면(예: 동 탭 전환) 살아 있는 로드뷰 위젯을 그대로 옮겨 재로딩·깜빡임을 막는다 */
+  if (BLD_RV.key === key && BLD_RV.wrap) {
+    slot.appendChild(BLD_RV.wrap);
+    try { if (BLD_RV.rv && typeof BLD_RV.rv.relayout === "function") BLD_RV.rv.relayout(); } catch (e) {}
+    return;
+  }
+  const wrap = document.createElement("div");
+  wrap.className = "bld-roadview-wrap";
+  wrap.innerHTML = `<div class="bld-roadview-box" id="bldRoadviewBox"></div><div class="bld-roadview-msg" id="bldRoadviewMsg">가장 가까운 로드뷰를 불러오는 중…</div>`;
+  slot.innerHTML = ""; slot.appendChild(wrap);
+  BLD_RV.key = key; BLD_RV.wrap = wrap; BLD_RV.rv = null;
+  const box = wrap.querySelector(".bld-roadview-box"), msg = wrap.querySelector(".bld-roadview-msg");
+  setTimeout(() => {
+    if (BLD_RV.wrap !== wrap) return;
+    if (!window.ExteriorRoadview) { if (msg) msg.textContent = "카카오 지도를 불러온 뒤 로드뷰를 볼 수 있어요."; return; }
+    const res = ExteriorRoadview.mount(box, msg, lat, lng, { targetLat: lat, targetLng: lng });
+    if (res && res.rv) BLD_RV.rv = res.rv;
+  }, 60);
+}
+
 function renderSidebar() {
   const p = activeParcel();
   syncFeasibilityFoot(p);
@@ -4109,6 +4155,7 @@ function renderSidebar() {
       ? `<div class="lp-note" id="bldgNoBuildingReg"><b>건물이 없는 토지(나대지)입니다.</b><br>등기부등본은 토지 탭에서 확인하세요.<div style="margin-top:8px;"><button type="button" class="ord-link" data-bldg-to-land="1">토지 탭으로 →</button></div></div>`
       : registryQuickBarHtml(p);
     body.innerHTML = `
+      ${bldExteriorRoadviewHtml(p)}
       ${bldgAccWrap(p, "ledger", `건축물 대장 요약${shopHouseBadgeHtml(p)}${helpTipHtml(ledgerSourceBubble(p), "건축물 대장 요약 자료 출처·유의사항 보기")}`, bldgLedgerBodyHtml)}
       ${genDongSec ? bldgAccWrap(p, "gendong", genDongSec.title, genDongSec.body) : ""}
       ${bldgAccWrap(p, "history", buildingHistoryAccTitle(p), renderBuildingHistoryCard(p))}
@@ -4126,6 +4173,8 @@ function renderSidebar() {
       });
     });
     bindBldgAccEvents(p);
+    /* [2027.01.02.2] .89 3번 — 건물 탭을 열 때만 외관 로드뷰를 클라이언트에서 띄운다(첫 /api/lookup 조회 속도 영향 0) */
+    mountBldExteriorRoadview(p);
     /* [2027.01.01.18] .84 6번 — 통건물 동별 탭 클릭 → 그 동 요약·층별 현황 */
     body.querySelectorAll("[data-bldgendong]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -4440,20 +4489,11 @@ function renderSidebar() {
           ${dongList.map(d => `<button type="button" class="sim-filter-btn${appState.listingDong === d ? " on" : ""}" data-dong="${escapeHtml(d)}">${escapeHtml(d)} ${listingItems.filter(it => String(it.dong || "") === d).length}</button>`).join("")}
         </div>` : "";
       if (aptView === "shop") {
-        const stores = aptCom.stores || [];
-        const shopFloors = aptCom.shop_floors || [];
+        /* [2027.01.02.2] .89 2번 — 필터 버튼(`전체 N / 매매 / 전세 / 월세`) 위쪽 내용(단지 내 상가 안내·연면적·입점 업체·
+           `단지 인근 상가 매물 참고(직방 · 반경 300m)` 설명)을 모두 삭제. 입점 업체는 건물 탭에서 보여 준다. */
         const smeta = aptCom.listing_meta || {};
         subHtml = `
           <div class="info-card" style="padding:10px 12px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-              <div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);line-height:1.5;">🏪 단지 내 상가${helpTipHtml(`<span class="vh-title">단지 내 상가 · 매물 자료 출처</span><span class="vh-row">· 출처: 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황 · 직방 공개 매물 조회 · 조회 시점에 따라 달라집니다.</span><span class="vh-row">· 직방 상가 매물의 면적은 직방 원본에 전용·공급(계약) 구분이 없어 ‘면적’으로 표시합니다.</span>`, "단지 내 상가·매물 자료 출처 보기")}</div>
-            </div>
-            ${shopFloors.length ? `<div style="margin-top:6px;font-size: var(--fs-body);color:var(--ink);line-height:1.6;"><b>단지 내 상가 연면적</b> <span style="color:var(--ink-muted);font-weight:600;">· 건축물대장 층별현황 — 총 ${escapeHtml(fmtArea(aptCom.shop_area_m2))}</span>${shopFloors.map(f => `<div style="color:var(--ink-muted);">· ${escapeHtml(String(f.floor))} ${escapeHtml(f.use || "")} <span style="font-weight:600;">층 면적 ${escapeHtml(fmtArea(f.area))}</span></div>`).join("")}</div>` : ""}
-            ${stores.length ? `<div style="margin-top:8px;"><div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);">입점 업체 <span style="color:var(--ink-muted);font-weight:600;">${stores.length}곳 · 소상공인 상가정보</span></div>${stores.map(s => `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size: var(--fs-body);"><span style="font-weight:700;color:var(--ink);word-break:keep-all;">${escapeHtml(s.name)}</span><span style="color:var(--ink-muted);flex-shrink:0;">${escapeHtml([s.category, s.floor ? `${s.floor}층` : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>` : ""}
-            <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
-              <div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);line-height:1.5;">${escapeHtml(smeta.label || "단지 인근 상가 매물")}</div>
-            </div>
-            <div style="font-size: var(--fs-body);color:var(--ink-muted);margin-top:4px;line-height:1.6;">${escapeHtml(smeta.note || "")}${smeta.total ? ` · 총 ${smeta.total}건 중 ${viewListings.length}건 표시` : ""}</div>
             ${viewListings.length ? typeFilterHtml(viewListings, dtOfListing) : ""}
             ${shown.length ? shown.map((it, i) => listingCard(it, i, true)).join("") : `<div style="padding:14px 4px 8px;text-align:center;color:var(--ink-muted);font-size:var(--fs-body);line-height:1.7;">${viewListings.length ? `${escapeHtml(appState.dealsTypeFilter)} 매물이 없습니다.` : escapeHtml(smeta.note || "등록된 상가 매물이 없습니다.")}</div>`}
           </div>`;
@@ -4536,7 +4576,11 @@ function renderSidebar() {
       </div>` : "";
     const simMeta = p.similarMeta || null;
     /* [2027.01.01.21] .87 1번 — 같은 단지 다른 거래의 대표 좌표로 보강(좌표 없는 항목만 `위치 비공개` 유지) */
-    const items = backfillTradeCoords([...(p.similarItems || [])].filter(it => !propKind || !it.kind || it.kind === propKind));
+    const simItemsRaw = backfillTradeCoords([...(p.similarItems || [])].filter(it => !propKind || !it.kind || it.kind === propKind));
+    /* [2027.01.02.2] .89 1번 — 유사거래 · 아파트 탭은 실제 반경 500m 이내 거래·단지만(지도 원·리스트·핀 100% 일치) */
+    const items = (aptView === "apt" && propKind === "아파트")
+      ? similarAptRadiusFilter(simItemsRaw, p, 500)
+      : simItemsRaw;
     const dtOf = it => it.dealType || "매매";
     const dtCls = dt => dt === "매매" ? "sale" : (dt === "전세" ? "lease" : (dt === "월세" ? "monthly" : ""));
     if (aptView === "shop") {
@@ -4748,6 +4792,8 @@ function renderSidebar() {
   if (appState.dtab !== "deals" && appState.dtab !== "listings" && typeof clearKakaoDealPins === "function") {
     clearKakaoDealPins();
   }
+  // [2027.01.02.2] .89 3번 — 건물 탭을 벗어나면 외관 로드뷰 참조 정리(다시 건물 탭을 열 때 새로 보여 준다)
+  if (appState.dtab !== "building" && BLD_RV.wrap) { BLD_RV.key = ""; BLD_RV.wrap = null; BLD_RV.rv = null; }
   // [2026.12.27.10] 지도 반경 점선 원 — 조건(매물 700m / 유사거래 500m)에 맞을 때만 표시, 아니면 즉시 제거
   if (typeof syncKakaoRadiusCircle === "function") syncKakaoRadiusCircle(desiredRadiusMeters(p), p);
 }
@@ -11502,44 +11548,21 @@ function relayoutRoadviewModal() {
   try { if (kakaoState.roadview && typeof kakaoState.roadview.relayout === "function") kakaoState.roadview.relayout(); } catch (e) {}
 }
 
-/* 카카오 실시간 로드뷰 — 약관상 캡처·저장하지 않고 위젯으로만 표시한다. */
+/* 카카오 실시간 로드뷰 — 약관상 캡처·저장하지 않고 위젯으로만 표시한다.
+   [2027.01.02.2] .89 3번 — 단일 컴포넌트(modules/exterior_roadview.js)로 통합(매물관리·건물 탭과 같은 구현). */
 function renderKakaoRoadviewInto(box, msgEl, lat, lng) {
   if (!box) return;
-  if (!(window.kakao && kakao.maps && typeof kakao.maps.Roadview === "function" && typeof kakao.maps.RoadviewClient === "function")) {
+  if (!window.ExteriorRoadview) {
     if (msgEl) msgEl.textContent = "카카오 지도를 불러온 뒤 로드뷰를 볼 수 있어요.";
     return;
   }
-  try {
-    const pos = new kakao.maps.LatLng(Number(lat), Number(lng));
-    const client = new kakao.maps.RoadviewClient();
-    box.innerHTML = "";
-    const rv = new kakao.maps.Roadview(box);
-    kakaoState.roadview = rv;
-    if (!rv.__bibiBound && kakao.maps.event && kakao.maps.event.addListener) {
-      rv.__bibiBound = true;
-      kakao.maps.event.addListener(rv, "viewpoint_changed", () => {
-        try {
-          const vp = typeof rv.getViewpoint === "function" ? rv.getViewpoint() : null;
-          if (vp && vp.pan !== undefined && vp.pan !== null) rotateRoadviewCone(vp.pan);
-        } catch (e) {}
-        try {
-          const p = typeof rv.getPosition === "function" ? rv.getPosition() : null;
-          if (p && kakaoState.roadviewCone && kakaoState.roadviewCone.overlay) kakaoState.roadviewCone.overlay.setPosition(p);
-        } catch (e) {}
-      });
+  const res = ExteriorRoadview.mount(box, msgEl, lat, lng, {
+    onViewpoint: (vp) => { try { if (vp && vp.pan !== undefined && vp.pan !== null) rotateRoadviewCone(vp.pan); } catch (e) {} },
+    onPosition: (p) => {
+      try { if (p && kakaoState.roadviewCone && kakaoState.roadviewCone.overlay) kakaoState.roadviewCone.overlay.setPosition(p); } catch (e) {}
     }
-    client.getNearestPanoId(pos, 120, (panoId) => {
-      if (!panoId) {
-        box.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;min-height:180px;color:var(--ink-muted);font-size:var(--fs-body);font-weight:700;">이 위치 주변 로드뷰가 없어요</div>`;
-        if (msgEl) msgEl.textContent = "이 위치 주변 로드뷰가 없어요";
-        return;
-      }
-      try { rv.setPanoId(panoId, pos); } catch (e) {}
-      if (msgEl) msgEl.textContent = "";
-    });
-  } catch (e) {
-    if (msgEl) msgEl.textContent = "이 위치 주변 로드뷰를 불러오지 못했어요.";
-  }
+  });
+  if (res && res.ok && res.rv) kakaoState.roadview = res.rv;
 }
 
 function openKakaoRoadviewModal(lat, lng) {
@@ -12015,6 +12038,31 @@ let kakaoRadiusCircle = null;
 let kakaoRadiusCirclePending = null;
 let kakaoRadiusCircleKey = "";
 
+/* [2027.01.02.2] .89 1번 — 유사거래 · 아파트 탭 반경 필터 단일 헬퍼.
+   좌표가 있는 항목은 실제 거리(Haversine) <= 반경만 남기고 distNum/distText/dist_m 을 실제 거리로 바꾼다.
+   좌표가 없는 항목은 기존 표시 거리(distNum)가 반경 이하일 때만 남긴다. */
+function similarAptRadiusFilter(items, p, radiusM) {
+  const rad = Number(radiusM) > 0 ? Number(radiusM) : 500;
+  const lat = Number(p && p.lat), lng = Number(p && p.lng);
+  const haveTarget = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
+  const out = [];
+  (items || []).forEach(it => {
+    if (!it) return;
+    if (haveTarget && tradeHasCoord(it)) {
+      const d = cmapHaversine(lat, lng, Number(it.lat), Number(it.lng));
+      if (!Number.isFinite(d) || d > rad) return;
+      const dm = Math.round(d);
+      out.push(Object.assign({}, it, {
+        distNum: dm, dist_m: Math.round(d * 10) / 10,
+        distText: dm < 1000 ? `${dm}m` : `${(dm / 1000).toFixed(1)}km`,
+      }));
+      return;
+    }
+    if (Number(it.distNum) <= rad) out.push(it);
+  });
+  return out;
+}
+
 function desiredRadiusMeters(p) {
   if (!p) return 0;
   const pk = String(p.propKind || "");
@@ -12036,7 +12084,8 @@ function desiredRadiusMeters(p) {
     return 0;
   }
   if (dtab === "listings") {
-    if (showAptSwitch && appState.dealAptView === "shop") return 0; // 단지 내 상가 매물(반경 300m)
+    /* [2027.01.02.2] .89 2번 — 단지 내 상가 탭 반경 300m → 500m(유사거래 아파트/상가와 통일) · 점선 원 표시 */
+    if (showAptSwitch && appState.dealAptView === "shop") return 500;
     const lm = p.listingMeta || null;
     const hasItems = (p.listingItems || []).length > 0;
     if (!lm || !hasItems) return 0;

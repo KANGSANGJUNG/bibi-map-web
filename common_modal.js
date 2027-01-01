@@ -142,7 +142,23 @@
   var CARD_SEL = ".modal-card, .comp-map-card, .deck-tax-card, .deck-pop-card, .modal";
   var HEAD_SEL = ".modal-head, .comp-map-head, .deck-tax-head, .deck-pop-head";
   var CLOSE_SEL = ".modal-x-btn, .deck-tax-x, .deck-pop-x, [data-close], #closeModal, #closeLedgerModal";
-  var EXISTING_MAX_SEL = "#btnFeasMax, #btnRvMax, #btnReportMax";
+  var EXISTING_MAX_SEL = "#btnFeasMax, #btnRvMax, #btnReportMax, #btnLegalMax, #btnRoadviewMax";
+  /* [2027.01.02.2] .89 4번 보완 — 팝업마다 자체 최대화 버튼(예: 매물관리 확인·설명서 #btnLegalMax, 로드뷰 #btnRoadviewMax)이
+     이미 있는데 공통 버튼(.bibi-win-max-btn)을 하나 더 붙여 2개로 보이던 문제 → 헤더의 기존 버튼을 찾는 단일 판정으로 통합.
+     id 목록에 없더라도 헤더 안에 '최대화' / '원래 크기' 글자 버튼이 있으면 그것을 기존 버튼으로 본다. */
+  function findExistingMax(card) {
+    var el = card.querySelector(EXISTING_MAX_SEL);
+    if (el) return el;
+    var btns = card.querySelectorAll("button, a, [role='button']");
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      if (!b || !b.classList || b.classList.contains("bibi-win-max-btn")) continue;
+      if (b.offsetParent === null) continue;
+      var t = String(b.textContent || "").replace(/\s+/g, "");
+      if (t.indexOf("최대화") >= 0 || t.indexOf("원래크기") >= 0) return b;
+    }
+    return null;
+  }
   var DIRS = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 
   function isOpenOverlayEl(el) {
@@ -265,10 +281,10 @@
     card.classList.add("bibi-win");
     var head = headerOf(card);
     /* 1) 최대화 버튼 — 없으면 헤더에 공통 버튼 추가(단일 클래스 .bibi-win-max-btn) */
-    var existingMax = card.querySelector(EXISTING_MAX_SEL);
+    var existingMax = findExistingMax(card);
     if (existingMax) {
       existingMax.classList.add("bibi-win-existing-max");
-    } else if (head && !card.querySelector(".bibi-win-max-btn")) {
+    } else if (head && !card.querySelector(".bibi-win-max-btn") && !findExistingMax(card)) {
       var btn = document.createElement("button");
       btn.type = "button"; btn.className = "bibi-win-max-btn"; btn.textContent = "⤢ 최대화";
       btn.setAttribute("aria-label", "창 최대화 / 원래 크기"); btn.title = "최대화 / 원래 크기";

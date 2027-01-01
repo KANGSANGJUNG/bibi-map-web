@@ -9676,7 +9676,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2027.01.02.1";
+      s.src = "/vendor/three.min.js?v=2027.01.02.2";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
@@ -9699,7 +9699,13 @@
       var p = ring[i];
       if (!p || p.length < 2) continue;
       var ll = toLocal(p[0], p[1], clat, clng);
-      if (isFinite(ll[0]) && isFinite(ll[1])) out.push(ll);
+      if (!isFinite(ll[0]) || !isFinite(ll[1])) continue;
+      /* [2027.01.02.2] .89 8번 — 연속 중복점 제거(3D 압출 삼각분할의 안쪽 삼각형 아티팩트 예방) */
+      if (out.length) {
+        var pv = out[out.length - 1];
+        if (Math.abs(pv[0] - ll[0]) < 0.005 && Math.abs(pv[1] - ll[1]) < 0.005) continue;
+      }
+      out.push(ll);
     }
     if (out.length >= 2) {
       var a = out[0], b = out[out.length - 1];
@@ -9921,13 +9927,25 @@
     if (_useReal) {
       var _realPairs = [];
       if (_multi3d) {
-        /* 실제 외곽(큰 것부터) ↔ 동(건축면적 큰 것부터) 짝짓기 — 주건축물 A동이 가장 큰 외곽 */
+        /* [2027.01.02.2] .89 8번 — 동 ↔ 실제 외곽 짝짓기: 큰 것끼리 순번대신 ‘건축면적과 가장 비슷한 외곽’을 고른다.
+           (외곽이 한 동 더 많거나 작은 부속이 섞여도 A동·B동이 그 동 자리에 그대로 간다) */
         var _dOrder = _mdDongs.map(function (d, i) { return i; }).sort(function (a, b) {
           return ((Number(_mdDongs[b].arch_area) || Number(_mdDongs[b].total_area) || 0) - (Number(_mdDongs[a].arch_area) || Number(_mdDongs[a].total_area) || 0));
         });
+        var _usedReal = {};
         for (var _ri = 0; _ri < _dOrder.length; _ri++) {
           var _ddi = _dOrder[_ri], _dd = _mdDongs[_ddi];
-          _realPairs.push({ dongIdx: _ddi, meta: { name: _dd.name || ((_ddi + 1) + "동"), mainPurps: _dd.main_purps || "", gf: Math.max(1, Math.round(Number(_dd.grnd_flr) || 1)), uf: Math.max(0, Math.round(Number(_dd.ugrnd_flr) || 0)), totalArea: Number(_dd.total_area) || 0, archArea: Number(_dd.arch_area) || 0 }, poly: _realTb[_ri].ring.slice() });
+          var _wantA = Number(_dd.arch_area) || Number(_dd.total_area) || 0;
+          var _bestJ = -1, _bestDiff = Infinity;
+          for (var _cj = 0; _cj < _realTb.length; _cj++) {
+            if (_usedReal[_cj]) continue;
+            var _pa = polyArea(_realTb[_cj].ring);
+            var _df = _wantA > 0 ? Math.abs(_pa - _wantA) / _wantA : _cj;
+            if (_bestJ < 0 || _df < _bestDiff) { _bestJ = _cj; _bestDiff = _df; }
+          }
+          if (_bestJ < 0) _bestJ = Math.min(_ri, _realTb.length - 1);
+          _usedReal[_bestJ] = 1;
+          _realPairs.push({ dongIdx: _ddi, meta: { name: _dd.name || ((_ddi + 1) + "동"), mainPurps: _dd.main_purps || "", gf: Math.max(1, Math.round(Number(_dd.grnd_flr) || 1)), uf: Math.max(0, Math.round(Number(_dd.ugrnd_flr) || 0)), totalArea: Number(_dd.total_area) || 0, archArea: Number(_dd.arch_area) || 0 }, poly: _realTb[_bestJ].ring.slice() });
         }
       } else {
         _realPairs.push({ dongIdx: 0, meta: { name: (D && D.bld && D.bld.dong_name) || "", mainPurps: (D && D.bld && D.bld.mainPurps) || "", gf: existingFloors, uf: Number(D && D.bld && D.bld.ugrndFlr) || 0, totalArea: Number(D && D.bld && D.bld.totArea) || 0, archArea: Number(D && D.bld && D.bld.archArea) || 0 }, poly: _realTb[0].ring.slice() });
@@ -12607,6 +12625,26 @@
             if (Number(_sb.index) === Number(row.index) && Math.abs((Number(_sb.z0) || 0) - (Number(row.z0) || 0)) < 0.06) return { poly: _sb.poly, parcel: parcel };
           }
         } catch (eSlab) {}
+      } else {
+        /* [2027.01.02.2] .89 8번 — 리모델링 3D 단면도도 위 3D 조감도와 같은 ‘그 동의 실제 외곽(target_buildings)’을 쓴다.
+           · S.floorDong 동의 슬래브 폴리곤(remodelSlabPolys) 중 같은 층 index 를 그대로 쓰므로 위·아래 3D가 1:1 일치한다.
+           · 실제 외곽이 없어 축소 폴백한 필지도 같은 슬래브(축소 도형)를 쓰므로 1:1 일치한다. */
+        try {
+          var _slabsR = (S.viewer && typeof S.viewer.currentSlabs === "function") ? (S.viewer.currentSlabs() || {}).slabs : null;
+          var _wantDong = (sn.dongOnly && typeof S.floorDong === "number") ? S.floorDong : null;
+          var _hitR = null, _hitRz = null;
+          for (var _sr = 0; _slabsR && _sr < _slabsR.length; _sr++) {
+            var _s2 = _slabsR[_sr];
+            if (!_s2 || _s2.basement) continue;
+            if (!!_s2.added !== !!row.added) continue;
+            if (_wantDong != null && Number(_s2.dongIdx) !== _wantDong) continue;
+            if (Number(_s2.index) !== Number(row.index)) continue;
+            if (Math.abs((Number(_s2.z0) || 0) - (Number(row.z0) || 0)) < 0.06) { _hitR = _s2; break; }
+            if (!_hitRz) _hitRz = _s2;
+          }
+          if (!_hitR && _hitRz) _hitR = _hitRz;
+          if (_hitR && _hitR.poly && _hitR.poly.length >= 3) return { poly: _hitR.poly, parcel: parcel };
+        } catch (eRmSlab) {}
       }
       var cen = polyCentroid(parcel);
       var pa = polyArea(parcel);

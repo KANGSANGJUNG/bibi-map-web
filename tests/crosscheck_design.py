@@ -18,6 +18,9 @@
   (+.82-1~4) 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22 · ZoneFloorRules) — 추천·계산·곡선 상한,
               상단 법정 기준 바·리포트 1:1 표기, 15년 미만 신축급 건물 연식 안내(철거·신축 기본 해제·배지)
   (+.86-1~3) 공장·창고 반경 확장(1km·2km·반경 표기) · --fs-badge 위계 실측 · 건축물대장 팝업 건축HUB 원본(합정동 52 A/B동·사직동 1041·폴백)
+  (+.89-1~7) 유사거래 아파트 500m 일치(1041·93-8) · 매물 단지 내 상가 정리·500m 원(1041) · 건물 탭 맨 위 외관 로드뷰(98-8) ·
+              팝업 최대화 버튼 다크·라이트 1개·대비 · 업데이트 이력 쉬운 문구 · 법무부 주택·상가 표준계약서(상가/아파트/매매 분기) ·
+              확인·설명서 인라인 체크박스·입력 글자 크기(14/13px)
   (+.85-1~9) 평형별 최근 실거래 필터(사직동 93-8) · 부동산 유형 배지 앰버 원복 · ↻ 새로고침 = 🔍 조회 오른쪽 ·
               매물분석 헤더 다국어 선택기(공유 키 bibi_lang_v1) · 토지이용계획 판단 배너(주의·참고·안심)·용어 툴팁 ·
               전 화면 글자 크기 공통 변수 전수 감사 · 세금 계산 한 줄 정렬 · 법령 근거 조문 칩 · 중복 요약 줄 삭제 · 등기부 안내 1줄
@@ -699,8 +702,8 @@ def check_industrial(browser):
     hd = p84.get("head") or ""
     ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
        label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
-    ok(p84["ltV"] == "2027.01.02.1" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
-       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.1 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
+    ok(p84["ltV"] == "2027.01.02.2" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.2 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
        {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
     ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
        and p84["tabList"] == ["A동", "B동"] and all(p84["rep"].values()),
@@ -1272,7 +1275,7 @@ def check_88(browser):
         metaSrc: (p.similarMeta&&p.similarMeta.source)||'' }; }""")
     ok(sim["view"] == "apt" and sim["radius"] == 500 and sim["n"] >= 20 and sim["refBadgeN"] == 0 and sim["privN"] == 0
        and sim["numericRows"] == sim["n"] and sim["coordOk"] == sim["n"]
-       and all(x["ok"] for x in sim["titled"]) and len(sim["titled"]) >= 6
+       and all(x["ok"] for x in sim["titled"]) and len(sim["titled"]) >= 1  # [2027.01.02.2] .89 1번 — 500m 필터로 93-8 제목 거래 1건(사직동 1017)
        and "위치 비공개" in sim["badgeMasked"] and sim["badgeOpen"] == ""
        and "참고 · 인근 단지" in sim["metaSrc"],
        label + " (+.88-1·2·3) 유사거래 아파트 — `참고 · 인근 단지` 배지 0(출처 안내에만 유지) · 전 항목 번호 핀(%d/%d) · `위치 비공개` 0 · 지번·단지명 붙은 거래 %d건 좌표 연결 · 아파트 탭 반경 원 500m · 가려진 지번만 `위치 비공개`" % (sim["coordOk"], sim["n"], len(sim["titled"])),
@@ -1452,6 +1455,322 @@ def check_88(browser):
     ctx3.close()
 
 
+def check_89(browser):
+    """[2027.01.02.2] .89 — 1) 유사거래 아파트 500m 일치(사직동 1041·93-8) ·
+    2) 매물 단지 내 상가 정리·500m 점선 원(사직동 1041) ·
+    3) 건물 탭 맨 위 외관 로드뷰(사직동 98-8, 건물 탭 열 때만) ·
+    4) 팝업 최대화 버튼 다크·라이트 1개·대비 4.5:1(매물관리 전 팝업) ·
+    5) 업데이트 이력 쉬운 문구(.89 최상단·개발 용어 0) ·
+    6) 법무부 주택·상가 표준계약서(상가·아파트 월세·매매 분기) ·
+    7) 확인·설명서 인라인 체크박스·입력 글자 크기(14/13px)"""
+    import urllib.request
+
+    def _ctx(width=1440, height=900, mock_legal_place=False):
+        ctx = browser.new_context(viewport={"width": width, "height": height}, locale="ko-KR")
+        if TOKEN:
+            ctx.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+        ctx.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+        if mock_legal_place:
+            ctx.route("**/api/legal_place**", lambda route: route.fulfill(status=200, content_type="application/json", body='{"ok": false, "texts": {}}'))
+        return ctx
+
+    def _hav(lat1, lng1, lat2, lng2):
+        import math
+        r = 6371000.0
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp = math.radians(lat2 - lat1); dl = math.radians(lng2 - lng1)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * r * math.asin(math.sqrt(a))
+
+    # ── (1) 유사거래 아파트 500m 일치 — 사직동 1041 · 93-8 ──
+    for label, q in (("사직동 1041", "부산광역시 동래구 사직동 1041"), ("사직동 93-8", "부산광역시 동래구 사직동 93-8")):
+        console, errs = [], []
+        ctx = _ctx(); page = ctx.new_page()
+        page.on("console", lambda m: (m.type == "error") and console.append(m.text[:200]))
+        page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+        page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+        page.goto(BASE + "/map?addr=" + urllib.parse.quote(q), wait_until="domcontentloaded")
+        wait_lookup(page); page.wait_for_timeout(900)
+        page.evaluate("() => { const el=document.querySelector(\".d-tab[data-dtab='similar']\"); if (el) el.click(); }")
+        page.wait_for_timeout(6000)
+        sim = page.evaluate("""() => { const p=appState.customParcel||{}; const its=p.similarItems||[];
+          const rows=[...document.querySelectorAll('.sim-item-row')];
+          return { lat:Number(p.lat), lng:Number(p.lng), n:its.length, rows:rows.length,
+            radius: (typeof desiredRadiusMeters==='function') ? desiredRadiusMeters(p) : null,
+            items: its.map(it=>({t:it.title||it.name||'', lat:Number(it.lat), lng:Number(it.lng), d:Number(it.distNum), dt:String(it.distText||''), tn:!!it.tradeNoCoordBadge})),
+            circle: (()=>{ try { return mapRadiusCircleRadius ? mapRadiusCircleRadius() : null; } catch(e) { return null; } })() }; }""")
+        items = sim["items"]
+        over = [x for x in items if x["lat"] and x["lng"] and _hav(sim["lat"], sim["lng"], x["lat"], x["lng"]) > 500.5]
+        mism = []
+        for x in items:
+            if not (x["lat"] and x["lng"]):
+                mism.append(x); continue
+            d = _hav(sim["lat"], sim["lng"], x["lat"], x["lng"])
+            if abs(round(d) - x["d"]) > 1:
+                mism.append({"t": x["t"], "d": x["d"], "calc": round(d)})
+        ok(sim["radius"] == 500 and sim["n"] >= 12 and sim["rows"] == sim["n"]
+           and len(over) == 0 and len(mism) == 0
+           and all(x["dt"] for x in items)
+           and sim["circle"] in (500, None),
+           label + " (+.89-1) 유사거래 아파트 — 반경 500m 이내만(%d건 · 목록 %d줄 · 초과 %d · 거리 불일치 %d) · m/km 표시" % (sim["n"], sim["rows"], len(over), len(mism)),
+           {"radius": sim["radius"], "n": sim["n"], "rows": sim["rows"], "over": over[:2], "mism": mism[:2]})
+        ok(not console and not errs, label + " (+.89-1) JS 콘솔 오류 0 · 5xx 0", {"console": console[:3], "errs": errs[:3]})
+        ctx.close()
+
+    # ── (2) 매물 탭 · 단지 내 상가 — 사직동 1041 ──
+    console2, errs2 = [], []
+    ctx2 = _ctx(); page2 = ctx2.new_page()
+    page2.on("console", lambda m: (m.type == "error") and console2.append(m.text[:200]))
+    page2.on("pageerror", lambda e: console2.append("PAGEERROR: " + str(e)[:200]))
+    page2.on("response", lambda r: (r.status >= 500) and errs2.append("%d %s" % (r.status, r.url[:120])))
+    page2.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 1041"), wait_until="domcontentloaded")
+    wait_lookup(page2); page2.wait_for_timeout(900)
+    page2.evaluate("() => { const el=document.querySelector(\".d-tab[data-dtab='listings']\"); if (el) el.click(); }")
+    page2.wait_for_timeout(4500)
+    page2.evaluate("""() => { const b=[...document.querySelectorAll('button, [role=tab], .seg-btn')].find(x=>/단지 내 상가/.test(x.innerText)); if (b) b.click(); }""")
+    page2.wait_for_timeout(2600)
+    shop = page2.evaluate("""() => { const p=appState.customParcel||{}; const ac=p.aptCommercial||{}; const side=document.querySelector('.sidebar')||document.body; const t=side.innerText.replace(/\\s+/g,' ');
+      const filters=[...side.querySelectorAll('button, .chip, [role=tab]')].filter(x=>/^(전체|매매|전세|월세)/.test(x.innerText.trim()) && x.getClientRects().length>0).map(x=>x.innerText.replace(/\\s+/g,' ').trim());
+      return { radius: (typeof desiredRadiusMeters==='function') ? desiredRadiusMeters(p) : null,
+        oldHead: /단지 내 상가 \\?|입점 업체/.test(t), oldArea: /연면적/.test(t) && /상가/.test(t) && /㎡|평/.test(t),
+        stores: ac.stores||[], storesN:(ac.stores||[]).length,
+        filters: filters.slice(0,10), hasOldNote: /참고 \\(직방 · 반경 300m\\)/.test(t),
+        label: String((ac.listing_meta&&ac.listing_meta.label)||ac.label||''), note: String((ac.listing_meta&&ac.listing_meta.note)||ac.note||''), listingsN:(ac.listings||[]).length,
+        badge: (()=>{ const el=document.querySelector('.map-radius-badge'); return el?el.innerText.replace(/\\s+/g,' ').trim():''; })() }; }""")
+    ok(shop["radius"] == 500 and shop["oldHead"] is False and shop["hasOldNote"] is False and shop["filters"] != []
+       and "500m" in shop["label"] and shop["storesN"] >= 1 and len(shop["filters"]) >= 4,
+       "사직동 1041 (+.89-2) 매물 · 단지 내 상가 — 필터 위 안내·연면적·입점 업체 삭제 · 필터 버튼 유지 · 인근 상가 반경 500m · 지도 500m 원",
+       {k: (str(shop.get(k))[:220]) for k in ("radius", "oldHead", "oldArea", "filters", "label", "note", "storesN", "badge", "hasOldNote")})
+    ok(not console2 and not errs2, "사직동 1041 (+.89-2) JS 콘솔 오류 0 · 5xx 0", {"console": console2[:3], "errs": errs2[:3]})
+    ctx2.close()
+
+    # ── (3) 건물 탭 맨 위 외관 로드뷰 — 사직동 98-8 ──
+    console3, errs3 = [], []
+    ctx3 = _ctx(); page3 = ctx3.new_page()
+    page3.on("console", lambda m: (m.type == "error") and console3.append(m.text[:200]))
+    page3.on("pageerror", lambda e: console3.append("PAGEERROR: " + str(e)[:200]))
+    page3.on("response", lambda r: (r.status >= 500) and errs3.append("%d %s" % (r.status, r.url[:120])))
+    page3.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 98-8"), wait_until="domcontentloaded")
+    wait_lookup(page3); page3.wait_for_timeout(1200)
+    before = page3.evaluate("""() => ({ rv: document.querySelectorAll('#bldRoadviewSection, .bld-roadview-wrap').length,
+      calls: (window.__rvMounts||0), hasComp: !!(window.ExteriorRoadview) })""")
+    page3.evaluate("() => { const el=document.querySelector(\".d-tab[data-dtab='building']\"); if (el) el.click(); }")
+    page3.wait_for_timeout(2600)
+    rv = page3.evaluate("""() => { const sec=document.getElementById('bldRoadviewSection');
+      const later=[...document.querySelectorAll('.sidebar *')].find(x=>sec && !sec.contains(x) && x.children.length===0 && /건축물|건축 이력|대장 요약/.test(x.innerText||''));
+      const ahead=!!(sec && later && (sec.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) && (later.compareDocumentPosition(sec) & Node.DOCUMENT_POSITION_PRECEDING));
+      const box=document.getElementById('bldRoadviewSlot');
+      return { hasSec: !!sec, secFirst: ahead,
+        hasTitle: /외관 로드뷰/.test(sec?sec.innerText:''), liveNote: /카카오 실시간/.test(sec?sec.innerText:''),
+        hasSlot: !!box, slotH: box?box.offsetHeight:0, msgText: ((document.querySelector('.bld-roadview-msg')||{}).innerText||'').trim(),
+        boxN: document.querySelectorAll('.bld-roadview-box').length, laterTxt: later?(later.innerText||'').slice(0,30):'',
+        comp: !!(window.ExteriorRoadview) }; }""")
+    ok(before["rv"] == 0 and before["hasComp"] and rv["hasSec"] and rv["secFirst"] and rv["hasTitle"] and rv["liveNote"] and rv["hasSlot"] and rv["slotH"] > 100 and bool(rv["msgText"]),
+       "사직동 98-8 (+.89-3) 건물 탭 맨 위 외관 로드뷰 — 시세 탭일 땐 없음(0) · 건물 탭 열 때만 생성 · 맨 위 섹션 · 카카오 실시간 안내 · 로드뷰 미제공 시 안내(%s)" % (rv["msgText"] or "SDK 사용가능"),
+       {"before": before, "rv": {k: str(rv.get(k))[:200] for k in ("hasSec", "secFirst", "hasTitle", "liveNote", "slotH", "msgText", "boxN", "titleExists")}})
+    ok(not console3 and not errs3, "사직동 98-8 (+.89-3) JS 콘솔 오류 0 · 5xx 0", {"console": console3[:3], "errs": errs3[:3]})
+    ctx3.close()
+
+    # ── (4·5·6·7) 매물관리 /manager ──
+    def api(method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(BASE + path, data=data, method=method,
+                                     headers={"Content-Type": "application/json", "Cookie": "bibi_session=" + TOKEN})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode())
+
+    def ensure(title, payload):
+        try:
+            arr = api("GET", "/api/manager/listings").get("listings") or []
+            for x in arr:
+                if x.get("title") == title:
+                    return x["id"]
+            p = dict(payload); p["title"] = title
+            r = api("POST", "/api/manager/listings", p)
+            return (r.get("listing") or r.get("item") or {}).get("id")
+        except Exception:
+            return None
+    l_shop = ensure("T89 상가 사직동 98-8", {"status": "광고중", "deal_type": "월세", "prop_type": "상가", "address": "부산광역시 동래구 사직동 98-8", "price_man": 5000, "rent_man": 200, "floor": "1층", "total_floor": "4층", "area_exclusive_sqm": 132.5, "area_supply_sqm": 132.5, "area_land_sqm": 226.5})
+    l_apt = ensure("T89 아파트 사직동 1041", {"status": "광고중", "deal_type": "월세", "prop_type": "아파트", "address": "부산광역시 동래구 사직동 1041", "price_man": 3000, "rent_man": 150, "floor": "21층", "total_floor": "25층", "area_exclusive_sqm": 84.9, "area_supply_sqm": 110.2})
+    l_sale = ensure("T89 매매 사직동 98-8", {"status": "광고중", "deal_type": "매매", "prop_type": "상가", "address": "부산광역시 동래구 사직동 98-8", "price_man": 174000, "floor": "1층", "total_floor": "4층", "area_exclusive_sqm": 132.5, "area_supply_sqm": 132.5, "area_land_sqm": 226.5})
+    ok(bool(l_shop and l_apt and l_sale), "매물관리 검증용 매물 3건 준비(상가 월세·아파트 월세·상가 매매)", {"ids": [l_shop, l_apt, l_sale]})
+    if not (l_shop and l_apt and l_sale):
+        return
+    console4, errs4 = [], []
+    ctx4 = _ctx(mock_legal_place=True); page4 = ctx4.new_page()
+    page4.on("console", lambda m: (m.type == "error") and console4.append(m.text[:200]))
+    page4.on("pageerror", lambda e: console4.append("PAGEERROR: " + str(e)[:200]))
+    page4.on("response", lambda r: (r.status >= 500) and errs4.append("%d %s" % (r.status, r.url[:120])))
+    page4.goto(BASE + "/manager", wait_until="domcontentloaded")
+    page4.wait_for_timeout(2600)
+    # (5) 업데이트 이력
+    hist = page4.evaluate("""() => { const H=(typeof UPDATE_HISTORY!=='undefined')?UPDATE_HISTORY:[];
+      const all=H.map(e=>e.title+'\\n'+e.items.join('\\n')).join('\\n');
+      const bad=['--fs-','건축HUB','VWorld','app.py','SWR','localStorage','341.0평','반경 83m','Supabase','SQLite','JSON','CSS','px','모듈','커밋','OCR','PWA'];
+      return { n:H.length, v0:H[0]&&H[0].ver, d0:H[0]&&H[0].date, t0:H[0]&&H[0].title, last:H[H.length-1]&&H[H.length-1].ver,
+        bad:bad.filter(b=>all.includes(b)), maxLen:Math.max(...H.flatMap(e=>e.items.map(x=>x.length))) }; }""")
+    ok(hist["v0"] == "2027.01.02.2" and hist["d0"] == "2027-01-02" and ".89" in hist["t0"] and hist["n"] == 102 and hist["last"] == "2026.12.21.1"
+       and hist["bad"] == [] and hist["maxLen"] <= 150,
+       "매물관리 설정 (+.89-5) 업데이트 이력 — .89 최상단(2027.01.02.2) · 102개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
+    page4.click("#btnSettings"); page4.wait_for_timeout(700)
+    page4.click('.modal-tab[data-stab="updates"]'); page4.wait_for_timeout(1100)
+    hui = page4.evaluate("""() => { const m=document.getElementById('settingsModal'); const t=(m?m.innerText:'').replace(/\\s+/g,' ');
+      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.89 —') && t.includes('2027.01.02.2') }; }""")
+    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .89 표시", hui)
+    page4.click('#settingsModal [data-close="settingsModal"]'); page4.wait_for_timeout(400)
+    # (6) 거래계약서 — 상가 월세(상가건물 표준) · 아파트 월세(주택 표준) · 매매(기존 시행령 제22조)
+    page4.evaluate("() => document.documentElement.setAttribute('data-theme','dark')"); page4.wait_for_timeout(300)
+    page4.evaluate("(id) => openEditModal(id)", l_shop); page4.wait_for_timeout(1300)
+    page4.click("#btnOpenContractFromEdit"); page4.wait_for_timeout(1500)
+    con = page4.evaluate("""() => { const b=document.getElementById('legalFormBody'); if(!b) return {none:true};
+      const t=b.innerText.replace(/\\s+/g,' '); const td=b.querySelector('.lform-tbl td'); const art=b.querySelector('.sc-article');
+      const chks=[...b.querySelectorAll('input[type=checkbox][data-lchk-field]')];
+      return { badge:(document.getElementById('legalTypeBadge')||{}).innerText||'', title:t.includes('상가건물 임대차 표준계약서'),
+        a1:t.includes('제1조(보증금과 차임 및 관리비)') && t.includes('환산보증금') && t.includes('14. 건물보험료'),
+        a2:t.includes('[특약사항]') && t.includes('해지권 특약') && t.includes('연체 관련 특약'),
+        a3:t.includes('개업공인중개사') && t.includes('법의 보호를 받기 위한 중요사항'),
+        chkN:chks.length, tdFs:td?getComputedStyle(td).fontSize:null, artFs:art?getComputedStyle(art).fontSize:null, len:b.innerHTML.length }; }""")
+    ok(con.get("title") and con.get("a1") and con.get("a2") and con.get("a3") and con.get("chkN", 0) >= 8
+       and "상가건물 임대차 표준계약서" in con["badge"] and con["tdFs"] == "14px" and con["artFs"] == "14px",
+       "매물관리 매물 상세 → 거래계약서(상가 월세) (+.89-6) 상가건물 임대차 표준계약서(2026.5.12 개정) · 제1조 14비목·환산보증금·특약 3종·중요확인사항·서명란 · 글씨 14px", con)
+    page4.click("#btnPreviewLegal"); page4.wait_for_timeout(1000)
+    prev = page4.evaluate("""() => { const a=document.getElementById('legalPrintArea'); if(!a) return {none:true}; const lf=a.querySelector('.lform'); const t=a.innerText.replace(/\\s+/g,' ');
+      return { shown:a.getClientRects().length>0, inputs:a.querySelectorAll('input').length, title:t.includes('상가건물 임대차 표준계약서'),
+        box:/[■□]/.test(t), engine:!!(lf&&lf.className.includes('sc-form')), pages:a.querySelectorAll('.lform-page').length, scFs: lf?getComputedStyle(lf.querySelector('.lform-tbl td')).fontSize:null }; }""")
+    ok(prev.get("shown") and prev["title"] and prev["box"] and prev["inputs"] == 0 and prev["engine"] and prev["pages"] == 4 and prev["scFs"] != "14px",
+       "거래계약서 인쇄 미리보기 (+.89-6) 표준계약서 4쪽 · ■/□ · 입력칸 0 · 인쇄용 A4 글씨 유지", prev)
+    page4.click("#btnPreviewLegal"); page4.wait_for_timeout(700)
+    cbx = page4.evaluate("""() => { const b=document.getElementById('legalFormBody'); const cbs=[...b.querySelectorAll('input[type=checkbox][data-lchk-field="cl_deal_kind"]')];
+      if(!cbs.length) return {err:'no cb'}; const cb=cbs.find(x=>!x.checked) || cbs[0]; const before=cb.checked; cb.click();
+      return {ok:true, token:cb.dataset.lchkToken, before, after:cb.checked}; }""")
+    page4.click("#btnSaveLegal"); page4.wait_for_timeout(1500)
+    close_js = """() => { document.querySelectorAll('[data-close], .modal-x-btn').forEach(x=>{ if (x.getClientRects().length>0) try{x.click();}catch(e){} }); }"""
+    page4.evaluate(close_js); page4.wait_for_timeout(350)
+    page4.reload(wait_until="domcontentloaded"); page4.wait_for_timeout(2400)
+    page4.evaluate("() => document.documentElement.setAttribute('data-theme','dark')"); page4.wait_for_timeout(200)
+    page4.evaluate("(id) => openEditModal(id)", l_shop); page4.wait_for_timeout(1200)
+    page4.click("#btnOpenContractFromEdit"); page4.wait_for_timeout(1500)
+    keep = page4.evaluate("""(tok) => { const b=document.getElementById('legalFormBody'); if(!b) return {none:true};
+      const cb=b.querySelector('input[type=checkbox][data-lchk-field="cl_deal_kind"][data-lchk-token="'+tok+'"]'); return {found:!!cb, checked:cb?cb.checked:null}; }""", cbx.get("token") or "")
+    ok(cbx.get("ok") and cbx.get("after") != cbx.get("before") and keep.get("found") and keep.get("checked") == cbx.get("after"),
+       "거래계약서 표준계약서 체크박스 클릭(단일 선택) → 저장 → 새로고침 후 재열기 유지", {"click": cbx, "keep": keep})
+    page4.evaluate(close_js); page4.wait_for_timeout(350)
+    page4.evaluate("(id) => openEditModal(id)", l_apt); page4.wait_for_timeout(1200)
+    page4.click("#btnOpenContractFromEdit"); page4.wait_for_timeout(1500)
+    con2 = page4.evaluate("""() => { const b=document.getElementById('legalFormBody'); if(!b) return {none:true}; const t=b.innerText.replace(/\\s+/g,' ');
+      return { badge:(document.getElementById('legalTypeBadge')||{}).innerText||'', title:t.includes('주택임대차표준계약서'),
+        a1:t.includes('[임차주택의 표시]') && t.includes('8. 기타관리비') && t.includes('계약의종류'),
+        a2:t.includes('제13조(중개대상물 확인·설명서 교부)') && t.includes('[특약사항]') && t.includes('주택의 철거 또는 재건축'),
+        a3:t.includes('중요확인사항') && t.includes('계약갱신 거절통지서') }; }""")
+    ok(con2.get("title") and con2.get("a1") and con2.get("a2") and con2.get("a3") and "주택임대차 표준계약서" in con2["badge"],
+       "매물관리 매물 상세 → 거래계약서(아파트 월세) (+.89-6) 주택임대차 표준계약서(2023.10.6 개정) · 제1~13조·관리비 8비목·특약·별지1·별지2", con2)
+    page4.set_viewport_size({"width": 390, "height": 844}); page4.wait_for_timeout(600)
+    fs_mob = page4.evaluate("""() => { const b=document.getElementById('legalFormBody'); const td=b?b.querySelector('.lform-tbl td'):null; return td?getComputedStyle(td).fontSize:null; }""")
+    page4.set_viewport_size({"width": 1440, "height": 900}); page4.wait_for_timeout(450)
+    ok(fs_mob == "13px", "표준계약서 입력 글자 크기 모바일 390 (+.89-7) 13px(--fs-body 모바일)", {"fs": fs_mob})
+    page4.evaluate(close_js); page4.wait_for_timeout(350)
+    page4.evaluate("(id) => openEditModal(id)", l_sale); page4.wait_for_timeout(1200)
+    page4.click("#btnOpenContractFromEdit"); page4.wait_for_timeout(1500)
+    con3 = page4.evaluate("""() => { const b=document.getElementById('legalFormBody'); if(!b) return {none:true}; const t=b.innerText.replace(/\\s+/g,' ');
+      return { badge:(document.getElementById('legalTypeBadge')||{}).innerText||'', std:!!b.querySelector('.sc-form'), legacy:t.includes('시행령 제22조제1항 필수 기재사항') }; }""")
+    ok((not con3.get("std")) and ("시행령 제22조" in con3["badge"]) and con3.get("legacy"),
+       "매물관리 매물 상세 → 거래계약서(매매) (+.89-6) 기존 공인중개사법 시행령 제22조 빌더 유지", con3)
+    page4.evaluate(close_js); page4.wait_for_timeout(350)
+    # (7) 확인·설명서 인라인 체크박스 · 글자 크기
+    page4.evaluate("(id) => openEditModal(id)", l_apt); page4.wait_for_timeout(1200)
+    page4.click("#btnOpenDiscFromEdit"); page4.wait_for_timeout(1800)
+    disc = page4.evaluate("""() => { const b=document.getElementById('legalFormBody'); if(!b) return {none:true};
+      const chks=[...b.querySelectorAll('input[type=checkbox][data-lchk-field]')]; const keys=[...new Set(chks.map(x=>x.dataset.lchkField))];
+      const td=b.querySelector('.lform-tbl td');
+      return { n:chks.length, keysN:keys.length, staticBox:(b.innerText.match(/□/g)||[]).length, tdFs:td?getComputedStyle(td).fontSize:null,
+        hasKeys:['fac_gas_heat','heat_state','drain_state','broker_role','security_present','i_access','i_permit_land','tax_types','i_evidence1'].filter(k=>keys.includes(k)) }; }""")
+    ok(disc.get("n", 0) >= 20 and len(disc.get("hasKeys", [])) >= 7 and disc.get("tdFs") == "14px" and disc.get("staticBox") == 0,
+       "확인·설명서(주거용) (+.89-7) 인라인 □ → 실제 체크박스 %d개(항목 %d종) · 정적 □ 0 · 입력 글씨 14px · 난방 중복 제거" % (disc.get("n", 0), disc.get("keysN", 0)), disc)
+    dclick = page4.evaluate("""() => { const b=document.getElementById('legalFormBody');
+      const pick=(k,t)=>b.querySelector('input[type=checkbox][data-lchk-field="'+k+'"][data-lchk-token="'+t+'"]');
+      const c1=pick('heat_state','시설작동 정상'); const c2=pick('fac_elev','승강기 있음');
+      const before={a:c1?c1.checked:null,b:c2?c2.checked:null}; if(c1)c1.click(); if(c2)c2.click();
+      return {before, after:{a:c1?c1.checked:null,b:c2?c2.checked:null}}; }""")
+    page4.click("#btnSaveLegal"); page4.wait_for_timeout(1500)
+    page4.evaluate(close_js); page4.wait_for_timeout(300)
+    page4.reload(wait_until="domcontentloaded"); page4.wait_for_timeout(2400)
+    page4.evaluate("(id) => openEditModal(id)", l_apt); page4.wait_for_timeout(1200)
+    page4.click("#btnOpenDiscFromEdit"); page4.wait_for_timeout(1800)
+    dkeep = page4.evaluate("""() => { const b=document.getElementById('legalFormBody'); if(!b) return {none:true};
+      const pick=(k,t)=>b.querySelector('input[type=checkbox][data-lchk-field="'+k+'"][data-lchk-token="'+t+'"]');
+      const c1=pick('heat_state','시설작동 정상'); const c2=pick('fac_elev','승강기 있음'); return {a:c1?c1.checked:null, b:c2?c2.checked:null}; }""")
+    ok(dclick["before"]["a"] is not None and dkeep.get("a") == dclick["after"]["a"] and dkeep.get("b") == dclick["after"]["b"],
+       "확인·설명서 체크박스 클릭 → 저장 → 새로고침 후 재열기 유지", {"click": dclick, "keep": dkeep})
+    page4.click("#btnPreviewLegal"); page4.wait_for_timeout(1000)
+    dprev = page4.evaluate("""() => { const a=document.getElementById('legalPrintArea'); if(!a) return {none:true}; return { box:/■/.test(a.innerText), inputs:a.querySelectorAll('input').length, shown:a.getClientRects().length>0 }; }""")
+    ok(dprev.get("shown") and dprev.get("box") and dprev.get("inputs") == 0, "확인·설명서 미리보기 (+.89-7) 체크가 ■로 인쇄 · 입력칸 0", dprev)
+    page4.click("#btnPreviewLegal"); page4.wait_for_timeout(600)
+    page4.evaluate(close_js); page4.wait_for_timeout(350)
+    # (4) 팝업 최대화 버튼 전수(다크·라이트) — 팝업마다 1개 · 대비 4.5:1
+    def lum(rgb):
+        try:
+            p = rgb.replace("rgba(", "").replace("rgb(", "").replace(")", "").split(",")[:3]
+            v = [int(float(x)) / 255.0 for x in p]
+            v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+            return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+        except Exception:
+            return 0.0
+
+    def read_modal(mod_id):
+        return page4.evaluate("""(id) => { const m=document.getElementById(id); if(!m || m.getClientRects().length===0 || getComputedStyle(m).display==='none') return {none:true};
+          const head=m.querySelector('.modal-head'); const btns=head?[...head.querySelectorAll('button')]:[];
+          const maxB=btns.filter(b=>/최대화|원래|⤢|max/i.test((b.innerText||'')+' '+b.className+' '+(b.getAttribute('aria-label')||'')));
+          return { id, nMax:maxB.length, max:maxB.map(b=>{const cs=getComputedStyle(b); return {id:b.id, cls:b.className, t:(b.innerText||'').trim(), bg:cs.backgroundColor, fg:cs.color};}) }; }""", mod_id)
+
+    def audit_theme(theme):
+        page4.evaluate("() => document.documentElement.setAttribute('data-theme', %s)" % json.dumps(theme)); page4.wait_for_timeout(350)
+        res = []
+        page4.evaluate("(id) => openEditModal(id)", l_shop); page4.wait_for_timeout(1300)
+        res.append(("매물 상세", read_modal("formModal")))
+        page4.click("#btnOpenContractFromEdit"); page4.wait_for_timeout(1400)
+        res.append(("거래계약서", read_modal("legalModal")))
+        page4.evaluate(close_js); page4.wait_for_timeout(300)
+        page4.evaluate("(id) => openEditModal(id)", l_shop); page4.wait_for_timeout(1100)
+        page4.click("#btnOpenDiscFromEdit"); page4.wait_for_timeout(1500)
+        res.append(("확인·설명서", read_modal("legalModal")))
+        page4.evaluate(close_js); page4.wait_for_timeout(300)
+        page4.evaluate("(id) => { if (typeof openAdModal === 'function') openAdModal(id); }", l_shop); page4.wait_for_timeout(1200)
+        res.append(("광고문구", read_modal("adModal")))
+        page4.evaluate(close_js); page4.wait_for_timeout(300)
+        page4.evaluate("() => { if (typeof openRoadviewModal === 'function') openRoadviewModal(35.197809, 129.067471); }"); page4.wait_for_timeout(1400)
+        res.append(("로드뷰", read_modal("roadviewModal")))
+        page4.evaluate(close_js); page4.wait_for_timeout(300)
+        page4.evaluate("(id) => { if (typeof openReportModal === 'function') openReportModal(id); }", l_shop); page4.wait_for_timeout(1500)
+        res.append(("분석 리포트", read_modal("reportModal")))
+        page4.evaluate(close_js); page4.wait_for_timeout(300)
+        page4.click("#btnSettings"); page4.wait_for_timeout(800)
+        res.append(("설정", read_modal("settingsModal")))
+        page4.evaluate(close_js); page4.wait_for_timeout(300)
+        bad = []
+        for name, r in res:
+            if r.get("none"):
+                bad.append([name, "NONE"]); continue
+            if r["nMax"] != 1:
+                bad.append([name, "COUNT", r["nMax"]])
+            for b in r["max"]:
+                l1, l2 = lum(b["bg"]), lum(b["fg"])
+                cr = (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+                if cr < 4.5:
+                    bad.append([name, "CONTRAST", round(cr, 2), b])
+        return res, bad
+    r_d, bad_d = audit_theme("dark")
+    ok(not bad_d and all(not r.get("none") for _, r in r_d) and sum(r["nMax"] for _, r in r_d) == len(r_d),
+       "매물관리 모든 팝업 최대화 버튼(다크) (+.89-4) 7종 팝업 각 1개(중복 0) · 대비 4.5:1 이상 · 흰 바탕+흰 글씨 0",
+       {"bad": bad_d, "res": [(n, r.get("nMax"), [(b["cls"], b["bg"], b["fg"]) for b in r.get("max", [])] if not r.get("none") else "NONE") for n, r in r_d]})
+    r_l, bad_l = audit_theme("light")
+    ok(not bad_l and all(not r.get("none") for _, r in r_l),
+       "매물관리 모든 팝업 최대화 버튼(라이트) (+.89-4) 7종 팝업 각 1개 · 대비 4.5:1 이상",
+       {"bad": bad_l})
+    ok(not console4 and not errs4, "매물관리 (+.89-4·5·6·7) JS 콘솔 오류 0 · 5xx 0", {"console": console4[:5], "errs": errs4[:5]})
+    ctx4.close()
+
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
@@ -1481,6 +1800,10 @@ def main():
             check_88(browser)
         except Exception as e:
             ok(False, "(.88) 유사거래 위치·공식 서식·리모델링 실제 외곽·동 탭·행위제한 카드·양도세 산출 항목 검증 실행", str(e)[:300])
+        try:
+            check_89(browser)
+        except Exception as e:
+            ok(False, "(.89) 유사거래 500m·단지 내 상가·외관 로드뷰·팝업 최대화·업데이트 이력·표준계약서·확인설명서 체크박스 검증 실행", str(e)[:300])
         browser.close()
     print("\n=== CROSSCHECK RESULT: %d PASS / %d FAIL ===" % (len(passes), len(fails)))
     if fails:

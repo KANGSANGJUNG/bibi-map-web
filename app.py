@@ -2345,10 +2345,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.02.1"
+APP_VERSION = "2027.01.02.2"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.02.1"
+CLASSIFIER_VERSION = "2027.01.02.2"
 
 
 @app.get("/healthz")
@@ -3308,6 +3308,8 @@ def _fintate_trade_item(row, umd: str = "", jibun: str = ""):
 #   · 같은 좌표 조회는 7일 SQLite 캐시(fintate_dots:), timeout 2.5초.
 FINTATE_DOTS_URL = "https://fintate.com/api/map/dots"
 FINTATE_NEARBY_RADIUS_M = 500
+# [2027.01.02.2] .89 2번 — 아파트 단지 인근 상가 참고 매물 반경(300m → 500m · 유사거래 아파트/상가와 통일)
+APT_SHOP_LISTING_RADIUS_M = 500
 FINTATE_NEARBY_TTL_SEC = FINTATE_TTL_SEC
 FINTATE_NEARBY_TYPE = {
     "상업·업무": "COMMERCIAL",
@@ -5544,6 +5546,72 @@ def _backfill_similar_coords(items, danji_items=None, addr_hint="", near=None, g
         if jib_c:
             c = dict(it); c["lat"] = jib_c[0]; c["lng"] = jib_c[1]; out.append(c); continue
         out.append(it)
+    return out
+
+
+def _similar_item_dist_m(it):
+    """유사거래 항목이 스스로 밝힌 거리(m) — dist_m 우선, 없으면 umd_nm('반경 350m' / '반경 0.6km')에서 읽는다."""
+    try:
+        dm = float(it.get("dist_m") or 0)
+        if dm > 0:
+            return dm
+    except Exception:
+        pass
+    m = re.match(r"^\s*반경\s*([\d.]+)\s*(km|m)", str(it.get("umd_nm") or ""))
+    if not m:
+        return None
+    try:
+        v = float(m.group(1))
+    except Exception:
+        return None
+    return v * 1000.0 if m.group(2) == "km" else v
+
+
+def _similar_display_trades(prop_kind, items, lat, lng, radius_m=None):
+    """[2027.01.02.2] .89 1번 — 유사거래 · 아파트 탭 표시용 반경 필터(지도 원·리스트·핀 100% 일치).
+
+    · 아파트만 적용(다른 유형은 지금처럼 서버가 이미 걸러 준 목록 그대로).
+    · 좌표가 있는 항목은 실제 거리(Haversine) 기준 반경 이내만 남기고 dist_m(및 '반경 …' 거리 라벨)을
+      실제 거리로 다시 쓴다. 좌표가 없는 항목은 항목이 밝힌 거리로 판단하고 거리 정보가 없으면 뺀다.
+    · 추정시세 계산에 쓰는 aug['similar_trades'] 원본은 건드리지 않는다(표시용 복사본만 돌려준다).
+    """
+    try:
+        rad = float(radius_m or FINTATE_NEARBY_RADIUS_M)
+    except Exception:
+        rad = float(FINTATE_NEARBY_RADIUS_M)
+    rows = list(items or [])
+    if prop_kind != "아파트" or not rows:
+        return rows
+    try:
+        tlat, tlng = float(lat), float(lng)
+    except Exception:
+        return rows
+    if not (-90 < tlat < 90 and -180 < tlng < 180):
+        return rows
+    out = []
+    for it in rows:
+        if not isinstance(it, dict):
+            continue
+        try:
+            ilat, ilng = float(it.get("lat")), float(it.get("lng"))
+        except Exception:
+            ilat = ilng = None
+        d = None
+        if ilat is not None and ilng is not None and ilat != 0 and ilng != 0 and -90 < ilat < 90 and -180 < ilng < 180:
+            d = _haversine_m(tlat, tlng, ilat, ilng)
+        if d is not None:
+            if d > rad:
+                continue
+            row = dict(it)
+            row["dist_m"] = round(d, 1)
+            lab = str(row.get("umd_nm") or "")
+            if lab.startswith("반경"):
+                row["umd_nm"] = "반경 %dm" % int(round(d))
+            out.append(row)
+            continue
+        dm = _similar_item_dist_m(it)
+        if dm is not None and dm <= rad:
+            out.append(dict(it))
     return out
 
 
@@ -8660,7 +8728,7 @@ def _apt_commercial_info(lat, lng, stores, floors, pnu="", umd=""):
 
     · stores: 소상공인시장진흥공단 상가(상권)정보 입점 업체(같은 PNU)
     · shop_floors: 건축물대장 층별현황 중 상가(근린생활시설·판매시설 등) 층 면적
-    · listings: 직방 상가·점포 매물 중 반경 300m 안 참고 매물
+    · listings: 직방 상가·점포 매물 중 반경 500m 안 참고 매물([2027.01.02.2] .89 2번 — 300m → 500m)
     · 셋 다 없으면 None (index 에서 스위치를 숨김)
     """
     if lat is None or lng is None:
@@ -8689,11 +8757,11 @@ def _apt_commercial_info(lat, lng, stores, floors, pnu="", umd=""):
         })
         shop_area += area
     listings = []
-    raw = _zigbang_store_listings(lat, lng, radius=300) or []
+    raw = _zigbang_store_listings(lat, lng, radius=APT_SHOP_LISTING_RADIUS_M) or []
     raw = sorted(raw, key=lambda x: (x.get("_dist_m") if x.get("_dist_m") is not None else 99999))
     for it in raw:
         d = it.get("_dist_m")
-        if d is None or d > 300:
+        if d is None or d > APT_SHOP_LISTING_RADIUS_M:
             continue
         row = _map_store_listing(it)
         row["dist_m"] = round(float(d), 1)
@@ -8749,12 +8817,12 @@ def _apt_commercial_info(lat, lng, stores, floors, pnu="", umd=""):
     listing_meta = {
         "available": bool(listings),
         "scope": "nearby",
-        "label": "단지 인근 상가 매물 참고 (직방 · 반경 300m)",
+        "label": "단지 인근 상가 매물 참고 (직방 · 반경 %s)" % _fmt_radius_label(APT_SHOP_LISTING_RADIUS_M),
         "source": "직방",
         "total": len(listings),
         "note": (
-            "단지 안 상가 매물이 아니라 반경 300m 안의 직방 상가 매물입니다. 실제 단지 내 상가 매물은 네이버 부동산·콘마켓에서도 확인하세요."
-            if listings else "반경 300m 안에 직방에 등록된 상가 매물이 없습니다."
+            "단지 안 상가 매물이 아니라 반경 %s 안의 직방 상가 매물입니다. 실제 단지 내 상가 매물은 네이버 부동산·콘마켓에서도 확인하세요." % _fmt_radius_label(APT_SHOP_LISTING_RADIUS_M)
+            if listings else "반경 %s 안에 직방에 등록된 상가 매물이 없습니다." % _fmt_radius_label(APT_SHOP_LISTING_RADIUS_M)
         ),
     }
     # [2026.12.27.2] 단지 내 상가 탭의 층→호실 선택 시 같은 층 상가 임대 호가를 보여 줄 참고 추정.
@@ -10785,7 +10853,7 @@ PARCEL_3D_MAX_ROADS = 60
 PARCEL_3D_ROAD_PAD_M = 20
 PARCEL_3D_ROAD_DEFAULT_WIDTH_M = 7.0
 _P3D_ROAD_JIMOK = "도"
-PARCEL_3D_CACHE_VERSION = "v4"  # [2027.01.02.1] .88 5번 — 대상 필지 건물 외곽(target_buildings) 포함으로 버전업
+PARCEL_3D_CACHE_VERSION = "v5"  # [2027.01.02.2] .89 8번 — 대상 필지 건물 포함 판정 강화(L자·별동 B동) · 면적·정리된 링 포함으로 버전업
 PARCEL_3D_MAX_ROAD_LINES = 40
 PARCEL_3D_ROAD_MIN_LINE_M = 6.0
 
@@ -10799,6 +10867,118 @@ def _p3d_centroid(ring):
     if not lats or not lngs:
         return None
     return ((min(lats) + max(lats)) / 2.0, (min(lngs) + max(lngs)) / 2.0)
+
+
+def _p3d_ring_clean(ring):
+    """[2027.01.02.2] .89 8번 — 닫힘점·연속 중복점이 남은 링을 정리(3D 삼각분할 아티팩트 예방)."""
+    if not isinstance(ring, list) or not ring:
+        return []
+    out = []
+    for p in ring:
+        if not (isinstance(p, (list, tuple)) and len(p) >= 2):
+            continue
+        try:
+            pt = (float(p[0]), float(p[1]))
+        except Exception:
+            continue
+        if out and abs(out[-1][0] - pt[0]) < 1e-9 and abs(out[-1][1] - pt[1]) < 1e-9:
+            continue
+        out.append(pt)
+    if len(out) >= 2 and abs(out[0][0] - out[-1][0]) < 1e-9 and abs(out[0][1] - out[-1][1]) < 1e-9:
+        out.pop()
+    return out
+
+
+def _p3d_poly_centroid(ring):
+    """[2027.01.02.2] .89 8번 — 면적 가중 실제 폴리곤 중심(L자처럼 휘어진 건물도 건물 안쪽 점을 얻는다)."""
+    pts = _p3d_ring_clean(ring)
+    if len(pts) < 3:
+        return _p3d_centroid(ring)
+    try:
+        a = c_lat = c_lng = 0.0
+        n = len(pts)
+        for i in range(n):
+            y0, x0 = pts[i]
+            y1, x1 = pts[(i + 1) % n]
+            cr = x0 * y1 - x1 * y0
+            a += cr
+            c_lng += (x0 + x1) * cr
+            c_lat += (y0 + y1) * cr
+        if abs(a) < 1e-18:
+            return _p3d_centroid(ring)
+        return (c_lat / (3.0 * a), c_lng / (3.0 * a))
+    except Exception:
+        return _p3d_centroid(ring)
+
+
+def _p3d_ring_area_m2(ring):
+    """링의 대략 면적(㎡) — 위경도 shoelace에 위도 보정."""
+    pts = _p3d_ring_clean(ring)
+    if len(pts) < 3:
+        return 0.0
+    try:
+        mlat = sum(p[0] for p in pts) / len(pts)
+        ky = 111320.0
+        kx = 111320.0 * max(0.2, math.cos(math.radians(mlat)))
+        s = 0.0
+        n = len(pts)
+        for i in range(n):
+            y0, x0 = pts[i]
+            y1, x1 = pts[(i + 1) % n]
+            s += (x0 * kx) * (y1 * ky) - (x1 * kx) * (y0 * ky)
+        return abs(s) / 2.0
+    except Exception:
+        return 0.0
+
+
+def _p3d_building_in_target(polys, target_polys):
+    """[2027.01.02.2] .89 공통 8번 — 건물 폴리곤이 대상 필지(링) 안에 있는지 판정.
+
+    기존에는 첫 다각형의 경계상자 중앙 한 점만 보았는데, L자처럼 휘어진 건물이나
+    필지 경계에 걸쳐 선 별동(B동)이 빠질 수 있었다. 이제 폴리곤 중심(면적 가중)·꼭지점·변 중점
+    샘플이 대상 필지 안쪽인지로 판정한다(주변 필지 건물과 겹쳐 오분류되지 않도록 내부 점만 본다)."""
+    if not target_polys:
+        return False
+    for poly in (polys or []):
+        if not poly:
+            continue
+        ring = _p3d_ring_clean(poly[0] if isinstance(poly, (list, tuple)) else poly)
+        if len(ring) < 3:
+            continue
+        c = _p3d_poly_centroid(ring)
+        samples = []
+        if c:
+            samples.append(c)
+        step = max(1, len(ring) // 12)
+        samples.extend(ring[::step])
+        n = len(ring)
+        for i in range(0, n, max(1, n // 8)):
+            q0, q1 = ring[i], ring[(i + 1) % n]
+            samples.append(((q0[0] + q1[0]) / 2.0, (q0[1] + q1[1]) / 2.0))
+        for tp in target_polys:
+            tr = _p3d_ring_clean(tp[0] if isinstance(tp, (list, tuple)) else tp)
+            if len(tr) < 3:
+                continue
+            # 대상 필지의 구멍(안뜰)은 제외 — 외곽 링 안이고 구멍 밖이면 대상 안
+            holes = [h for h in (tp[1:] if isinstance(tp, (list, tuple)) else []) if isinstance(h, list) and len(h) >= 3]
+            inside_n = 0
+            for si, sp in enumerate(samples):
+                if not _p3d_point_in_ring(sp[0], sp[1], tr):
+                    continue
+                in_hole = False
+                for h in holes:
+                    if _p3d_point_in_ring(sp[0], sp[1], h):
+                        in_hole = True
+                        break
+                if in_hole:
+                    continue
+                if si == 0:   # 면적 가중 중심이 대상 안이면 바로 대상 건물
+                    return True
+                inside_n += 1
+            # 경계에 걸친 인접 건물을 잘못 넣지 않도록 내부 샘플이 3개 이상일 때만 대상으로 본다
+            if inside_n >= 3:
+                return True
+    return False
 
 
 def _p3d_dist_m(lat1, lng1, lat2, lng2):
@@ -11447,31 +11627,42 @@ def parcel_3d_context():
                 dist = _p3d_dist_m(clat, clng, bl, bg)
                 if dist is None or dist > radius:
                     continue
-                # 대상 필지 안의 건물(철거 대상 기존 건물)은 주변 매스에서 제외
-                in_target = False
-                for poly in target_polys:
-                    if poly and _p3d_point_in_ring(bl, bg, poly[0]):
-                        in_target = True
-                        break
-                    if poly and len(poly) > 1:
-                        for hole in poly[1:]:
-                            if _p3d_point_in_ring(bl, bg, hole):
-                                in_target = True
-                                break
-                    if in_target:
-                        break
+                # [2027.01.02.2] .89 공통 8번 — 대상 필지 안의 건물(철거 대상 기존 건물)은 주변 매스에서 제외.
+                #   기존: 첫 다각형의 경계상자 중앙 한 점만 판정 → L자 건물·경계 걸친 별동(B동)이 빠지던 문제.
+                #   수정: 폴리곤 중심(면적 가중)·꼭지점·변 중점 샘플로 판정 + VWorld pnu 일치도 대상으로.
                 fpnu = str(props.get("pnu") or "").strip()
+                in_target = _p3d_building_in_target(polys, target_polys) or bool(pnu and fpnu == pnu)
                 height_m, hsrc, floors, ugr, name, purps = _p3d_building_metrics(props)
+                _clean_polys = []
+                for _pl in polys:
+                    if not _pl:
+                        continue
+                    _r0 = _p3d_ring_clean(_pl[0])
+                    if len(_r0) >= 3:
+                        _clean_polys.append([[list(q) for q in _r0]] + [[list(q) for q in _p3d_ring_clean(h)] for h in _pl[1:] if len(_p3d_ring_clean(h)) >= 3])
+                if _clean_polys:
+                    polys = _clean_polys
+                _area_m2 = max([_p3d_ring_area_m2(pl[0]) for pl in polys if pl] or [0.0])
                 bld_rec = {
                     "id": str(feat.get("id") or f"bldg-{idx}"), "name": name, "purps": purps,
                     "height_m": height_m, "height_source": hsrc, "floors": floors or 0, "under_floors": ugr or 0,
-                    "polygons": polys, "dist_m": round(dist, 1), "pnu": fpnu,
+                    "polygons": polys, "dist_m": round(dist, 1), "pnu": fpnu, "area_m2": round(_area_m2, 1),
                 }
                 # [2027.01.02.1] .88 5번 — 대상 필지 안 건물은 주변 매스에서는 빼되, 리모델링 3D 실제 외곽으로 따로 내려준다
-                if in_target or (pnu and fpnu == pnu):
+                if in_target:
                     target_buildings.append(bld_rec)
                     continue
                 buildings.append(bld_rec)
+            # 대상 건물은 큰 것부터(동 매칭 안정) · 같은 건물(feature id) 중복 제거
+            _seen_tb = set()
+            _tb_dedup = []
+            for _tb in sorted(target_buildings, key=lambda b: (-(b.get("area_m2") or 0), str(b.get("id") or ""))):
+                _k_tb = str(_tb.get("id") or "") + "|" + str(round(float((_tb.get("area_m2") or 0)), 1))
+                if _k_tb in _seen_tb:
+                    continue
+                _seen_tb.add(_k_tb)
+                _tb_dedup.append(_tb)
+            target_buildings = _tb_dedup
             buildings.sort(key=lambda b: b.get("dist_m") or 0)
             buildings = buildings[:PARCEL_3D_MAX_BUILDINGS]
         if not buildings:
@@ -13487,7 +13678,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "prop_kind_basis": (aug.get("trades_meta") or {}).get("basis") or "",
         "exact_trades": aug["exact_trades"],
         "nearby_trades": aug["nearby_trades"],
-        "similar_trades": aug["similar_trades"],
+        "similar_trades": _similar_display_trades(prop_kind, aug["similar_trades"], found.get("lat"), found.get("lng")),
         "trades_meta": aug["trades_meta"],
         "similar_meta": aug["similar_meta"],
         "listings": listings,
@@ -13911,7 +14102,7 @@ def _parcel_tab_body_compute(tab, ctx):
             aug["sim_rent_deferred"] = False
         # [2027.01.01.21] .87 1번 — 저장된 유사거래 목록에도 같은 단지 좌표 보강을 한 번 더 적용
         similar = _backfill_similar_coords(similar, _sim_danjis, addr_hint=_sim_hint, near=_sim_near)
-        return {"similar_trades": similar, "similar_meta": meta, "apt_commercial": _apt_commercial()}
+        return {"similar_trades": _similar_display_trades(prop_kind, similar, lat, lng), "similar_meta": meta, "apt_commercial": _apt_commercial()}
 
     return {}
 
