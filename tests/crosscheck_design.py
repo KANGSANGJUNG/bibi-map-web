@@ -10,6 +10,8 @@
   (e) JS 콘솔 오류 · 5xx · 가로 넘침 0건
   (+18) 나대지+매수인 종합 대안 비교에 매도·리모델링 행 0건
   (+21) 비주택 매도 정산에 주택 전용 세법 입력(주택 수·조정대상지역·거주연수) 0건
+  (+.80-1~6) 그냥 매도/리모델링 칼럼 통합 · AlternativeComparer 배너 정상화 · 리모델링 1등 ·
+              지하1층 직방 실호가 반영(>= 전) · 종합 대안 비교 글자 축소 수치
 를 자동으로 검사한다.
 
 실행(로컬 서버 또는 라이브):
@@ -210,6 +212,78 @@ def check_parcel(browser, label, addr, target, tabs):
     ok(len(inv.get("amountBad") or []) == 0, label + " (+.79-6) 종합 대안 비교 1,000만원 이상 금액은 천만원 단위(억 뒤 000만 없음)", inv.get("amountBad"))
     if any(x.get("kind") == "sell" for x in (page.evaluate("() => { const d = DeckUI.overviewRows(DeckUI.state().purposes.slice()); return d && d.rows ? d.rows.map(x => ({kind:x.kind})) : []; }") or [])):
         ok(len(inv.get("sellBad") or []) == 0, label + " (+.79-7) 그냥 매도 행 — 중개보수 문구 0건 · 실수령액·양도세·참고 매도가 표시", inv.get("sellBad"))
+
+    # ══ [2027.01.01.14] .80 6건 — 경고 배너 정상화 · 매도/리모델링 칼럼 통합 · 지하1층 실호가 · 리모델링 1등 · 글자 축소 (영구) ══
+    p80 = page.evaluate("""() => { const S=DeckUI.state(), C=DeckCalc, D=S.D; const out={};
+      const data = DeckUI.overviewRows((S.purposes||[]).slice());
+      out.rows = data && data.rows ? data.rows.map(x=>({go:x.go,kind:x.kind,disposeBig:x.disposeBig,disposeSub:x.disposeSub,holdBig:x.holdBig,holdSub:x.holdSub,good:x.good,holdPct:x.holdPct})) : [];
+      out.verdict = data ? (data.verdict||'') : '';
+      const sr = out.rows.find(x=>x.kind==='sell');
+      out.sell = sr ? { noBroker: (((sr.disposeSub||'')+(sr.holdBig||'')+(sr.holdSub||'')).indexOf('중개보수')<0),
+        has: ['세후 실수령액','실수령률','양도세 약','참고 매도가'].every(t=>((sr.disposeSub||'').indexOf(t)>=0)),
+        holdDash: sr.holdBig==='—' && !(sr.holdSub||'') } : null;
+      const rr = out.rows.find(x=>x.kind==='remodel');
+      out.remodel = rr ? { disposeDash: rr.disposeBig==='—' && !(rr.disposeSub||''),
+        holdOk: /^월 순수익 /.test(rr.holdBig||'') && (rr.holdBig||'').indexOf('→')>=0,
+        subOk: ['수익률','회수','개월','가치 변화'].every(t=>((rr.holdSub||'').indexOf(t)>=0)), good: !!rr.good } : null;
+      out.remodelVerdict = !!(rr && /리모델링/.test(out.verdict) && /가장 유리해요/.test(out.verdict));
+      try {
+        const cases = C.recommendCases(D, {target: S.target}); const rb = {};
+        const shown = cases.map(c=>{ const ins=C.rebuildDefaults(D,cases,{target:S.target}); ins._target=S.target; ins.caseKey=c.key; ins.floors=c.floors; ins._touched=ins._touched||{}; delete ins._touched.saleValueMan; rb[c.key]=C.calcRebuild(ins,D,cases); return {key:c.key,tag:c.tag,name:c.name,useKey:c.useKey,floors:c.floors,gfaM2:rb[c.key].gfaM2}; });
+        const comp = new (window.AlternativeComparer)().build(shown, rb, {D});
+        out.comp = {anyHold: comp.rows.some(x=>x.holdPct!=null && Number(x.holdPct)>0),
+          anyDis: comp.rows.some(x=>x.deficitBasis!=null && Number(x.deficitBasis)>0),
+          allDeficit: !!comp.allDeficit, banner: comp.banner||'', kind: comp.bannerKind||'', hasBld: !!(D.bld&&D.bld.exists), owner: S.target==='owner'};
+      } catch(e) { out.compErr = String(e); }
+      try {
+        if ((S.purposes||[]).indexOf('remodel')>=0) {
+          const insR = S.inputs.remodel || C.remodelDefaults(D, {target:S.target}); insR._target=S.target;
+          const fp = C.remodelFloorProgram(D, insR, C.calcRemodel(insR, D));
+          const fr = ((D.floorRent && D.floorRent.rows) || []).find(r=>r && String(r.floor)==='지하');
+          const b1 = fp.rows.find(r=>r.isUnderground);
+          const py = (Number(b1 && b1.areaM2)||0)/3.305785;
+          const hasS = !!(fr && Number(fr.sampleN||0)>0 && Number(fr.rentPerPyeong||0)>0);
+          const preDep = fr && fr.estDeposit>0 ? fr.estDeposit : (hasS ? Math.round((fr.depositPerPyeong||0)*py) : null);
+          const preRent = fr && fr.estRent>0 ? fr.estRent : (hasS ? Math.round((fr.rentPerPyeong||0)*py) : null);
+          out.b1 = {preDep, preRent, postDep: b1 && b1.depositMan, postRent: b1 && b1.rentMan, basis: fp.rentBasis||'', hasSample: hasS};
+        }
+      } catch(e) { out.b1Err = String(e); }
+      const el = document.getElementById('deckAllCompare');
+      const cs = (sel) => { const e = el ? el.querySelector(sel) : null; if (!e) return null; return parseFloat(getComputedStyle(e).fontSize); };
+      out.font = {summary: cs('#deckAllCompareSummary'), th: cs('#deckAllCompareTable th'), td: cs('#deckAllCompareTable td'), b: cs('#deckAllCompareTable td b'), sub: cs('.deck-cc-sub')};
+      return out; }""")
+    if p80.get("sell"):
+        ok(p80["sell"]["noBroker"] and p80["sell"]["has"] and p80["sell"]["holdDash"], label + " (+.80-1) 그냥 매도 — 처분 시 한 칸에 실수령액·실수령률·양도세·참고 매도가 · 보유 시 — · 중개보수 0건", p80["sell"])
+    else:
+        ok(True, label + " (+.80-1) 그냥 매도 행 없음 — 해당 없음(스킵)")
+    if p80.get("remodel"):
+        ok(p80["remodel"]["disposeDash"] and p80["remodel"]["holdOk"] and p80["remodel"]["subOk"] and p80["remodel"]["good"], label + " (+.80-2) 리모델링(보유) — 처분 시 — · 보유 시 월 순수익 → 수익률·회수·가치 변화 · good", p80["remodel"])
+    else:
+        ok(True, label + " (+.80-2) 리모델링 행 없음 — 해당 없음(스킵)")
+    cc = p80.get("comp") or {}
+    ok_cc = (not p80.get("compErr")) and bool(cc)
+    if cc:
+        if cc.get("anyHold") and not cc.get("anyDis"):
+            ok_cc = ok_cc and (not cc.get("allDeficit")) and cc.get("banner") == "처분보다 신축 후 보유(임대)가 유리합니다"
+        elif not cc.get("anyHold") and not cc.get("anyDis"):
+            want = "현재 조건에선 신축보다 지금 매도·보유 검토가 유리합니다" if cc.get("owner") else ("현재 조건에선 신축보다 보유·리모델링 검토 권장" if cc.get("hasBld") else "현재 조건에선 매수 보류 · 다른 조건(층수·용도 등) 검토 권장")
+            ok_cc = ok_cc and cc.get("allDeficit") and cc.get("banner") == want
+        else:
+            ok_cc = ok_cc and (not cc.get("allDeficit")) and cc.get("banner") == ""
+        if not cc.get("hasBld") and cc.get("banner"):
+            ok_cc = ok_cc and ("리모델링" not in cc.get("banner"))
+    ok(ok_cc, label + " (+.80-3) AlternativeComparer 배너 — 처분·보유 둘 다 손실일 때만 경고 · 보유 +면 보유 우선 안내 · 나대지 '리모델링' 0건", p80.get("comp") or p80.get("compErr"))
+    if p80.get("remodel"):
+        ok(p80.get("remodelVerdict") is True, label + " (+.80-4) 사직동 98-8 종합 대안 비교 1등 = 리모델링(보유)", p80.get("verdict"))
+    else:
+        ok(True, label + " (+.80-4) 리모델링 목적 없음 — 해당 없음(스킵)")
+    b1q = p80.get("b1")
+    if b1q and b1q.get("hasSample"):
+        ok(b1q["postRent"] >= b1q["preRent"] and b1q["postDep"] >= b1q["preDep"] and "지하" in b1q.get("basis", ""),
+           label + " (+.80-5) 지하1층 리모델링 후 보증금·월세 >= 전 (직방 지하 실호가 공통배율 반영)", b1q)
+    f80 = p80.get("font") or {}
+    ok(f80.get("summary") == 14 and f80.get("th") == 12.5 and f80.get("td") == 14 and f80.get("b") == 14.5 and f80.get("sub") == 12,
+       label + " (+.80-6) 종합 대안 비교 글자 축소 — 결론 14 · 머리 12.5 · 본문 14 · 강조 14.5 · 부제 12px", f80)
 
     # (e) 콘솔 오류 · 5xx · 가로 넘침
     ov = page.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")

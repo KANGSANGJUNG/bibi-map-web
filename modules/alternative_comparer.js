@@ -6,8 +6,8 @@
  *
  *  · 분양형(다세대·오피스텔) 대응: `매각 / 분양가` · `예상 수익(매각/분양 기준)` ·
  *    `운영 / 분양 지표`(임대형=보증금/연월세·임대수익률, 분양형=N세대·세대당 ○억·분양 마진 %)
- *  · 적자 정직 표시: 개발이익(분양이익) < 0 인 안은 `추천안` 대신 `적자 · 손실 최소 안` / `사업성 미달`
- *    전 안 적자면 "현재 조건에선 신축보다 보유·리모델링 검토 권장" 배너
+ *  · [2027.01.01.14] .80 1번 — 경고 배너는 처분 손익·보유 순수익률(holdPct) 둘 다 손실일 때만. 처분 −·보유 + 면 `처분보다 신축 후 보유(임대)가 유리합니다`,
+ *    매수인 나대지(!hasExistingBuilding)에는 `리모델링` 문구 금지(매수 보류 안내)
  * ═══════════════════════════════════════════════════════════════════════════ */
 (function (root) {
   "use strict";
@@ -65,6 +65,8 @@
     opts = opts || {};
     var D = opts.D || {};
     var list = Array.isArray(cases) ? cases : [];
+    /* [2027.01.01.14] .80 1번 — 기존 건물 유무(나대지 판별) — 매수인 나대지에 '리모델링' 문구 금지 */
+    var hasExistingBuilding = !!(D && D.bld && D.bld.exists);
     var rows = list.map(function (c) {
       var r = (resultsByKey && resultsByKey[c.key]) ? resultsByKey[c.key] : c;
       var hh = r.households || null;
@@ -97,6 +99,8 @@
         /* [2027.01.01.4] .70 — 단일 헬퍼 값(주인: 실제 순이익·마진·ROE·임대 실제 순수익률 / 매수인: 개발이익·마진·ROE·임대 실제 순수익률) */
         realNetProfitMan: mt ? mt.realNetProfitMan : cmpDiff, landValMan: mt ? mt.landValMan : null,
         marginPct: mt ? mt.marginPct : margin, roePct: mt ? mt.roePct : null, rentYieldPct: mt ? mt.rentYieldPct : null,
+        /* [2027.01.01.14] .80 1번 — 보유 순수익률(세전, rebuildRealMetrics 단일 헬퍼)을 같은 이름으로 노출 — 처분 손익과 함께 배너 판정 */
+        holdPct: mt ? mt.rentYieldPct : null, realHoldYieldPct: mt ? mt.rentYieldPct : null,
         yieldOnCostPct: owner ? null : yoc,
         equityMan: Number(r.equityMan) || 0, loanTotalMan: Number(r.loanTotalMan) || 0,
         /* [2027.01.01.6] .72 2번 — 실제 투입 현금(자기자본 + 대환 한도 초과 자기자금 상환분) */
@@ -122,7 +126,30 @@
     if (negatives.length) {
       leastLossKey = negatives.slice().sort(function (a, b) { return b.deficitBasis - a.deficitBasis; })[0].key;
     }
-    var allDeficit = withProfit.length > 0 && positives.length === 0;
+    /* [2027.01.01.14] .80 1번 — 적자 배너 판정 단일 조건:
+       · 각 안의 처분 손익(deficitBasis)과 보유 순수익률(holdPct)을 모두 확인해, 처분·보유 둘 다 손실(<= 0)일 때만 경고 배너.
+       · 처분은 −지만 보유 수익률이 +인 안이 있으면 적자 경고 대신 `처분보다 신축 후 보유(임대)가 유리합니다` 안내.
+       · 매수인 나대지(!hasExistingBuilding)에는 `리모델링` 문구를 쓰지 않는다. */
+    var disposePositive = function (x) { return x.deficitBasis != null && isFinite(Number(x.deficitBasis)) && Number(x.deficitBasis) > 0; };
+    var holdPositive = function (x) { return x.holdPct != null && isFinite(Number(x.holdPct)) && Number(x.holdPct) > 0; };
+    var evaluated = rows.filter(function (x) {
+      return (x.deficitBasis != null && isFinite(Number(x.deficitBasis))) || (x.holdPct != null && isFinite(Number(x.holdPct)));
+    });
+    var anyDisposePos = evaluated.some(disposePositive);
+    var anyHoldPos = evaluated.some(holdPositive);
+    var allDeficit = evaluated.length > 0 && !anyDisposePos && !anyHoldPos;
+    var holdBetter = !allDeficit && !anyDisposePos && anyHoldPos;
+    var allOwner = rows.length > 0 && rows.every(function (x) { return x.isOwner; });
+    var banner = "", bannerKind = "";
+    if (allDeficit) {
+      bannerKind = "deficit";
+      if (allOwner) banner = "현재 조건에선 신축보다 지금 매도·보유 검토가 유리합니다";
+      else if (hasExistingBuilding) banner = "현재 조건에선 신축보다 보유·리모델링 검토 권장";
+      else banner = "현재 조건에선 매수 보류 · 다른 조건(층수·용도 등) 검토 권장";
+    } else if (holdBetter) {
+      bannerKind = "hold";
+      banner = "처분보다 신축 후 보유(임대)가 유리합니다";
+    }
     rows.forEach(function (x, idx) {
       if (x.isDeficit) {
         x.statusLabel = (x.key === leastLossKey) ? "적자 · 손실 최소 안" : "사업성 미달";
@@ -145,7 +172,8 @@
     });
     return {
       rows: rows, bestKey: bestKey, leastLossKey: leastLossKey, allDeficit: allDeficit,
-      banner: allDeficit ? ((rows.length && rows.every(function (x) { return x.isOwner; })) ? "현재 조건에선 신축보다 지금 매도·보유 검토가 유리합니다" : "현재 조건에선 신축보다 보유·리모델링 검토 권장") : "",
+      holdBetter: holdBetter, hasExistingBuilding: hasExistingBuilding,
+      banner: banner, bannerKind: bannerKind,
       zone: String(D.zone || ""), legalBcrPct: Number(D.bcrPct) || 0, legalFarPct: Number(D.farPct) || 0,
     };
   };

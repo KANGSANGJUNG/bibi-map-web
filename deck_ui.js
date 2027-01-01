@@ -2553,19 +2553,15 @@
         ledgerAreaM2: puU ? puU.areaM2 : 0, tenants: puU ? (puU.tenants || []).slice() : [] });
     }
     var rentTotal = Math.max(0, Number(r.rentAfterMan) || 0);
-    /* [2026.12.29.9] 32번 — 리모델링 층별 월세(후)도 직방 실호가(floorRent) · 실무 가중치로 배분
-       · 지하층은 상가 계수 0.35로 별도 가중치 */
-    var frPlanR = floorRentPlan(D, uses);
-    var wRentR = [], wDepR = [];
+    /* ══ [2027.01.01.14] .80 4번 — 리모델링 층별 월세(후)·보증금(후) 배분: 지하1층도 1~3층과 같은 floorRentPlan 목록에 넣어
+       직방 `지하` 실호가(표본>0)를 같은 공통배율로 반영한다(표본 없는 필지에서만 지하 계수 0.35 폴백 — floorRentPlan 내부 단일 처리). ══ */
+    var underRows = rows.filter(function (rwU) { return rwU.isUnderground; });
+    var frPlanR = floorRentPlan(D, uses, underRows.map(function (rwU) { return rwU.use; }));
+    var wRentR = [], wDepR = [], underSeq = 0;
     rows.forEach(function (row, k) {
-      if (row.isUnderground) {
-        var spUw = FLOOR_USE_SPECS[row.use] || FLOOR_USE_SPECS["상가"];
-        wRentR.push({ idx: k, w: 0.35 * (spUw.rentW || 0) * (row.areaM2 || 0) });
-        wDepR.push({ idx: k, w: 0.35 * (frPlanR.dep[0] || 0) * (row.areaM2 || 0) });
-      } else {
-        wRentR.push({ idx: k, w: (frPlanR.rent[row.index] || 0) * (row.areaM2 || 0) });
-        wDepR.push({ idx: k, w: (frPlanR.dep[row.index] || 0) * (row.areaM2 || 0) });
-      }
+      var wIdx = row.isUnderground ? (uses.length + underSeq++) : row.index;
+      wRentR.push({ idx: k, w: (frPlanR.rent[wIdx] || 0) * (row.areaM2 || 0) });
+      wDepR.push({ idx: k, w: (frPlanR.dep[wIdx] || 0) * (row.areaM2 || 0) });
     });
     allocateFloorWeights(rows, wRentR, rentTotal, "rentMan");
     /* [2026.12.31.13] .59 9번 — 보증금도 신축과 같은 방식(직방 층별 보증금 실호가 우선)으로 층별 배분 */
@@ -4480,38 +4476,54 @@
     if (u === "주택" || u === "오피스텔") return fl <= 1 ? 0.90 : (fl <= 4 ? 1.00 : 1.05);
     return 0;
   }
-  function floorRentPlan(D, uses) {
+  function floorRentPlan(D, uses, underUses) {
     uses = Array.isArray(uses) ? uses : [];
+    underUses = Array.isArray(underUses) ? underUses : [];
     /* [2027.01.01.4] .70 — 리모델링 세부 용도(소매점·사무소 …)는 상가와 같은 임대 가중치를 쓴다(단일 매핑 floorUseCat) */
     uses = uses.map(function (x) { return floorUseCat(x); });
-    var n = uses.length;
+    underUses = underUses.map(function (x) { return floorUseCat(x); });
+    var nG = uses.length;
+    var n = nG + underUses.length;
     var fr = (D && D.floorRent && D.floorRent.available) ? D.floorRent : null;
     var byG = {};
     if (fr && Array.isArray(fr.rows)) fr.rows.forEach(function (r) { if (r && r.floor) byG[String(r.floor)] = r; });
-    /* 폴백 가중치 = 실무 층별 가중치 × 기존 용도별 rentW(상가 1.0 · 주택 0.78 · 오피스텔 0.95 · 필로티 0) — 순수 한 용도 건물에서는 공통배율이 상쇄된다 */
+    /* 폴백 가중치 = 실무 층별 가중치 × 기존 용도별 rentW(상가 1.0 · 주택 0.78 · 오피스텔 0.95 · 필로티 0) — 순수 한 용도 건물에서는 공통배율이 상쇄된다
+       [2027.01.01.14] .80 4번 — 지하1층도 지상과 같은 목록에 넣어 직방 `지하` 실호가(표본>0)를 같은 공통배율로 반영하고,
+       표본이 없을 때만 지하 상가 계수(0.35) 폴백을 쓴다(이전: 지하만 0.35 하드코딩으로 리모델링 후 월세가 하락). */
     var fb = [], famShop = false, famRes = false;
-    for (var i = 0; i < n; i++) {
+    for (var i = 0; i < nG; i++) {
       var u = uses[i], sp = FLOOR_USE_SPECS[u] || FLOOR_USE_SPECS["주택"];
       var fw = floorRentFallbackWeight(u, i + 1) * (sp.rentW || 0);
       fb.push(fw);
       if (fw > 0) { if (u === "상가") famShop = true; else famRes = true; }
     }
+    for (var ui = 0; ui < underUses.length; ui++) {
+      var spU = FLOOR_USE_SPECS[underUses[ui]] || FLOOR_USE_SPECS["상가"];
+      var fwU = B1_SHOP_RENT_COEF * (spU.rentW || 0);
+      fb.push(fwU);
+      if (fwU > 0) { if (underUses[ui] === "상가") famShop = true; else famRes = true; }
+    }
     var famTxt = (famShop && famRes) ? (FLOOR_RENT_FALLBACK_TXT_SHOP + " · " + FLOOR_RENT_FALLBACK_TXT_RES)
       : (famShop ? FLOOR_RENT_FALLBACK_TXT_SHOP : FLOOR_RENT_FALLBACK_TXT_RES);
+    if (underUses.length) famTxt += " · 지하 " + B1_SHOP_RENT_COEF;
     function build(rateKey) {
       var raw = [], scales = [], groups = [], usedSample = false, usedFb = false;
       for (var j = 0; j < n; j++) {
-        var uu = uses[j], g = floorRentGroupOf(j + 1), row = byG[g];
-        var okSample = uu === "상가" && !!row && Number(row.sampleN || 0) > 0 && Number(row[rateKey] || 0) > 0 && fb[j] > 0;
+        var isUnder = j >= nG;
+        var uu = isUnder ? underUses[j - nG] : uses[j];
+        var g = isUnder ? "지하" : floorRentGroupOf(j + 1);
+        var row = byG[g];
+        var fbW = fb[j];
+        var okSample = uu === "상가" && !!row && Number(row.sampleN || 0) > 0 && Number(row[rateKey] || 0) > 0 && fbW > 0;
         if (okSample) {
           var v = Number(row[rateKey]);
-          raw.push({ actual: v, fb: fb[j] });
-          scales.push(v / fb[j]);
+          raw.push({ actual: v, fb: fbW });
+          scales.push(v / fbW);
           if (groups.indexOf(g) < 0) groups.push(g);
           usedSample = true;
         } else {
-          raw.push({ actual: 0, fb: fb[j] });
-          if (fb[j] > 0) usedFb = true;
+          raw.push({ actual: 0, fb: fbW });
+          if (fbW > 0) usedFb = true;
         }
       }
       /* 실호가와 폴백을 섞어 쓸 때는 한 공통배율 S 로 맞춘다 — 실호가 층끼리의 비율은 그대로 보존 */
@@ -6874,7 +6886,9 @@
         '</div>';
     }).join("");
     /* [2027.01.01.4] .70 — 상단 빨간 줄 #deckCasesVerdict 삭제(노란 줄 #deckCasesDeficitBanner 만 유지) */
-    var banner = comp.allDeficit ? '<div class="deck-note warn" id="deckCasesDeficitBanner">⚠ ' + esc(comp.banner) + '</div>' : "";
+    var banner = comp.allDeficit
+      ? '<div class="deck-note warn" id="deckCasesDeficitBanner">⚠ ' + esc(comp.banner) + '</div>'
+      : (comp.banner ? '<div class="deck-note blue" id="deckCasesHoldBanner">' + esc(comp.banner) + '</div>' : "");
     var ownerMode = !!(items[0] && items[0].owner);
     var curIsSale = false;
     items.forEach(function (it) { if (it.sel) curIsSale = it.isSale; });
@@ -6940,6 +6954,17 @@
     if (v == null || !isFinite(Number(v))) return "-";
     var n = Number(v);
     return (n > 0 ? "+" : "") + fmtManOverview(n);
+  }
+  /* ══ [2027.01.01.14] .80 2·3번 — 종합 대안 비교 칸(처분 시·보유 시) 단일 렌더 헬퍼 ══
+     · PC 표 · 모바일/폴드 카드형 · 3 통합 리포트가 같은 헬퍼를 쓴다.
+     · 값이 `—`(해당 없음) 이면 색·부제 없이 `—` 만 표시하고, 부제가 없으면 빈 줄을 만들지 않는다. */
+  function overviewCellHtml(big, sub, tone, subOpen) {
+    var isDash = (big == null || big === "" || big === "—");
+    if (isDash) return '<span class="deck-ov-dash">—</span>';
+    var cls = tone === "neg" ? "tx-neg" : (tone === "acc" ? "tx-acc" : "");
+    var out = '<b' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(big) + '</b>';
+    if (sub) out += '<br>' + (subOpen || '<span class="deck-cc-sub">') + esc(sub) + '</span>';
+    return out;
   }
   /* 신축 안 `규모` 공통 헬퍼 — 기존 신축 비교표(`규모` 칸) · 종합 대안 비교 · 3 통합 리포트가 같은 문구를 쓴다 */
   function rebuildScaleParts(x) {
@@ -7020,16 +7045,22 @@
           scale: rmScale, scaleSub: rm.addFloors > 0 ? ("증축 " + rm.addFloors + "개층 포함") : "",
           investBig: "총 투자비 " + fmtManOverview(rm.totalInvestMan),
           investSub: "수리비 " + fmtManOverview(rm.repairMan) + " · 증축비 " + fmtManOverview(rm.extensionMan) + " · 이자 " + fmtManOverview(rm.interestMan),
-          disposeBig: signedManRWon(rm.valueGainMan),
-          disposeSub: "가치 변화 (추정시세 → 리모델링 후 가치)" + (rm.addFloors > 0 ? " · 증축 " + rm.addFloors + "개층 포함" : ""),
-          disposeCls: Number(rm.valueGainMan) < 0 ? "neg" : "acc",
+          /* ══ [2027.01.01.14] .80 3번 — 리모델링(보유)은 보유 전용: `처분 시` = — · `보유 시` = 월 순수익 → 수익률·회수기간·가치 변화 ══ */
+          disposeBig: "—",
+          disposeSub: "",
+          disposeCls: "",
           holdBig: "월 순수익 " + fmtManOverview(rm.rentBeforeMan) + " → " + fmtManOverview(rmAfterNet),
-          holdSub: "수익률 " + (rm.rentIncreaseYieldPct != null ? rm.rentIncreaseYieldPct + "%" : "-") + " (월세 증가분 ÷ 총 투자비) · 회수 " + (rm.paybackRentMonths != null ? rm.paybackRentMonths + "개월" : "-"),
+          holdSub: "수익률 " + (rm.rentIncreaseYieldPct != null ? rm.rentIncreaseYieldPct + "%" : "-") + " (월세 증가분 ÷ 총 투자비) · 회수 " + (rm.paybackRentMonths != null ? rm.paybackRentMonths + "개월" : "-") + " · 가치 변화 " + signedManRWon(rm.valueGainMan),
           holdCls: Number(rmAfterNet) < 0 ? "neg" : "acc",
-          keyLine: "가치 변화 " + signedManRWon(rm.valueGainMan) + " · 월 순수익 " + fmtManOverview(rm.rentBeforeMan) + " → " + fmtManOverview(rmAfterNet),
-          val: rm.netGainMan, score: (rm.simpleRoiPct != null ? Number(rm.simpleRoiPct) : null), good: Number(rm.netGainMan) > 0, kind: "remodel",
-          disposeVal: (rm.netGainMan != null && isFinite(Number(rm.netGainMan))) ? Number(rm.netGainMan) : null,
-          holdPct: (rm.rentIncreaseYieldPct != null && isFinite(Number(rm.rentIncreaseYieldPct))) ? Number(rm.rentIncreaseYieldPct) : null, annualNetRentMan: null,
+          keyLine: "월 순수익 " + fmtManOverview(rm.rentBeforeMan) + " → " + fmtManOverview(rmAfterNet) + " · 수익률 " + (rm.rentIncreaseYieldPct != null ? rm.rentIncreaseYieldPct + "%" : "-") + " · 회수 " + (rm.paybackRentMonths != null ? rm.paybackRentMonths + "개월" : "-") + " · 가치 변화 " + signedManRWon(rm.valueGainMan),
+          val: rm.netGainMan, score: (rm.simpleRoiPct != null ? Number(rm.simpleRoiPct) : null),
+          /* [2027.01.01.14] .80 5번 — 가치 변화가 −여도 보유 수익(월 순수익·월세 증가 수익률)이 +면 후보(good)로 남긴다 */
+          good: (Number(rm.netGainMan) > 0 || Number(rmAfterNet) > 0 || Number(rm.rentIncreaseYieldPct) > 0), kind: "remodel",
+          disposeVal: null,
+          holdPct: (rm.rentIncreaseYieldPct != null && isFinite(Number(rm.rentIncreaseYieldPct))) ? Number(rm.rentIncreaseYieldPct) : null,
+          holdNetMan: (rmAfterNet != null && isFinite(Number(rmAfterNet))) ? Number(rmAfterNet) : null,
+          valueGainMan: (rm.valueGainMan != null && isFinite(Number(rm.valueGainMan))) ? Number(rm.valueGainMan) : null,
+          annualNetRentMan: null,
         });
       }
     }
@@ -7043,14 +7074,14 @@
           sel: S.purpose === "sell",
           scale: slScale, scaleSub: "",
           investBig: "—", investSub: "지금 바로 매도",
-          /* [2027.01.01.13] .79 — 그냥 매도 행: 중개보수 문구는 표시하지 않고(계산식에서는 기존처럼 차감) 실수령액 · 양도세 · 참고 매도가만
-             · 처분 시 = 1순위 실수령액(+ 부제 세후 실수령액 · 실수령률) · 보유 시 = 2순위 양도세(+ 부제 참고 매도가) */
+          /* ══ [2027.01.01.14] .80 2번 — 그냥 매도는 처분 전용: `처분 시` 한 칸에 실수령액·양도세·참고 매도가를 모두, `보유 시` = — ══
+             · 중개보수 문구는 계속 표시하지 않는다(계산식에서 차감 유지). */
           disposeBig: fmtManOverview(sl.netCashMan),
-          disposeSub: "세후 실수령액 · 실수령률 " + (sl.takeHomePct != null ? sl.takeHomePct + "%" : "-"),
+          disposeSub: "세후 실수령액 · 실수령률 " + (sl.takeHomePct != null ? sl.takeHomePct + "%" : "-") + " · 양도세 약 " + fmtManOverview(sl.transferTaxMan) + " · 참고 매도가 " + fmtManOverview(sl.salePriceMan),
           disposeCls: Number(sl.netCashMan) >= 0 ? "acc" : "neg",
-          holdBig: "양도세 약 " + fmtManOverview(sl.transferTaxMan),
-          holdSub: "참고 매도가 " + fmtManOverview(sl.salePriceMan),
-          holdCls: "neg", keyLine: "",
+          holdBig: "—",
+          holdSub: "",
+          holdCls: "", keyLine: "",
           val: sl.netCashMan, score: null, good: false, kind: "sell",
           taxRatePct: effRate, takeHomePct: (sl.takeHomePct != null ? Number(sl.takeHomePct) : null),
         });
@@ -7071,13 +7102,22 @@
     var annual = (x.annualNetRentMan != null && isFinite(Number(x.annualNetRentMan))) ? Number(x.annualNetRentMan) : 0;
     var disPos = dVal != null && dVal > 0;
     var holdPos = hPct != null && hPct > 0;
-    if (!disPos && !holdPos) return null;
     var vName = x.vName || x.name || "";
     var marginRank = (x.marginPct != null && isFinite(Number(x.marginPct))) ? Number(x.marginPct) : 0;
+    /* ══ [2027.01.01.14] .80 5번 — 리모델링(보유) 판정: 가치 변화가 −여도 보유 수익(월 순수익 > 0 · 월세 증가 수익률 > 0)이
+       있으면 후보. 신축 보유 순수익률(holdPct)과 같은 % 눈금으로 비교해 사직동 98-8 처럼 적은 투자비로 큰 월 순수익을 내는
+       리모델링이 1등이 된다. 단, 월 순수익이 0 이하거나 수익률이 0 이하이면 보유 후보에서 뺀다(가치 상승만 +인 경우만 예외). */
     if (x.kind === "remodel") {
-      return { side: "hold", rank: (hPct != null ? hPct : (x.score != null ? Number(x.score) : 0)),
+      var holdNet = (x.holdNetMan != null && isFinite(Number(x.holdNetMan))) ? Number(x.holdNetMan) : null;
+      var gainMan = (x.valueGainMan != null && isFinite(Number(x.valueGainMan))) ? Number(x.valueGainMan) : null;
+      var netOk = (holdNet == null) ? true : (holdNet > 0);
+      var incomePos = holdPos && netOk;
+      var gainPos = gainMan != null && gainMan > 0;
+      if (!incomePos && !gainPos) return null;
+      return { side: "hold", rank: incomePos ? hPct : 0,
         text: "💡 " + DeckCalc.josa(vName, "이가") + " 가장 유리해요 — " + (x.keyLine || "") };
     }
+    if (!disPos && !holdPos) return null;
     if (holdPos && !disPos) {
       /* 보유만 + → 보유 우선 + 처분 손실을 보유로 만회하는 데 걸리는 기간(연 순임대수익 기준) */
       var recYears = (annual > 0 && dVal != null && dVal < 0) ? Math.ceil(Math.abs(dVal) / annual - 1e-9) : null;
@@ -7136,22 +7176,22 @@
     if (rows.some(function (x) { return x.go === "remodel"; })) headParts.push("리모델링");
     if (rows.some(function (x) { return x.go === "sell"; })) headParts.push("매도");
     var labelOf = function (x) { return (x.tag ? '<b>' + esc(x.tag) + '</b> ' : "") + esc(x.name) + (x.sel ? ' <span class="deck-badge blue">✓ 보고 있음</span>' : ""); };
-    var holdClsOf = function (x) { return x.holdCls === "neg" ? "tx-neg" : (x.holdCls === "acc" ? "tx-acc" : ""); };
+    /* [2027.01.01.14] .80 2·3번 — PC 표·카드형·리포트가 같은 overviewCellHtml 하나로 처분 시·보유 시 칸을 그린다(— · 부제 없음 처리 통일) */
     var trs = rows.map(function (x) {
       return '<tr class="deck-all-row' + (x.sel ? " sel" : "") + '" data-cmp-go="' + esc(x.go) + '"' + (x.caseKey ? ' data-cmp-case="' + esc(x.caseKey) + '"' : '') + ' style="cursor:pointer;">' +
         '<td>' + labelOf(x) + '</td>' +
         '<td><span class="deck-nw">' + esc(x.scale) + '</span>' + (x.scaleSub ? '<br><span class="deck-cc-sub">' + esc(x.scaleSub) + '</span>' : '') + '</td>' +
         '<td class="r"><span class="deck-nw deck-ov-invest">' + esc(x.investBig) + '</span>' + (x.investSub ? '<br><span class="deck-cc-sub">' + esc(x.investSub) + '</span>' : '') + '</td>' +
-        '<td class="r"><span class="deck-nw"><b class="tx-' + (x.disposeCls === "neg" ? "neg" : "acc") + '">' + esc(x.disposeBig) + '</b></span><br><span class="deck-cc-sub">' + esc(x.disposeSub) + '</span></td>' +
-        '<td class="r"><b class="' + holdClsOf(x) + '">' + esc(x.holdBig) + '</b><br><span class="deck-cc-sub">' + esc(x.holdSub) + '</span></td></tr>';
+        '<td class="r"><span class="deck-nw">' + overviewCellHtml(x.disposeBig, x.disposeSub, x.disposeCls) + '</span></td>' +
+        '<td class="r">' + overviewCellHtml(x.holdBig, x.holdSub, x.holdCls) + '</td></tr>';
     }).join("");
     var cards = rows.map(function (x) {
       return '<div class="deck-case-card' + (x.sel ? " sel" : "") + '" data-cmp-go="' + esc(x.go) + '"' + (x.caseKey ? ' data-cmp-case="' + esc(x.caseKey) + '"' : '') + ' style="cursor:pointer;">' +
         '<div class="deck-cc-head">' + labelOf(x) + '</div>' +
         '<div class="deck-cc-row"><span class="deck-cc-l">규모</span><span class="deck-cc-v deck-nw">' + esc(x.scale) + (x.scaleSub ? '<br><span class="deck-cc-sub">' + esc(x.scaleSub) + '</span>' : '') + '</span></div>' +
         '<div class="deck-cc-row"><span class="deck-cc-l">추가 투입·투입 현금</span><span class="deck-cc-v">' + esc(x.investBig) + (x.investSub ? '<br><span class="deck-cc-sub">' + esc(x.investSub) + '</span>' : '') + '</span></div>' +
-        '<div class="deck-cc-row"><span class="deck-cc-l">처분 시</span><span class="deck-cc-v"><b class="tx-' + (x.disposeCls === "neg" ? "neg" : "acc") + '">' + esc(x.disposeBig) + '</b>' + (x.disposeSub ? '<br><span class="deck-cc-sub">' + esc(x.disposeSub) + '</span>' : '') + '</span></div>' +
-        '<div class="deck-cc-row"><span class="deck-cc-l">보유 시</span><span class="deck-cc-v"><b class="' + holdClsOf(x) + '">' + esc(x.holdBig) + '</b><br><span class="deck-cc-sub">' + esc(x.holdSub) + '</span></span></div></div>';
+        '<div class="deck-cc-row"><span class="deck-cc-l">처분 시</span><span class="deck-cc-v">' + overviewCellHtml(x.disposeBig, x.disposeSub, x.disposeCls) + '</span></div>' +
+        '<div class="deck-cc-row"><span class="deck-cc-l">보유 시</span><span class="deck-cc-v">' + overviewCellHtml(x.holdBig, x.holdSub, x.holdCls) + '</span></div></div>';
     }).join("");
     return '<div class="deck-panel deck-cases-panel deck-all-compare" id="deckAllCompare"><h4>⚖️ 종합 대안 비교 <small>' + esc(headParts.join(" · ")) + ' — 어느 목적 탭에서도 같은 기준</small></h4>' +
       '<div class="deck-note blue" id="deckAllCompareSummary">' + esc(data.verdict) + '</div>' +
@@ -13378,20 +13418,19 @@
       blocks.push(blkText('<div class="deck-b-box tint" id="reportComprehensiveVerdict">' + esc(data.verdict) + '</div>'));
       var head = '<tr><th>대안</th><th>규모</th><th class="r">추가 투입·투입 현금</th><th class="r">처분 시</th><th class="r">보유 시</th></tr>';
       var rowsHtml = data.rows.map(function (x) {
-        var holdCls = x.holdCls === "neg" ? "tx-neg" : (x.holdCls === "acc" ? "tx-acc" : "");
-        var dispCls = x.disposeCls === "neg" ? "tx-neg" : "tx-acc";
         var lbl = (x.tag ? '<b>' + esc(x.tag) + '</b> ' : '') + esc(x.name);
-        var subCss = 'color:#64748b;font-size:12.5px;';
+        /* [2027.01.01.14] .80 2·3·6번 — 리포트도 화면과 같은 overviewCellHtml 사용 · 부제 12px 로 한 단계 축소 */
+        var subCss = 'color:#64748b;font-size:12px;';
         /* [2027.01.01.8] .74 — 리포트 표는 칸이 좁아 nowrap 금지(줄바꿈으로 A4 가로 넘침 0) */
-        /* [2027.01.01.13] .79 — 종합 대안 비교 글자 확대(전체 13px · 부제 12.5px) */
+        var repSub = '<span style="' + subCss + '">';
         return '<tr' + (x.sel ? ' class="sel"' : '') + '><td>' + lbl + '</td>' +
-          '<td>' + esc(x.scale) + (x.scaleSub ? '<br><span style="' + subCss + '">' + esc(x.scaleSub) + '</span>' : '') + '</td>' +
-          '<td class="r">' + esc(x.investBig) + (x.investSub ? '<br><span style="' + subCss + '">' + esc(x.investSub) + '</span>' : '') + '</td>' +
-          '<td class="r"><b class="' + dispCls + '">' + esc(x.disposeBig) + '</b><br><span style="' + subCss + '">' + esc(x.disposeSub) + '</span></td>' +
-          '<td class="r"><b class="' + holdCls + '">' + esc(x.holdBig) + '</b><br><span style="' + subCss + '">' + esc(x.holdSub) + '</span></td></tr>';
+          '<td>' + esc(x.scale) + (x.scaleSub ? '<br>' + repSub + esc(x.scaleSub) + '</span>' : '') + '</td>' +
+          '<td class="r">' + esc(x.investBig) + (x.investSub ? '<br>' + repSub + esc(x.investSub) + '</span>' : '') + '</td>' +
+          '<td class="r">' + overviewCellHtml(x.disposeBig, x.disposeSub, x.disposeCls, repSub) + '</td>' +
+          '<td class="r">' + overviewCellHtml(x.holdBig, x.holdSub, x.holdCls, repSub) + '</td></tr>';
       }).join("");
       blocks.push(blkTable("종합 대안 비교", head, [rowsHtml], {
-        note: "금액은 1억 이상 천만원 단위 짧은 표기(14억 4천) · 1천만원 미만은 그대로(157만원) · 처분 시 = 매각/분양 시 실제 순이익 · 가치 변화 · 실수령 현금 · 보유 시 = 보유 순수익률 · 월 순수익 · 양도세"
+        note: "금액은 1억 이상 천만원 단위 짧은 표기(14억 4천) · 1천만원 미만은 그대로(157만원) · 처분 시 = 매각/분양 시 실제 순이익(그냥 매도는 세후 실수령액) · 보유 시 = 보유 순수익률 · 월 순수익(리모델링)"
           + (S.askMan > 0 ? " · 주인 호가 " + fmtMan(S.askMan) + "원 반영" : ""), cls: "compact deck-cmp-overview" }));
     } else {
       /* 폴백(데이터 없음) — 기존 목적별 표 */
