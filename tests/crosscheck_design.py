@@ -463,6 +463,15 @@ def check_parcel(browser, label, addr, target, tabs):
        and ind83.get("junju") is None and ind83.get("j1") is None
        and ind83.get("p350") == 1 and ind83.get("p400") == 1 and ind83.get("p100") == 0 and ind83.get("p174") == 0 and ind83.get("su") == 348.2 and ind83.get("suw") == 284.6,
        label + " (+.83-3) IndustrialMode — 자연녹지 조건부 · 주거/상업 미노출 · 주차 350/400㎡당 1대(1대 미만 0대) · 표준 신축단가 348.2/284.6만원/평", ind83)
+    # (+.83-4) 용도지역 ? 툴팁 중복 정리 — 법정 층수 상한 문구 1번 · 필로티 안내 1번(중복 0) · 접두어 중복 0
+    page.evaluate("() => { const b=document.querySelector('#deckZoneSummary [data-deck-tip=\"zone\"]'); if (b) b.click(); }")
+    page.wait_for_timeout(500)
+    zt83 = page.evaluate("""() => { const tb=document.getElementById('deckTipBox'); const t = tb ? ((tb.querySelector('.deck-tip-body')||{}).innerText||'').replace(/\\s+/g,' ').trim() : '';
+      const cnt=(s)=>t.split(s).length-1;
+      return { open: !!(tb && tb.classList.contains('open') && tb.getBoundingClientRect().width > 0), body: t.slice(0, 500), nCap: cnt('법정 층수 상한'), nPil: cnt('필로티 1층도 층수에 포함'), nDup: cnt('법정 층수 상한: 4층 이하 — 법정'), nNoLimit: cnt('법정 층수 상한 없음') }; }""")
+    page.keyboard.press("Escape"); page.wait_for_timeout(250)
+    ok(zt83["open"] is True and zt83["nCap"] <= 1 and zt83["nPil"] <= 1 and zt83["nDup"] == 0 and zt83["nNoLimit"] <= 1,
+       label + " (+.83-4) 용도지역 ? 툴팁 — `법정 층수 상한 …` 문구·필로티 안내 각 1번(중복 0)", zt83)
 
     # (e) 콘솔 오류 · 5xx · 가로 넘침
     ov = page.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")
@@ -503,12 +512,25 @@ def check_industrial(browser):
     page.click("#deckTargets [data-deck-target='owner']"); page.wait_for_timeout(900)
     s1 = page.evaluate("""() => { const S=DeckUI.state(); return { purposes:(S.purposes||[]).slice(), zone:(S.D||{}).zone }; }""")
     rb1 = page.evaluate("""() => { const b=document.querySelector('#deckPurposeGrid [data-deck-purpose="rebuild"]');
-      const before=(DeckUI.state().purposes||[]).slice(); if (b && !b.classList.contains('on')) b.click();
-      return { before, btn: !!b, badge: b ? ((b.querySelector('.deck-purpose-age')||{}).innerText||'') : '' }; }""")
+      const before=(DeckUI.state().purposes||[]).slice();
+      const tip=b ? b.querySelector('.deck-purpose-tip') : null;
+      const tipInfo = tip ? { key: tip.getAttribute('data-deck-tip'), label: tip.getAttribute('aria-label'), tag: tip.tagName } : null;
+      return { before, btn: !!b, tag: b ? b.tagName : '', role: b ? b.getAttribute('role') : '', tipInfo,
+        pills: document.querySelectorAll('.deck-purpose-age').length }; }""")
+    page.wait_for_timeout(400)
+    # ? 툴팁 클릭 → 카드 선택(✓) 토글 없이 툴팁만 열려야 한다
+    page.click('#deckPurposeGrid [data-deck-purpose="rebuild"] .deck-purpose-tip')
+    page.wait_for_timeout(500)
+    tip1 = page.evaluate("""() => { const tb=document.getElementById('deckTipBox'); const S=DeckUI.state();
+      return { open: !!(tb && tb.classList.contains('open') && tb.getBoundingClientRect().width > 0), title: tb ? ((tb.querySelector('.deck-tip-title')||{}).innerText||'') : '',
+        body: tb ? ((tb.querySelector('.deck-tip-body')||{}).innerText||'').replace(/\\s+/g,' ').trim() : '', purposes:(S.purposes||[]).slice() }; }""")
+    page.keyboard.press("Escape"); page.wait_for_timeout(300)
+    page.evaluate("() => { const b=document.querySelector('#deckPurposeGrid [data-deck-purpose=\"rebuild\"]'); if (b && !b.classList.contains('on')) b.click(); }")
     page.wait_for_timeout(700)
     after1 = page.evaluate("() => (DeckUI.state().purposes||[]).slice()")
-    ok(rb1["btn"] is True and rb1["badge"] == "준공 8년차 · 철거 실익 낮음" and "rebuild" in after1 and "rebuild" not in rb1["before"],
-       label + " (+.83-6) 1단계 — 철거·신축 카드 유지(준공 8년차 · 철거 실익 낮음 배지) · 기본 해제 → 클릭해 선택 가능 · 용도지역 " + str(s1.get("zone")), {"before": rb1["before"], "after": after1, "badge": rb1["badge"]})
+    ok(rb1["btn"] is True and rb1["tag"] == "DIV" and rb1["role"] == "button" and rb1["pills"] == 0        and bool(rb1["tipInfo"]) and rb1["tipInfo"]["key"] == "age:rebuild" and rb1["tipInfo"]["tag"] == "BUTTON"        and rb1["tipInfo"]["label"] == "준공 8년차 · 철거 실익 낮음"        and tip1["open"] is True and "준공 8년차 · 철거 실익 낮음" in (tip1["title"] + " " + tip1["body"]) and "2018.05.29" in tip1["body"]        and "rebuild" not in tip1["purposes"] and "rebuild" not in rb1["before"]        and "rebuild" in after1,
+       label + " (+.83-6) 1단계 — 노란 알약 0개 · 철거·신축 카드 제목 옆 ? 버튼(age:rebuild) → 툴팁 `준공 8년차 · 철거 실익 낮음`(2018.05.29 기준) · ? 클릭으로 카드가 토글되지 않음 · 카드 클릭으로 직접 선택 가능",
+       {"before": rb1["before"], "after": after1, "tip": rb1.get("tipInfo"), "tip1": tip1, "pills": rb1.get("pills")})
     page.click("#btnDeckStart")
     for _ in range(80):
         st = page.evaluate("() => { const S=DeckUI.state(); return {step:S.step, purpose:S.purpose, cases:(S.cases||[]).length}; }")
@@ -529,7 +551,7 @@ def check_industrial(browser):
       const tabs=[...document.querySelectorAll('#deckCaseTabs .deck-case-tab')].map(b=>({case:b.getAttribute('data-deck-case'), chk:(b.querySelector('.deck-case-chk')||{}).getAttribute('aria-checked'), dis:(b.querySelector('.deck-case-chk')||{}).getAttribute('aria-disabled')}));
       const r=DeckCalc.calcRebuild(S.inputs.rebuild, S.D, S.cases);
       return { sel:(S.selectedCases||[]).slice(), tabs, table: !!document.getElementById('deckCasesTable'), card: !!document.getElementById('deckIndustrialSummary'),
-        note: g('deckIndustrialModeNote'), cond: g('deckIndustrialCondNote'), scale:g('indCardScale'), floors:g('indCardFloors'), cost:g('indCardCost'),
+        note: g('deckIndustrialModeNote'), condTip: !!document.getElementById('deckIndustrialCondTip'), condNote: !!document.getElementById('deckIndustrialCondNote'), scale:g('indCardScale'), floors:g('indCardFloors'), cost:g('indCardCost'),
         parking:g('indCardParking'), sale:g('indCardSale'), rent:g('indCardRent'), profit:g('indCardProfit'),
         r:{ sale:r.saleValueMan, method:r.saleMethod, assump:r.saleAssumption, unit:r.constructionUnitManPy, parkN:r.parking.parking.count, parkDiv:r.parking.parking.divisor_m2, parkRaw:r.parking.parking.raw, cap:r.zoneFloorCap, dep:r.depositMan, rent:r.monthlyRentMan, gfa:r.gfaM2, floors:r.floors } }; }""")
     ok(s3["sel"] == ["c4"] and all(t["chk"] == "false" and t["dis"] == "true" for t in s3["tabs"] if t["case"] in ("c1", "c2", "c3"))
@@ -537,7 +559,12 @@ def check_industrial(browser):
        label + " (+.83-8) 공장 탭 선택 → 상가·주거 대안 체크 자동 해제·잠금 · 비교표 대신 단독 카드(#deckIndustrialSummary)", s3["tabs"])
     import math as _m
     exp_park = int(_m.floor(s3["r"]["gfa"] / 350.0 + 0.5 + 1e-9))
-    ok(s3["cond"] and "첨단·식품·지산" in (s3["cond"] or "") and "4층 이하" in (s3["floors"] or "") and "350㎡당 1대" in (s3["parking"] or "")
+    page.click("#deckIndustrialCondTip"); page.wait_for_timeout(500)
+    ctip = page.evaluate("""() => { const tb=document.getElementById('deckTipBox'); return { open: !!(tb && tb.classList.contains('open') && tb.getBoundingClientRect().width > 0), title: tb ? ((tb.querySelector('.deck-tip-title')||{}).innerText||'') : '', body: tb ? ((tb.querySelector('.deck-tip-body')||{}).innerText||'').replace(/\\s+/g,' ').trim() : '' }; }""")
+    page.keyboard.press("Escape"); page.wait_for_timeout(300)
+    ok(ctip["open"] is True and "조건부" in ctip["title"] and "첨단·식품·지산" in ctip["body"] and "별표 17" in ctip["body"] and "350㎡당 1대" in ctip["body"] and "4층 이하" in ctip["body"],
+       label + " (+.83-9a) 공장/창고 단독 카드 조건부 안내 — 배지·노트 박스 대신 제목 옆 공용 ? 툴팁(indCond) · 조건부 문구·근거(별표 17)·주차 350㎡·4층 이하", ctip)
+    ok(s3["condTip"] is True and "4층 이하" in (s3["floors"] or "") and "350㎡당 1대" in (s3["parking"] or "")
        and s3["r"]["unit"] == 348 and s3["r"]["parkDiv"] == 350 and s3["r"]["parkN"] == exp_park and s3["r"]["cap"] == 4 and s3["r"]["dep"] == 0
        and s3["r"]["floors"] <= 4
        and ("참고 추정치" in (s3["sale"] or "") or "실거래" in (s3["sale"] or "")) and "직방 상가" not in (s3["sale"] or "")
@@ -559,6 +586,29 @@ def check_industrial(browser):
       return { sel:(S.selectedCases||[]).slice(), tabs, table: !!document.getElementById('deckCasesTable'), card: !!document.getElementById('deckIndustrialSummary') }; }""")
     ok(s4["table"] is True and s4["card"] is False and all(t["dis"] == "false" for t in s4["tabs"]) and "c4" not in s4["sel"] and "c5" not in s4["sel"] and len(s4["sel"]) >= 1,
        label + " (+.83-11) 상가·주거 탭 복귀 → 공장/창고 자동 해제 · 체크 잠금 해제 · 비교표 복원", s4)
+    # (+.83-12) 리모델링 상단 법정 기준 바 — 적용 건폐율 = 건축물대장 건축면적(320.92㎡) ÷ 대지(2,246㎡) = 14.3% (≤ 법정 20%) · 가짜 초과 경고 0
+    if "remodel" in s1["purposes"]:
+        page.evaluate("() => { const b=document.querySelector('[data-deck-ptab=\"remodel\"]'); if (b && !b.classList.contains('on')) b.click(); }")
+        page.wait_for_timeout(1800)
+        rm83 = page.evaluate("""() => { const z=(id)=>{const e=document.getElementById(id);return e?e.innerText.trim():null;};
+          const D=DeckUI.state().D, C=DeckCalc; const r=C.calcRemodel(DeckUI.state().inputs.remodel, D); const zc=C.remodelZoneCase ? C.remodelZoneCase(D, r) : null;
+          return { bcr:z('deckZoneApplyBcr'), ratio:z('deckZoneApplyBcrRatio'), far:z('deckZoneApplyFar'), farRatio:z('deckZoneApplyFarRatio'),
+            warn: !!document.getElementById('deckZoneWarn'), floorWarn: !!document.getElementById('deckZoneFloorWarn'), zc: zc,
+            bar:(document.getElementById('deckZoneSummary')||{}).innerText.replace(/\\s+/g,' ').trim() }; }""")
+        ok(rm83["bcr"] == "14.3%" and rm83.get("warn") is False and "법정 상한 초과" not in rm83["bar"]
+           and rm83.get("far") and "42.9%" in rm83["far"] and (rm83.get("zc") or {}).get("bcrPct") == 14.3,
+           label + " (+.83-12) 리모델링 상단 법정 기준 바 — 적용 건폐율 14.3%(건축면적 320.92㎡ ÷ 대지 2,246㎡ · 달성 " + str(rm83.get("ratio") or "?") + ") ≤ 법정 20% · 가짜 `법정 상한 초과` 경고 0 · 용적률 42.9% 유지",
+           {"bcr": rm83.get("bcr"), "ratio": rm83.get("ratio"), "far": rm83.get("far"), "warn": rm83.get("warn"), "zc": rm83.get("zc"), "bar": (rm83.get("bar") or "")[:260]})
+    # (+.83-13) 합정동 52 용도지역 ? 툴팁 중복 정리
+    page.evaluate("() => { const b=document.querySelector('#deckZoneSummary [data-deck-tip=\"zone\"]'); if (b) b.click(); }")
+    page.wait_for_timeout(500)
+    zt83b = page.evaluate("""() => { const tb=document.getElementById('deckTipBox'); const t = tb ? ((tb.querySelector('.deck-tip-body')||{}).innerText||'').replace(/\\s+/g,' ').trim() : '';
+      const cnt=(s)=>t.split(s).length-1;
+      return { open: !!(tb && tb.classList.contains('open') && tb.getBoundingClientRect().width > 0), body: t.slice(0, 600), nCap: cnt('법정 층수 상한'), nPil: cnt('필로티 1층도 층수에 포함'), nDup: cnt('법정 층수 상한: 4층 이하 — 법정'),
+        hasCur: t.indexOf('건폐율 14.3%') >= 0 || t.indexOf('건폐율 14.3') >= 0 || t.indexOf('14.3%') >= 0, over: t.indexOf('초과했습니다') >= 0 }; }""")
+    page.keyboard.press("Escape"); page.wait_for_timeout(250)
+    ok(zt83b["open"] is True and zt83b["nCap"] <= 1 and zt83b["nPil"] <= 1 and zt83b["nDup"] == 0 and zt83b["hasCur"] is True and zt83b["over"] is False,
+       label + " (+.83-13) 용도지역 ? 툴팁 — 중복 문구 0 · 현재 적용 건폐율 14.3% 일치 · 가짜 초과 경고 0", zt83b)
     # (e) 콘솔 오류 · 5xx · 가로 넘침
     ov = page.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")
     ok(not console, label + " (+.83) (e) JS 콘솔 오류 0건", console[:4])
