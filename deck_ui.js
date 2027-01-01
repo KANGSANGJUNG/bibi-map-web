@@ -9160,6 +9160,38 @@
   }
   function PARKING_W() { return DeckCalc.PARKING_STALL_W; }
   function PARKING_D() { return DeckCalc.PARKING_STALL_D; }
+  /* ══ [2027.01.01.11] .77 — 1층 필로티·옥외 주차 "실제 배치" 단일 출처(항공 3D · 1층 컷어웨이 공용) ══
+     ParkingSiteLayout(modules/parking_site_layout.js) 에 단 한 번 계산을 맡기고 두 뷰어가 같은 좌표를 그린다. */
+  function parkingFrontVector(V, parcel) {
+    try { if (global.ParkingSiteLayout && global.ParkingSiteLayout.frontFromRoads) return global.ParkingSiteLayout.frontFromRoads(V && V.geom, parcel); } catch (e) {}
+    return [0, 1];
+  }
+  function parkingSiteLayout(res, V) {
+    if (!global.ParkingSiteLayout || !res || !res.foot || res.foot.length < 3) return null;
+    var parcel = res.parcelPoly || (V && V.geom && V.geom.parcelPoly) || null;
+    if (!parcel || parcel.length < 3) return null;
+    var pl = res.parking || {};
+    var mode = String(res.mode || "");
+    if (mode !== "hybrid" && mode !== "outdoor" && !isPilotisMode(mode)) return null;   /* 기계식·지하 등은 기존 경로 */
+    if (pl.partialPilotis && pl.partialPilotis.applies) return null;                    /* 부분 필로티는 기존 경로 */
+    var required = (pl.parking && Number(pl.parking.count)) || 0;
+    var hyb = (mode === "hybrid") ? ((pl.resolved && pl.resolved.hybrid) || pl.hybrid || null) : null;
+    var pilotisNeed = 0, outdoorNeed = 0;
+    if (mode === "hybrid") { pilotisNeed = hyb ? Math.max(0, Number(hyb.pilotis) || 0) : 0; outdoorNeed = hyb ? Math.max(0, Number(hyb.outdoor) || 0) : 0; }
+    else if (isPilotisMode(mode)) pilotisNeed = required;
+    else if (mode === "outdoor") outdoorNeed = required;
+    if (!pilotisNeed && !outdoorNeed) return null;
+    try {
+      var L = new global.ParkingSiteLayout({
+        parcel: parcel, foot: res.foot, front: parkingFrontVector(V, parcel), mode: mode, required: required,
+        pilotisNeed: pilotisNeed, outdoorNeed: outdoorNeed, planner: res.planner || null,
+        stallW: PARKING_STALL_W, stallD: PARKING_STALL_D, aisle: 5.6,
+      });
+      var out = L.compute();
+      out.pilotisNeed = pilotisNeed; out.outdoorNeed = outdoorNeed;
+      return out;
+    } catch (e) { return null; }
+  }
   function layoutParking(V, res) {
     /* 옥외/필로티 주차면 좌표 + 지하 램프 + 기계식 타워 — 3D·2D 공통 */
     var out = { stalls: [], outdoorStalls: [], hybrid: null, ramp: null, tower: null, columns: [], mode: res.mode, required: res.parking ? res.parking.parking.count : 0, partial: null };
@@ -9184,7 +9216,16 @@
     /* [2026.12.31.11] .57 — 주차칸은 도로(front) 방향이 아니라 건물 벽면(발자국 최장변) 직각(0°/90°)으로 정렬 */
     var angWall = polyLongestEdgeAngle(foot);
     res.front = front;
+    /* [2027.01.01.11] .77 — 단일 배치(ParkingSiteLayout): 주차칸·기둥·코어 좌표를 항공 3D · 1층 컷어웨이가 공유 */
+    var siteLayout = parkingSiteLayout(res, V);
+    out.siteLayout = siteLayout || null;
     if (res.mode === "outdoor") {
+      if (siteLayout) {
+        /* [2027.01.01.11] .77 — 대지 경계 안쪽 · 건물 발자국 바깥 검증을 통과한 옥외 칸만 그린다 */
+        out.stalls = siteLayout.outdoor.stalls.slice(0, out.required);
+        out.capacity = out.stalls.length;
+        out.layoutKind = siteLayout.outdoor.kind;
+      } else {
       /* [2026.12.31.7] .53 7번 — SitePlacementPlanner 와 같은 배치·마당 계산으로 주차칸을 깐다(단일 출처) */
       var plOut = null;
       if (out.required > 0) {
@@ -9202,6 +9243,7 @@
         out.stalls = a1.length >= a2.length ? a1 : a2;
         out.capacity = out.stalls.length;
       }
+      }
     } else if (isPilotisMode(res.mode)) {
       /* [2027.01.01.9] .75 1번 — 1층 필로티(전체·필로티+옥외 혼합) 안쪽 주차칸: 혼합이면 법정 K대가 아니라 필로티 배치 대수 N대만 그린다 */
       var _hybAlloc = (res.mode === "hybrid" && res.parking && res.parking.resolved && res.parking.resolved.hybrid) ? res.parking.resolved.hybrid : null;
@@ -9213,6 +9255,13 @@
         out.capacity = partialPk.stallCount;
         out.partial = partialPk;
         out.columns = (partialPk.columnPoints || []).map(function (p) { return [p[0], p[1]]; });
+      } else if (siteLayout) {
+        /* [2027.01.01.11] .77 — 필로티 칸: 발자국 안쪽 · 코어/기둥 바깥 검증 통과분. 기둥은 모서리 + 경간(≤6m) 전부 */
+        out.stalls = siteLayout.pilotis.stalls.slice(0, pilotisNeed);
+        out.capacity = out.stalls.length;
+        out.columns = siteLayout.columns.map(function (c) { return [c.x, c.y]; });
+        out.columnsDetailed = siteLayout.columns;
+        out.core = siteLayout.core;
       } else {
         /* 1층 필로티 바닥 — 벽면 직각(dominantEdgeAngle) 정렬. 뒤쪽 이면도로가 없으면 전면 진입이므로 내부 차로 5.6m 를 남긴다 */
         var fc = polyCentroid(foot);
@@ -9249,6 +9298,11 @@
       /* ══ [2027.01.01.9] .75 1번 — 혼합: 건물 바깥 잔여 마당의 옥외 자주식 주차칸 M대를 같은 planner 로 배치(필로티와 겹치지 않음) ══ */
       if (_hybAlloc && Number(_hybAlloc.outdoor) > 0) {
         var outNeed = Math.max(0, Number(_hybAlloc.outdoor) || 0);
+        if (siteLayout) {
+          /* [2027.01.01.11] .77 — 옥외 칸: 대지 경계 안쪽 · 건물 발자국 바깥 검증 통과분을 그대로 그린다 */
+          out.outdoorStalls = siteLayout.outdoor.stalls.slice(0, outNeed);
+          out.outdoorKind = siteLayout.outdoor.kind;
+        } else {
         var plHyb = null;
         try { if (res.planner && typeof res.planner.outdoorLayout === "function") plHyb = res.planner.outdoorLayout(outNeed, foot); } catch (ePlH) { plHyb = null; }
         if (plHyb && plHyb.stalls && plHyb.stalls.length) {
@@ -9258,6 +9312,7 @@
           var h1 = stallsInside(parcel, foot, angWall, outNeed);
           var h2 = stallsInside(parcel, foot, angWall + Math.PI / 2, outNeed);
           out.outdoorStalls = h1.length >= h2.length ? h1 : h2;
+        }
         }
         out.hybrid = { pilotis: Number(_hybAlloc.pilotis) || 0, outdoor: outNeed, legal: out.required,
           pilotisCap: Number(_hybAlloc.pilotisCap) || 0, outdoorCap: Number(_hybAlloc.outdoorCap) || 0,
@@ -9317,6 +9372,7 @@
       out.tower = { cx: placedT.cx, cy: placedT.cy, ang: placedT.ang, size: placedT.size || 5.5, levels: levels, h: levels * 2.2,
         embedded: !!placedT.embedded, mainRoadWidthM: widest ? round1(widest.width) : 0, mainRoadName: (widest && widest.name) || "" };
     }
+    V._siteLayout = out.siteLayout || null;
     return out;
   }
   /* [2026.12.31.5] .51 — 5번: VWorld 도로 폭·대로 방향 → 기계식 타워를 대로 반대편 건물 내부 모서리에 매립 */
@@ -11257,7 +11313,9 @@
           /* [2026.12.31.6] .52 2번 — `입체(3D) / 평면 / 전체 보기` 버튼을 상단 헤더에서 아래 3D 뷰어 영역으로 이동 */
           '<div class="deck-3d-stage deck-floor-stage" id="deckFloorStage">' +
             '<canvas id="deckFloorCanvas"></canvas>' +
-            '<div class="deck-3d-overlay"><span class="deck-3d-chip acc" id="deckFloorChip">' + esc(chipTxt) + '</span><span class="deck-3d-chip" id="deckFloorChipMode">' + esc(modeTxt) + '</span></div>' +
+            '<div class="deck-3d-overlay"><span class="deck-3d-chip acc" id="deckFloorChip">' + esc(chipTxt) + '</span><span class="deck-3d-chip" id="deckFloorChipMode">' + esc(modeTxt) + '</span>' +
+              /* [2027.01.01.11] .77 — 주차 라벨을 주차칸 위 큰 스프라이트에서 이 상단 칩으로 옮겼다(주차칸·기둥을 가리지 않음) */
+              '<span class="deck-3d-chip acc" id="deckFloorParkChip" hidden></span></div>' +
             /* [2026.12.31.8] .54 3번 — 위 3D 조감도와 같은 공통 오버레이 툴바(stageToolsHtml/deck-stage-tools) */
             stageToolsHtml(floorTools, "3D 보기 방식") +
             '<span class="deck-3d-hint">드래그 회전 · 휠/핀치 줌 · Shift(우클릭) 드래그 이동</span>' +
@@ -11299,6 +11357,20 @@
       if (!parcel || parcel.length < 3) {
         var side = Math.max(8, Math.sqrt(Number(sn.D.landAreaM2 || 100)));
         parcel = [[-side / 2, -side / 2], [side / 2, -side / 2], [side / 2, side / 2], [-side / 2, side / 2]];
+      }
+      /* ══ [2027.01.01.11] .77 — 신축 컷어웨이도 항공 3D(rebuildSlabPolys)와 "같은" 층 폴리곤을 쓴다 ══
+         · 예전: 대지 폴리곤을 중심 축소(scalePoly)해 만든 별도 폴리곤 → 항공 3D 의 남측 배치 발자국(planner.foot)과
+           좌표가 어긋나 옥외 주차칸이 컷어웨이 건물 바닥 위로 겹쳐 보였다.
+         · 지금: 같은 층 index·z0 의 슬래브 폴리곤(발자국 + 일조 후퇴 클립)을 그대로 쓴다(단일 출처). */
+      if (!sn.remodel) {
+        try {
+          var _slabs = (S.viewer && typeof S.viewer.currentSlabs === "function") ? (S.viewer.currentSlabs() || {}).slabs : null;
+          for (var _si = 0; _slabs && _si < _slabs.length; _si++) {
+            var _sb = _slabs[_si];
+            if (!_sb || _sb.basement || _sb.added) continue;
+            if (Number(_sb.index) === Number(row.index) && Math.abs((Number(_sb.z0) || 0) - (Number(row.z0) || 0)) < 0.06) return { poly: _sb.poly, parcel: parcel };
+          }
+        } catch (eSlab) {}
       }
       var cen = polyCentroid(parcel);
       var pa = polyArea(parcel);
@@ -11565,14 +11637,103 @@
         infoEl.textContent = txt ? (txt + (lack > 0 ? " — 부족 " + lack + "대" : " — 법정 대수 충족")) : ("🅿 주차칸 실제 배치 " + placed + "대 / 법정 " + (required || 0) + "대" + (lack > 0 ? " — 부족 " + lack + "대 (지하주차장·기계식 주차 필요)" : " — 한 층에 법정 대수 충족"));
         infoEl.classList.toggle("short", lack > 0);
       }
+      /* ══ [2027.01.01.11] .77 — 항공 3D 와 같은 단일 배치(ParkingSiteLayout)를 컷어웨이에 그린다 ══
+         · 대지 경계선(lotPoly) 바닥면 + 뚜렷한 테두리(실선 + 점선) — 옥외 주차칸이 "허공"이 아니라 마당 위에 있음이 한눈에 보인다
+         · 코어(계단·EL) · 외곽 기둥(모서리 + 경간) · 필로티 주차칸(흰 선) · 옥외 주차칸(파란 선) 모두 같은 좌표
+         · 파란 `P 필로티 N대 + 옥외 M대` 큰 라벨은 주차칸을 가려서 없앴다 → 상단 HTML 칩(#deckFloorParkChip)과 하단 안내 줄로 이동 */
+      function drawLotBoundary(parcel) {
+        if (!parcel || parcel.length < 3) return false;
+        try {
+          var fillG = extrude(parcel, 0.012, 0.06);
+          var fillM = new THREE.Mesh(fillG, new THREE.MeshLambertMaterial({ color: 0xe7e6d8, transparent: true, opacity: 0.96 }));
+          fillM.receiveShadow = true; group.add(fillM);
+          var ring = parcel.concat([parcel[0]]);
+          var solid = ring.map(function (q) { return new THREE.Vector3(q[0], 0.085, -q[1]); });
+          group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(solid), new THREE.LineBasicMaterial({ color: 0x1e3a5f })));
+          var dash = new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring.map(function (q) { return new THREE.Vector3(q[0], 0.14, -q[1]); })),
+            new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.85, gapSize: 0.5 }));
+          try { dash.computeLineDistances(); } catch (eD) {}
+          group.add(dash);
+          return true;
+        } catch (eLot) { return false; }
+      }
+      function floorParkChipText(SL, count) {
+        if (!SL) return "";
+        if (SL.mode === "hybrid") return "🅿 필로티 " + SL.pilotis.stalls.length + "대 + 옥외 " + SL.outdoor.stalls.length + "대";
+        if (SL.mode === "outdoor") return "🅿 옥외 " + SL.outdoor.stalls.length + "대 / 법정 " + count + "대";
+        return "🅿 필로티 " + SL.pilotis.stalls.length + "대 / 법정 " + count + "대";
+      }
+      /* 층별 스냅샷(fp) 또는 계산 결과(r) 어느 쪽에서든 법정 주차 대수 한 곳으로 읽는다 */
+      function floorParkingCount(fpp) {
+        var pk = (fpp && fpp.parking && fpp.parking.parking) ? fpp.parking.parking : ((F.snap && F.snap.r && F.snap.r.parking && F.snap.r.parking.parking) ? F.snap.r.parking.parking : null);
+        return pk ? (Number(pk.count) || 0) : 0;
+      }
+      function setFloorParkChip(txt) {
+        var el = document.getElementById("deckFloorParkChip");
+        if (!el) return;
+        if (!txt) { el.hidden = true; el.textContent = ""; return; }
+        el.hidden = false; el.textContent = txt;
+      }
+      /* 코어(계단·EL) — 단일 배치의 core 좌표 그대로(외벽 박스 + EL 내부 박스 + 계단 3단) */
+      function drawSharedCore(core) {
+        if (!core) return;
+        var cu = [Math.cos(core.ang), Math.sin(core.ang)], cv = [-Math.sin(core.ang), Math.cos(core.ang)];
+        var at = function (du, dv) { return [core.cx + du * cu[0] + dv * cv[0], core.cy + du * cu[1] + dv * cv[1]]; };
+        addOBB(core.cx, core.cy, core.ang, core.w, core.d, 2.25, 0.06, 0xdbeafe, 1.0, 0x1d4ed8);
+        var ep = at(-core.w * 0.16, 0);
+        addOBB(ep[0], ep[1], core.ang, Math.max(1.1, core.w * 0.4), Math.max(1.1, core.d * 0.56), 2.3, 0.06, 0x93c5fd, 1.0, 0x1d4ed8);
+        for (var stI = 0; stI < 3; stI++) {
+          var sp2 = at(core.w * 0.28, -core.d * 0.25 + stI * core.d * 0.25);
+          addOBB(sp2[0], sp2[1], core.ang, Math.max(0.8, core.w * 0.3), 0.14, 0.55 + stI * 0.22, 0.06, 0x60a5fa, 1.0, 0x1d4ed8);
+        }
+        var cl = floorLabelSprite("계단·EL", core.cx, -core.cy);
+        if (cl) { cl.position.y = 2.9; cl.scale.multiplyScalar(0.6); group.add(cl); }
+      }
+      /* 주차칸 선 — 필로티(흰색, 건물 안) · 옥외(파란색, 마당) */
+      function drawSharedStalls(SL, zPilotis, zOutdoor) {
+        var ptsP = [], ptsO = [];
+        (SL.pilotis.stalls || []).forEach(function (st) {
+          var cs2 = rectCorners(st.cx, st.cy, st.ang, st.w, st.d);
+          for (var q = 0; q < 4; q++) { var a2 = cs2[q], b2 = cs2[(q + 1) % 4]; ptsP.push(new THREE.Vector3(a2[0], zPilotis, -a2[1]), new THREE.Vector3(b2[0], zPilotis, -b2[1])); }
+        });
+        (SL.outdoor.stalls || []).forEach(function (st) {
+          var cs3 = rectCorners(st.cx, st.cy, st.ang, st.w, st.d);
+          for (var q = 0; q < 4; q++) { var a3 = cs3[q], b3 = cs3[(q + 1) % 4]; ptsO.push(new THREE.Vector3(a3[0], zOutdoor, -a3[1]), new THREE.Vector3(b3[0], zOutdoor, -b3[1])); }
+        });
+        if (ptsP.length) group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ptsP), new THREE.LineBasicMaterial({ color: 0xffffff })));
+        if (ptsO.length) group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ptsO), new THREE.LineBasicMaterial({ color: 0x2563eb })));
+      }
+      /* 1층 필로티 바닥 공통 그리기 — 코어 · 기둥 전부 · 주차칸 · 대지 경계선 */
+      function drawSharedPilotisFloor(SL) {
+        (SL.columns || []).forEach(function (c) { addOBB(c.x, c.y, c.ang, c.w, c.d, 2.2, 0.14, 0x64748b, 1, 0x334155); });
+        drawSharedCore(SL.core);
+        drawLotBoundary(SL.parcel);
+        drawSharedStalls(SL, 0.24, 0.2);
+      }
       F.rebuild = function () {
         clearGroup();
         if (F.floorK == null) {
           buildAllFloors();
-          /* [2026.12.31.6] .52 4번 — 전체 보기에서도 주차 구획 + P 라벨 */
-          var gp = _groundRowAndPoly();
+          /* [2027.01.01.11] .77 — 전체 보기: 신축이면 단일 배치(ParkingSiteLayout)로 대지 경계선·주차칸을 그대로 그린다 */
           var placedAll = 0;
-          if (gp) { try { placedAll = parkingOverlay3D(gp.poly, gp.row, { zLine: 0.18 }); } catch (ePo) {} }
+          var SLall = null;
+          if (!F.snap.remodel) {
+            try { SLall = parkingSiteLayout(S.viewer && S.viewer.currentSlabs ? S.viewer.currentSlabs() : null, S.viewer); } catch (eSLa) { SLall = null; }
+          }
+          if (SLall) {
+            drawLotBoundary(SLall.parcel);
+            drawSharedStalls(SLall, 0.24, 0.2);
+            placedAll = SLall.pilotis.stalls.length + SLall.outdoor.stalls.length;
+            F._siteLayout = SLall;
+            F.parts = { use: "전체", all: 1, siteLayout: 1, lotBoundary: 1, cols: SLall.columns.length, stalls: placedAll,
+              pilotisStalls: SLall.pilotis.stalls.length, outdoorStalls: SLall.outdoor.stalls.length, labelSprite: 0 };
+            var cntAll = (F.snap.r && F.snap.r.parking && F.snap.r.parking.parking && Number(F.snap.r.parking.parking.count)) || 0;
+            setFloorParkChip(floorParkChipText(SLall, cntAll));
+          } else {
+            /* [2026.12.31.6] .52 4번 — 전체 보기에서도 주차 구획 + P 라벨(리모델링 등 기존 경로) */
+            var gp = _groundRowAndPoly();
+            if (gp) { try { placedAll = parkingOverlay3D(gp.poly, gp.row, { zLine: 0.18 }); } catch (ePo) {} }
+          }
           var infoAll = document.getElementById("deckFloorParkInfo");
           if (infoAll) {
             var snI = F.snap || {};
@@ -11587,6 +11748,8 @@
         }
         var fg = floorGeometry(); if (!fg) return;
         var poly = fg.poly, row = fg.row, fpp = fg.fp;
+        F._siteLayout = null;
+        setFloorParkChip("");
         var cen = polyCentroid(poly);
         var col = new THREE.Color(fcolor(fg.use));
         var colHex = col.getHex();
@@ -11596,6 +11759,28 @@
         /* [2026.12.31.2] .48 — 1번: 1층 필로티(열린 주차 층)는 전체 3D 매스 뷰어처럼 외벽·내부 전용 구역을 그리지 않고
            기둥 + 코어 + 주차칸만 보여 준다(2.2m 도넛 외벽이 둘러싸 필로티로 보이지 않던 문제). */
         var isPilotisFloor = (fg.use === "필로티");
+        /* ══ [2027.01.01.11] .77 — 1층 필로티(전체·혼합): 항공 3D 와 "같은" 단일 배치(ParkingSiteLayout)로 코어·기둥·주차칸·대지 경계선 ══
+           · 코어·기둥 좌표가 항공 3D 와 같고, 옥외 주차칸은 건물 바닥 바깥(대지 안)에만 놓인다 · 파란 큰 라벨은 상단 칩으로 이동 */
+        if (isPilotisFloor && !F.snap.remodel) {
+          var resCut = null;
+          try { resCut = (S.viewer && typeof S.viewer.currentSlabs === "function") ? S.viewer.currentSlabs() : null; } catch (eCut) { resCut = null; }
+          var SLcut = parkingSiteLayout(resCut, S.viewer);
+          if (SLcut) {
+            var countCut = floorParkingCount(fpp);
+            drawSharedPilotisFloor(SLcut);
+            var _nPilC = SLcut.pilotis.stalls.length, _nOutC = SLcut.outdoor.stalls.length;
+            F._siteLayout = SLcut;
+            F.parts = { use: fg.use, wall: 0, inner: 0, core: 1, cols: SLcut.columns.length, stalls: _nPilC + _nOutC,
+              pilotisStalls: _nPilC, outdoorStalls: _nOutC, hybrid: SLcut.mode === "hybrid", parking: true, pilotisWallRemoved: 1,
+              siteLayout: 1, lotBoundary: 1, labelSprite: 0 };
+            setFloorParkChip(floorParkChipText(SLcut, countCut));
+            showFloorParkInfo(_nPilC + _nOutC, countCut, false, SLcut.mode === "hybrid"
+              ? ("🅿 주차칸 실제 배치 — 필로티 " + _nPilC + "대 + 옥외 " + _nOutC + "대 = " + (_nPilC + _nOutC) + "대 / 법정 " + countCut + "대")
+              : (SLcut.mode === "outdoor" ? ("🅿 옥외 주차칸 실제 배치 — " + _nOutC + "대 / 법정 " + countCut + "대") : null));
+            F.dirty = true;
+            return;
+          }
+        }
         /* [2026.12.31.11] .57 — 부분 필로티 1층 컷어웨이: 앞쪽 1층 상가 매스(불투명 벽체) + 뒤쪽 필로티 주차칸(벽면 직각)·기둥·P 라벨 */
         var partialFloor = null;
         if (!isPilotisFloor && row && Number(row.index) === 0 && !row.isUnderground) {
@@ -11735,6 +11920,22 @@
         } else {
           showFloorParkInfo(0, 0, true);
           F.parts = { use: fg.use, wall: isPilotisFloor ? 0 : 1, inner: isPilotisFloor ? 0 : 1, core: 1, cols: plan.cols.length, stalls: 0, parking: false, pilotisWallRemoved: isPilotisFloor ? 1 : 0 };
+          /* ══ [2027.01.01.11] .77 — 필로티 없는 1층(옥외 자주식): 대지 경계선 + 옥외 주차칸을 항공 3D 와 같은 좌표로 ══ */
+          if (!F.snap.remodel && row && Number(row.index) === 0 && !row.isUnderground) {
+            var resO = null;
+            try { resO = (S.viewer && typeof S.viewer.currentSlabs === "function") ? S.viewer.currentSlabs() : null; } catch (eOutO) { resO = null; }
+            var SLo = parkingSiteLayout(resO, S.viewer);
+            if (SLo && SLo.mode === "outdoor") {
+              drawLotBoundary(SLo.parcel);
+              drawSharedStalls(SLo, 0.24, 0.2);
+              var cntO = floorParkingCount(fpp);
+              var nOutO = SLo.outdoor.stalls.length;
+              F._siteLayout = SLo;
+              F.parts.siteLayout = 1; F.parts.lotBoundary = 1; F.parts.stalls = nOutO; F.parts.outdoorStalls = nOutO; F.parts.parking = true;
+              setFloorParkChip(floorParkChipText(SLo, cntO));
+              showFloorParkInfo(nOutO, cntO, false, "🅿 옥외 주차칸 실제 배치 — " + nOutO + "대 / 법정 " + cntO + "대");
+            }
+          }
         }
         /* 층 라벨 스프라이트 */
         var lbl = floorLabelSprite(row.label + " · " + row.use, cen[0], -cen[1]);
@@ -11819,9 +12020,25 @@
           return;
         }
         var fg = floorGeometry(); if (!fg) return;
-        var bb = polyBBox(fg.poly); var scale = Math.min((w - 60) / Math.max(1, bb.w), (h - 60) / Math.max(1, bb.h)) * 0.9;
+        /* ══ [2027.01.01.11] .77 — 2D 폴백도 항공 3D 와 같은 단일 배치(ParkingSiteLayout)·대지 경계선을 그린다 ══ */
+        var SL2 = null;
+        try {
+          if (!F.snap.remodel && (fg.use === "필로티" || (fg.row && Number(fg.row.index) === 0 && !fg.row.isUnderground))) {
+            SL2 = parkingSiteLayout((S.viewer && typeof S.viewer.currentSlabs === "function") ? S.viewer.currentSlabs() : null, S.viewer);
+          }
+        } catch (eSL2) { SL2 = null; }
+        F._siteLayout = SL2;
+        if (SL2) setFloorParkChip(floorParkChipText(SL2, (function () { var pk2 = (fg.fp && fg.fp.parking && fg.fp.parking.parking) ? fg.fp.parking.parking : ((F.snap && F.snap.r && F.snap.r.parking && F.snap.r.parking.parking) || null); return pk2 ? (Number(pk2.count) || 0) : 0; })()));
+        else setFloorParkChip("");
+        var bb = polyBBox(SL2 ? SL2.parcel : fg.poly); var scale = Math.min((w - 60) / Math.max(1, bb.w), (h - 60) / Math.max(1, bb.h)) * 0.9;
         var ox = w / 2 - bb.cx * scale, oy = h / 2 + bb.cy * scale;
         function P(pt) { return [ox + pt[0] * scale, oy - pt[1] * scale]; }
+        if (SL2 && SL2.parcel && SL2.parcel.length >= 3) {
+          ctx.beginPath(); SL2.parcel.forEach(function (pt, i) { var q = P(pt); if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.closePath();
+          ctx.fillStyle = "#e7e6d8"; ctx.fill();
+          ctx.strokeStyle = "#1e3a5f"; ctx.lineWidth = 2; ctx.stroke();
+          ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
+        }
         var col = fcolor(fg.use);
         ctx.beginPath(); fg.poly.forEach(function (pt, i) { var q = P(pt); if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.closePath();
         ctx.fillStyle = col; ctx.globalAlpha = 0.8; ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 2; ctx.stroke();
@@ -11882,7 +12099,26 @@
           var a3 = P(localToWorld(cen, ang2, wl.u0, wl.v0)), b3 = P(localToWorld(cen, ang2, wl.u1, wl.v1));
           ctx.beginPath(); ctx.moveTo(a3[0], a3[1]); ctx.lineTo(b3[0], b3[1]); ctx.strokeStyle = "#475569"; ctx.lineWidth = 2; ctx.stroke();
         });
-        if (fg.use === "필로티" || fg.use === "주차장") {
+        if (SL2 && (fg.use === "필로티" || fg.use === "주차장")) {
+          /* .77 — 단일 배치 그대로: 코어 · 기둥 전부 · 필로티/옥외 주차칸 (파란 P 원 라벨은 상단 칩으로 이동) */
+          (SL2.columns || []).forEach(function (c) { var qc = P([c.x, c.y]); ctx.fillStyle = "#475569"; ctx.fillRect(qc[0] - 4, qc[1] - 4, 8, 8); });
+          if (SL2.core) { var corePts2 = SL2.core.poly || rectCorners(SL2.core.cx, SL2.core.cy, SL2.core.ang, SL2.core.w, SL2.core.d);
+            ctx.beginPath(); corePts2.forEach(function (pt, i) { var q = P(pt); if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.closePath();
+            ctx.fillStyle = "#dbeafe"; ctx.fill(); ctx.strokeStyle = "#1d4ed8"; ctx.lineWidth = 1.5; ctx.stroke(); }
+          (SL2.pilotis.stalls || []).forEach(function (st) {
+            var cs = rectCorners(st.cx, st.cy, st.ang, st.w, st.d);
+            ctx.beginPath(); cs.forEach(function (pt, i) { var q = P(pt); if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.closePath();
+            ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.4; ctx.stroke();
+          });
+          (SL2.outdoor.stalls || []).forEach(function (st) {
+            var cs = rectCorners(st.cx, st.cy, st.ang, st.w, st.d);
+            ctx.beginPath(); cs.forEach(function (pt, i) { var q = P(pt); if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); }); ctx.closePath();
+            ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 1.6; ctx.stroke();
+          });
+          var cnt2s = (fg.fp && fg.fp.parking && fg.fp.parking.parking) ? (Number(fg.fp.parking.parking.count) || 0) : 0;
+          showFloorParkInfo(SL2.pilotis.stalls.length + SL2.outdoor.stalls.length, cnt2s, false);
+          F._parts2d = { polygon: fg.poly.length, core: true, siteLayout: 1, lotBoundary: 1, stalls: SL2.pilotis.stalls.length + SL2.outdoor.stalls.length, cols: SL2.columns.length };
+        } else if (fg.use === "필로티" || fg.use === "주차장") {
           var cnt2 = (fg.fp && fg.fp.parking && fg.fp.parking.parking) ? (fg.fp.parking.parking.count || 0) : 0;
           var st1 = stallsInside(scalePoly(fg.poly, cen, 0.94), corePoly2, ang2, Math.max(1, cnt2));
           var st2 = stallsInside(scalePoly(fg.poly, cen, 0.94), corePoly2, ang2 + Math.PI / 2, Math.max(1, cnt2));

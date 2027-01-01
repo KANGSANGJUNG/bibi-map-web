@@ -1757,3 +1757,6 @@ html[data-theme="dark"] .deck-seg-radio { background: #0f172a; border-color: rgb
 .deck-slide .deck-b-table .deck-nw { white-space: normal; }
 /* [2027.01.01.8] .74 — 리포트(A4 가로) 표의 오른쪽 정렬 칸도 줄바꿈 허용(긴 보유 시 문구로 표가 가로 넘치지 않게) */
 .deck-slide .deck-b-table td.r, .deck-slide .deck-b-table th.r { white-space: normal; }
+
+/* [2027.01.01.11] .77 — 1층 컷어웨이 주차 칩(주차칸 위 큰 라벨 대신 상단 칩) */
+#deckFloorParkChip[hidden] { display: none !important; }
