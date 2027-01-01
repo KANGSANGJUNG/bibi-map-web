@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
- * modules/pilotis_capacity.js — [2026.12.31.6] .52 13번
+ * modules/pilotis_capacity.js — [2026.12.31.6] .52 13번 · [2027.01.01.9] .75 HybridParking 추가
  *
  * PilotisCapacityCalculator — 1층 필로티 주차칸 실배치 수용량 계산 모듈
  *
@@ -528,5 +528,46 @@
 
   root.PilotisCapacityCalculator = PilotisCapacityCalculator;
   if (root.BibiShared) root.BibiShared.PilotisCapacityCalculator = PilotisCapacityCalculator;
-  if (typeof module !== "undefined" && module.exports) module.exports = PilotisCapacityCalculator;
+
+  /* ═══════════════════════════════════════════════════════════════════════════
+   * HybridParking — [2027.01.01.9] .75 1번
+   *
+   * 1층 필로티 + 옥외 자주식 혼합 주차 공통 헬퍼 (다세대 · 다가구 · 상가주택 공용)
+   *
+   *  · 필로티 실배치 용량(건물 발자국 안)과 옥외 자주식 실배치 용량(발자국 밖 잔여 마당,
+   *    일조·대지 안의 공지·차로 제외)은 서로 겹치지 않는다 → 겹치는 면적 이중 계산 없음.
+   *  · 법정 K대를 필로티(1층)부터 채우고 남는 대수만 옥외 마당에 배치한다(pilotis + outdoor = K).
+   *  · 옥외 단독·필로티 단독으로 각각 부족하고, 두 용량의 합이 K 이상일 때만 성립한다.
+   *    잔여 마당이 없어 옥외 0대인 필지는 성립하지 않는다(필로티만) — 가짜 옥외 대수 금지.
+   * ═══════════════════════════════════════════════════════════════════════════ */
+  var HybridParking = {
+    MODE: "hybrid",
+    LABEL: "필로티+옥외 자주식",
+    /* 필로티(1층) + 옥외 마당 — 필로티가 있는 모드인지(층수·용적률·1층 용도 처리를 공유) */
+    isPilotisLike: function (mode) { return mode === "pilotis" || mode === "hybrid"; },
+    /* 배지·3D 칩 표기: `필로티 N대 + 옥외 M대` */
+    label: function (pilotisCount, outdoorCount) {
+      return "필로티 " + Math.round(Number(pilotisCount) || 0) + "대 + 옥외 " + Math.round(Number(outdoorCount) || 0) + "대";
+    },
+    /* 법정 K대 → 필로티 우선 배치 → 남는 대수 옥외. 반환: { ok, legal, pilotis, outdoor, pilotisCap, outdoorCap, totalCap, short } */
+    allocate: function (legalCount, pilotisCap, outdoorCap) {
+      var k = Math.max(0, Math.round(Number(legalCount) || 0));
+      var pc = Math.max(0, Math.round(Number(pilotisCap) || 0));
+      var oc = Math.max(0, Math.round(Number(outdoorCap) || 0));
+      var p = Math.min(pc, k);
+      var o = Math.min(oc, Math.max(0, k - p));
+      return { ok: k > 0 && p > 0 && o > 0 && (p + o) >= k, legal: k, pilotis: p, outdoor: o,
+        pilotisCap: pc, outdoorCap: oc, totalCap: pc + oc, short: Math.max(0, k - p - o) };
+    },
+    summary: function (alloc) {
+      if (!alloc) return "";
+      return "법정 " + (Number(alloc.legal) || 0) + "대 · " + HybridParking.label(alloc.pilotis, alloc.outdoor);
+    },
+  };
+  root.HybridParking = HybridParking;
+  if (root.BibiShared) root.BibiShared.HybridParking = HybridParking;
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = PilotisCapacityCalculator;
+    module.exports.HybridParking = HybridParking;
+  }
 })(typeof window !== "undefined" ? window : this);
