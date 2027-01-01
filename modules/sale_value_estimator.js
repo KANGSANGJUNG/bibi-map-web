@@ -57,28 +57,50 @@
     var n = String(name || "");
     return k === "dadase" || k === "officetel" || /다세대|오피스텔/.test(n);
   };
-  /* 매물분석 비교사례(D.exact·D.similar)에서 최근 10년 이내 동종 실거래의 평당가 표본(만원/평) */
+  /* ══ [2027.01.01.13] .79 3번 — 분양 평당가 표본 단일 출처 ═══════════════════════════════════════
+     · 기존: 매물분석 비교사례(D.exact·D.similar)의 unitManPy 를 그대로 썼다.
+       나대지(용이동 662-8)에서는 그 비교사례가 **토지 실거래**여서 토지 평당가(중앙값 641만원/평)가
+       신축 다세대 분양 평당가로 둔갑했다(단위·도메인 버그). 상가 건물이 있는 필지도 상업·업무 건물 평당가가 섞였다.
+     · 지금: 백엔드가 계산한 **연립·다세대 전용면적 실거래 표본(D.rsrc.saleSamples)** 만 쓴다.
+       표본 목록이 없는 응답(구 캐시·외부 실패)은 같은 백엔드 요약 중앙값(D.rsrc.saleUnitManPy)을 단일 표본으로 쓴다.
+       D.exact·D.similar(추정시세 비교사례)는 분양 평당가 근거로 절대 쓰지 않는다. */
   function recentUnitSamplesOf(D) {
     D = D || {};
-    var nowYear = new Date().getFullYear();
-    var minYear = nowYear - 10;
+    var rsrc = D.rsrc || {};
     var out = [];
-    function take(list) {
-      (Array.isArray(list) ? list : []).forEach(function (t) {
-        if (!t) return;
-        var u = Number(t.unitManPy || 0);
-        if (!(u > 0)) return;
-        var y = yearOf(t);
-        if (y && y < minYear) return;
-        out.push(u);
-      });
-    }
-    take(D.exact); take(D.similar);
-    return out;
+    (Array.isArray(rsrc.saleSamples) ? rsrc.saleSamples : []).forEach(function (t) {
+      var u = Number(t && (t.unitManPy != null ? t.unitManPy : 0));
+      if (u > 0) out.push(u);
+    });
+    if (out.length) return out;
+    var med = Number(rsrc.saleUnitManPy) || 0;
+    if (med > 0) return [med];
+    return [];
+  }
+  /* 표본 통계 — 건수 · 연식 범위(YYYY~YYYY년식) · 중앙값(만원/평). 화면 근거 줄·툴팁 공용 */
+  function saleSampleStatsOf(D, samples) {
+    D = D || {};
+    var rsrc = D.rsrc || {};
+    var list = Array.isArray(rsrc.saleSamples) ? rsrc.saleSamples : [];
+    var units = (samples && samples.length) ? samples : recentUnitSamplesOf(D);
+    var ys = [];
+    list.forEach(function (t) { var y = Number(t && t.buildYear); if (y >= 1900 && y <= 2100) ys.push(y); });
+    /* 연식 범위는 표본 전체의 건축연도를 확인했을 때만 표시한다(일부 확인값을 전체 범위로 오해하지 않게) */
+    var allYears = list.length > 0 && ys.length === list.length;
+    var yMin = allYears ? (Number(rsrc.saleYearMin || rsrc.sale_year_min) || Math.min.apply(null, ys)) : 0;
+    var yMax = allYears ? (Number(rsrc.saleYearMax || rsrc.sale_year_max) || Math.max.apply(null, ys)) : 0;
+    var n = list.length || Number(rsrc.saleSampleN || rsrc.sale_sample_n) || units.length;
+    return {
+      n: n, medianUnitManPy: units.length ? Math.round(median(units) * 10) / 10 : 0,
+      minUnitManPy: units.length ? Math.round(Math.min.apply(null, units) * 10) / 10 : 0,
+      maxUnitManPy: units.length ? Math.round(Math.max.apply(null, units) * 10) / 10 : 0,
+      yearMin: yMin || null, yearMax: yMax || null, yearRangeText: (yMin && yMax) ? (yMin + "~" + yMax + "년식") : "",
+    };
   }
   SaleValueEstimator.prototype.recentUnitSamples = function () {
     return recentUnitSamplesOf(this.D);
   };
+  SaleValueEstimator.sampleStatsOf = saleSampleStatsOf;
   /* ══ [2026.12.31.14] .60 8번 — 시장 환원율(수익환원법 분모) 단일 출처 ══
      ① 기존 코드의 주변 임대수익률(D.rentYield.yieldPct) 이 0~15% 범위면 그대로 사용
      ② 그 값이 없거나 범위 밖이면 — 주변 실거래 매매 평당가(최근 10년 동종 실거래 중앙값, 없으면 메인 엔진 시세)
@@ -199,9 +221,10 @@
     if (isSaleType) {
       /* ── 분양형(다세대·오피스텔): 주변 최근 10년 이내 동종 실거래 × 공급면적 × 세대수 ── */
       var samples = this.recentUnitSamples();
+      var stats = saleSampleStatsOf(D, samples);
       var unitPy = samples.length ? Math.round(median(samples) * 10) / 10 : 0;
-      var sampleN = samples.length;
-      var unitFrom = "최근 10년 이내 동종 실거래";
+      var sampleN = stats.n || samples.length;
+      var unitFrom = "연립·다세대 전용면적 실거래";
       if (!(unitPy > 0)) {
         unitPy = Number(D.rsrc && D.rsrc.saleUnitManPy) || 0;
         var mN = /(\d+)\s*건/.exec(String((D.rsrc && D.rsrc.saleBasis) || ""));
@@ -225,12 +248,15 @@
       out.methodLabel = sale > 0 ? "주변 신축급 동종 실거래(분양)" : "표본 부족";
       out.unitManPy = unitPy;
       out.sampleN = sampleN;
+      out.sampleStats = stats;
       out.supplyPyeong = Math.round(supplyPyeong * 10) / 10;
       out.perHouseholdSaleMan = perHH;
       out.households = hhTotal;
       var linesS = [];
-      linesS.push("적용 방식: 분양형 — 주변 최근 10년 이내 동종 실거래 평당가 × 공급면적" + (hhTotal > 0 ? " × 세대수" : ""));
-      linesS.push("평당 분양가: " + (unitPy > 0 ? comma(unitPy) + "만원/평" : "-") + " · 표본 " + sampleN + "건 (" + unitFrom + ")");
+      linesS.push("적용 방식: 분양형 — 주변 연립·다세대 전용면적 실거래 평당가 × 공급면적" + (hhTotal > 0 ? " × 세대수" : ""));
+      linesS.push("평당 분양가: " + (unitPy > 0 ? comma(unitPy) + "만원/평" : "-") + " · 표본 " + sampleN + "건"
+        + (stats.yearRangeText ? " · 연식 " + stats.yearRangeText : "")
+        + " · 중앙값 " + comma(unitPy) + "만원/평 (" + unitFrom + ")" + (stats.minUnitManPy && stats.maxUnitManPy ? " · 범위 " + comma(stats.minUnitManPy) + "~" + comma(stats.maxUnitManPy) + "만원/평" : ""));
       if (hhTotal > 0) linesS.push("세대수: " + hhTotal + "세대 · 세대당 공급 " + (Math.round(supplyPyEach * 10) / 10) + "평 × " + comma(unitPy) + "만원 = 세대당 " + (perHH > 0 ? (Math.round(perHH / 100) / 100).toFixed(2) + "억" : "-") + " → 총 " + (sale > 0 ? comma(Math.round(sale * 100) / 100) + "만원" : "-"));
       else linesS.push("공급면적 합계 " + comma(Math.round(supplyPyeong)) + "평 × " + comma(unitPy) + "만원/평 = " + comma(sale) + "만원");
       linesS.push("임의 할인(×0.75) 없음 — 실거래 중앙값 그대로 적용");
@@ -292,6 +318,7 @@
     return out;
   };
 
+  SaleValueEstimator.saleSampleStatsOf = saleSampleStatsOf;
   SaleValueEstimator.BASEMENT_VALUE_COEF = BASEMENT_VALUE_COEF;
   SaleValueEstimator.OPEX_RATIO = OPEX_RATIO;
   SaleValueEstimator.REFERENCE_CAP_RATE_PCT = REFERENCE_CAP_RATE_PCT;

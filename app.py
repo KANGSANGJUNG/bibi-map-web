@@ -2275,7 +2275,7 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.01.12"
+APP_VERSION = "2027.01.01.13"
 
 
 @app.get("/healthz")
@@ -3124,6 +3124,7 @@ def _fintate_parcel_bundle_ex(pnu: str):
             "complexName": row.get("complexName"),
             "dealType": row.get("dealType"),
             "pnuConfidence": conf,
+            "buildYear": row.get("buildYear"),
         }
         if row.get("canceledAt"):
             slim_row["canceledAt"] = row.get("canceledAt")
@@ -11312,8 +11313,63 @@ def _apt_pyeong_types(exact_trades, similar_trades, prop_kind="아파트", full_
     return result, missing
 
 
-def _median_unit_from_dots(dots):
-    units = []
+def _build_years_for_pnus(pnus, budget_sec=6.0, max_pnu=24, workers=4):
+    """표본 필지(pnu)별 건축연도(buildYear) — 핀테이트 필지 실거래(parcel-trades) 7일 캐시를 재사용한다.
+    · 응답 표본이 많아도 최대 max_pnu 필지·전체 시간 예산(budget_sec) 안에서만 조회하고, 못 받은 필지는 건너뛴다.
+    · [2027.01.01.13] .79 3번 — 분양가 표본의 연식 범위(YYYY~YYYY년식)를 화면 근거에 노출하기 위한 보강."""
+    out = {}
+    t0 = time.time()
+    seen = []
+    for p in pnus or []:
+        p = str(p or "")
+        if len(p) == 19 and p.isdigit() and p not in seen:
+            seen.append(p)
+    targets = seen[:max_pnu]
+    if not targets or _fintate_rate_limited():
+        return out
+
+    def _one(p):
+        if _fintate_rate_limited():
+            return p, None
+        try:
+            bundle, _ok, _src = _fintate_parcel_bundle_ex(p)
+        except Exception:
+            return p, None
+        for row in (bundle.get("rows") or []):
+            try:
+                by = int(row.get("buildYear") or 0)
+            except Exception:
+                by = 0
+            if 1900 <= by <= 2100:
+                return p, by
+        return p, None
+
+    try:
+        from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+        ex = ThreadPoolExecutor(max_workers=workers)
+        futs = [ex.submit(_one, p) for p in targets]
+        try:
+            done, not_done = wait(futs, timeout=budget_sec, return_when=FIRST_COMPLETED)
+            while True:
+                for f in list(done):
+                    try:
+                        p, by = f.result()
+                        if by:
+                            out[p] = by
+                    except Exception:
+                        pass
+                if not not_done or (time.time() - t0) > budget_sec:
+                    break
+                done, not_done = wait(not_done, timeout=max(0.05, budget_sec - (time.time() - t0)), return_when=FIRST_COMPLETED)
+        finally:
+            ex.shutdown(wait=False)
+    except Exception:
+        return out
+    return out
+
+
+def _median_unit_from_dots(dots, with_samples=False):
+    entries = []
     for x in dots or []:
         try:
             amt = float(x.get("dealAmount") or 0)
@@ -11321,16 +11377,37 @@ def _median_unit_from_dots(dots):
         except Exception:
             continue
         if amt > 0 and area > 0:
-            units.append(amt / 10000.0 / (area / PY_SQM))
-    if not units:
+            raw_unit = amt / 10000.0 / (area / PY_SQM)
+            entries.append({
+                "unitRaw": raw_unit,
+                "dealDate": str(x.get("dealDate") or "")[:10],
+                "areaM2": round(area, 2),
+                "amountMan": int(round(amt / 10000.0)),
+                "unitManPy": round(raw_unit, 1),
+                "pnu": str(x.get("pnu") or ""),
+                "buildYear": None,
+            })
+    if not entries:
         return None
-    units.sort()
-    return {
+    units = sorted(e["unitRaw"] for e in entries)
+    out = {
         "unit_man_py": round(_pct(units, 0.5), 1),
         "low": round(_pct(units, 0.25), 1),
         "high": round(_pct(units, 0.75), 1),
         "n": len(units),
     }
+    if with_samples:
+        years = _build_years_for_pnus([e["pnu"] for e in entries])
+        for e in entries:
+            if e["pnu"] in years:
+                e["buildYear"] = years[e["pnu"]]
+        ys = sorted(e["buildYear"] for e in entries if e.get("buildYear"))
+        out["samples"] = sorted(entries, key=lambda e: e["unitRaw"])
+        out["year_checked"] = len(ys)
+        # 연식 범위는 표본 전체의 건축연도를 확인했을 때만 공개한다(일부만 확인된 범위를 전체인 척 표시하지 않는다)
+        out["year_min"] = ys[0] if (ys and len(ys) == len(entries)) else None
+        out["year_max"] = ys[-1] if (ys and len(ys) == len(entries)) else None
+    return out
 
 
 def _store_rent_sale_prices(lat, lng, radius=700):
@@ -11404,7 +11481,7 @@ def compute_feasibility_business(zone, lat, lng, buildable):
     if lat_f and lng_f:
         try:
             rd = _fintate_nearby_dots(lat_f, lng_f, "연립·다세대") or []
-            res_sale = _median_unit_from_dots(rd)
+            res_sale = _median_unit_from_dots(rd, with_samples=True)
         except Exception:
             res_sale = None
         try:
@@ -11448,6 +11525,11 @@ def compute_feasibility_business(zone, lat, lng, buildable):
                 "sale_unit_man_py": e_unit,
                 "sale_basis": "연립·다세대 전용면적 실거래 %d건 중앙값 %.1f만원/평 (핀테이트 · 반경 500m)" % (res_sale["n"], e_unit),
                 "sale_note": "연면적 %.1f평의 75%%를 전용면적으로 가정해 주변 전용면적 평당가를 곱했습니다." % gfa_py,
+                # [2027.01.01.13] .79 3번 — 분양 평당가 표본 내역(건수·연식 범위·거래일·전용면적·금액·평당가)
+                "sale_samples": res_sale.get("samples") or [],
+                "sale_year_min": res_sale.get("year_min"),
+                "sale_year_max": res_sale.get("year_max"),
+                "sale_sample_n": res_sale.get("n") or len(res_sale.get("samples") or []),
             })
         else:
             single["sale_note"] = "주변 연립·다세대 실거래 표본이 없어 예상 매각가를 계산하지 않았습니다."

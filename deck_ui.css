@@ -1709,6 +1709,42 @@ html[data-theme="dark"] .deck-cc-row { border-top-color: rgba(148, 163, 184, .22
 .deck-all-compare .deck-case-card[data-cmp-go]:hover { border-color: #2563eb; }
 .deck-all-compare .deck-kpi-unit { font-size: 0.72em; font-weight: 800; margin-left: 1px; }
 
+/* ══ [2027.01.01.13] .79 — 종합 대안 비교(화면 PC표·카드형·3 통합 리포트) 전체 글자 한 단계 확대 ══
+   · 상단 1줄 결론 16px(모바일 14.5px) · 머리글 13.5px · 메인 16px(모바일 14.5~15px) · 보조 부제 13px(모바일 12.5px)
+   · 짧은 `14억 4천` 표기와 함께 1440/768/390 모두 가로 넘침 0 이 되도록 폭은 유연하게(줄바꿈 허용) 둔다. */
+.deck-all-compare #deckAllCompareSummary { font-size: 16px; font-weight: 800; line-height: 1.45; padding: 8px 11px; }
+.deck-all-compare .deck-table { font-size: 16px; }
+.deck-all-compare .deck-table th { font-size: 13.5px; padding: 7px 8px; }
+.deck-all-compare .deck-table td { font-size: 16px; padding: 8px 8px; line-height: 1.5; }
+.deck-all-compare .deck-table td b { font-size: 17px; font-weight: 800; }
+.deck-all-compare .deck-table .deck-ov-invest { font-size: 16px; font-weight: 700; }
+.deck-all-compare .deck-table .deck-cc-sub { font-size: 13px; display: inline-block; white-space: normal; }
+.deck-all-compare .deck-case-card { padding: 11px 13px; }
+.deck-all-compare .deck-cc-head { font-size: 15.5px; }
+.deck-all-compare .deck-cc-head .deck-cc-name { font-size: 16.5px; }
+.deck-all-compare .deck-cc-row { font-size: 15px; padding: 6px 0; }
+.deck-all-compare .deck-cc-l { font-size: 14.5px; }
+.deck-all-compare .deck-cc-v { font-size: 15.5px; }
+.deck-all-compare .deck-cc-v b { font-size: 17px; font-weight: 800; }
+.deck-all-compare .deck-cc-sub { font-size: 13px; }
+@media (max-width: 900px) {
+  .deck-all-compare #deckAllCompareSummary { font-size: 14.5px; padding: 7px 9px; }
+  .deck-all-compare .deck-case-card { padding: 10px 11px; }
+  .deck-all-compare .deck-cc-head { font-size: 15px; }
+  .deck-all-compare .deck-cc-head .deck-cc-name { font-size: 16px; }
+  .deck-all-compare .deck-cc-row { font-size: 14.5px; }
+  .deck-all-compare .deck-cc-l { font-size: 14px; }
+  .deck-all-compare .deck-cc-v { font-size: 15px; }
+  .deck-all-compare .deck-cc-v b { font-size: 16px; }
+  .deck-all-compare .deck-cc-sub { font-size: 12.5px; }
+}
+/* 3 통합 리포트 — 같은 종합 대안 비교 표(.deck-cmp-overview)·결론 박스도 같은 확대 기준 */
+.deck-b-table.compact.deck-cmp-overview { font-size: 13px; }
+.deck-b-table.compact.deck-cmp-overview th { font-size: 12.5px; }
+.deck-b-table.compact.deck-cmp-overview td { padding: 6px 5px; line-height: 1.45; }
+.deck-b-table.compact.deck-cmp-overview td b { font-size: 13.5px; font-weight: 800; }
+.deck-b-box#reportComprehensiveVerdict { font-size: 14px; font-weight: 800; line-height: 1.5; }
+
 /* ══ [2027.01.01.6] .72 ══════════════════════════════════════════════════════ */
 /* 14번 — 신축 안 카드: `1안 상가/상가주택` 한 줄 표기 + 현재 선택된 카드 1개에만 파란 ✓ */
 .deck-case-tab-line { display: inline-flex; align-items: baseline; gap: 5px; flex-wrap: wrap; min-width: 0; }

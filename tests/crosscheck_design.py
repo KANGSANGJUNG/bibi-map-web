@@ -127,6 +127,90 @@ def check_parcel(browser, label, addr, target, tabs):
         s = page.evaluate("() => { const S=DeckUI.state(); const pk=String((S.D&&S.D.propKind)||''); return {propKind:pk, isHouse:/아파트|연립|다세대|단독주택|주택/.test(pk), row:!!document.getElementById('deckSellTaxRow')}; }")
         ok(s["row"] == s["isHouse"], label + " (+21) 매도 정산 주택 세법 입력 노출 규칙", s)
 
+    # ══ [2027.01.01.13] .79 4번 — 전 조합(2~maxF층 × 유형 × 매수인/주인) 자동 대조 불변식(영구) ══
+    inv = page.evaluate("""() => { const S=DeckUI.state(), C=DeckCalc, D=S.D; const out={curves:0, mism:[], gridMism:[], verdictBad:[], holdSale:0, saleNoBunyang:[], sellBad:[]};
+      /* 1) 기본 선택 층수 === 2..maxF 실계산 곡선의 argmax (유형 × 매수인/주인) + 곡선 각 점을 rebuildFloorInput→calcRebuild 로 직접 재계산 대조 */
+      ['buyer','owner'].forEach(tgt => {
+        (C.recommendCases(D, {target: tgt}) || []).forEach(c => {
+          const cv = C.optimalFloorCurve(D, c.useKey, tgt);
+          if (!cv || !cv.points || !cv.points.length) return;
+          out.curves++;
+          const argmax = Math.max.apply(null, cv.points.map(p => Number(p.score)));
+          const picked = cv.points.filter(p => p.f === Number(c.floors))[0];
+          if (Number(c.floors) !== Number(cv.bestF) || !picked || Math.abs(Number(picked.score) - argmax) > 1e-6)
+            out.mism.push({tgt, use:c.useKey, floors:c.floors, bestF:cv.bestF, argmax, picked: picked && picked.score});
+          const def = C.USE_DEFS[c.useKey]; const ctx = C.rebuildCaseContext(D);
+          for (let f = 2; f <= cv.maxF; f++) {
+            const cf = C.buildRebuildCase(ctx, def, 'cx', '', '', f);
+            const ins = C.rebuildFloorInput(D, [cf], cf, f, tgt);
+            const r = C.calcRebuild(ins, D, [cf]);
+            if (!r) continue;
+            const pl = C.rebuildProfitLabels(r, C.rebuildSaleLabelMode(r));
+            const score = C.rebuildSaleLabelMode(r) ? pl.marginPct : pl.realNetYieldPct;
+            const pt = cv.points.filter(p => p.f === f)[0];
+            if (Number(r.floors) === f && pt && Math.abs(Number(pt.score) - Number(score)) > 1e-6)
+              out.gridMism.push({tgt, use:c.useKey, f, curve:pt.score, direct:score});
+            /* 3) 보유 시 칼럼에 분양 마진 금지 · 다세대 처분 시 칼럼 = 분양 손익 */
+            const isSale = C.rebuildSaleLabelMode(r);
+            const row = {disposeBig: isSale ? ('분양 손익 ' + (Number(pl.owner ? pl.realNetProfitMan : r.profitMan) > 0 ? '+' : '') + C.fmtManOverview(pl.owner ? pl.realNetProfitMan : r.profitMan)) : '', holdBig: ('보유 시 순수익률 ' + pl.realNetYieldPct + '%')};
+            if (/분양 마진/.test(row.holdBig)) out.holdSale++;
+            if (isSale && !/분양/.test(row.disposeBig)) out.saleNoBunyang.push({tgt, use:c.useKey, f});
+          }
+        });
+      });
+      /* 2) 종합 대안 비교 — 처분>0 또는 보유>0 인데 '수익 나는 안이 없어요' 금지 · 칼럼/문구 불변식 · 그냥 매도 행 정리 */
+      const data = DeckUI.overviewRows((S.purposes||[]).slice());
+      if (data && data.rows) {
+        const anyGood = data.rows.some(x => (x.kind === 'rebuild' || x.kind === 'remodel') && (Number(x.disposeVal) > 0 || Number(x.holdPct) > 0));
+        if (anyGood && /수익 나는 안이 없어요/.test(data.verdict || '')) out.verdictBad.push(data.verdict);
+        data.rows.forEach(x => {
+          if (x.kind === 'rebuild') {
+            if (/분양 마진/.test(x.holdBig || '')) out.holdSale++;
+            if (x.isSale && !/분양/.test(x.disposeBig || '')) out.saleNoBunyang.push({use:x.name, disposeBig:x.disposeBig});
+          }
+          if (x.kind === 'sell') {
+            const blob = [x.disposeBig, x.disposeSub, x.holdBig, x.holdSub].join(' ');
+            if (/중개보수/.test(blob)) out.sellBad.push('중개보수:' + blob);
+            if (!/실수령액/.test(blob) || !/양도세/.test(blob) || !/참고 매도가/.test(blob)) out.sellBad.push('3항목누락:' + blob);
+          }
+        });
+        /* 4) 3 통합 리포트 ↔ 화면 1:1 — 같은 데이터·같은 결론 문구·같은 칼럼 문자열
+           (리포트 종합 대안 비교 페이지는 목적이 2개 이상일 때만 생성된다 — 1개 목적이면 해당 없음) */
+        out.repApplicable = ((S.purposes || []).length >= 2);
+        try {
+          const sl = DeckUI.buildSlides('rebuild', S.inputs.rebuild, {purposes: S.purposes});
+          const h = (sl && sl.html) || '';
+          if (out.repApplicable) {
+            const m = /id="reportComprehensiveVerdict">([^<]*)</.exec(h);
+            const repVerdict = m ? m[1] : '';
+            out.repVerdictMatch = (repVerdict === (data.verdict || ''));
+            out.repRowMissing = [];
+            data.rows.forEach(x => { [x.disposeBig, x.holdBig].forEach(t => { if (t && h.indexOf(t.replace(/&/g, '&amp;').replace(/</g, '&lt;')) < 0) out.repRowMissing.push(t); }); });
+            out.repTable = /deck-b-table compact deck-cmp-overview/.test(h);
+          } else {
+            out.repVerdictMatch = true; out.repRowMissing = []; out.repTable = true;
+          }
+        } catch (eR) { out.repErr = String(eR); }
+        /* 금액 표기 불변식 — 종합 대안 비교 영역의 1,000만원 이상 금액은 천만원 단위(억 뒤 000만 금지 · 'N천'은 한 자리) */
+        const el = document.getElementById('deckAllCompare');
+        const txt = el ? el.innerText.replace(/\\s+/g, ' ') : '';
+        out.amountBad = [];
+        const reAmt = /-?[\\d,]+억(?:\\s*\\d+천)?(?:\\s*[\\d,]+만)?/g;
+        (txt.match(reAmt) || []).forEach(t => { if (/[\\d,]+만/.test(t)) out.amountBad.push(t); });
+        out.tableTxt = txt.slice(0, 60);
+      }
+      return out; }""")
+    ok(inv.get("curves", 0) >= 4 and len(inv["mism"]) == 0, label + " (+.79-1) 기본 층수 === 2..maxF 실계산 곡선 argmax · 유형×주인/매수인 전 조합", inv["mism"])
+    ok(len(inv["gridMism"]) == 0, label + " (+.79-2) 2~maxF 전 층 직접 재계산(rebuildFloorInput→calcRebuild) 값 == 최적 층수 곡선", inv["gridMism"][:5])
+    ok(len(inv["verdictBad"]) == 0, label + " (+.79-3) 처분>0 또는 보유>0 인데 '수익 나는 안이 없어요' 출력 0건", inv["verdictBad"])
+    ok(inv.get("holdSale", 0) == 0 and len(inv["saleNoBunyang"]) == 0, label + " (+.79-4) 보유 시 칼럼에 '분양 마진' 0건 · 다세대 처분 시 '분양 손익' 표시", inv["saleNoBunyang"][:5])
+    ok(inv.get("repVerdictMatch") is True and inv.get("repRowMissing") == [] and inv.get("repTable") is True,
+       label + " (+.79-5) 3 통합 리포트 ↔ 화면 종합 대안 비교 결론·칼럼·숫자 1:1 일치" + ("" if inv.get("repApplicable") else " (1개 목적 — 리포트 비교 페이지 해당 없음)"),
+       (inv.get("repVerdictMatch"), inv.get("repRowMissing"), inv.get("repErr")))
+    ok(len(inv.get("amountBad") or []) == 0, label + " (+.79-6) 종합 대안 비교 1,000만원 이상 금액은 천만원 단위(억 뒤 000만 없음)", inv.get("amountBad"))
+    if any(x.get("kind") == "sell" for x in (page.evaluate("() => { const d = DeckUI.overviewRows(DeckUI.state().purposes.slice()); return d && d.rows ? d.rows.map(x => ({kind:x.kind})) : []; }") or [])):
+        ok(len(inv.get("sellBad") or []) == 0, label + " (+.79-7) 그냥 매도 행 — 중개보수 문구 0건 · 실수령액·양도세·참고 매도가 표시", inv.get("sellBad"))
+
     # (e) 콘솔 오류 · 5xx · 가로 넘침
     ov = page.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")
     ok(not console, label + " (e) JS 콘솔 오류 0건", console[:4])
