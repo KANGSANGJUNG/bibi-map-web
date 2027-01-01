@@ -1245,10 +1245,27 @@ details.act-group[open] .act-group-caret { transform: rotate(180deg); }
 .lp-warn { font-size: var(--fs-body); font-weight: 800; color: var(--amber-ink); background: var(--amber-soft); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; line-height: 1.5; word-break: keep-all; }
 .lp-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .lp-badge { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 100%; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sub); font-weight: 700; color: var(--ink); line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
-.lp-badge.adj { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+/* [2027.01.01.19] .85 5번 — (접합)의 파란 강조(adj) 제거 → 기본/중립색 · (저촉)만 경고색(over) 유지 */
 .lp-badge.over { border-color: var(--red); background: var(--red-soft); color: var(--red); }
 .lp-badge small { font-size: var(--fs-sub); font-weight: 800; color: var(--ink-muted); white-space: nowrap; }
-.lp-badge.adj small, .lp-badge.over small { color: inherit; }
+.lp-badge.over small { color: inherit; }
+/* [2027.01.01.19] .85 5번 — 칩 자체가 공용 ? 풍선(.val-help-btn) 트리거: 칩 모양 유지 + 호버/탭 시 쉬운 용어 설명 */
+.lp-term-help { display: inline-flex; max-width: 100%; margin-left: 0; vertical-align: middle; }
+.lp-term-help .val-help-bubble { display: none !important; }
+.lp-badge.lp-term-btn { width: auto; height: auto; max-width: 100%; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); font-size: var(--fs-sub); font-weight: 700; line-height: 1.45; cursor: help; white-space: normal; flex-wrap: wrap; gap: 4px; text-align: left; word-break: keep-all; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; }
+.lp-badge.lp-term-btn:hover, .lp-badge.lp-term-btn[aria-expanded="true"] { border-color: var(--accent); background: var(--surface-alt); }
+.lp-badge.lp-term-btn.over { border-color: var(--red); background: var(--red-soft); color: var(--red); }
+/* [2027.01.01.19] .85 5번 — 지역·지구·구역 카드 상단 1줄 판단 요약 배너(주의·참고·안심) */
+.lp-verdict { display: flex; align-items: flex-start; gap: 5px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin: 4px 0 9px; font-size: var(--fs-body); font-weight: 800; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.lp-verdict.warn { border-color: rgba(220, 38, 38, .5); background: rgba(220, 38, 38, .12); color: var(--red, #B91C1C); }
+.lp-verdict.note { border-color: rgba(217, 119, 6, .5); background: var(--amber-soft, rgba(217, 119, 6, .14)); color: var(--amber-ink, #B45309); }
+.lp-verdict.ok { border-color: rgba(15, 118, 110, .38); background: rgba(16, 185, 129, .12); color: var(--green-ink, #0F766E); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lp-verdict.warn { background: rgba(248, 113, 113, .16); border-color: rgba(248, 113, 113, .55); color: #fca5a5; }
+  :root:not([data-theme="light"]) .lp-verdict.ok { background: rgba(52, 211, 153, .14); border-color: rgba(52, 211, 153, .45); color: #34d399; }
+}
+:root[data-theme="dark"] .lp-verdict.warn { background: rgba(248, 113, 113, .16); border-color: rgba(248, 113, 113, .55); color: #fca5a5; }
+:root[data-theme="dark"] .lp-verdict.ok { background: rgba(52, 211, 153, .14); border-color: rgba(52, 211, 153, .45); color: #34d399; }
 .lp-sub-title { font-size: var(--fs-head); font-weight: 800; color: var(--ink); margin: 12px 0 6px; word-break: keep-all; }
 .lp-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .lp-block-title { font-size: var(--fs-head); font-weight: 800; color: var(--ink); margin-bottom: 5px; word-break: keep-all; }
@@ -3074,18 +3091,26 @@ html[data-view-mode="pc"] .modal-card,
 /* [2026.12.27.12] 배지 오른쪽 정렬 + .6 이전 색감 복원(파란 accent / 상업·업무 amber · 다크는 accent-soft) */
 /* [2026.12.27.13] #pKindRow는 .sidebar-sub-row(2줄) 안에서 도로명(#pRoad)과 같은 줄 · 오른쪽 정렬(↻ 버튼과 오른쪽 끝 일치) */
 .p-kind-row { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; margin-top:0; margin-left:auto; flex-shrink:0; }
-.p-kind-badge { display:inline-flex; align-items:center; gap:4px; min-height:22px; padding:0 9px; border-radius:999px; border:1px solid var(--accent, #2563EB); background:var(--accent-soft, rgba(37,99,235,.10)); color:var(--accent, #2563EB); font-size: var(--fs-sub); font-weight:700; line-height:1.2; white-space:nowrap; }
+/* [2027.01.01.19] .85 2번 — 유형 배지 기본 = 노란(앰버) 계통(배경 연한 앰버 · 테두리·글씨 진한 앰버) · 유형 미확인만 .unknown 회색 */
+.p-kind-badge { display:inline-flex; align-items:center; gap:4px; min-height:22px; padding:0 9px; border-radius:999px; border:1px solid var(--amber, #D97706); background:var(--amber-soft, rgba(217,119,6,.14)); color:var(--amber-ink, #B45309); font-size: var(--fs-sub); font-weight:700; line-height:1.2; white-space:nowrap; }
 /* 라벨(`부동산 유형:`) = 차분한 보조색/보통 굵기 · 실제 유형명(`<b>`) = 진한 강조색/굵게 */
 .p-kind-lbl { font-weight:600; opacity:.78; letter-spacing:.01em; }
 .p-kind-badge b { font-weight:900; color:inherit; letter-spacing:-.01em; }
 :root[data-theme="dark"] .p-kind-lbl { opacity:.82; }
 .p-kind-badge.amber { border-color:var(--amber, #D97706); background:var(--amber-soft, rgba(217,119,6,.14)); color:var(--amber-ink, #B45309); }
 .p-kind-badge.unknown { border-color:var(--border); background:var(--surface-alt); color:var(--ink-muted); }
+/* [2027.01.01.19] .85 2번 — 다크모드 앰버 배지 가독성(연한 앰버 배경 + 밝은 앰버 글씨, 대비 4.5:1 이상) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .p-kind-badge, :root:not([data-theme="light"]) .p-kind-badge.amber { background:rgba(251,191,36,.16); border-color:#f59e0b; color:#fcd34d; }
+  :root:not([data-theme="light"]) .p-kind-lbl { opacity:.88; }
+}
+:root[data-theme="dark"] .p-kind-badge, :root[data-theme="dark"] .p-kind-badge.amber { background:rgba(251,191,36,.16); border-color:#f59e0b; color:#fcd34d; }
+:root[data-theme="dark"] .p-kind-lbl { opacity:.88; }
 .p-kind-sub { display:inline-flex; align-items:center; min-height:22px; padding:0 8px; border-radius:999px; border:1px solid var(--amber); background:var(--amber-soft); color:var(--amber-ink); font-size: var(--fs-sub); font-weight:800; white-space:nowrap; }
 /* [2026.12.27.13] `!` 버튼 색을 부동산 유형 배지와 일치 — 기본/amber/unknown 상태 클래스 공유
  *   기본(일반 유형): accent / 상업·업무: amber·amber-ink / 미상: border·ink-muted (호버 시 채움, 다크·라이트 가독성 보정) */
-.p-kind-help { width:20px; height:20px; border-radius:999px; border:1.5px solid var(--accent, #2563EB); background:transparent; color:var(--accent, #2563EB); font-size: var(--fs-body); font-weight:900; line-height:1; display:inline-flex; align-items:center; justify-content:center; padding:0; cursor:pointer; flex-shrink:0; transition:background .12s, color .12s, border-color .12s, transform .12s; }
-.p-kind-help:hover { background:var(--accent, #2563EB); border-color:var(--accent, #2563EB); color:var(--accent-ink, #fff); transform:scale(1.06); }
+.p-kind-help { width:20px; height:20px; border-radius:999px; border:1.5px solid var(--amber, #D97706); background:transparent; color:var(--amber-ink, #B45309); font-size: var(--fs-body); font-weight:900; line-height:1; display:inline-flex; align-items:center; justify-content:center; padding:0; cursor:pointer; flex-shrink:0; transition:background .12s, color .12s, border-color .12s, transform .12s; }
+.p-kind-help:hover { background:var(--amber-ink, #B45309); border-color:var(--amber-ink, #B45309); color:#fff; transform:scale(1.06); }
 .p-kind-help:active { transform:scale(.96); }
 .p-kind-help.amber { border-color:var(--amber, #D97706); color:var(--amber-ink, #B45309); }
 .p-kind-help.amber:hover { background:var(--amber-ink, #B45309); border-color:var(--amber-ink, #B45309); color:#fff; }
@@ -3139,6 +3164,16 @@ html[data-view-mode="pc"] .modal-card,
 .tax-field input, .tax-field select { min-height:32px; padding:4px 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--ink); font-size:var(--fs-body); font-weight:700; width:100%; box-sizing:border-box; }
 .tax-check { display:flex; align-items:center; gap:5px; font-size: var(--fs-body); font-weight:700; color:var(--ink); align-self:end; padding-bottom:6px; word-break:keep-all; }
 .tax-reg-note { font-size: var(--fs-sub); color:var(--ink-muted); background:var(--surface-alt); border:1px dashed var(--border); border-radius:8px; padding:6px 9px; margin-bottom:8px; word-break:keep-all; line-height:1.5; }
+/* [2027.01.01.19] .85 6번 — 주택 수 · 조정대상지역 주택 체크박스 · 1세대 1주택 거주 연수를 한 줄 정렬(PC·모바일 넘침 0) */
+.tax-house-rule { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 8px; margin-bottom: 8px; }
+.tax-house-rule > .tax-field { min-width: 0; margin: 0; }
+.tax-house-rule > .tax-check { align-self: end; min-height: 32px; padding: 0 4px; margin: 0; white-space: nowrap; word-break: keep-all; }
+.tax-house-rule > .tax-check input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); flex: 0 0 auto; }
+.tax-house-rule > .tax-reg-note { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 520px) {
+  .tax-house-rule { gap: 6px; }
+  .tax-house-rule > .tax-check { padding: 0 2px; }
+}
 .tax-owner-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0 4px; }
 .tax-owner-note { font-size: var(--fs-sub); color:var(--ink-muted); font-weight:600; }
 .tax-owner-scroll { overflow-x:auto; border:1px solid var(--border); border-radius:8px; }
@@ -3254,6 +3289,14 @@ html[data-theme="dark"] .tax-table.tax-multi tr.total th.tax-total-col, html[dat
 .tax-law ul { margin:8px 0 0; padding-left:16px; line-height:1.6; }
 .tax-law li { margin-bottom:3px; word-break:keep-all; }
 .tax-law-note { margin-top:6px; line-height:1.55; }
+/* [2027.01.01.19] .85 7번 — 법령 근거: 긴 줄글 bullet 대신 짧은 제목 칩(법제처 조문 직링크 · 새 탭) */
+.tax-law > .tax-law-chips { flex:1 1 100%; text-align:left; margin-top:8px; display:flex; flex-wrap:wrap; gap:6px; }
+.tax-law-chip { display:inline-flex; align-items:center; gap:3px; max-width:100%; padding:5px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink); font-size:var(--fs-sub); font-weight:800; line-height:1.35; text-decoration:none; cursor:pointer; word-break:keep-all; overflow-wrap:anywhere; transition:border-color .12s, background .12s, color .12s; }
+a.tax-law-chip:hover { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
+.tax-law-chip-arrow { font-size:var(--fs-sub); opacity:.8; }
+.tax-law-chip:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+:root[data-theme="dark"] .tax-law-chip { background:var(--surface-alt); border-color:rgba(148,163,184,.4); color:var(--ink); }
+:root[data-theme="dark"] a.tax-law-chip:hover { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .tax-badge.warn { color:#fcd34d; }
   :root:not([data-theme="light"]) .tax-after strong { color:#fcd34d; }
@@ -3781,6 +3824,26 @@ html[data-theme="dark"] .bibi-tip-body .vh-k { color: #fde68a; }
 #ordSearchBtn, .search-wrap > .pill-toggle { white-space: nowrap; flex-shrink: 0; word-break: keep-all; }
 .search-wrap { min-width: 0; }
 .search-wrap > input { min-width: 0; flex: 1 1 auto; }
+/* [2027.01.01.19] .85 3번 — ↻ 새로고침 버튼을 `🔍 조회` 바로 오른쪽에(검색창 안) 둔다.
+   · 느낌표(!) 부동산 유형 안내 버튼과 떨어져 헷갈리지 않는다 · PC/모바일 모두 줄바꿈 없이 30×30 고정 */
+.search-wrap > #btnRefreshParcel, .refresh-parcel-btn {
+  flex: 0 0 auto; width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+  font-size: 15px; font-weight: 700; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+}
+.refresh-parcel-btn:hover { border-color: var(--accent); color: var(--accent); }
+.refresh-parcel-btn:active { transform: scale(0.96); }
+/* [2027.01.01.19] .85 4번 — 좁은 폰(≤480px)에서도 매물분석 헤더의 다국어 버튼까지 한 줄에 들어오도록 간격·패딩만 살짝 압축(기능·글자 크기는 그대로) */
+@media (max-width: 480px) {
+  .cm-header-tools { gap: 4px; }
+  .cm-header-tools > #btnManagerLink { padding: 0 6px; }
+  .cm-header-tools > .unit-toggle { min-width: 32px; padding: 0 6px; }
+  .cm-header-tools > .theme-pill { padding: 0 7px; gap: 2px; }
+  .cm-header-tools > .vm-switch { padding: 0 6px; gap: 3px; }
+  .cm-header-tools .bibi-lang-btn { padding: 0 5px; gap: 2px; }
+  .cm-header-tools > #btnHelpBot { padding: 0 7px; }
+}
 
 /* ══ [2027.01.01.18] .84 6번 — 통건물 다동(2동 이상) 건물 탭: [전체 합계] · [A동] · [B동] 탭 + 동별 표 ══ */
 .bld-dong-tabbar { margin-bottom: 8px; }

@@ -20,7 +20,7 @@
     ".bibi-loading-overlay.bibi-loading-fixed{position:fixed;}",
     ".bibi-loading-box{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.97);",
     "border:1px solid #cbd5e1;border-radius:12px;padding:14px 18px;box-shadow:0 14px 40px rgba(0,0,0,.28);",
-    "font-weight:700;font-size:13.5px;color:#0f172a;letter-spacing:-.01em;max-width:86vw;",
+    "font-weight:700;font-size:var(--fs-body);color:#0f172a;letter-spacing:-.01em;max-width:86vw;",
     "font-family:'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;}",
     ".bibi-loading-spinner{flex:0 0 auto;width:18px;height:18px;border-radius:50%;border:2.5px solid #cbd5e1;",
     "border-top-color:#2563eb;animation:bibiLoadSpin .8s linear infinite;}",

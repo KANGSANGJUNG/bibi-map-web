@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>비비 매물관리 · 관리자 콘솔</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2026.12.31.5">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2026.12.31.5">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2026.12.31.5">
-<link rel="manifest" href="/manifest.json?v=2026.12.31.5">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2027.01.01.19">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2027.01.01.19">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2027.01.01.19">
+<link rel="manifest" href="/manifest.json?v=2027.01.01.19">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -22,7 +22,7 @@
   } catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
 })();
 </script>
-<link rel="stylesheet" href="/common_modal.css?v=2026.12.31.5">
+<link rel="stylesheet" href="/common_modal.css?v=2027.01.01.19">
 <style>
   :root {
     --bg: #0b1120; --panel: #111827; --card: #172033; --border: #263248;
@@ -63,11 +63,11 @@
   /* [2026.12.27.7] 브랜드 로고 이미지 (/icons/logo.png) — 헤더 28px, 다크·라이트 공통 */
   .brand-logo { display: block; flex-shrink: 0; width: 28px; height: 28px; border-radius: 22%; object-fit: cover; background: #D2EDDE; box-shadow: 0 2px 6px rgba(13,148,136,0.28); }
   html[data-theme="dark"] .brand-logo { box-shadow: 0 2px 8px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.10); }
-  .badge-admin { background: #7c3aed; color: #fff; font-size: 12.5px; padding: 2px 7px; border-radius: 6px; font-weight: 800; }
+  .badge-admin { background: #7c3aed; color: #fff; font-size: var(--fs-head); padding: 2px 7px; border-radius: 6px; font-weight: 800; }
   .spacer { flex: 1; }
   .btn {
     border: 1px solid var(--border); background: var(--card); color: var(--ink);
-    padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 700;
+    padding: 7px 12px; border-radius: 8px; font-size: var(--fs-head); font-weight: 700;
     cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
   }
   .btn:hover { border-color: var(--accent); }
@@ -75,19 +75,19 @@
   .btn-green { background: var(--green); border-color: var(--green); color: #052e16; }
   .btn-amber { background: var(--amber); border-color: var(--amber); color: #111; }
   .btn-red { color: var(--red); border-color: rgba(239,68,68,.4); }
-  .btn-sm { padding: 4px 9px; font-size: 12.5px; }
+  .btn-sm { padding: 4px 9px; font-size: var(--fs-head); }
   .wrap { max-width: 1160px; margin: 0 auto; padding: 18px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
   .kpi {
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
   }
-  .kpi-label { font-size: 12.5px; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+  .kpi-label { font-size: var(--fs-head); color: var(--muted); font-weight: 700; margin-bottom: 6px; }
   .kpi-val { font-size: 26px; font-weight: 900; }
   /* 밑줄 탭 (앱 전체 공통 탭 디자인) */
   .tabs { display: flex; gap: 2px; margin-bottom: 14px; flex-wrap: wrap; align-items: flex-end; border-bottom: 1px solid var(--border); }
   .tab {
     padding: 9px 14px 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px;
-    background: transparent; color: var(--muted); font-weight: 800; font-size: 13px; cursor: pointer; white-space: nowrap;
+    background: transparent; color: var(--muted); font-weight: 800; font-size: var(--fs-body); cursor: pointer; white-space: nowrap;
     transition: color .15s, border-color .15s;
   }
   .tab:hover { color: var(--ink); }
@@ -96,24 +96,24 @@
   .tabs .filter-chips { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding-bottom: 5px; }
   .filter-chip {
     padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
-    background: var(--card); color: var(--muted); font-weight: 800; font-size: 12.5px; cursor: pointer;
+    background: var(--card); color: var(--muted); font-weight: 800; font-size: var(--fs-head); cursor: pointer;
   }
   .filter-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .panel {
     background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
   }
   .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-head); }
   th, td { padding: 11px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-  th { color: var(--muted); font-size: 12.5px; font-weight: 800; background: var(--card); white-space: nowrap; }
-  .st { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 800; }
+  th { color: var(--muted); font-size: var(--fs-head); font-weight: 800; background: var(--card); white-space: nowrap; }
+  .st { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-head); font-weight: 800; }
   .st-pending { background: rgba(245,158,11,.2); color: #fcd34d; }
   .st-active { background: rgba(16,185,129,.2); color: #6ee7b7; }
   .st-suspended { background: rgba(239,68,68,.2); color: #fca5a5; }
   .role-admin { color: #c4b5fd; font-weight: 800; }
-  .avatar { width: 34px; height: 34px; border-radius: 99px; object-fit: cover; background: var(--card); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
+  .avatar { width: 34px; height: 34px; border-radius: 99px; object-fit: cover; background: var(--card); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: var(--fs-body); }
   .card-thumb { width: 72px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); cursor: pointer; }
-  .empty { text-align: center; padding: 40px 16px; color: var(--muted); font-size: 13px; }
+  .empty { text-align: center; padding: 40px 16px; color: var(--muted); font-size: var(--fs-body); }
   .modal-bg {
     position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none;
     align-items: center; justify-content: center; padding: 16px; z-index: 100;
@@ -127,17 +127,17 @@
   .toast {
     position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
     background: #0f172a; color: #fff; border: 1px solid #334155; padding: 9px 16px;
-    border-radius: 999px; font-size: 12.5px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s;
+    border-radius: 999px; font-size: var(--fs-head); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .2s;
   }
   .toast.show { opacity: 1; }
   /* [2026.12.27.1] 밝게/어둡게 버튼 — manager.html · index.html .theme-pill 과 동일한 모양(아이콘·크기·색상·테두리·글자) */
-  .theme-pill { display:inline-flex; align-items:center; gap:4px; height:30px; padding:0 11px; border-radius:999px; border:1px dashed var(--border); background:transparent; color:var(--muted); font-size: 12.5px; font-weight:800; white-space:nowrap; cursor:pointer; flex:0 0 auto; transition:background .15s, color .15s, border-color .15s; }
+  .theme-pill { display:inline-flex; align-items:center; gap:4px; height:30px; padding:0 11px; border-radius:999px; border:1px dashed var(--border); background:transparent; color:var(--muted); font-size: var(--fs-head); font-weight:800; white-space:nowrap; cursor:pointer; flex:0 0 auto; transition:background .15s, color .15s, border-color .15s; }
   .theme-pill:hover { color:var(--ink); border-color:var(--muted); background:var(--card); }
   /* [2026.12.28.7] 기능 설정 — 따라하기(BibiTour) 사용자 노출 ON/OFF 토글 스위치 */
   .set-row { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px 18px; flex-wrap:wrap; }
-  .set-title { font-size:14px; font-weight:900; color:var(--ink); margin-bottom:4px; }
-  .set-desc { font-size: 12.5px; color:var(--muted); line-height:1.6; word-break:keep-all; max-width:640px; }
-  .set-state { display:inline-flex; align-items:center; gap:6px; font-size: 12.5px; font-weight:800; padding:3px 9px; border-radius:999px; border:1px solid var(--border); background:var(--card); white-space:nowrap; }
+  .set-title { font-size:var(--fs-body); font-weight:900; color:var(--ink); margin-bottom:4px; }
+  .set-desc { font-size: var(--fs-head); color:var(--muted); line-height:1.6; word-break:keep-all; max-width:640px; }
+  .set-state { display:inline-flex; align-items:center; gap:6px; font-size: var(--fs-head); font-weight:800; padding:3px 9px; border-radius:999px; border:1px solid var(--border); background:var(--card); white-space:nowrap; }
   .set-state.on { color:#065f46; background:rgba(16,185,129,.16); border-color:rgba(16,185,129,.45); }
   .set-state.off { color:var(--muted); }
   .switch { position:relative; display:inline-flex; align-items:center; width:54px; height:30px; flex:0 0 auto; cursor:pointer; }
@@ -158,18 +158,18 @@
   html[data-theme="dark"] input[type="date"] { color-scheme: dark; }
 /* [2026.12.31.3] .49 — 1번: 관리자 화면 ? 풍선도움말(📌 핀 고정) — 매물분석 통합 풍선과 동일 디자인 */
   .val-help { position: relative; display: inline-flex; vertical-align: middle; margin-left: 4px; }
-  .val-help-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; min-width: 16px; min-height: 16px; padding: 0; margin: 0 0 0 4px; border: 1px solid #64748b; border-radius: 50%; background: var(--card, #fff); color: #334155; font-family: inherit; font-size: 10.5px; font-weight: 700; line-height: 1; cursor: help; vertical-align: middle; -webkit-tap-highlight-color: transparent; }
+  .val-help-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; min-width: 16px; min-height: 16px; padding: 0; margin: 0 0 0 4px; border: 1px solid #64748b; border-radius: 50%; background: var(--card, #fff); color: #334155; font-family: inherit; font-size: var(--fs-sub); font-weight: 700; line-height: 1; cursor: help; vertical-align: middle; -webkit-tap-highlight-color: transparent; }
   .val-help-btn::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
   .val-help-btn:hover, .val-help-btn:focus-visible, .val-help-btn[aria-expanded="true"] { border-color: #2563eb; color: #1d4ed8; background: rgba(37, 99, 235, .10); outline: none; }
   html[data-theme="dark"] .val-help-btn { background: #1e293b; border-color: #94a3b8; color: #f1f5f9; }
   .val-help-bubble { display: none !important; }
-  .bibi-tip-box { position: fixed; left: 0; top: 0; z-index: 30000; display: none; max-width: min(340px, calc(100vw - 24px)); width: max-content; max-height: min(60vh, 420px); overflow-y: auto; padding: 12px 14px 11px; border-radius: 10px; border: 1px solid #475569; background: #0b1220; color: #f8fafc; font-family: 'Pretendard Variable', Pretendard, -apple-system, 'Noto Sans KR', 'Malgun Gothic', sans-serif; font-size: 13.5px; line-height: 1.6; text-align: left; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; box-shadow: 0 12px 32px rgba(15, 23, 42, .38); user-select: text; -webkit-user-select: text; pointer-events: auto; }
+  .bibi-tip-box { position: fixed; left: 0; top: 0; z-index: 30000; display: none; max-width: min(340px, calc(100vw - 24px)); width: max-content; max-height: min(60vh, 420px); overflow-y: auto; padding: 12px 14px 11px; border-radius: 10px; border: 1px solid #475569; background: #0b1220; color: #f8fafc; font-family: 'Pretendard Variable', Pretendard, -apple-system, 'Noto Sans KR', 'Malgun Gothic', sans-serif; font-size: var(--fs-body); line-height: 1.6; text-align: left; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; box-shadow: 0 12px 32px rgba(15, 23, 42, .38); user-select: text; -webkit-user-select: text; pointer-events: auto; }
   .bibi-tip-box.open { display: block; }
-  .bibi-tip-body { font-size: 13.5px; line-height: 1.6; color: #f8fafc; }
-  .bibi-tip-body .vh-title { display: block; font-weight: 900; font-size: 14px; line-height: 1.4; margin-bottom: 5px; color: #ffffff; padding-right: 28px; }
+  .bibi-tip-body { font-size: var(--fs-body); line-height: 1.6; color: #f8fafc; }
+  .bibi-tip-body .vh-title { display: block; font-weight: 900; font-size: var(--fs-body); line-height: 1.4; margin-bottom: 5px; color: #ffffff; padding-right: 28px; }
   .bibi-tip-body .vh-row { display: block; margin-top: 5px; }
   .bibi-tip-body .vh-k { font-weight: 800; color: #fde68a; margin-right: 4px; }
-  .bibi-tip-pin { position: absolute; top: 6px; right: 6px; z-index: 2; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(148, 163, 184, .55); border-radius: 8px; background: rgba(30, 41, 59, .85); color: #cbd5e1; font-size: 14px; line-height: 1; cursor: pointer; padding: 0; filter: grayscale(1) brightness(1.4); opacity: .8; }
+  .bibi-tip-pin { position: absolute; top: 6px; right: 6px; z-index: 2; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(148, 163, 184, .55); border-radius: 8px; background: rgba(30, 41, 59, .85); color: #cbd5e1; font-size: var(--fs-body); line-height: 1; cursor: pointer; padding: 0; filter: grayscale(1) brightness(1.4); opacity: .8; }
   .bibi-tip-pin:hover { opacity: 1; border-color: #60a5fa; }
   .bibi-tip-box.pinned { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96, 165, 250, .35), 0 12px 32px rgba(15, 23, 42, .38); }
   .bibi-tip-box.pinned .bibi-tip-pin { filter: none; opacity: 1; background: #2563eb; border-color: #93c5fd; color: #fff; }
@@ -178,7 +178,7 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <img class="brand-logo" src="/icons/logo.png?v=2026.12.31.5" alt="비비맵" width="28" height="28">
+    <img class="brand-logo" src="/icons/logo.png?v=2027.01.01.19" alt="비비맵" width="28" height="28">
     <span>비비 매물관리</span>
     <span class="badge-admin">관리자</span>
   </div>
@@ -198,8 +198,8 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="i18n.js"></script>
-<script src="/bibi_config.js?v=2026.12.31.5"></script>
+<script src="i18n.js?v=2027.01.01.19"></script>
+<script src="/bibi_config.js?v=2027.01.01.19"></script>
 <script>
 /* [2026.12.28.3] 이미지 미리보기는 배경 클릭 · Esc 로 닫지 않는다 — 우측 상단 × 버튼으로만 닫힘 */
 (function () {
@@ -253,13 +253,13 @@ function _bibiDialogCss() {
     + "#bibiDialogIcon.danger{background:rgba(220,38,38,.13);color:#dc2626;}"
     + "#bibiDialogIcon.prompt{background:rgba(13,148,136,.14);color:#0d9488;}"
     + "#bibiDialogTitle{font-size:17px;font-weight:900;letter-spacing:-.01em;line-height:1.35;margin:0 0 5px;color:var(--ink,#0f172a);}"
-    + "#bibiDialogMsg{font-size:13.5px;line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;}"
+    + "#bibiDialogMsg{font-size:var(--fs-body);line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;}"
     + "#bibiDialogInputWrap{margin-top:13px;text-align:left;}"
-    + "#bibiDialogInput{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:11px;border:1.5px solid var(--border,#cbd5e1);background:var(--surface-sub,var(--bg,#fff));color:var(--ink,#0f172a);font-size:14px;outline:none;font-family:inherit;}"
+    + "#bibiDialogInput{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:11px;border:1.5px solid var(--border,#cbd5e1);background:var(--surface-sub,var(--bg,#fff));color:var(--ink,#0f172a);font-size:var(--fs-body);outline:none;font-family:inherit;}"
     + "#bibiDialogInput:focus{border-color:var(--accent,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.18);}"
     + "#bibiDialogBtns{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:19px;}"
     + "#bibiDialogBtns.single{grid-template-columns:1fr;}"
-    + ".bibi-dlg-btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;line-height:1.1;min-height:44px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
+    + ".bibi-dlg-btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;line-height:1.1;min-height:44px;padding:0 14px;border-radius:12px;font-size:var(--fs-body);font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
     + ".bibi-dlg-btn:active{transform:scale(.97);}"
     + "#bibiDialogCancel{border:1.5px solid var(--border,#cbd5e1);background:transparent;color:var(--ink,#0f172a);}"
     + "#bibiDialogCancel:hover{background:var(--surface-alt,var(--surface-sub,rgba(148,163,184,.12)));}"
@@ -463,7 +463,7 @@ function renderUsersTable() {
               : `<span class="avatar">${esc(dispName.slice(0,1))}</span>`;
             const card = u.card_img
               ? `<img class="card-thumb" src="${esc(u.card_img)}" alt="명함" onclick="previewImg('${esc(u.card_img)}')">`
-              : `<span style="color:var(--muted);font-size: 12.5px;">미등록</span>`;
+              : `<span style="color:var(--muted);font-size: var(--fs-head);">미등록</span>`;
             const isSelf = ST.admin && ST.admin.id === u.id;
             return `
               <tr>
@@ -471,17 +471,17 @@ function renderUsersTable() {
                   <div style="display:flex;align-items:center;gap:9px;">
                     ${av}
                     <div>
-                      <div style="font-weight:800;">${esc(dispName)}${showAccName ? ` <span style="font-size: 12.5px;color:var(--muted);font-weight:600;">(${esc(accName)})</span>` : ""} ${u.role === "admin" ? `<span class="role-admin">· 관리자</span>` : ""}</div>
-                      <div style="font-size: 12.5px;color:var(--muted);">${subLine}</div>
+                      <div style="font-weight:800;">${esc(dispName)}${showAccName ? ` <span style="font-size: var(--fs-head);color:var(--muted);font-weight:600;">(${esc(accName)})</span>` : ""} ${u.role === "admin" ? `<span class="role-admin">· 관리자</span>` : ""}</div>
+                      <div style="font-size: var(--fs-head);color:var(--muted);">${subLine}</div>
                     </div>
                   </div>
                 </td>
                 <td>
                   <div style="font-weight:700;">${esc(u.office_name || "사무소명 미입력")}</div>
-                  <div style="font-size: 12.5px;color:var(--muted);">${esc([u.reg_no, u.office_phone].filter(Boolean).join(" · ") || "등록번호/연락처 미입력")}</div>
+                  <div style="font-size: var(--fs-head);color:var(--muted);">${esc([u.reg_no, u.office_phone].filter(Boolean).join(" · ") || "등록번호/연락처 미입력")}</div>
                 </td>
                 <td>${card}</td>
-                <td><span style="font-size: 12.5px;font-weight:700;" class="provider-path">${esc(providerPathLabel(u))}</span><div style="font-size: 12.5px;color:var(--muted);">${esc((() => {
+                <td><span style="font-size: var(--fs-head);font-weight:700;" class="provider-path">${esc(providerPathLabel(u))}</span><div style="font-size: var(--fs-head);color:var(--muted);">${esc((() => {
                   const v = u.created_at; if (!v) return "";
                   let s = String(v).trim();
                   if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s) && !/(Z|[+-]\d{2}:?\d{2})$/.test(s)) s = s.replace(" ", "T") + "Z";
@@ -492,7 +492,7 @@ function renderUsersTable() {
                 <td style="font-weight:800;">${u.listing_count || 0}건</td>
                 <td><span class="st st-${esc(u.status)}">${stLabel[u.status] || esc(u.status)}</span></td>
                 <td>
-                  ${isSelf ? `<span style="font-size: 12.5px;color:var(--muted);">본인</span>` : `
+                  ${isSelf ? `<span style="font-size: var(--fs-head);color:var(--muted);">본인</span>` : `
                     <div style="display:flex;gap:5px;flex-wrap:wrap;">
                       ${u.status !== "active" ? `<button type="button" class="btn btn-sm btn-green" onclick='updateUser(${u.id},{status:"active"},"승인")'>승인</button>` : ""}
                       ${u.status === "active" ? `<button type="button" class="btn btn-sm btn-red" onclick='updateUser(${u.id},{status:"suspended"},"정지")'>정지</button>` : ""}
@@ -530,7 +530,7 @@ function renderListingsTable() {
               <td style="color:var(--muted);">${esc(it.address)}</td>
               <td style="font-weight:800;">${esc(it.deal_type)} ${esc(fmtPriceMan(it.price_man))}${it.rent_man ? " / " + esc(fmtPriceMan(it.rent_man)) : ""}</td>
               <td>${esc(it.owner_office || it.owner_name || "-")}</td>
-              <td style="color:var(--muted);font-size: 12.5px;">${esc((it.updated_at || "").slice(0,16))}</td>
+              <td style="color:var(--muted);font-size: var(--fs-head);">${esc((it.updated_at || "").slice(0,16))}</td>
             </tr>
           `).join("")}
         </tbody>

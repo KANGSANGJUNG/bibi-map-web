@@ -20,27 +20,27 @@
 })();
 </script>
 <title>비비맵 - 매물분석</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2027.01.01.18">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2027.01.01.18">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2027.01.01.18">
-<link rel="manifest" href="/manifest.json?v=2027.01.01.18">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2027.01.01.19">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2027.01.01.19">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2027.01.01.19">
+<link rel="manifest" href="/manifest.json?v=2027.01.01.19">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/common_modal.css?v=2027.01.01.18">
-<link rel="stylesheet" href="/map.css?v=2027.01.01.18">
-<link rel="stylesheet" href="/registry_ui.css?v=2027.01.01.18">
-<link rel="stylesheet" href="/report_ui.css?v=2027.01.01.18">
-<link rel="stylesheet" href="/deck_ui.css?v=2027.01.01.18">
-<link rel="stylesheet" href="/help_bot.css?v=2027.01.01.18">
+<link rel="stylesheet" href="/common_modal.css?v=2027.01.01.19">
+<link rel="stylesheet" href="/map.css?v=2027.01.01.19">
+<link rel="stylesheet" href="/registry_ui.css?v=2027.01.01.19">
+<link rel="stylesheet" href="/report_ui.css?v=2027.01.01.19">
+<link rel="stylesheet" href="/deck_ui.css?v=2027.01.01.19">
+<link rel="stylesheet" href="/help_bot.css?v=2027.01.01.19">
 </head>
 <body>
 <div class="app-shell">
   <header class="cm-header">
     <div class="cm-brand" style="gap:9px;">
-      <img class="brand-logo" src="/icons/logo.png?v=2027.01.01.18" alt="비비맵" width="30" height="30">
-      <span style="font-size:17px;font-weight:900;letter-spacing:-0.03em;">비비맵 <span style="font-size:13px;font-weight:600;color:var(--ink-muted);letter-spacing:-0.01em;">- 매물분석</span></span>
+      <img class="brand-logo" src="/icons/logo.png?v=2027.01.01.19" alt="비비맵" width="30" height="30">
+      <span style="font-size:17px;font-weight:900;letter-spacing:-0.03em;">비비맵 <span style="font-size:var(--fs-body);font-weight:600;color:var(--ink-muted);letter-spacing:-0.01em;">- 매물분석</span></span>
     </div>
     <div class="cm-header-tools">
       <a href="manager" target="bibi_manager" class="theme-toggle-btn" id="btnManagerLink" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;" title="비비맵 - 매물관리">📋 매물관리</a>
@@ -54,6 +54,8 @@
     <form class="search-wrap" id="searchForm" style="gap:6px;">
       <input id="searchInput" placeholder="지번·도로명·단지명 입력 (예: 387-1, 평산동 678-4)" autocomplete="off">
       <button type="submit" class="pill-toggle on" style="min-height:30px;white-space:nowrap;flex-shrink:0;padding:0 12px;">🔍 조회</button>
+      <!-- [2027.01.01.19] .85 3번 — ↻ 새로고침을 `🔍 조회` 버튼 바로 오른쪽으로 이동(느낌표 ! 안내 버튼과 분리) -->
+      <button type="button" id="btnRefreshParcel" class="refresh-parcel-btn" title="현재 필지 최신 정보 다시 불러오기" aria-label="현재 필지 새로고침">↻</button>
       <div id="searchDropdown" class="search-dropdown" hidden></div>
     </form>
   </div>
@@ -64,7 +66,6 @@
       <div class="sidebar-head">
         <div class="sidebar-head-top">
           <h2 id="pTitle">필지를 선택해 주세요</h2>
-          <button type="button" id="btnRefreshParcel" title="현재 필지 최신 정보 다시 불러오기" aria-label="현재 필지 새로고침" style="flex-shrink:0;width:30px;height:30px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font-size:15px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1;">↻</button>
         </div>
         <div class="sidebar-sub-row">
           <div class="sidebar-road" id="pRoad"></div>
@@ -154,7 +155,7 @@
       <div class="lookup-sub" id="lookupSubText">서버에 요청을 보내는 중이에요</div>
     </div>
     <div class="lookup-elapsed" id="lookupElapsed">0.0초</div>
-    <button type="button" id="btnCancelOverlay" style="margin-left:4px;border:1px solid #ef4444;background:rgba(239,68,68,.12);color:#ef4444;border-radius:8px;padding:3px 8px;font-size: 12.5px;font-weight:800;cursor:pointer;white-space:nowrap;">✕ 중지</button>
+    <button type="button" id="btnCancelOverlay" style="margin-left:4px;border:1px solid #ef4444;background:rgba(239,68,68,.12);color:#ef4444;border-radius:8px;padding:3px 8px;font-size: var(--fs-head);font-weight:800;cursor:pointer;white-space:nowrap;">✕ 중지</button>
   </div>
   <div class="lookup-bar"><div class="lookup-bar-fill" id="lookupBarFill"></div></div>
   <div class="lookup-steps" id="lookupSteps">
@@ -187,16 +188,16 @@
     <div class="modal-head">
       <h3 id="modalTitle">사업성 분석 요약</h3>
       <span class="modal-head-actions">
-        <button type="button" class="ctrl-btn tour-btn" id="btnInfoTour" style="display:none;min-height:30px;padding:0 10px;font-size: 12.5px;white-space:nowrap;" title="이 창 사용법을 단계별로 따라 해 보세요">▶ 따라하기</button>
+        <button type="button" class="ctrl-btn tour-btn" id="btnInfoTour" style="display:none;min-height:30px;padding:0 10px;font-size: var(--fs-head);white-space:nowrap;" title="이 창 사용법을 단계별로 따라 해 보세요">▶ 따라하기</button>
         <!-- [2026.12.31.12] .58 6번 — 사업성 분석 창 상단 오른쪽(최대화·× 옆) `✨ 신규 분석` · `📁 보관함 N` 2개 버튼 -->
-        <button type="button" class="ctrl-btn deck-head-btn" id="btnDeckNew" style="display:none;min-height:30px;padding:0 10px;font-size:12.5px;font-weight:800;white-space:nowrap;" title="이 필지를 처음부터 새로 분석">✨ 신규 분석</button>
-        <button type="button" class="ctrl-btn deck-head-btn" id="btnDeckVault" style="display:none;min-height:30px;padding:0 10px;font-size:12.5px;font-weight:800;white-space:nowrap;" aria-pressed="false" title="이 필지 보관함 열기">📁 보관함</button>
-        <button type="button" class="ctrl-btn" id="btnRvMax" style="display:none;min-height:30px;padding:0 10px;font-size: 12.5px;white-space:nowrap;">⤢ 최대화</button>
-        <button type="button" class="ctrl-btn" id="btnFeasMax" style="display:none;min-height:30px;padding:0 10px;font-size: 12.5px;white-space:nowrap;">⤢ 최대화</button>
+        <button type="button" class="ctrl-btn deck-head-btn" id="btnDeckNew" style="display:none;min-height:30px;padding:0 10px;font-size:var(--fs-head);font-weight:800;white-space:nowrap;" title="이 필지를 처음부터 새로 분석">✨ 신규 분석</button>
+        <button type="button" class="ctrl-btn deck-head-btn" id="btnDeckVault" style="display:none;min-height:30px;padding:0 10px;font-size:var(--fs-head);font-weight:800;white-space:nowrap;" aria-pressed="false" title="이 필지 보관함 열기">📁 보관함</button>
+        <button type="button" class="ctrl-btn" id="btnRvMax" style="display:none;min-height:30px;padding:0 10px;font-size: var(--fs-head);white-space:nowrap;">⤢ 최대화</button>
+        <button type="button" class="ctrl-btn" id="btnFeasMax" style="display:none;min-height:30px;padding:0 10px;font-size: var(--fs-head);white-space:nowrap;">⤢ 최대화</button>
         <button type="button" class="modal-x-btn" id="closeModal" aria-label="닫기" title="닫기">×</button>
       </span>
     </div>
-    <div class="modal-body" id="modalContent" style="font-size:13px;line-height:1.6;"></div>
+    <div class="modal-body" id="modalContent" style="font-size:var(--fs-body);line-height:1.6;"></div>
   </div>
 </div>
 
@@ -241,36 +242,38 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="i18n.js"></script>
-<script src="/bibi_config.js?v=2027.01.01.18"></script>
-<script src="/registry_ui.js?v=2027.01.01.18"></script>
-<script src="/report_ui.js?v=2027.01.01.18"></script>
-<script src="/common_modal.js?v=2027.01.01.18"></script>
+<script src="i18n.js?v=2027.01.01.19"></script>
+<script src="/bibi_config.js?v=2027.01.01.19"></script>
+<script src="/registry_ui.js?v=2027.01.01.19"></script>
+<script src="/report_ui.js?v=2027.01.01.19"></script>
+<script src="/common_modal.js?v=2027.01.01.19"></script>
 <!-- [2026.12.31.6] .52 공통 모듈(객체지향 · 모듈화 · 단일 출처) — deck_ui.js / map.js 보다 먼저 로드 -->
-<script src="/modules/bibi_shared.js?v=2027.01.01.18"></script>
+<script src="/modules/bibi_shared.js?v=2027.01.01.19"></script>
 <!-- [2027.01.01.18] .84 5번 법령 시행일·조문 번호 단일 출처 modules/law_texts.js(LawTexts) — zone_floor_rules.js · industrial_mode.js · deck_ui.js 보다 먼저 로드 -->
-<script src="/modules/law_texts.js?v=2027.01.01.18"></script>
-<script src="/modules/pilotis_capacity.js?v=2027.01.01.18"></script>
-<script src="/modules/site_placement_planner.js?v=2027.01.01.18"></script>
+<script src="/modules/law_texts.js?v=2027.01.01.19"></script>
+<script src="/modules/pilotis_capacity.js?v=2027.01.01.19"></script>
+<script src="/modules/site_placement_planner.js?v=2027.01.01.19"></script>
 <!-- [2027.01.01.11] .77 1층 필로티·옥외 주차 실제 배치 단일 출처(항공 3D · 1층 컷어웨이 공용) 공통 모듈 -->
-<script src="/modules/parking_site_layout.js?v=2027.01.01.18"></script>
+<script src="/modules/parking_site_layout.js?v=2027.01.01.19"></script>
 <!-- [2027.01.01.17] .83 2번 공장/창고 단독 배타 모드 단일 출처 모듈 — sale_value_estimator.js · deck_ui.js 보다 먼저 로드 -->
-<script src="/modules/industrial_mode.js?v=2027.01.01.18"></script>
-<script src="/modules/sale_value_estimator.js?v=2027.01.01.18"></script>
-<script src="/modules/remodel_model.js?v=2027.01.01.18"></script>
-<script src="/modules/alternative_comparer.js?v=2027.01.01.18"></script>
-<script src="/modules/floor_use_classifier.js?v=2027.01.01.18"></script>
+<script src="/modules/industrial_mode.js?v=2027.01.01.19"></script>
+<script src="/modules/sale_value_estimator.js?v=2027.01.01.19"></script>
+<script src="/modules/remodel_model.js?v=2027.01.01.19"></script>
+<script src="/modules/alternative_comparer.js?v=2027.01.01.19"></script>
+<script src="/modules/floor_use_classifier.js?v=2027.01.01.19"></script>
 <!-- [2026.12.31.8] .54 4번 공시지가 추이(비비맵 고유 디자인) 공통 모듈 -->
-<script src="/modules/price_trend_chart.js?v=2027.01.01.18"></script>
+<script src="/modules/price_trend_chart.js?v=2027.01.01.19"></script>
 <!-- [2026.12.31.10] .56 신축·리모델링 기본 대출 정책(공통 LoanDefaults 모듈) — deck_ui.js 보다 먼저 로드 -->
-<script src="/modules/loan_defaults.js?v=2027.01.01.18"></script>
+<script src="/modules/loan_defaults.js?v=2027.01.01.19"></script>
 <!-- [2026.12.31.12] .58 1번 등기부 OCR 대출 평가 · 4번 상세 입력 자동 저장(서버+로컬) 공통 모듈 — deck_ui.js 보다 먼저 로드 -->
-<script src="/modules/registry_loan_eval.js?v=2027.01.01.18"></script>
-<script src="/modules/deck_draft_store.js?v=2027.01.01.18"></script>
+<script src="/modules/registry_loan_eval.js?v=2027.01.01.19"></script>
+<script src="/modules/deck_draft_store.js?v=2027.01.01.19"></script>
 <!-- [2027.01.01.16] .82 1번 용도지역별 법정 층수 상한(국토계획법 시행령 별표 2~22 · 2027.01.01 시행) 공통 모듈 — deck_ui.js 보다 먼저 로드 -->
-<script src="/modules/zone_floor_rules.js?v=2027.01.01.18"></script>
-<script src="/deck_ui.js?v=2027.01.01.18"></script>
-<script src="/map.js?v=2027.01.01.18"></script>
-<script src="/help_bot.js?v=2027.01.01.18"></script>
+<script src="/modules/zone_floor_rules.js?v=2027.01.01.19"></script>
+<script src="/deck_ui.js?v=2027.01.01.19"></script>
+<!-- [2027.01.01.19] .85 5번 토지이용계획 지역·지구·구역 용어 설명·판단 요약 단일 출처 modules/land_terms.js(LandTerms) — map.js 보다 먼저 로드 -->
+<script src="/modules/land_terms.js?v=2027.01.01.19"></script>
+<script src="/map.js?v=2027.01.01.19"></script>
+<script src="/help_bot.js?v=2027.01.01.19"></script>
 </body>
 </html>

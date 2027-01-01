@@ -475,13 +475,13 @@ function _bibiDialogCss() {
     + "#bibiDialogIcon.danger{background:rgba(220,38,38,.13);color:#dc2626;}"
     + "#bibiDialogIcon.prompt{background:rgba(13,148,136,.14);color:#0d9488;}"
     + "#bibiDialogTitle{font-size:17px;font-weight:900;letter-spacing:-.01em;line-height:1.35;margin:0 0 5px;color:var(--ink,#0f172a);}"
-    + "#bibiDialogMsg{font-size:13.5px;line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;}"
+    + "#bibiDialogMsg{font-size:var(--fs-body);line-height:1.65;color:var(--ink-muted,var(--muted,#475569));word-break:keep-all;white-space:pre-line;}"
     + "#bibiDialogInputWrap{margin-top:13px;text-align:left;}"
-    + "#bibiDialogInput{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:11px;border:1.5px solid var(--border,#cbd5e1);background:var(--surface-sub,var(--bg,#fff));color:var(--ink,#0f172a);font-size:14px;outline:none;font-family:inherit;}"
+    + "#bibiDialogInput{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:11px;border:1.5px solid var(--border,#cbd5e1);background:var(--surface-sub,var(--bg,#fff));color:var(--ink,#0f172a);font-size:var(--fs-body);outline:none;font-family:inherit;}"
     + "#bibiDialogInput:focus{border-color:var(--accent,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.18);}"
     + "#bibiDialogBtns{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:19px;}"
     + "#bibiDialogBtns.single{grid-template-columns:1fr;}"
-    + ".bibi-dlg-btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;line-height:1.1;min-height:44px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
+    + ".bibi-dlg-btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;line-height:1.1;min-height:44px;padding:0 14px;border-radius:12px;font-size:var(--fs-body);font-weight:800;cursor:pointer;font-family:inherit;transition:transform .08s,filter .12s,background .12s;}"
     + ".bibi-dlg-btn:active{transform:scale(.97);}"
     + "#bibiDialogCancel{border:1.5px solid var(--border,#cbd5e1);background:transparent;color:var(--ink,#0f172a);}"
     + "#bibiDialogCancel:hover{background:var(--surface-alt,var(--surface-sub,rgba(148,163,184,.12)));}"
@@ -916,15 +916,15 @@ function showMarkerInfo(it, pos) {
   wrap.innerHTML = `
     <div style="padding:10px 12px;min-width:220px;color:#0f172a;font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:#fff;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.26);border:1px solid #cbd5e1;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:2px;">
-        <div style="font-size: 12.5px;font-weight:800;color:${STATUS_COLORS[it.status] || "#2563eb"};">${esc(it.status)} · ${esc(it.prop_type)}</div>
+        <div style="font-size: var(--fs-head);font-weight:800;color:${STATUS_COLORS[it.status] || "#2563eb"};">${esc(it.status)} · ${esc(it.prop_type)}</div>
         <button type="button" data-close-ov="1" class="parcel-ov-close" aria-label="닫기">×</button>
       </div>
-      <div style="font-size:13px;font-weight:800;margin-bottom:2px;">${esc(it.title)}</div>
-      <div style="font-size:13px;font-weight:900;color:#1d4ed8;margin-bottom:4px;">${esc(priceText(it))}</div>
-      <div style="font-size: 12.5px;color:#475569;margin-bottom:7px;">${esc(it.address)}</div>
+      <div style="font-size:var(--fs-body);font-weight:800;margin-bottom:2px;">${esc(it.title)}</div>
+      <div style="font-size:var(--fs-body);font-weight:900;color:#1d4ed8;margin-bottom:4px;">${esc(priceText(it))}</div>
+      <div style="font-size: var(--fs-head);color:#475569;margin-bottom:7px;">${esc(it.address)}</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;">
-        <a href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')" style="font-size: 12.5px;font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">매물분석 ↗</a>
-        <button type="button" onclick="window.__editFromMap(${it.id})" style="font-size: 12.5px;font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">상세</button>
+        <a href="${esc(bibiUrl(it.address, it.lat, it.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(it.address || "").replace(/'/g, ""))}')" style="font-size: var(--fs-head);font-weight:700;color:#fff;background:#2563eb;padding:4px 8px;border-radius:6px;text-decoration:none;">매물분석 ↗</a>
+        <button type="button" onclick="window.__editFromMap(${it.id})" style="font-size: var(--fs-head);font-weight:700;color:#0f172a;background:#e2e8f0;border:0;padding:4px 8px;border-radius:6px;cursor:pointer;">상세</button>
       </div>
     </div>
   `;
@@ -1089,23 +1089,23 @@ function buildParcelPopupHtml(qp) {
   const matched = sameParcelListings(qp.address);
   const listHtml = matched.length
     ? `<div style="margin:5px 0 7px;padding:5px 7px;background:#f1f5f9;border-radius:7px;max-height:110px;overflow:auto;">
-        <div style="font-size: 12.5px;font-weight:800;color:#b45309;margin-bottom:3px;">등록된 매물 ${matched.length}건</div>
-        ${matched.map(m => `<div style="font-size: 12.5px;color:#0f172a;display:flex;justify-content:space-between;gap:6px;padding:2px 0;">
+        <div style="font-size: var(--fs-head);font-weight:800;color:#b45309;margin-bottom:3px;">등록된 매물 ${matched.length}건</div>
+        ${matched.map(m => `<div style="font-size: var(--fs-head);color:#0f172a;display:flex;justify-content:space-between;gap:6px;padding:2px 0;">
           <span>${esc([m.floor || "전체", m.deal_type, m.status].join(" · "))}</span>
           <a href="#" onclick="event.preventDefault();window.__editFromMap(${m.id});" style="color:#2563eb;font-weight:700;text-decoration:none;">상세</a>
         </div>`).join("")}
       </div>`
-    : `<div style="font-size: 12.5px;color:#64748b;margin:4px 0 7px;">아직 등록되지 않은 필지예요.</div>`;
+    : `<div style="font-size: var(--fs-head);color:#64748b;margin:4px 0 7px;">아직 등록되지 않은 필지예요.</div>`;
   return `
     <div style="padding:10px 12px;min-width:215px;color:#0f172a;font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:#fff;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.26);border:1px solid #cbd5e1;">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:2px;">
-        <div style="font-size:12.5px;font-weight:800;line-height:1.3;">${esc(qp.address || "선택 필지")}</div>
+        <div style="font-size:var(--fs-head);font-weight:800;line-height:1.3;">${esc(qp.address || "선택 필지")}</div>
         <button type="button" data-close-ov="1" class="parcel-ov-close" aria-label="닫기">×</button>
       </div>
       ${listHtml}
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button type="button" onclick="window.__registerFromMap('${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size: 12.5px;font-weight:800;color:#fff;background:#2563eb;border:0;padding:5px 12px;border-radius:7px;cursor:pointer;">등록</button>
-        <a href="${esc(bibiUrl(qp.address, qp.lat, qp.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size: 12.5px;font-weight:700;color:#0f172a;background:#e2e8f0;padding:5px 9px;border-radius:7px;text-decoration:none;">매물분석 ↗</a>
+        <button type="button" onclick="window.__registerFromMap('${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size: var(--fs-head);font-weight:800;color:#fff;background:#2563eb;border:0;padding:5px 12px;border-radius:7px;cursor:pointer;">등록</button>
+        <a href="${esc(bibiUrl(qp.address, qp.lat, qp.lng))}" target="bibi_map" onclick="window.__openAnalyzeTab(event, '${esc(String(qp.address || "").replace(/'/g, ""))}')" style="font-size: var(--fs-head);font-weight:700;color:#0f172a;background:#e2e8f0;padding:5px 9px;border-radius:7px;text-decoration:none;">매물분석 ↗</a>
       </div>
     </div>
   `;
@@ -1205,7 +1205,7 @@ function renderMapMarkers(list) {
     el.style.cssText = `
       background:${color}; color:${first.status === "계약진행" ? "#111" : "#fff"};
       border:2px solid #fff; border-radius:999px; padding:4px 9px;
-      font-size: 12.5px; font-weight:800; white-space:nowrap; cursor:pointer;
+      font-size: var(--fs-head); font-weight:800; white-space:nowrap; cursor:pointer;
       box-shadow:0 3px 10px rgba(0,0,0,.35);
     `;
     el.textContent = items.length > 1
@@ -1273,7 +1273,7 @@ async function renderOfficePin() {
     el.addEventListener("mouseenter", () => {
       if (_officeTip) return;
       const tip = document.createElement("div");
-      tip.style.cssText = "background:#0f172a;color:#fcd34d;border:1px solid #fcd34d;border-radius:8px;padding:4px 9px;font-size: 12.5px;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.35);pointer-events:none;";
+      tip.style.cssText = "background:#0f172a;color:#fcd34d;border:1px solid #fcd34d;border-radius:8px;padding:4px 9px;font-size: var(--fs-head);font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.35);pointer-events:none;";
       tip.textContent = officeName;
       _officeTip = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(lat, lng),
@@ -1548,7 +1548,7 @@ function renderRoadviewInto(box, msgEl, lat, lng, opts) {
     }
     client.getNearestPanoId(pos, 120, (panoId) => {
       if (!panoId) {
-        box.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1;font-size:12.5px;font-weight:700;">이 위치 주변 로드뷰가 없어요</div>`;
+        box.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1;font-size:var(--fs-head);font-weight:700;">이 위치 주변 로드뷰가 없어요</div>`;
         if (msgEl) msgEl.textContent = "이 위치 주변 로드뷰가 없어요";
         return;
       }
@@ -2888,7 +2888,7 @@ function renderListingPhotos(it, locked) {
   const photos = Array.isArray(ex.photos) ? ex.photos : [];
   if (cnt) cnt.textContent = `(${photos.length}/12)`;
   if (!photos.length) {
-    grid.innerHTML = `<span style="font-size: 12.5px;color:var(--muted);">등록된 사진이 없습니다.</span>`;
+    grid.innerHTML = `<span style="font-size: var(--fs-head);color:var(--muted);">등록된 사진이 없습니다.</span>`;
     return;
   }
   grid.innerHTML = photos.map((p, idx) => `
@@ -3838,6 +3838,17 @@ const UPDATE_HISTORY = [
   /* [2027.01.01.12] .78 — 시세·단면도 문구 정리(상단 중복 삭제 · 전용/공급 표기) · 단면도 세대 수·컷어웨이 호실 번호(201호) · 메인 지도 사이드바 좌우 드래그 리사이즈 · 3D 조감도 전체 보기 회귀 수정 */
   /* [2027.01.01.13] .79 — 구조 정리 · 단일 계산 통일: 추천 층수 스캔 = 화면 층수 변경 경로 · 종합 대안 비교 판정/칼럼 정상화(처분vs보유 N년) · 분양 평당가 표본(토지 실거래 641만원/평 오류) 수정 · 전 조합 자동 대조 회귀 테스트 */
   /* [2027.01.01.17] .83 — `자동차`(자동차관련시설) → 공장·창고(A안) · 공장/창고 단독 배타 모드(공업·자연녹지·생산녹지·계획관리·생산관리만 노출 · 주차 350/400㎡ · 4층 이하 상한 · 상가·주거 대안 잠금) */
+  { ver: "2027.01.01.19", date: "2027-01-01", title: ".85 — 평형별 최근 실거래 · 유형 배지 앰버 원복 · 새로고침 위치 · 다국어 공유 · 토지이용계획 배너/용어 툴팁 · 전 화면 글자 크기 통일 · 세금 계산 팝업 정리", items: [
+    "건물 탭 `최근 실거래`가 위에서 고른 평형과 다른 평형(예: 공급 58평형 선택 시 49평형 전용 40.4평)을 보여 주던 문제를 고쳤습니다. 이제 선택한 평형의 전용면적과 같은 최근 실거래만 보여 주고, 그 평형 거래가 없으면 `이 평형 최근 실거래 없음 (인근 평형 참고)`로 안내합니다.",
+    "상단 부동산 유형 배지(`부동산 유형: 아파트` 등)를 원래의 노란(앰버) 계통으로 되돌렸습니다 — 배경 연한 앰버·테두리와 글씨 진한 앰버, 다크모드에서도 읽기 쉽습니다.",
+    "`↻` 새로고침 버튼을 `🔍 조회` 버튼 바로 오른쪽으로 옮겨 느낌표(!) 유형 안내 버튼과 헷갈리지 않게 했습니다.",
+    "매물분석(/map) 헤더에도 매물관리(/)와 같은 다국어(언어) 버튼을 추가했습니다. 같은 저장 키(bibi_lang_v1)를 써서 두 화면의 언어 설정이 서로 이어집니다.",
+    "토지이용계획 `지역 · 지구 · 구역` — `(접합)`·`(저촉)`이 두 번 찍히던 표기를 한 번만 나오게 고치고, `(접합)`의 파란 강조를 없앴습니다(저촉만 경고색). 카드 상단에 1줄 판단 요약(저촉 주의 · 참고 규제 · 특이 제한 없음)을 띄우고, 칩에 마우스를 올리거나(모바일 탭) 쉬운 한국어 용어 설명을 보여 줍니다.",
+    "전 화면 글자 크기를 공통 CSS 변수(--fs-body·--fs-sub·--fs-head·--fs-strong)로 통일했습니다(등기부등본 카드·세금 계산 팝업·매물관리·관리자 포함). 세금 계산 팝업의 `양도 당시 주택 수`·`조정대상지역 주택`·`1세대 1주택 거주 연수`가 한 줄로 정렬됩니다.",
+    "세금 계산 팝업의 법령 근거를 긴 13개 줄글 대신 짧은 제목 칩으로 정리했습니다. 칩 하나를 누르면 법제처 국가법령정보센터의 대표 조문 원문이 새 탭으로 열립니다.",
+    "`세후 실수령액` 박스 아래 중복으로 찍히던 `총 양도가액 · 총 납부예상세액 (국세 + 지방소득세)` 요약 줄을 삭제했습니다.",
+    "3줄짜리 `등기부 자동 입력 안내`를 `등기부 PDF를 올리면 소유자·지분·취득일이 자동으로 채워집니다.` 한 줄로 줄였습니다."
+  ] },
   { ver: "2027.01.01.18", date: "2027-01-01", title: ".84 — 공장·창고 오분류 제외 · 공장/창고 층별 용도 · 3D 주차칸 · 리모델링 가정치 헤더 · 법령 문구 통합(law_texts) · 통건물 다동 전체 표시 · 보기 버튼 파란 배경", items: [
     "공장·창고 매각가(핀테이트 INDUSTRIAL) 주변 실거래에서 건축물대장 주용도가 근린생활시설·상업·업무·주택 같은 비(非)공장·창고 필지를 자동으로 제외합니다. 합정동 52(자동차관련시설)에서 합정동 866-2(제1종근린생활시설)가 빠져 예상 매각가가 현실적인 값(약 37억 7,067만원)으로 정상화됩니다.",
     "사업성 분석 공장·창고 단독 모드의 층별 정보에 남아 있던 `상가 · 200㎡/1대` 드롭다운을 없앴습니다. 4안 공장은 `공장 · 350㎡/1대`, 5안 창고는 `창고 · 400㎡/1대`만 표시하고, 층별 예상 임대료·분양가는 공장·창고 실거래/표준 단가 기준과 100% 일치합니다.",
@@ -4851,7 +4862,7 @@ function renderAccountTab() {
   const provKey = String(u.auth_provider || u.provider || "").toLowerCase();
   const provIconHtml = key => {
     if (key === "kakao") return `<span class="prov-ico" style="background:#FEE500;color:#191919;"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.48 3 2 6.58 2 11c0 2.86 1.88 5.36 4.71 6.79-.21.77-.76 2.8-.87 3.23-.14.54.2.53.42.39.17-.11 2.75-1.87 3.86-2.63.61.09 1.24.13 1.88.13 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/></svg></span>`;
-    if (key === "naver") return `<span class="prov-ico" style="background:#03C75A;color:#fff;font-size: 12.5px;">N</span>`;
+    if (key === "naver") return `<span class="prov-ico" style="background:#03C75A;color:#fff;font-size: var(--fs-head);">N</span>`;
     if (key === "google") return `<span class="prov-ico" style="background:#fff;color:#4285F4;border:1px solid #cbd5e1;"><svg width="13" height="13" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.83z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.88-3c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.1-6.7-4.93H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.32a7.2 7.2 0 0 1 0-4.64V6.58H1.3a12 12 0 0 0 0 10.84l4-3.1z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.3 6.58l4 3.1C6.24 6.85 8.88 4.75 12 4.75z"/></svg></span>`;
     return `<span class="prov-ico" style="background:#334155;color:#fcd34d;">✉️</span>`;
   };
@@ -4926,7 +4937,7 @@ function renderOfficeMembersTab() {
     ];
     if (certText) metaItems.push(["대표자 자격증", certText]);
     box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:rgba(148,163,184,.06);">` +
-      metaItems.map(([k, v], i) => `<div${i === 3 ? ' style="grid-column:1 / -1;padding-top:6px;border-top:1px dashed var(--border);"' : ""}><div class="field-hint" style="margin:0 0 2px;">${k}</div><div style="font-size: 12.5px;font-weight:700;word-break:break-word;">${esc(v)}</div></div>`).join("") +
+      metaItems.map(([k, v], i) => `<div${i === 3 ? ' style="grid-column:1 / -1;padding-top:6px;border-top:1px dashed var(--border);"' : ""}><div class="field-hint" style="margin:0 0 2px;">${k}</div><div style="font-size: var(--fs-head);font-weight:700;word-break:break-word;">${esc(v)}</div></div>`).join("") +
       `</div>`;
   }
   const agentsBox = document.getElementById("officeAgentsBox");
@@ -4935,10 +4946,10 @@ function renderOfficeMembersTab() {
     if (!staffOnly.length) {
       agentsBox.innerHTML = "";
     } else {
-      agentsBox.innerHTML = `<div style="font-size: 12.5px;font-weight:800;margin-bottom:6px;color:var(--muted);">소속공인중개사 · 중개보조원</div>` +
+      agentsBox.innerHTML = `<div style="font-size: var(--fs-head);font-weight:800;margin-bottom:6px;color:var(--muted);">소속공인중개사 · 중개보조원</div>` +
         staffOnly.map(a => `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:4px;background:rgba(148,163,184,.06);gap:8px;flex-wrap:wrap;">
-            <div style="font-size:12.5px;"><b>${esc(a.name)}</b> <span style="font-size: 12.5px;color:var(--accent-text);font-weight:700;">${esc(a.role)}</span></div>
+            <div style="font-size:var(--fs-head);"><b>${esc(a.name)}</b> <span style="font-size: var(--fs-head);color:var(--accent-text);font-weight:700;">${esc(a.role)}</span></div>
             <div class="field-hint" style="margin:0;">${a.cert_no ? `자격번호 ${esc(a.cert_no)}` : ""}${a.cert_ymd ? ` · 취득 ${esc(a.cert_ymd)}` : ""}</div>
           </div>
         `).join("");
@@ -4952,7 +4963,7 @@ function renderOfficeMembersTab() {
     } else {
       listBox.innerHTML = staff.map((st, i) => `
         <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:rgba(148,163,184,.06);">
-          <div style="font-size:12.5px;"><b>${esc(st.name)}</b> <span style="font-size: 12.5px;color:var(--accent-text);font-weight:700;">${esc(st.role)}</span>${st.phone ? ` · <span class="field-hint" style="margin:0;">${esc(st.phone)}</span>` : ""}</div>
+          <div style="font-size:var(--fs-head);"><b>${esc(st.name)}</b> <span style="font-size: var(--fs-head);color:var(--accent-text);font-weight:700;">${esc(st.role)}</span>${st.phone ? ` · <span class="field-hint" style="margin:0;">${esc(st.phone)}</span>` : ""}</div>
           <button type="button" class="btn btn-sm btn-danger" data-del-staff="${i}">삭제</button>
         </div>
       `).join("");
@@ -6910,7 +6921,7 @@ function openPostcodeModal(k) {
   if (!_legalItem) return;
   _postcodeTarget = k;
   const box = document.getElementById("postcodeEmbed");
-  if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--muted);font-size: 12.5px;\">주소 검색을 불러오는 중…</div>";
+  if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--muted);font-size: var(--fs-head);\">주소 검색을 불러오는 중…</div>";
   openModal("postcodeModal");
   loadKakaoPostcode().then(daum => {
     if (!box || !_postcodeTarget) return;
@@ -6936,7 +6947,7 @@ function openPostcodeModal(k) {
       onclose: () => { closeModal("postcodeModal"); }
     }).embed(box, { autoClose: true, theme: legalPostcodeTheme(), q: String(draft[_postcodeTarget] || "") });
   }).catch(() => {
-    if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--red);font-size: 12.5px;\">주소 검색 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</div>";
+    if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--red);font-size: var(--fs-head);\">주소 검색 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</div>";
   });
 }
 /* [2026.12.27.2] 비비맵 테마 커스텀 달력 팝업 — YYYY-MM-DD, 연/월 이동, 주말 색상, 오늘·닫기 */
@@ -7101,7 +7112,7 @@ function buildLegalEditHtml() {
         <td class="c" style="font-size:8.5px;color:#444;">(서명 및 날인)</td>
       </tr>
     </table>`;
-  const hintBar = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:10px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:4px 8px;margin-bottom:6px;">📝 서식 표 안을 직접 눌러 입력·체크할 수 있어요 · 입력 내용은 저장 버튼을 눌러야 반영됩니다</div>`;
+  const hintBar = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:var(--fs-sub);color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:4px 8px;margin-bottom:6px;">📝 서식 표 안을 직접 눌러 입력·체크할 수 있어요 · 입력 내용은 저장 버튼을 눌러야 반영됩니다</div>`;
 
   if (_legalTab === "contract") {
     const isRent = dealLbl === "월세" || dealLbl === "전세" || dealLbl === "단기임대";
@@ -7776,18 +7787,18 @@ if (_officeQInp) {
         const items = (d && d.items) || [];
         if (!items.length) {
           dd.innerHTML = (d && d.index && d.index.syncing)
-            ? `<div style="padding:10px 12px;font-size: 12.5px;color:var(--muted);">자동완성 색인 준비 중… 오른쪽 [검색] 버튼으로 조회할 수 있어요.</div>`
-            : `<div style="padding:10px 12px;font-size: 12.5px;color:var(--muted);">'${esc(q)}'에 해당하는 사무소가 없어요.</div>`;
+            ? `<div style="padding:10px 12px;font-size: var(--fs-head);color:var(--muted);">자동완성 색인 준비 중… 오른쪽 [검색] 버튼으로 조회할 수 있어요.</div>`
+            : `<div style="padding:10px 12px;font-size: var(--fs-head);color:var(--muted);">'${esc(q)}'에 해당하는 사무소가 없어요.</div>`;
           dd.hidden = false;
           return;
         }
         dd.innerHTML = items.map((x, i) => `
-          <button type="button" data-sug-office="${i}" style="display:block;width:100%;text-align:left;padding:8px 11px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);cursor:pointer;font-size: 12.5px;line-height:1.4;">
+          <button type="button" data-sug-office="${i}" style="display:block;width:100%;text-align:left;padding:8px 11px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);cursor:pointer;font-size: var(--fs-head);line-height:1.4;">
             <div style="display:flex;justify-content:space-between;gap:8px;">
               <b>${esc(x.office_name)}</b>
-              <span style="color:var(--accent-text);font-size: 12.5px;font-weight:700;white-space:nowrap;">개공 ${esc(x.broker_name || "-")}${x.status_name && x.status_name !== "영업중" ? ` · ${esc(x.status_name)}` : ""}</span>
+              <span style="color:var(--accent-text);font-size: var(--fs-head);font-weight:700;white-space:nowrap;">개공 ${esc(x.broker_name || "-")}${x.status_name && x.status_name !== "영업중" ? ` · ${esc(x.status_name)}` : ""}</span>
             </div>
-            <div style="font-size: 12.5px;color:var(--muted);">${esc(x.reg_no)} · ${esc(x.office_addr)}${x.matched_agents ? ` · 소속 ${esc(x.matched_agents)}` : (x.staff_cnt ? ` · ${esc(x.staff_cnt)}` : "")}</div>
+            <div style="font-size: var(--fs-head);color:var(--muted);">${esc(x.reg_no)} · ${esc(x.office_addr)}${x.matched_agents ? ` · 소속 ${esc(x.matched_agents)}` : (x.staff_cnt ? ` · ${esc(x.staff_cnt)}` : "")}</div>
           </button>
         `).join("");
         dd.hidden = false;

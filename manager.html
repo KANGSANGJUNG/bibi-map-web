@@ -20,25 +20,25 @@
 })();
 </script>
 <title>비비맵 - 매물관리</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2027.01.01.18">
-<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2027.01.01.18">
-<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2027.01.01.18">
-<link rel="manifest" href="/manifest.json?v=2027.01.01.18">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=2027.01.01.19">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=2027.01.01.19">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2027.01.01.19">
+<link rel="manifest" href="/manifest.json?v=2027.01.01.19">
 <meta name="theme-color" content="#1E3A5F">
 <meta name="apple-mobile-web-app-title" content="비비맵">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="/common_modal.css?v=2027.01.01.18">
-<link rel="stylesheet" href="/manager.css?v=2027.01.01.18">
-<link rel="stylesheet" href="/registry_ui.css?v=2027.01.01.18">
-<link rel="stylesheet" href="/report_ui.css?v=2027.01.01.18">
-<link rel="stylesheet" href="/help_bot.css?v=2027.01.01.18">
+<link rel="stylesheet" href="/common_modal.css?v=2027.01.01.19">
+<link rel="stylesheet" href="/manager.css?v=2027.01.01.19">
+<link rel="stylesheet" href="/registry_ui.css?v=2027.01.01.19">
+<link rel="stylesheet" href="/report_ui.css?v=2027.01.01.19">
+<link rel="stylesheet" href="/help_bot.css?v=2027.01.01.19">
 </head>
 <body>
 <div class="app" id="app" data-mtab="list">
   <header class="topbar">
     <a class="brand" href="manager">
-      <img class="brand-logo" src="/icons/logo.png?v=2027.01.01.18" alt="비비맵" width="28" height="28">
+      <img class="brand-logo" src="/icons/logo.png?v=2027.01.01.19" alt="비비맵" width="28" height="28">
       <span>비비맵 - 매물관리</span>
     </a>
     <div class="top-actions">
@@ -399,7 +399,7 @@
               <input id="mTv" type="number" step="0.1" placeholder="TV">
               <input id="mEtc" type="number" step="0.1" placeholder="기타">
             </div>
-            <label style="margin-top:4px;display:inline-flex;align-items:center;gap:5px;font-size: 12.5px;font-weight:600;color:var(--muted);">
+            <label style="margin-top:4px;display:inline-flex;align-items:center;gap:5px;font-size: var(--fs-head);font-weight:600;color:var(--muted);">
               <input id="mUnknown" type="checkbox" style="width:auto;"> 의뢰인 미제시로 세부 비목 확인 불가
             </label>
           </div>
@@ -477,7 +477,7 @@
               사진 추가
               <input type="file" id="listingPhotoInput" accept="image/*" multiple style="display:none;">
             </label>
-            <span id="listingPhotoHint" style="font-size: 12.5px;color:var(--muted);">장당 8MB 이하, 최대 12장</span>
+            <span id="listingPhotoHint" style="font-size: var(--fs-head);color:var(--muted);">장당 8MB 이하, 최대 12장</span>
           </div>
         </div>
         <div class="field full" id="listingRegistrySection" style="display:none;margin-top:4px;">
@@ -491,7 +491,7 @@
           </div>
           <div class="roadview-msg" id="listingRoadviewMsg"></div>
         </div>
-        <div class="field full" id="listingLockBanner" style="display:none;background:rgba(100,116,139,.12);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size: 12.5px;font-weight:700;color:var(--heading);">
+        <div class="field full" id="listingLockBanner" style="display:none;background:rgba(100,116,139,.12);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size: var(--fs-head);font-weight:700;color:var(--heading);">
           🔒 계약진행·거래완료된 매물입니다. 수정·삭제할 수 없습니다.<br>(확인·설명서 / 거래계약서는 당시 보관본으로 열람 가능)
         </div>
       </form>
@@ -515,7 +515,7 @@
       <h3>매물 삭제</h3>
       <button type="button" class="modal-x-btn" data-close="deleteConfirmModal" aria-label="닫기" title="닫기">×</button>
     </div>
-    <div class="modal-body" style="padding:20px 18px;font-size:14px;font-weight:700;text-align:center;">
+    <div class="modal-body" style="padding:20px 18px;font-size:var(--fs-body);font-weight:700;text-align:center;">
       삭제할까요?
     </div>
     <div class="modal-foot" style="justify-content:center;">
@@ -533,10 +533,10 @@
       <button type="button" class="modal-x-btn" data-close="cancelContractModal" aria-label="닫기" title="닫기">×</button>
     </div>
     <div class="modal-body" style="padding:14px 16px;">
-      <div id="cancelContractTarget" style="font-size:13px;font-weight:800;line-height:1.5;margin-bottom:10px;word-break:keep-all;"></div>
-      <div style="font-size: 12.5px;color:var(--muted);line-height:1.6;margin-bottom:12px;word-break:keep-all;">계약이 해지되면 매물 잠금이 풀리고 상태가 <b style="color:var(--ink);">광고중</b>으로 돌아갑니다.<br>해지 사유는 매물 이력 메모에 기록됩니다.</div>
+      <div id="cancelContractTarget" style="font-size:var(--fs-body);font-weight:800;line-height:1.5;margin-bottom:10px;word-break:keep-all;"></div>
+      <div style="font-size: var(--fs-head);color:var(--muted);line-height:1.6;margin-bottom:12px;word-break:keep-all;">계약이 해지되면 매물 잠금이 풀리고 상태가 <b style="color:var(--ink);">광고중</b>으로 돌아갑니다.<br>해지 사유는 매물 이력 메모에 기록됩니다.</div>
       <div class="field" style="margin-bottom:10px;">
-        <label for="cancelContractReason" style="font-size: 12.5px;font-weight:700;">해지 사유</label>
+        <label for="cancelContractReason" style="font-size: var(--fs-head);font-weight:700;">해지 사유</label>
         <select id="cancelContractReason">
           <option>합의 해제</option>
           <option>계약 취소</option>
@@ -545,7 +545,7 @@
         </select>
       </div>
       <div class="field">
-        <label for="cancelContractNote" style="font-size: 12.5px;font-weight:700;">상세 메모 (선택)</label>
+        <label for="cancelContractNote" style="font-size: var(--fs-head);font-weight:700;">상세 메모 (선택)</label>
         <input type="text" id="cancelContractNote" placeholder="예: 2026-12-26 양측 합의로 계약 해제" maxlength="200">
       </div>
     </div>
@@ -575,7 +575,7 @@
         <button type="button" role="tab" class="ul-tab" data-ltab="disc_4">[Ⅳ] 공장·입목·재단</button>
         <button type="button" role="tab" class="ul-tab" data-ltab="contract">거래계약서</button>
       </div>
-      <div id="legalTypeBadge" class="no-print" style="margin-bottom:8px;font-size: 12.5px;font-weight:700;color:var(--accent-text);"></div>
+      <div id="legalTypeBadge" class="no-print" style="margin-bottom:8px;font-size: var(--fs-head);font-weight:700;color:var(--accent-text);"></div>
       <div id="legalSubTabs" class="no-print ul-tabs" role="tablist" style="display:flex;gap:2px;flex-wrap:nowrap;margin:8px 0 10px;"></div>
       <div id="legalFormBody" class="legal-grid"></div>
       <div id="legalPrintArea" style="display:none;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:18px 20px;box-shadow:0 4px 16px rgba(0,0,0,.18);line-height:1.45;"></div>
@@ -615,7 +615,7 @@
     <div class="modal-body" style="padding:12px;">
       <div class="roadview-box" id="roadviewModalBox" style="height:300px;"></div>
       <div class="roadview-msg" id="roadviewModalMsg"></div>
-      <div style="font-size: 12.5px;color:var(--muted);margin-top:4px;">로드뷰 안내 <span class="val-help"><button type="button" class="val-help-btn" aria-label="로드뷰 안내 보기" aria-expanded="false">?</button><span class="val-help-bubble"><span class="vh-title">로드뷰 안내</span><span class="vh-row">· ※ 카카오 실시간 로드뷰 · 화면 캡처·저장 없음</span></span></span></div>
+      <div style="font-size: var(--fs-head);color:var(--muted);margin-top:4px;">로드뷰 안내 <span class="val-help"><button type="button" class="val-help-btn" aria-label="로드뷰 안내 보기" aria-expanded="false">?</button><span class="val-help-bubble"><span class="vh-title">로드뷰 안내</span><span class="vh-row">· ※ 카카오 실시간 로드뷰 · 화면 캡처·저장 없음</span></span></span></div>
     </div>
   </div>
 </div>
@@ -665,18 +665,18 @@
       <!-- 탭 1: 화면 · 기본정보 -->
       <div id="sTabBasic">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-          <div style="font-size:12.5px;font-weight:800;">중개사무소 자동 검색 (공공데이터포털 연동)</div>
+          <div style="font-size:var(--fs-head);font-weight:800;">중개사무소 자동 검색 (공공데이터포털 연동)</div>
           <span id="officeIdxHint" class="field-hint" style="margin:0;"></span>
         </div>
         <div style="position:relative;margin-bottom:6px;">
           <div style="display:flex;gap:6px;">
-            <input id="sOfficeQuery" autocomplete="off" placeholder="사무소명 · 개업공인중개사 이름 · 등록번호 입력" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:12.5px;">
+            <input id="sOfficeQuery" autocomplete="off" placeholder="사무소명 · 개업공인중개사 이름 · 등록번호 입력" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:var(--fs-head);">
             <button type="button" class="btn btn-sm btn-primary" id="btnSearchOffice">검색</button>
           </div>
           <div id="officeSuggestDd" hidden style="position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:80;max-height:240px;overflow-y:auto;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.35);"></div>
         </div>
         <div id="officeSearchResult" class="field-hint" style="margin-bottom:12px;">글자를 입력하면 포함되는 사무소가 아래에 자동 표시됩니다.</div>
-        <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">중개사무소 기본 정보 (광고 문구 자동 삽입)</div>
+        <div style="font-size:var(--fs-head);font-weight:800;margin-bottom:8px;">중개사무소 기본 정보 (광고 문구 자동 삽입)</div>
         <div class="form-grid">
           <div class="field full">
             <label>중개사무소 명칭</label>
@@ -708,7 +708,7 @@
         <div id="officeAgentsBox" style="margin:10px 0;"></div>
 
         <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
-        <div class="sec-heading" style="font-size:13px;font-weight:800;margin-bottom:4px;">프로필 · 명함 · 사무소 이미지</div>
+        <div class="sec-heading" style="font-size:var(--fs-body);font-weight:800;margin-bottom:4px;">프로필 · 명함 · 사무소 이미지</div>
         <div class="field-hint">프로필 · 명함 · 사무소 이미지 안내 <span class="val-help"><button type="button" class="val-help-btn" aria-label="이미지 업로드 안내 보기" aria-expanded="false">?</button><span class="val-help-bubble"><span class="vh-title">이미지 업로드 안내</span><span class="vh-row">· 5MB 이하 이미지(JPG/PNG)를 올리면 자동으로 가볍게 최적화해 저장합니다.</span></span></span></div>
         <div class="img-grid">
           <div class="img-slot">
@@ -740,10 +740,10 @@
 
       <!-- 탭 2: 내 계정 -->
       <div id="sTabAccount" style="display:none;">
-        <div class="sec-heading" style="font-size:13px;font-weight:800;margin-bottom:8px;">내 계정 정보</div>
+        <div class="sec-heading" style="font-size:var(--fs-body);font-weight:800;margin-bottom:8px;">내 계정 정보</div>
         <div id="accountInfoBox" class="acct-grid"></div>
         <div id="pwChangeSection" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
-          <div class="sec-heading" style="font-size:13px;font-weight:800;margin-bottom:8px;">🔑 비밀번호 변경</div>
+          <div class="sec-heading" style="font-size:var(--fs-body);font-weight:800;margin-bottom:8px;">🔑 비밀번호 변경</div>
           <div class="form-grid">
             <div class="field full">
               <label>현재 비밀번호</label>
@@ -771,7 +771,7 @@
 
       <!-- 탭 3: 업데이트 이력 -->
       <div id="sTabUpdates" style="display:none;">
-        <div class="sec-heading" style="font-size:13px;font-weight:800;margin-bottom:4px;">📜 업데이트 이력</div>
+        <div class="sec-heading" style="font-size:var(--fs-body);font-weight:800;margin-bottom:4px;">📜 업데이트 이력</div>
         <div id="updateHistoryBox" class="upd-list"></div>
       </div>
 
@@ -785,13 +785,13 @@
 <!-- 멀티 중개사 로그인 / 가입 오버레이 -->
 <div class="auth-overlay" id="authOverlay">
   <div class="auth-card">
-    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2027.01.01.18" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
+    <h2 class="auth-title"><img class="brand-logo brand-logo-lg" src="/icons/logo.png?v=2027.01.01.19" alt="비비맵" width="64" height="64"> 비비맵 - 매물관리 로그인</h2>
     <p class="auth-sub" id="authSub">공인중개사를 위한 매물관리 · 매물분석 서비스</p>
     <div class="auth-err" id="authErr"></div>
 
     <div id="pendingBox" style="display:none;text-align:center;padding:12px 0;">
       <div style="font-size:15px;font-weight:800;color:#fcd34d;margin-bottom:8px;">⏳ 관리자 승인 대기 중</div>
-      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:14px;">가입 신청이 접수되었어요.<br>관리자가 승인하면 매물 등록·지도·광고문구 기능을 바로 쓰실 수 있습니다.</div>
+      <div style="font-size:var(--fs-head);color:var(--muted);line-height:1.5;margin-bottom:14px;">가입 신청이 접수되었어요.<br>관리자가 승인하면 매물 등록·지도·광고문구 기능을 바로 쓰실 수 있습니다.</div>
       <button type="button" class="btn" id="btnPendingRefresh">🔄 승인 상태 확인</button>
       <button type="button" class="btn" id="btnPendingLogout">로그아웃</button>
     </div>
@@ -873,24 +873,24 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="i18n.js"></script>
-<script src="/bibi_config.js?v=2027.01.01.18"></script>
-<script src="/registry_ui.js?v=2027.01.01.18"></script>
-<script src="/report_ui.js?v=2027.01.01.18"></script>
-<script src="/common_modal.js?v=2027.01.01.18"></script>
+<script src="i18n.js?v=2027.01.01.19"></script>
+<script src="/bibi_config.js?v=2027.01.01.19"></script>
+<script src="/registry_ui.js?v=2027.01.01.19"></script>
+<script src="/report_ui.js?v=2027.01.01.19"></script>
+<script src="/common_modal.js?v=2027.01.01.19"></script>
 <!-- [2026.12.31.7] .53 공통 모듈(포맷터 · 툴팁 리사이저 · 로딩 오버레이 · 층·호실 포맷터 · 입주가능일 · 주차 · 매도(임대인) 정보 · 3D 배치) — manager.js 보다 먼저 로드 -->
-<script src="/modules/bibi_shared.js?v=2027.01.01.18"></script>
-<script src="/modules/unit_select_formatter.js?v=2027.01.01.18"></script>
-<script src="/modules/loading_overlay.js?v=2027.01.01.18"></script>
-<script src="/modules/movein_selector.js?v=2027.01.01.18"></script>
-<script src="/modules/parking_field.js?v=2027.01.01.18"></script>
-<script src="/modules/owner_contact_section.js?v=2027.01.01.18"></script>
-<script src="/modules/site_placement_planner.js?v=2027.01.01.18"></script>
-<script src="/modules/sale_value_estimator.js?v=2027.01.01.18"></script>
-<script src="/modules/pilotis_capacity.js?v=2027.01.01.18"></script>
-<script src="/modules/remodel_model.js?v=2027.01.01.18"></script>
-<script src="/modules/alternative_comparer.js?v=2027.01.01.18"></script>
-<script src="/manager.js?v=2027.01.01.18"></script>
-<script src="/help_bot.js?v=2027.01.01.18"></script>
+<script src="/modules/bibi_shared.js?v=2027.01.01.19"></script>
+<script src="/modules/unit_select_formatter.js?v=2027.01.01.19"></script>
+<script src="/modules/loading_overlay.js?v=2027.01.01.19"></script>
+<script src="/modules/movein_selector.js?v=2027.01.01.19"></script>
+<script src="/modules/parking_field.js?v=2027.01.01.19"></script>
+<script src="/modules/owner_contact_section.js?v=2027.01.01.19"></script>
+<script src="/modules/site_placement_planner.js?v=2027.01.01.19"></script>
+<script src="/modules/sale_value_estimator.js?v=2027.01.01.19"></script>
+<script src="/modules/pilotis_capacity.js?v=2027.01.01.19"></script>
+<script src="/modules/remodel_model.js?v=2027.01.01.19"></script>
+<script src="/modules/alternative_comparer.js?v=2027.01.01.19"></script>
+<script src="/manager.js?v=2027.01.01.19"></script>
+<script src="/help_bot.js?v=2027.01.01.19"></script>
 </body>
 </html>

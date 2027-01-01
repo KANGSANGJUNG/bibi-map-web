@@ -2477,18 +2477,31 @@ function pickSaleTrade(p) {
   const use = (typeof activeValuation === "function") ? activeValuation(p) : ((p && p.valuation) || null);
   const ta = Number((use && use.target_area) || (p && p.valuation && p.valuation.target_area) || 0);
   if (!(ta > 0)) return { it: items[0], whole: false, badge: "" };
-  const fit = items.filter(it => {
-    const a = Number(it.areaSqm) || 0;
-    if (a > 0 && Math.abs(a - ta) / ta <= 0.35) return true;
-    /* 호실·구분건물 표기가 명확한 항목(층·호 표기 있고 면적缺) */
-    return !(a > 0) && /호/.test(String(it.floor || ""));
+  /* [2027.01.01.19] .85 1번 — 선택한 평형(전용면적)과 같은 면적의 최근 실거래만 고른다.
+     · 허용 오차 최소: 전용면적이 가장 가까운 거래 묶음(오차 최소)을 찾는다
+     · 같은 평형 판정 = 최소 오차가 3% 또는 0.8㎡ 이내 — 이 밖이면 다른 평형으로 본다
+     · 같은 평형 거래가 없으면 noPyeong=true · nearest(인근 평형)로 정직하게 안내한다 */
+  const withArea = items.filter(it => Number(it.areaSqm) > 0);
+  if (!withArea.length) {
+    const byHo = items.find(it => /호/.test(String(it.floor || "")));
+    if (byHo) return { it: byHo, whole: false, badge: "" };
+    return { it: null, whole: false, badge: "인근 평형 참고", noPyeong: true, nearest: items[0], nearestArea: 0 };
+  }
+  let best = null, bestD = Infinity;
+  withArea.forEach(it => {
+    const d = Math.abs(Number(it.areaSqm) - ta);
+    if (d < bestD - 1e-9) { bestD = d; best = it; }
   });
-  if (fit.length) return { it: fit[0], whole: false, badge: "" };
-  const it0 = items[0];
-  const a0 = Number(it0.areaSqm) || 0;
-  const unitKinds = ["아파트", "연립·다세대", "오피스텔"];
-  const whole = a0 > 0 && a0 > ta * 1.35 && (unitKinds.indexOf(String(it0.kind || "")) >= 0 || a0 >= ta * 1.6);
-  return { it: it0, whole: true, badge: whole ? "건물 전체(통매매)" : "참고 거래" };
+  const tol = Math.max(0.8, ta * 0.03);
+  if (best && bestD <= tol) {
+    const bestArea = Number(best.areaSqm);
+    const fit = items.filter(it => {
+      const a = Number(it.areaSqm) || 0;
+      return a > 0 && Math.abs(a - bestArea) <= 0.5;
+    });
+    if (fit.length) return { it: fit[0], whole: false, badge: "" };
+  }
+  return { it: null, whole: false, badge: "인근 평형 참고", noPyeong: true, nearest: best || items[0], nearestArea: best ? Number(best.areaSqm) : 0 };
 }
 function latestSaleTrade(p) {
   const picked = pickSaleTrade(p);
@@ -2497,7 +2510,7 @@ function latestSaleTrade(p) {
 
 function tradeEstCompare(p) {
   const picked = pickSaleTrade(p);
-  if (!picked || picked.whole) return null; /* 통매매·타유형 거래는 호실 추정시세와 비교 1줄을 만들지 않는다 */
+  if (!picked || picked.whole || picked.noPyeong) return null; /* 통매매·타유형·다른 평형 거래는 호실 추정시세와 비교 1줄을 만들지 않는다 */
   const sale = picked.it;
   const use = (typeof activeValuation === "function") ? activeValuation(p) : null;
   if (!sale || !use || !(Number(use.est_total) > 0)) return null;
@@ -2532,6 +2545,29 @@ function repPriceCardHtml(p) {
   const items = Array.isArray(p.exactTradeItems) ? p.exactTradeItems : [];
   const picked = pickSaleTrade(p);
   const it = picked ? picked.it : (items[0] || null);
+  const fmtItem = (x) => {
+    const ym = String(x.dealYm || "").slice(0, 6);
+    return ym.length === 6 ? `${ym.slice(0, 4)}.${ym.slice(4, 6)}` : (x.dateText || "");
+  };
+  /* [2027.01.01.19] .85 1번 — 선택한 평형에 최근 실거래가 없으면 다른 평형 거래를 대표로 보여 주지 않고
+     "이 평형 최근 실거래 없음 (인근 평형 참고)"으로 정직하게 안내한다. */
+  if (picked && picked.noPyeong) {
+    const near = picked.nearest || null;
+    const nAreaTxt = near && Number(near.areaSqm) > 0 ? fmtArea(near.areaSqm) : "";
+    const nearSub = near ? [near.kind || "", nAreaTxt ? `인근 평형 ${nAreaTxt}` : "", near.floor ? (/층$/.test(String(near.floor)) ? String(near.floor) : `${near.floor}층`) : ""].filter(Boolean).join(" · ") : "";
+    return `<div class="info-card rep-price-card" id="repPriceCard" role="button" tabindex="0" data-open-deals="1" title="누르면 실거래 탭으로 이동합니다" style="padding:10px 12px;cursor:pointer;">
+    <div class="rep-top">
+      <span class="kv-label">${label}</span>
+      <span class="rep-date">${near ? escapeHtml(fmtItem(near)) : ""}</span>
+    </div>
+    <div class="rep-none-pyeong" id="repNoPyeongTrade" style="font-size:var(--fs-body);font-weight:800;color:var(--ink);line-height:1.5;word-break:keep-all;">이 평형 최근 실거래 없음 <span style="font-weight:600;color:var(--ink-muted);">(인근 평형 참고)</span></div>
+    ${near ? `<div class="rep-sub">${escapeHtml(nearSub)} — ${escapeHtml(near.amountText || "-")} <span class="rep-tag whole" title="선택한 평형과 면적이 달라 대표 실거래로 쓰지 않고 참고로만 보여 줍니다">인근 평형 참고</span></div>` : ""}
+    <div class="rep-foot">
+      <span class="rep-src"></span>
+      <button type="button" class="rep-deals-link vb-btn" data-open-deals="1">실거래 탭 보기 →</button>
+    </div>
+  </div>`;
+  }
   if (!it) {
     return `<div class="info-card rep-price-card" id="repPriceCard" style="padding:10px 12px;">
       <div class="kv-label">${label}</div>
@@ -2822,7 +2858,7 @@ function valInfoHtml(p, useObj, valObj) {
 function valCompareCardHtml(p, useObj, vv) {
   if (!useObj || !(Number(useObj.est_total) > 0)) return "";
   const picked = pickSaleTrade(p);
-  if (!picked) return "";
+  if (!picked || picked.noPyeong) return "";
   const sale = picked.it;
   if (picked.whole) {
     /* [2026.12.29.4] 호실(1세대) 추정시세 vs 통매매 비교 금지 — 수치 비교 없이 안내만 */
@@ -3203,8 +3239,9 @@ function renderParcelKindRow(p) {
   const pk = String((p && p.propKind) || "");
   const label = propKindLabel(pk);
   const sh = (typeof shopHouseInfo === "function") ? shopHouseInfo(p) : null;
-  // [2026.12.27.12] 이전 색감 복원 — 기본은 파란 accent(pill-toggle on 계열), 상업·업무는 주황(amber)
-  const amberKind = (pk === "상업·업무");
+  // [2027.01.01.19] .85 2번 — 부동산 유형 배지를 원래의 노란(앰버) 계통으로 원복(파란 accent 제거).
+  //   유형이 확인된 모든 배지(아파트·토지·상업·업무·공장·창고·기타 등) = 앰버, 유형 미확인만 회색(unknown)
+  const amberKind = !!pk;
   // [2026.12.28.2] 유형 배지에 판별 근거를 툴팁으로 표시
   const kindBasis = String((p && (p.propKindBasis || (p.tradesMeta && p.tradesMeta.basis))) || "");
   // [2026.12.27.13] 라벨(`부동산 유형:`)과 실제 유형명(`<b>`)을 구분 — 보조색/보통 굵기 vs 진한 강조색/굵게
@@ -4664,12 +4701,20 @@ function lpMarkBadge(text) {
   const raw = String(text || "");
   const mLaw = raw.match(/<([^<>]+)>\s*$/);
   const law = mLaw ? mLaw[1].trim() : "";
-  const label = mLaw ? raw.slice(0, mLaw.index).trim() : raw;
-  let cls = "";
-  let tag = "";
-  if (/\(접합\)/.test(label)) { cls = "adj"; tag = "접합"; }
-  else if (/\(저촉\)/.test(label)) { cls = "over"; tag = "저촉"; }
-  return `<span class="lp-badge ${cls}">${escapeHtml(label)}${tag ? `<small>${tag}</small>` : ""}${law ? `<small>${escapeHtml(law)}</small>` : ""}</span>`;
+  const lt = (typeof window !== "undefined") ? window.LandTerms : null;
+  let label = (mLaw ? raw.slice(0, mLaw.index).trim() : raw);
+  /* [2027.01.01.19] .85 5번 — `광로3류(폭 40m~50m)(접합) 접합`처럼 (접합)/(저촉)이 두 번 찍히던 버그 제거(1회만 표기) */
+  label = (lt && lt.normalizeDup) ? lt.normalizeDup(label) : label.replace(/(\(\s*접합\s*\)\s*){2,}/g, "(접합)").replace(/(\(\s*저촉\s*\)\s*){2,}/g, "(저촉)");
+  /* [2027.01.01.19] .85 5번 — (접합)의 파란 강조(adj) 제거 → 기본/중립색 · (저촉)만 경고색(over) 유지 */
+  const cls = /\(\s*저촉\s*\)/.test(label) ? " over" : "";
+  /* [2027.01.01.19] .85 5번 — 칩에 마우스 올리면(모바일 탭) 쉬운 한국어 용어 설명 툴팁(공용 ? 풍선 재사용)
+     · 칩 버튼 자체가 .val-help-btn → 공용 initBibiHelpTip 이 hover/click 으로 #bibiHelpTipBox 를 띄운다 */
+  if (lt && typeof lt.describe === "function" && typeof helpTipHtml === "function") {
+    const d = lt.describe(raw, law);
+    const rows = (d.lines || []).map(x => `<span class="vh-row">${escapeHtml(x)}</span>`).join("");
+    return `<span class="val-help lp-term-help"><button type="button" class="lp-badge lp-term-btn val-help-btn${cls}" aria-label="${escapeHtml(d.title)} 설명 보기" aria-expanded="false">${escapeHtml(label)}${law ? `<small>${escapeHtml(law)}</small>` : ""}</button><span class="val-help-bubble"><span class="vh-title">${escapeHtml(d.title)}</span>${rows}</span></span>`;
+  }
+  return `<span class="lp-badge${cls}">${escapeHtml(label)}${law ? `<small>${escapeHtml(law)}</small>` : ""}</span>`;
 }
 
 function renderLedgerCompare(p, lim) {
@@ -4824,9 +4869,17 @@ function renderLandPlanCards(p, d) {
       ${ord.law_name ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;"><span class="ord-meta" style="margin-top:0;">${ordLine}</span>${ordLink}</div>` : ""}`;
   }
 
+  /* [2027.01.01.19] .85 5번 — 지역 · 지구 · 구역 카드 상단 1줄 판단 요약 배너
+     · (저촉) 1건 이상 → 주의(빨강/주황) · 그 외 주요 규제 → 참고(노랑) · 일반 용도지역·(접합)만 → 안심(연한 초록) */
+  const _lt = (typeof window !== "undefined") ? window.LandTerms : null;
+  const _verdict = (_lt && typeof _lt.verdict === "function") ? _lt.verdict(d) : null;
+  const verdictHtml = _verdict
+    ? `<div class="lp-verdict ${escapeHtml(_verdict.level)}" id="landPlanVerdict" data-level="${escapeHtml(_verdict.level)}" data-count="${Number(_verdict.count) || 0}">${escapeHtml(_verdict.text)}</div>`
+    : "";
   const marksHtml = `
     <div class="info-card" id="landMarksCard">
       <h3>지역 · 지구 · 구역 <span style="font-weight:700;color:var(--accent);">${useOn.length + otherLaws.length + ezItems.length}건</span></h3>
+      ${verdictHtml}
       <div class="lp-sub-title" style="margin-top:2px;">국토계획법상 지역·지구 등 <span class="lp-src">${useOn.length}건</span></div>
       <div class="lp-badges">${useOn.length ? useOn.map(lpMarkBadge).join("") : `<span class="lp-note" style="margin-top:0;">표시된 항목 없음</span>`}</div>
       <div class="lp-sub-title">다른 법령의 지역·지구 등 <span class="lp-src">${otherLaws.length}건</span></div>
@@ -8944,20 +8997,23 @@ document.addEventListener("click", (e) => {
      제103조의3①·제92조①(양도소득 개인지방소득세 = 소득세액의 10%) [시행 2026. 7. 1., 법률 제21308호]
    · 농어촌특별세법 제4조(비과세)·제5조①(세율) [시행 2026. 5. 12., 법률 제21611호]
    ※ 참고용 추정치입니다. 최종 세액은 세무사 확인이 필요합니다. */
+/* [2027.01.01.19] .85 7번 — 법령 근거는 긴 줄글 대신 짧은 제목 칩 1개 = 대표 조문 직링크 1개.
+   · key → 법제처 국가법령정보센터 조문 URL 매핑은 modules/law_texts.js(TAX_ARTICLES · LawTexts.taxUrl) 단일 출처.
+   · v 는 칩 title(마우스 올림)로만 쓰는 상세 근거 문장. */
 const TAX_LAW = [
-  { k: "양도소득세 세율", v: "소득세법 제104조①·제55조① (기본세율 6~45% 누진, 3억 초과 5억 이하 40%·누진공제 2,594만원) [시행 2027. 1. 1., 법률 제22151호]" },
-  { k: "조정대상지역 다주택 중과·한시 완화", v: "소득세법 제104조⑦·⑧ (2027년 양도: 2주택 기본세율+5%p·3주택 이상 +10%p / 2028년 +10%p·+15%p / 2029년부터 +20%p·+30%p 원복. 2년 미만 보유는 중과세율과 단기세율 중 큰 세액 — 제104조⑨) [시행 2027. 1. 1., 법률 제22151호]" },
-  { k: "장기보유특별공제", v: "소득세법 제95조② 표1 (일반 자산: 보유 3년 6%부터 매년 2%p, 15년 이상 30%. 조정대상지역 다주택 중과 대상은 장특공제 배제) [시행 2027. 1. 1.]" },
-  { k: "이월과세", v: "소득세법 제97조의2① (양도일부터 소급 10년 이내 배우자·직계존비속 증여 시 증여자 취득가액·취득일 기준) [시행 2027. 1. 1.]" },
-  { k: "양도소득 기본공제", v: "소득세법 제103조① (연 250만원 인별. 다만 보유 중 거주 10년 이상·양도가액 30억원 이하 1세대 1주택 장기거주주택은 연 2,500만원, 공동소유는 지분 안분) [시행 2027. 1. 1., 법률 제22151호]" },
-  { k: "업무용승용차 경비 한도", v: "소득세법 제33조② (감가상각비 한도: 전기·수소차 연 1,000만원, 그 외 700만원 — 사업소득 계산 참고) [시행 2027. 1. 1., 법률 제22151호]" },
-  { k: "지방소득세", v: "지방세법 제103조의3①·제92조① (양도소득 개인지방소득세 = 소득세액의 100분의 10) [시행 2027. 1. 1., 법률 제21308호]" },
-  { k: "취득세", v: "지방세법 제11조① (주택 유상취득 1~3%, 그 밖의 부동산 4%·농지 3%), 제13조의2① (조정대상지역 2주택·비조정 3주택 8%, 조정 3주택 이상·비조정 4주택 이상 12%) [시행 2027. 1. 1.]" },
-  { k: "지방교육세", v: "지방세법 제151조① (주택 기본세율: 취득세율×50%×20%, 그 밖: (취득세율−2%)×20%, 주택 중과: 0.4%) [시행 2027. 1. 1.]" },
-  { k: "농어촌특별세", v: "농어촌특별세법 제4조·제5조① (취득세 과세표준의 0.2% — 전용 85㎡ 이하 주택 비과세, 주택 중과 8%는 0.6%·12%는 1.0%) [시행 2027. 1. 1.]" },
-  { k: "종합부동산세 (보유세 참고)", v: "종합부동산세법 제8조① (1세대 1주택 공제: 거주 14억원·비거주 12억원, 공동명의 9억/6억, 그 외 4억원 / 토지 종합 5억·별도합산 80억), 공정시장가액비율 70~100%(하한 60%→70%) [시행 2027. 1. 1., 법률 제22153호]" },
-  { k: "월세 세액공제", v: "조세특례제한법 제95조의2① (총급여 8천만원 이하 근로자 월세액 15%·17%, 월세액 공제 한도 연 1,400만원) [시행 2027. 1. 1., mst 292935]" },
-  { k: "고령자 지방 이주 양도세 감면", v: "조세특례제한법 제71조의3 (수도권 주택 2027년 양도: 60세 이상 등 요건 충족 시 50%·한도 5억원 / 일부 요건은 25%·한도 2억원. 2028년 30%·3억원 / 15%·1억원) [시행 2027. 1. 1.]" },
+  { key: "transferRate", k: "양도소득세 세율", v: "소득세법 제104조①·제55조① (기본세율 6~45% 누진, 3억 초과 5억 이하 40%·누진공제 2,594만원) [시행 2027. 1. 1., 법률 제22151호]" },
+  { key: "multiHouseRule", k: "조정대상지역 다주택 중과·한시 완화", v: "소득세법 제104조⑦·⑧ (2027년 양도: 2주택 기본세율+5%p·3주택 이상 +10%p / 2028년 +10%p·+15%p / 2029년부터 +20%p·+30%p 원복. 2년 미만 보유는 중과세율과 단기세율 중 큰 세액 — 제104조⑨) [시행 2027. 1. 1., 법률 제22151호]" },
+  { key: "ltcg", k: "장기보유특별공제", v: "소득세법 제95조② 표1 (일반 자산: 보유 3년 6%부터 매년 2%p, 15년 이상 30%. 조정대상지역 다주택 중과 대상은 장특공제 배제) [시행 2027. 1. 1.]" },
+  { key: "carryover", k: "이월과세", v: "소득세법 제97조의2① (양도일부터 소급 10년 이내 배우자·직계존비속 증여 시 증여자 취득가액·취득일 기준) [시행 2027. 1. 1.]" },
+  { key: "basicDeduction", k: "양도소득 기본공제", v: "소득세법 제103조① (연 250만원 인별. 다만 보유 중 거주 10년 이상·양도가액 30억원 이하 1세대 1주택 장기거주주택은 연 2,500만원, 공동소유는 지분 안분) [시행 2027. 1. 1., 법률 제22151호]" },
+  { key: "companyCar", k: "업무용승용차 경비 한도", v: "소득세법 제33조② (감가상각비 한도: 전기·수소차 연 1,000만원, 그 외 700만원 — 사업소득 계산 참고) [시행 2027. 1. 1., 법률 제22151호]" },
+  { key: "localIncomeTax", k: "지방소득세", v: "지방세법 제103조의3①·제92조① (양도소득 개인지방소득세 = 소득세액의 100분의 10) [시행 2027. 1. 1., 법률 제21308호]" },
+  { key: "acquisitionTax", k: "취득세", v: "지방세법 제11조① (주택 유상취득 1~3%, 그 밖의 부동산 4%·농지 3%), 제13조의2① (조정대상지역 2주택·비조정 3주택 8%, 조정 3주택 이상·비조정 4주택 이상 12%) [시행 2027. 1. 1.]" },
+  { key: "localEducation", k: "지방교육세", v: "지방세법 제151조① (주택 기본세율: 취득세율×50%×20%, 그 밖: (취득세율−2%)×20%, 주택 중과: 0.4%) [시행 2027. 1. 1.]" },
+  { key: "ruralSpecialTax", k: "농어촌특별세", v: "농어촌특별세법 제4조·제5조① (취득세 과세표준의 0.2% — 전용 85㎡ 이하 주택 비과세, 주택 중과 8%는 0.6%·12%는 1.0%) [시행 2027. 1. 1.]" },
+  { key: "comprehensive", k: "종합부동산세 (보유세 참고)", v: "종합부동산세법 제8조① (1세대 1주택 공제: 거주 14억원·비거주 12억원, 공동명의 9억/6억, 그 외 4억원 / 토지 종합 5억·별도합산 80억), 공정시장가액비율 70~100%(하한 60%→70%) [시행 2027. 1. 1., 법률 제22153호]" },
+  { key: "rentCredit", k: "월세 세액공제", v: "조세특례제한법 제95조의2① (총급여 8천만원 이하 근로자 월세액 15%·17%, 월세액 공제 한도 연 1,400만원) [시행 2027. 1. 1., mst 292935]" },
+  { key: "seniorMove", k: "고령자 지방 이주 양도세 감면", v: "조세특례제한법 제71조의3 (수도권 주택 2027년 양도: 60세 이상 등 요건 충족 시 50%·한도 5억원 / 일부 요건은 25%·한도 2억원. 2028년 30%·3억원 / 15%·1억원) [시행 2027. 1. 1.]" },
 ];
 
 const TaxCalc = (() => {
@@ -9547,7 +9603,8 @@ function taxRegNoteHtml(p, reg) {
   if (reg) {
     return `<div class="tax-reg-note" id="taxRegNote">📄 등기부 갑구 OCR 자동 반영 — 소유자 ${(taxState.owners || []).length}명의 지분·등기원인·등기접수일·거래가액을 채웠습니다. (수정 가능)</div>`;
   }
-  return `<div class="tax-reg-note" id="taxRegNote"><b>📄 등기부 자동 입력 안내</b><br>• <b>등기부 PDF</b>를 올리거나 건물·토지 탭에서 분석하면<br>&nbsp;&nbsp;갑구 소유자·지분·등기원인·등기접수일·거래가액이 여기에 자동으로 채워집니다.<br>• 지금은 직접 입력하세요.</div>`;
+  /* [2027.01.01.19] .85 9번 — 3줄짜리 등기부 자동 입력 안내를 1줄로 압축 */
+  return `<div class="tax-reg-note" id="taxRegNote">📄 등기부 PDF를 올리면 소유자·지분·취득일이 자동으로 채워집니다.</div>`;
 }
 function taxRegAccordionHtml(p) {
   const reg = (typeof loadMapRegistry === "function") ? loadMapRegistry(p) : null;
@@ -9584,14 +9641,15 @@ function taxTransferFormHtml(p) {
       <label class="tax-field"><span>건물 비율(%)</span>
         <input type="number" step="0.1" min="0" max="100" data-tax-field="bldPct" value="${escapeHtml(taxState.bldPct || "")}" placeholder="예: 15.7"></label>
     </div>
-    ${TaxCalc.isHouseKind(taxState.propKind) ? `<div class="tax-field-grid" id="taxHouseRuleGrid">
+    ${TaxCalc.isHouseKind(taxState.propKind) ? `<div class="tax-house-rule" id="taxHouseRuleGrid">
+      <!-- [2027.01.01.19] .85 6번 — 주택 수 · 조정대상지역 주택 · 1세대 1주택 거주 연수 체크박스를 한 줄에 정렬(안내는 아래 전체 폭) -->
       <label class="tax-field"><span>양도 당시 주택 수 <small>2027년 한시 완화</small></span>
         <select data-tax-field="trHouseCount">
           <option value="1"${String(taxState.trHouseCount || "1") === "1" ? " selected" : ""}>1주택</option>
           <option value="2"${String(taxState.trHouseCount) === "2" ? " selected" : ""}>2주택</option>
           <option value="3"${String(taxState.trHouseCount) === "3" ? " selected" : ""}>3주택 이상</option>
         </select></label>
-      <label class="tax-check"><input type="checkbox" data-tax-field="trAdjusted"${taxState.trAdjusted ? " checked" : ""}> 조정대상지역 주택</label>
+      <label class="tax-check tax-house-adj"><input type="checkbox" data-tax-field="trAdjusted"${taxState.trAdjusted ? " checked" : ""}> 조정대상지역 주택</label>
       <label class="tax-field"><span>1세대 1주택 거주 연수 <small>거주 10년↑·양도가액 30억 이하</small></span>
         <input type="number" min="0" max="50" step="1" data-tax-field="trResideYears" value="${escapeHtml(String(taxState.trResideYears == null ? "" : taxState.trResideYears))}" placeholder="예: 10"></label>
       <div class="tax-reg-note">※ 2027-01-01 시행 소득세법 반영 — 제104조⑧ 다주택 중과 한시 완화(2027년 2주택 +5%p·3주택↑ +10%p / 2028년 +10%p·+15%p / 2029년 원복), 제95조② 중과 대상 장특공제 배제, 제103조① 단서 장기거주 기본공제 2,500만원.</div>
@@ -9895,7 +9953,7 @@ function taxTransferResultHtmlSafe() {
       <div><span>세후 실수령액</span><small>양도가액 − 총 납부예상세액</small></div>
       <strong>${escapeHtml(TaxCalc.fmtWon(res.afterTax))}</strong>
     </div>
-    <div class="tax-summary-line">총 양도가액 ${escapeHtml(TaxCalc.fmtWon(res.salePrice))} · 총 납부예상세액 <b>${escapeHtml(TaxCalc.fmtWon(res.totals.totalTax))}</b> (국세 ${escapeHtml(TaxCalc.fmtWon(res.totals.tax))} + 지방소득세 ${escapeHtml(TaxCalc.fmtWon(res.totals.localTax))})</div>
+    <!-- [2027.01.01.19] .85 8번 — 세후 실수령액 박스 바로 아래 중복 요약 줄(총 양도가액 · 총 납부예상세액 · 국세+지방소득세) 삭제 -->
     ${taxLawFooterHtml()}
   `;
   return `${groundsHtml}${taxAccWrapHtml("table", "산출 항목", tableHtml, "")}`;
@@ -9935,10 +9993,19 @@ function taxAcqResultHtml() {
 }
 
 function taxLawFooterHtml() {
+  /* [2027.01.01.19] .85 7번 — 긴 줄글 bullet 목록 제거 → 짧은 제목 칩(pill) 1개 = 대표 법제처 조문 직링크 1개(새 탭) */
+  const lt = (typeof window !== "undefined") ? window.LawTexts : null;
+  const chips = TAX_LAW.map(x => {
+    let url = "";
+    try { url = (lt && typeof lt.taxUrl === "function") ? lt.taxUrl(x.key) : ""; } catch (e) { url = ""; }
+    const attrs = url ? ` href="${escapeHtml(url)}" target="_blank" rel="noopener"` : "";
+    const tag = url ? "a" : "span";
+    return `<${tag} class="tax-law-chip"${attrs} title="${escapeHtml(x.v || x.k)}">${escapeHtml(x.k)} <span class="tax-law-chip-arrow" aria-hidden="true">↗</span></${tag}>`;
+  }).join("");
   return `<details class="tax-law" id="taxLawDetails">
     <summary>⚖️ 법령 근거 · 시행일 (법제처 국가법령정보센터 원문 확인)</summary>
-    <ul>${TAX_LAW.map(x => `<li><b>${escapeHtml(x.k)}</b> — ${escapeHtml(x.v)}</li>`).join("")}</ul>
-    <div class="tax-law-note">※ 위 조문은 2027-01-01 기준 현행 시행본 원문으로 확인했습니다(법제처 OPEN LAW MCP).<br>• 참고용 추정치입니다. 감면·비사업용 토지 가산세율·1세대 1주택 비과세 등 개별 사정은 반영하지 않습니다(조특법 제71조의3 감면은 감면율·한도만 안내).<br>• 최종 세액은 세무사 확인이 필요합니다.</div>
+    <div class="tax-law-chips" id="taxLawChips">${chips}</div>
+    <div class="tax-law-note">※ 참고용 추정치 · 최종 세액은 세무사 확인 필요 — 2027-01-01 시행 현행 조문 기준이며 감면·비사업용 토지 등 개별 사정은 반영하지 않았어요.</div>
   </details>`;
 }
 

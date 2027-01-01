@@ -17,6 +17,9 @@
               명칭 통일(그냥 매도 0건) · 전 화면 글자 크기 CSS 변수(--fs-*, 15px 미만 고정값 0건)
   (+.82-1~4) 용도지역 법정 층수 상한(국토계획법 시행령 별표 2~22 · ZoneFloorRules) — 추천·계산·곡선 상한,
               상단 법정 기준 바·리포트 1:1 표기, 15년 미만 신축급 건물 연식 안내(철거·신축 기본 해제·배지)
+  (+.85-1~9) 평형별 최근 실거래 필터(사직동 93-8) · 부동산 유형 배지 앰버 원복 · ↻ 새로고침 = 🔍 조회 오른쪽 ·
+              매물분석 헤더 다국어 선택기(공유 키 bibi_lang_v1) · 토지이용계획 판단 배너(주의·참고·안심)·용어 툴팁 ·
+              전 화면 글자 크기 공통 변수 전수 감사 · 세금 계산 한 줄 정렬 · 법령 근거 조문 칩 · 중복 요약 줄 삭제 · 등기부 안내 1줄
 를 자동으로 검사한다.
 
 실행(로컬 서버 또는 라이브):
@@ -473,6 +476,48 @@ def check_parcel(browser, label, addr, target, tabs):
     ok(zt83["open"] is True and zt83["nCap"] <= 1 and zt83["nPil"] <= 1 and zt83["nDup"] == 0 and zt83["nNoLimit"] <= 1,
        label + " (+.83-4) 용도지역 ? 툴팁 — `법정 층수 상한 …` 문구·필로티 안내 각 1번(중복 0)", zt83)
 
+    # ══ [2027.01.01.19] .85 — 유형 배지 앰버 · 새로고침 위치 · 다국어 공유 · 토지이용계획 배너/용어 툴팁 (영구) ══
+    p85 = page.evaluate("""() => { const g=(id)=>{const e=document.getElementById(id);return e?e.innerText.replace(/\\s+/g,' ').trim():null;};
+      const b=document.querySelector('.p-kind-badge'); const cs=b?getComputedStyle(b):null;
+      const q=document.querySelector('#searchForm button[type=submit]'); const rf=document.getElementById('btnRefreshParcel');
+      const qr=q?q.getBoundingClientRect():null, rr=rf?rf.getBoundingClientRect():null;
+      const langWrap=document.querySelector('.cm-header-tools [data-bibi-lang]'); const langBtn=langWrap?langWrap.querySelector('.bibi-lang-btn'):null;
+      const lr=langBtn?langBtn.getBoundingClientRect():null;
+      return { kindTxt: b?b.innerText.replace(/\\s+/g,' ').trim():null, kindCls: b?b.className:'', color: cs?cs.color:'', bg: cs?cs.backgroundColor:'', border: cs?cs.borderTopColor:'',
+        helpColor: (function(){const h=document.querySelector('.p-kind-help'); return h?getComputedStyle(h).color:'';})(),
+        rfInForm: !!(rf && rf.closest('#searchForm')), rfAfterSubmit: !!(rf && q && q.nextElementSibling === rf), rfInSidebar: !!(rf && rf.closest('.sidebar-head-top')),
+        rfGap: (qr && rr) ? Math.round(rr.left - qr.right) : null, rfSameRow: (qr && rr) ? Math.abs(qr.top - rr.top) < 2 : false,
+        rfSize: rr ? [Math.round(rr.width), Math.round(rr.height)] : null,
+        langHas: !!langWrap, langHost: langWrap && langWrap.parentElement ? langWrap.parentElement.className : '', langOpts: langWrap ? [...langWrap.querySelectorAll('.bibi-lang-opt')].map(o=>o.getAttribute('data-lang')) : [],
+        langRect: lr ? [Math.round(lr.x), Math.round(lr.y), Math.round(lr.width), Math.round(lr.height)] : null,
+        lsw: document.documentElement.scrollWidth, lcw: document.documentElement.clientWidth,
+        landCard: !!document.getElementById('landMarksCard'), verdict: g('landPlanVerdict'), vlevel: (document.getElementById('landPlanVerdict')||{}).dataset ? (document.getElementById('landPlanVerdict')||{}).dataset.level : null,
+        chips: [...document.querySelectorAll('#landMarksCard .lp-badge')].map(x=>({t:x.innerText.replace(/\\s+/g,' ').trim(), cls:x.className, dup:/\\(접합\\)\\s*접합|\\(저촉\\)\\s*저촉/.test(x.innerText.replace(/\\s+/g,' ')), isHelpBtn:x.classList.contains('val-help-btn')})),
+        adjCnt: document.querySelectorAll('#landMarksCard .lp-badge.adj').length };
+    }""")
+    amber = (p85["kindCls"] or "").find("amber") >= 0
+    ok(amber and p85["color"] not in ("rgb(37, 99, 235)", "") and (p85["bg"] or "").startswith("rgba(217, 119, 6") and p85["border"] == "rgb(217, 119, 6)" and p85["helpColor"] == p85["color"],
+       label + " (+.85-2) 부동산 유형 배지 앰버 원복 — 배경 rgba(217,119,6,.14) · 테두리 #D97706 · 글씨 #B45309 · ! 버튼 같은 색", {"cls": p85["kindCls"], "color": p85["color"], "bg": p85["bg"], "border": p85["border"]})
+    ok(p85["rfInForm"] and p85["rfAfterSubmit"] and not p85["rfInSidebar"] and p85["rfGap"] is not None and 0 <= p85["rfGap"] <= 12 and p85["rfSameRow"] and p85["rfSize"] == [30, 30],
+       label + " (+.85-3) ↻ 새로고침 = `🔍 조회` 바로 오른쪽(검색 폼 안 · 간격 " + str(p85["rfGap"]) + "px · 같은 줄 · 30×30) · 사이드바 헤더 0건", p85)
+    ok(p85["langHas"] and "cm-header-tools" in (p85["langHost"] or "") and p85["langOpts"] == ["ko", "en", "zh", "ja"] and p85["langRect"] and p85["langRect"][2] >= 40,
+       label + " (+.85-4) 매물분석 헤더 다국어 선택기 — .cm-header-tools 안 · 한국어/English/中文/日本語 4개 · 같은 bibi_lang_v1 저장 키", {"host": p85["langHost"], "opts": p85["langOpts"], "rect": p85["langRect"]})
+    ok(p85["landCard"] and p85["verdict"] and p85["vlevel"] in ("ok", "note") and p85["adjCnt"] == 0 and p85["chips"] and all(not c["dup"] for c in p85["chips"]) and all(c["isHelpBtn"] for c in p85["chips"]),
+       label + " (+.85-5) 토지이용계획 지역·지구·구역 — 판단 요약 배너(" + str(p85["vlevel"]) + ": " + str(p85["verdict"]) + ") · (접합)/(저촉) 중복 0 · 파란 강조(adj) 0 · 모든 칩에 용어 툴팁 트리거",
+       {"verdict": p85["verdict"], "chips": p85["chips"][:5], "adj": p85["adjCnt"]})
+    # 칩 첫 번째에 마우스 올림(mouseover) → 공용 풍선(#bibiHelpTipBox)으로 쉬운 용어 설명
+    # (사업성 분석 창이 열려 있어도 동작하도록 문서 위임 mouseover 이벤트를 칩에 직접 보낸다)
+    try:
+        tip85 = page.evaluate("""() => { const chip=document.querySelector('#landMarksCard .lp-badge.lp-term-btn');
+          if(!chip) return null; chip.dispatchEvent(new MouseEvent('mouseover', {bubbles:true, cancelable:true, view:window}));
+          const t=document.getElementById('bibiHelpTipBox'); return t && t.classList.contains('open') ? t.innerText.replace(/\\s+/g,' ').trim().slice(0,300) : null; }""")
+        page.evaluate("() => { document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true})); }")
+        page.wait_for_timeout(200)
+    except Exception as e:
+        tip85 = None
+    ok(bool(tip85) and ("·" in tip85) and any(k in tip85 for k in ("지역이에요", "도로", "구역", "맞닿아", "제한")),
+       label + " (+.85-5b) 지역·지구·구역 칩 호버 → 공용 툴팁에 쉬운 한국어 용어 설명", tip85)
+
     # (e) 콘솔 오류 · 5xx · 가로 넘침
     ov = page.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")
     ok(not console, label + " (e) JS 콘솔 오류 0건", console[:4])
@@ -649,8 +694,8 @@ def check_industrial(browser):
     hd = p84.get("head") or ""
     ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
        label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
-    ok(p84["ltV"] == "2027.01.01.18" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
-       label + " (+.85→.84-5) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.01.18 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용",
+    ok(p84["ltV"] == "2027.01.01.19" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.01.19 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
        {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
     ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
        and p84["tabList"] == ["전체", "주건축물제A동", "주건축물제B동"] and all(p84["rep"].values()),
@@ -667,6 +712,129 @@ def check_industrial(browser):
     ok(ov["sw"] <= ov["cw"] + 1, label + " (+.83) (e) 가로 넘침 0건", ov)
     ctx.close()
 
+def check_85_93(browser):
+    """[2027.01.01.19] .85 1·5·6·7·8·9번 — 사직동 93-8(사직자이 아파트) 실브라우저 검증.
+      평형별 최근 실거래 필터 · 안심 배너 · 세금 계산 팝업(한 줄 정렬 · 법령 칩 · 중복 줄 삭제 · 등기부 안내 1줄)."""
+    label = "사직동 93-8"
+    console, errs = [], []
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
+    if TOKEN:
+        ctx.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+    ctx.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+    page = ctx.new_page()
+    page.on("console", lambda m: (m.type == "error") and console.append(m.text[:200]))
+    page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+    page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+    page.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 93-8"), wait_until="domcontentloaded")
+    wait_lookup(page)
+    page.wait_for_timeout(900)
+    # .85-1 평형별 최근 실거래 — 기본 49평형(전용 40.4평) → 58평형(전용 48.0평) → 89평형(전용 73.6평)
+    pg = page.evaluate("""() => { const g=()=>{const e=document.getElementById('repPriceCard'); return e?e.innerText.replace(/\\s+/g,' ').trim():null;};
+      return { chips:[...document.querySelectorAll('#pyeongChips .pyeong-chip')].map(c=>c.innerText.trim()), card0:g() }; }""")
+    page.click("#pyeongChips [data-pyeong='48']"); page.wait_for_timeout(800)
+    card58 = page.evaluate("() => { const e=document.getElementById('repPriceCard'); return e?e.innerText.replace(/\\s+/g,' ').trim():null; }")
+    page.click("#pyeongChips [data-pyeong='74']"); page.wait_for_timeout(800)
+    card89 = page.evaluate("() => { const e=document.getElementById('repPriceCard'); return e?e.innerText.replace(/\\s+/g,' ').trim():null; }")
+    # 같은 평형 실거래 없음(합성: 49평형 매매만 남김 + 58평형 선택) → 정직 안내
+    notrade = page.evaluate("""() => { const p=appState.customParcel; const c=Object.assign({}, p, {exactTradeItems:(p.exactTradeItems||[]).filter(t=>Math.abs((t.areaSqm||0)-133.47)<1)});
+      appState.pyeongKey={pnu:pyeongStateKey(p), key:48}; const d=document.createElement('div'); d.innerHTML=repPriceCardHtml(c); return d.innerText.replace(/\\s+/g,' ').trim(); }""")
+    page.click("#pyeongChips [data-pyeong='40']"); page.wait_for_timeout(600)
+    ok(pg["chips"][:3] == ["공급 49평형", "공급 58평형", "공급 89평형"] and "전용 40.4평" in (pg["card0"] or "") and "2026.10" in (pg["card0"] or "")
+       and "전용 48.0평" in (card58 or "") and "40.4평" not in (card58 or "") and "2026.06" in (card58 or "")
+       and "전용 73.6평" in (card89 or "") and "40.4평" not in (card89 or "")
+       and "이 평형 최근 실거래 없음 (인근 평형 참고)" in (notrade or ""),
+       label + " (+.85-1) 평형별 최근 실거래 — 49평형 전용 40.4평(2026.10) · 58평형 전용 48.0평(2026.06) · 89평형 전용 73.6평 · 해당 평형 거래 없으면 `이 평형 최근 실거래 없음 (인근 평형 참고)`",
+       {"card0": (pg["card0"] or "")[:160], "card58": (card58 or "")[:160], "card89": (card89 or "")[:160], "notrade": (notrade or "")[:160]})
+    # .85-5 안심 배너 + (접합) 칩 중립색 + 호버 툴팁
+    page.click(".d-tab[data-dtab='land']"); page.wait_for_timeout(500)
+    for _ in range(40):
+        if page.evaluate("() => !!document.getElementById('landMarksCard') && !!document.getElementById('landPlanVerdict')"):
+            break
+        page.wait_for_timeout(400)
+    land = page.evaluate("""() => { const v=document.getElementById('landPlanVerdict'); const cs=v?getComputedStyle(v):null;
+      const chips=[...document.querySelectorAll('#landMarksCard .lp-badge')].map(x=>({t:x.innerText.replace(/\\s+/g,' ').trim(), color:getComputedStyle(x).color, bg:getComputedStyle(x).backgroundColor, border:getComputedStyle(x).borderTopColor}));
+      return { vtxt: v?v.innerText.replace(/\\s+/g,' ').trim():null, level: v?v.dataset.level:null, vbg: cs?cs.backgroundColor:'', vcolor: cs?cs.color:'', chips }; }""")
+    adjChip = [c for c in land["chips"] if "(접합)" in c["t"]]
+    ok(land["level"] == "ok" and land["vtxt"] == "✅ 특이 제한 사항 없음 (도로 접합 포함)" and len(land["chips"]) == 3
+       and len(adjChip) == 1 and adjChip[0]["t"] == "광로3류(폭 40m~50m)(접합)" and adjChip[0]["color"] != "rgb(37, 99, 235)"
+       and adjChip[0]["bg"] == "rgb(255, 255, 255)",
+       label + " (+.85-5c) 안심 배너 `✅ 특이 제한 사항 없음 (도로 접합 포함)` · (접합) 칩 중립색(파란 강조 0) · (접합) 중복 0",
+       {"land": land, "adj": adjChip})
+    try:
+        page.locator("#landMarksCard .lp-badge.lp-term-btn").nth(2).hover(); page.wait_for_timeout(500)
+        tip = page.evaluate("""() => { const t=document.getElementById('bibiHelpTipBox'); return t && t.classList.contains('open') ? t.innerText.replace(/\\s+/g,' ').trim().slice(0,400) : null; }""")
+        page.keyboard.press("Escape"); page.wait_for_timeout(200)
+    except Exception:
+        tip = None
+    ok(bool(tip) and ("광로3류" in tip) and ("맹지" in tip) and ("접합" in tip),
+       label + " (+.85-5d) (접합) 칩 호버 → `광로3류(폭 40m~50m 큰길)` · `(접합) 땅이 도로·시설에 맞닿아 있음 — 맹지 아님`", tip)
+    # .85-6·7·8·9 세금 계산 팝업
+    page.click("#btnTaxCalc"); page.wait_for_timeout(1200)
+    tx = page.evaluate("""() => { const g=(id)=>{const e=document.getElementById(id);return e?e.innerText.replace(/\\s+/g,' ').trim():null;};
+      const grid=document.getElementById('taxHouseRuleGrid');
+      const kids=grid?[...grid.children].map(x=>{const r=x.getBoundingClientRect(); return {cls:x.className, x:Math.round(r.x), y:Math.round(r.y), w:Math.round(r.width), h:Math.round(r.height), bottom:Math.round(r.bottom), right:Math.round(r.right), fs:getComputedStyle(x).fontSize, txt:x.innerText.replace(/\\s+/g,' ').trim().slice(0,24)};}):[];
+      const after=document.getElementById('taxAfterBox'); const body=document.getElementById('taxModalBody');
+      const d=document.getElementById('taxLawDetails'); if(d) d.open=true;
+      const chips=[...document.querySelectorAll('#taxLawChips .tax-law-chip')];
+      const cs=getComputedStyle(document.documentElement);
+      return { vars:['--fs-body','--fs-strong','--fs-head','--fs-sub'].map(k=>cs.getPropertyValue(k).trim()),
+        grid:kids, overflow: body ? body.scrollWidth - body.clientWidth : null,
+        regNote: g('taxRegNote'), regBr: (document.querySelector('#taxRegNote')||{}).querySelectorAll ? document.querySelector('#taxRegNote').querySelectorAll('br').length : 0,
+        afterNextCls: after && after.nextElementSibling ? after.nextElementSibling.className : null,
+        summaryLineN: document.querySelectorAll('#taxResult .tax-summary-line, #taxModalBody .tax-summary-line').length,
+        summaryLineTxt: [...document.querySelectorAll('#taxModalBody .tax-summary-line')].map(e=>e.innerText.slice(0,80)),
+        lawChips: chips.map(a=>({t:a.innerText.replace(/\\s+/g,' ').trim(), href:a.getAttribute('href'), target:a.getAttribute('target'), rel:a.getAttribute('rel'), w:Math.round(a.getBoundingClientRect().width)})),
+        lawUl: d ? d.querySelectorAll('ul,li').length : 0, lawNote: d ? (d.querySelector('.tax-law-note')||{}).innerText : null,
+        lawOpen: d ? d.open : null, lawOverflow: d ? d.scrollWidth - d.clientWidth : null };
+    }""")
+    page.wait_for_timeout(200)
+    gfields = [k for k in tx["grid"] if "tax-field" in k["cls"]]
+    gcheck = [k for k in tx["grid"] if "tax-check" in k["cls"]]
+    ok(len(gfields) == 2 and len(gcheck) == 1 and abs(gfields[0]["bottom"] - gcheck[0]["bottom"]) <= 2 and abs(gfields[1]["bottom"] - gcheck[0]["bottom"]) <= 2
+       and gcheck[0]["y"] < gfields[0]["bottom"] - 10 and tx["overflow"] == 0 and tx["vars"] == ["14px", "14.5px", "12.5px", "12px"],
+       label + " (+.85-6) 세금 계산 한 줄 정렬 — 주택 수·조정대상지역 주택·거주 연수 아래 끝선 일치(" + str(gfields[0]["bottom"] if gfields else "?") + "px) · 가로 넘침 0 · 공통 글자 변수 14/14.5/12.5/12",
+       {"grid": tx["grid"], "overflow": tx["overflow"], "vars": tx["vars"]})
+    hrefs = [c["href"] for c in tx["lawChips"]]
+    ok(len(tx["lawChips"]) == 13 and all(str(h).startswith("https://www.law.go.kr/법령/") for h in hrefs)
+       and all(c["target"] == "_blank" and c["rel"] == "noopener" for c in tx["lawChips"])
+       and any(h.endswith("소득세법/제104조") for h in hrefs) and any(h.endswith("지방세법/제11조") for h in hrefs)
+       and any(h.endswith("종합부동산세법/제8조") for h in hrefs) and any(h.endswith("조세특례제한법/제71조의3") for h in hrefs)
+       and tx["lawUl"] == 0 and tx["lawChips"][0]["t"] == "양도소득세 세율 ↗" and "참고용 추정치 · 최종 세액은 세무사 확인 필요" in (tx["lawNote"] or "")
+       and all(c["w"] > 40 for c in tx["lawChips"]),
+       label + " (+.85-7) 법령 근거 칩 13개 — 대표 조문 직링크(법제처 국가법령정보센터 · 새 탭 · noopener) · 긴 bullet 0 · 1줄 참고 주석 유지",
+       {"n": len(tx["lawChips"]), "hrefs": hrefs[:4], "ul": tx["lawUl"], "note": tx["lawNote"]})
+    ok(tx["summaryLineN"] == 0 and tx["afterNextCls"] == "tax-law",
+       label + " (+.85-8) 세후 실수령액 박스 아래 중복 요약 줄 삭제 — .tax-summary-line 0건 · 다음은 법령 근거", {"n": tx["summaryLineN"], "next": tx["afterNextCls"], "txt": tx["summaryLineTxt"]})
+    ok(tx["regNote"] == "📄 등기부 PDF를 올리면 소유자·지분·취득일이 자동으로 채워집니다." and tx["regBr"] == 0,
+       label + " (+.85-9) 등기부 자동 입력 안내 1줄 — `등기부 PDF를 올리면 소유자·지분·취득일이 자동으로 채워집니다.` (<br> 0)", tx["regNote"])
+    # 390px 모바일에서도 세금 팝업 한 줄 정렬 + 넘침 0
+    page.set_viewport_size({"width": 390, "height": 844}); page.wait_for_timeout(700)
+    m = page.evaluate("""() => { const grid=document.getElementById('taxHouseRuleGrid'); const kids=grid?[...grid.children].map(x=>{const r=x.getBoundingClientRect(); return {cls:x.className, bottom:Math.round(r.bottom), right:Math.round(r.right), x:Math.round(r.x)};}):[];
+      const body=document.getElementById('taxModalBody'); return {kids, overflow: body?body.scrollWidth-body.clientWidth:0, sw:document.documentElement.scrollWidth, cw:document.documentElement.clientWidth}; }""")
+    mf = [k for k in m["kids"] if "tax-field" in k["cls"]]; mc = [k for k in m["kids"] if "tax-check" in k["cls"]]
+    ok(len(mf) == 2 and len(mc) == 1 and abs(mf[0]["bottom"] - mc[0]["bottom"]) <= 2 and abs(mf[1]["bottom"] - mc[0]["bottom"]) <= 2 and m["overflow"] <= 0 and m["sw"] <= m["cw"] + 1,
+       label + " (+.85-6b) 모바일 390 세금 팝업 한 줄 정렬 · 가로 넘침 0", m)
+    ok(not console, label + " (+.85) JS 콘솔 오류 0건", console[:4])
+    ok(not errs, label + " (+.85) 5xx 0건", errs[:4])
+    ctx.close()
+
+
+def check_font_unification():
+    """[2027.01.01.19] .85 6번 — 전 화면 모든 CSS/JS/HTML 고정 10~15px 글자 크기 전수 감사(영구)."""
+    import importlib.util
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "font_size_audit.py")
+    spec = importlib.util.spec_from_file_location("font_size_audit", p)
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    r = mod.audit()
+    req = ["map.css", "common_modal.css", "deck_ui.css", "report_ui.css", "registry_ui.css", "manager.css", "help_bot.css",
+           "map.js", "deck_ui.js", "manager.js", "report_ui.js", "i18n.js", "admin.html", "index.html", "manager.html"]
+    miss = [f for f in req if r["stats"].get(f, {}).get("fs_var", 0) <= 0]
+    ok(r["fixed_10_15_total"] == 0 and not miss,
+       "(+.85-6) 전 화면 글자 크기 전수 감사 — %d개 파일 · 고정 10~15px %d건 · 공통 변수 사용 %d곳 · 변수 미사용 파일 %s" % (
+           r["files_scanned"], r["fixed_10_15_total"], sum(v["fs_var"] for v in r["stats"].values()), miss or "0"),
+       {"violations": r["violations"][:8], "miss": miss})
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
@@ -676,6 +844,14 @@ def main():
             check_industrial(browser)
         except Exception as e:
             ok(False, "합정동 52 (+.83) 공장/창고 단독 모드 검증 실행", str(e)[:300])
+        try:
+            check_85_93(browser)
+        except Exception as e:
+            ok(False, "사직동 93-8 (+.85) 평형·세금 팝업 검증 실행", str(e)[:300])
+        try:
+            check_font_unification()
+        except Exception as e:
+            ok(False, "(+.85-6) 글자 크기 전수 감사 실행", str(e)[:300])
         browser.close()
     print("\n=== CROSSCHECK RESULT: %d PASS / %d FAIL ===" % (len(passes), len(fails)))
     if fails:

@@ -49,11 +49,30 @@
 
   function normKey(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
 
+  /* [2027.01.01.19] .85 4번 — 매물관리(/) · 매물분석(/map) 이 같은 언어 설정을 공유한다.
+     · 단일 저장 키 `bibi_lang_v1`: localStorage(같은 출처 공유 · 다른 탭 즉시 동기화) + 쿠키(같은 이름 · path=/)를 함께 쓴다.
+     · 어느 한쪽에만 값이 있어도 읽히도록 localStorage → 쿠키 순서로 확인한다. */
+  function readLangCookie() {
+    try {
+      var parts = String(document.cookie || "").split(/;\s*/);
+      for (var i = 0; i < parts.length; i++) {
+        var kv = parts[i].split("=");
+        if (kv[0] === STORAGE_KEY && kv[1]) return decodeURIComponent(kv[1]);
+      }
+    } catch (e) {}
+    return "";
+  }
+  function writeSavedLang(lang) {
+    try { localStorage.setItem(STORAGE_KEY, lang); } catch (e) {}
+    try { document.cookie = STORAGE_KEY + "=" + encodeURIComponent(lang) + "; path=/; max-age=31536000; SameSite=Lax"; } catch (e) {}
+  }
   function getSavedLang() {
     try {
       var v = localStorage.getItem(STORAGE_KEY);
       if (v && isSupported(v)) return v;
     } catch (e) {}
+    var c = readLangCookie();
+    if (c && isSupported(c)) return c;
     return DEFAULT_LANG;
   }
 
@@ -357,7 +376,7 @@
     var p = (lang === "ko") ? Promise.resolve() : loadLocale(lang);
     return p.then(function () {
       cur = lang;
-      try { localStorage.setItem(STORAGE_KEY, lang); } catch (e) {}
+      writeSavedLang(lang);
       setDocumentLang(lang);
       if (ready) {
         applyDict(lang);
@@ -376,7 +395,7 @@
   /* ── 드롭다운 UI ───────────────────────────────────────────── */
   var CSS = [
     ".bibi-lang{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;line-height:1}",
-    ".bibi-lang-btn{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 9px;border:1px solid var(--border,#334155);border-radius:999px;background:var(--surface-alt,var(--card,#172033));color:var(--ink,#f8fafc);font:700 11.5px/1 'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;cursor:pointer;white-space:nowrap;flex:0 0 auto;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s}",
+    ".bibi-lang-btn{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 9px;border:1px solid var(--border,#334155);border-radius:999px;background:var(--surface-alt,var(--card,#172033));color:var(--ink,#f8fafc);font:700 var(--fs-sub)/1 'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;cursor:pointer;white-space:nowrap;flex:0 0 auto;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s}",
     ".bibi-lang-btn:hover{border-color:var(--accent,#2563eb)}",
     ".bibi-lang-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:12px;line-height:0;flex:0 0 auto}",
     ".bibi-lang-flag{display:inline-flex;align-items:center;justify-content:center;width:18px;height:12px;line-height:0;flex:0 0 auto}",
@@ -385,12 +404,12 @@
     ".bibi-lang-caret{font-size:9px;opacity:.75;margin-left:-1px}",
     ".bibi-lang-menu{position:absolute;top:calc(100% + 6px);right:0;min-width:172px;background:var(--panel,#111827);border:1px solid var(--border,#334155);border-radius:10px;padding:4px;box-shadow:0 12px 30px rgba(0,0,0,.35);z-index:4000;display:flex;flex-direction:column;gap:2px}",
     ".bibi-lang-menu[hidden]{display:none}",
-    ".bibi-lang-opt{display:flex;align-items:center;gap:8px;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:var(--ink,#f8fafc);font:600 12.5px/1.2 'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;cursor:pointer;text-align:left;white-space:nowrap;width:100%}",
+    ".bibi-lang-opt{display:flex;align-items:center;gap:8px;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:var(--ink,#f8fafc);font:600 var(--fs-head)/1.2 'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;cursor:pointer;text-align:left;white-space:nowrap;width:100%}",
     ".bibi-lang-opt:hover{background:var(--card-hover,#223047)}",
     ".bibi-lang-opt[aria-selected='true']{color:var(--accent-text,#60a5fa);font-weight:800}",
     ".bibi-lang-check{display:inline-block;width:12px;text-align:center;opacity:0;flex:0 0 auto}",
     ".bibi-lang-opt[aria-selected='true'] .bibi-lang-check{opacity:1}",
-    ".bibi-lang-code{margin-left:auto;font-size:10.5px;opacity:.55;font-weight:700}",
+    ".bibi-lang-code{margin-left:auto;font-size:var(--fs-sub);opacity:.55;font-weight:700}",
     ".bibi-lang-auth{position:absolute;top:12px;right:12px;z-index:5}",
     ".auth-card{position:relative}",
     ".bibi-lang-mount-header{margin-left:auto}",
@@ -475,6 +494,17 @@
       var adminBtn = document.getElementById("btnAdmin");
       if (adminBtn && adminBtn.parentElement === host) host.insertBefore(dd1, adminBtn);
       else host.insertBefore(dd1, settingsBtn);
+    }
+
+    /* [2027.01.01.19] .85 4번 — 매물분석(/map) 헤더에도 매물관리와 같은 다국어 선택기를 둔다.
+       · 위치: .cm-header-tools 맨 끝(폰/PC 보기 전환 버튼 오른쪽) — 매물관리의 설정 버튼 왼쪽 자리와 같은 순서
+       · 같은 buildDropdown() · 같은 저장 키(bibi_lang_v1) → 페이지를 오가도 선택 언어가 그대로 유지된다 */
+    var mapTools = document.querySelector(".cm-header-tools");
+    if (mapTools && !mapTools.querySelector("[data-bibi-lang]") && !settingsBtn) {
+      var dd2 = buildDropdown();
+      var vmBtn = document.getElementById("viewModeSwitch");
+      if (vmBtn && vmBtn.parentElement === mapTools) mapTools.insertBefore(dd2, vmBtn.nextSibling);
+      else mapTools.appendChild(dd2);
     }
 
     // 바깥 클릭·ESC로 닫기

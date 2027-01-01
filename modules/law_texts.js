@@ -137,6 +137,37 @@
     }
   };
 
+  /* ══ [2027.01.01.19] .85 7번 — 세금 계산 팝업 '법령 근거' 칩의 법제처 국가법령정보센터 조문 직링크 단일 출처 ══
+     · 형식: https://www.law.go.kr/법령/{법령명}/{조문}  (예: https://www.law.go.kr/법령/소득세법/제104조)
+     · 칩 1개 = 대표 조문 1개. 취득세처럼 조문이 여럿 걸린 것도 가장 핵심 대표 1개(지방세법 제11조)만 링크한다.
+     · 새 조문 링크가 필요하면 여기 TAX_ARTICLES 에만 추가하고 map.js 는 LawTexts.taxUrl(key) 로 읽는다. */
+  var LAW_URL_BASE = "https://www.law.go.kr/법령/";
+  var TAX_ARTICLES = {
+    transferRate:     { law: "소득세법", article: "제104조" },       /* 양도소득세 세율 */
+    multiHouseRule:   { law: "소득세법", article: "제104조" },       /* 다주택 중과·한시 완화 */
+    ltcg:             { law: "소득세법", article: "제95조" },        /* 장기보유특별공제 */
+    carryover:        { law: "소득세법", article: "제97조의2" },     /* 이월과세 */
+    basicDeduction:   { law: "소득세법", article: "제103조" },       /* 양도소득 기본공제 */
+    companyCar:       { law: "소득세법", article: "제33조" },        /* 업무용승용차 경비 한도 */
+    localIncomeTax:   { law: "지방세법", article: "제103조의3" },    /* 지방소득세 */
+    acquisitionTax:   { law: "지방세법", article: "제11조" },        /* 취득세 */
+    localEducation:   { law: "지방세법", article: "제151조" },       /* 지방교육세 */
+    ruralSpecialTax:  { law: "농어촌특별세법", article: "제5조" },   /* 농어촌특별세 */
+    comprehensive:    { law: "종합부동산세법", article: "제8조" },   /* 종합부동산세 */
+    rentCredit:       { law: "조세특례제한법", article: "제95조의2" }, /* 월세 세액공제 */
+    seniorMove:       { law: "조세특례제한법", article: "제71조의3" }  /* 고령자 지방 이주 양도세 감면 */
+  };
+  function lawUrl(lawName, article) {
+    var n = String(lawName || "").replace(/\s+/g, " ").trim();
+    var a = String(article || "").trim();
+    if (!n || !a) return "";
+    return LAW_URL_BASE + n + "/" + a;
+  }
+  function taxUrl(key) {
+    var e = TAX_ARTICLES[key];
+    return e ? lawUrl(e.law, e.article) : "";
+  }
+
   function law(key) { return LAWS[key] || null; }
   function interp(key) { return INTERP[key] || null; }
   function effective(key) { var l = LAWS[key]; return l ? (l.effective || "") : ""; }
@@ -152,9 +183,11 @@
   }
 
   var LawTexts = {
-    VERSION: "2027.01.01.18",
+    VERSION: "2027.01.01.19",
     LAWS: LAWS, INTERP: INTERP,
+    TAX_ARTICLES: TAX_ARTICLES, LAW_URL_BASE: LAW_URL_BASE,
     law: law, interp: interp, effective: effective, cite: cite, label: label,
+    lawUrl: lawUrl, taxUrl: taxUrl,
     pilotis: INTERP.pilotis.text
   };
   root.LawTexts = LawTexts;

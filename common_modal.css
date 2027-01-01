@@ -182,7 +182,7 @@
 .bibi-win.bibi-win-max > .bibi-win-h { display: none; }
 .bibi-win-max-btn {
   min-height: 30px; padding: 0 10px; margin-left: 6px; border: 1px solid var(--border, #cbd5e1); border-radius: 9px;
-  background: var(--surface, #fff); color: var(--ink, #0f172a); font-family: inherit; font-size: 12.5px; font-weight: 800;
+  background: var(--surface, #fff); color: var(--ink, #0f172a); font-family: inherit; font-size: var(--fs-head); font-weight: 800;
   white-space: nowrap; cursor: pointer;
 }
 .bibi-win-max-btn:hover { border-color: #2563eb; color: #1d4ed8; }
@@ -203,7 +203,7 @@
 .bibi-win-h-se::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; border-right: 2px solid rgba(100, 116, 139, .55); border-bottom: 2px solid rgba(100, 116, 139, .55); border-radius: 0 0 3px 0; pointer-events: none; }
 .bibi-win-h-n::after, .bibi-win-h-w::after, .bibi-win-h-nw::after, .bibi-win-h-ne::after, .bibi-win-h-sw::after { content: none; }
 @media (max-width: 600px) {
-  .bibi-win-max-btn { font-size: 12px; padding: 0 8px; min-height: 28px; }
+  .bibi-win-max-btn { font-size: var(--fs-sub); padding: 0 8px; min-height: 28px; }
 }
 
 /* ══ [2027.01.01.6] .72 17번 — `~~보기` 버튼 공통 클래스(.vb-btn)
@@ -213,7 +213,7 @@
   display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 4px !important;
   min-height: 32px !important; height: auto !important; padding: 4px 12px !important; border-radius: 999px !important;
   border: 1px solid #2563eb !important; background: #2563eb !important;
-  color: #ffffff !important; font-family: inherit !important; font-size: 12.5px !important; font-weight: 800 !important;
+  color: #ffffff !important; font-family: inherit !important; font-size: var(--fs-head) !important; font-weight: 800 !important;
   line-height: 1.25 !important; white-space: nowrap !important; text-decoration: none !important; cursor: pointer !important;
   box-shadow: none !important; width: auto !important; max-width: 100% !important; word-break: keep-all !important;
   transition: background .12s, border-color .12s, color .12s !important;
@@ -226,20 +226,20 @@ html[data-theme="dark"] .vb-btn:hover, html[data-theme="dark"] button.vb-btn:hov
   :root:not([data-theme="light"]) .vb-btn, :root:not([data-theme="light"]) button.vb-btn, :root:not([data-theme="light"]) a.vb-btn { background: #2563eb !important; border-color: #3b82f6 !important; color: #ffffff !important; }
   :root:not([data-theme="light"]) .vb-btn:hover, :root:not([data-theme="light"]) button.vb-btn:hover, :root:not([data-theme="light"]) a.vb-btn:hover { background: #1d4ed8 !important; border-color: #1d4ed8 !important; color: #ffffff !important; }
 }
-@media (max-width: 600px) { .vb-btn, button.vb-btn, a.vb-btn { font-size: 12px !important; padding: 4px 10px !important; } }
+@media (max-width: 600px) { .vb-btn, button.vb-btn, a.vb-btn { font-size: var(--fs-sub) !important; padding: 4px 10px !important; } }
 
 /* ══ [2027.01.01.6] .72 16번 — 팝업·모달 글자 최소 12px(전수 스캔: 토지대장·건축물대장·양도세 상세 계산·산정 기준·행위제한 팝업) ══ */
-.modal-card small, .modal-bg .modal small, .deck-tax-card small, .deck-pop-card small, .comp-map-card small { font-size: 12px !important; }
-.modal-card .val-help-btn, .deck-tax-card .val-help-btn, .deck-pop-card .val-help-btn, .comp-map-card .val-help-btn { font-size: 12px !important; }
+.modal-card small, .modal-bg .modal small, .deck-tax-card small, .deck-pop-card small, .comp-map-card small { font-size: var(--fs-sub) !important; }
+.modal-card .val-help-btn, .deck-tax-card .val-help-btn, .deck-pop-card .val-help-btn, .comp-map-card .val-help-btn { font-size: var(--fs-sub) !important; }
 .modal-card .regui-btn, .modal-card .regui-link, .modal-card .regui-drop, .modal-card .regui-empty, .modal-card .regui-list, .modal-card .regui-label, .modal-card .regui-slot-name, .modal-card .regui-slot-kind, .modal-card .regui-chip, .modal-card .regui-storage, .modal-card .regui-head, .modal-card .regui-sub,
 .deck-tax-card .regui-btn, .deck-tax-card .regui-link, .deck-tax-card .regui-drop, .deck-tax-card .regui-empty, .deck-tax-card .regui-list, .deck-tax-card .regui-label, .deck-tax-card .regui-slot-name, .deck-tax-card .regui-slot-kind, .deck-tax-card .regui-chip, .deck-tax-card .regui-head,
-.deck-pop-card .regui-btn, .deck-pop-card .regui-link, .deck-pop-card .regui-drop, .deck-pop-card .regui-empty { font-size: 12px !important; }
+.deck-pop-card .regui-btn, .deck-pop-card .regui-link, .deck-pop-card .regui-drop, .deck-pop-card .regui-empty { font-size: var(--fs-sub) !important; }
 .modal-card .ledger-law, .modal-card .ledger-law strong, .modal-card .ledger-refbadge, .modal-card .ledger-mono, .modal-card .ledger-block-head,
-.modal-card .ledger-cell-sub, .modal-card .ledger-missing, .modal-card .ledger-unit, .modal-card .ledger-paper-size, .modal-card .ledger-legal-note { font-size: 12px !important; }
-.modal-card.ledger-modal-card th, .modal-card.ledger-modal-card td { font-size: 12px !important; }
-.modal-card table th, .modal-card table td, .deck-tax-card table th, .deck-tax-card table td { font-size: 12px; }
+.modal-card .ledger-cell-sub, .modal-card .ledger-missing, .modal-card .ledger-unit, .modal-card .ledger-paper-size, .modal-card .ledger-legal-note { font-size: var(--fs-sub) !important; }
+.modal-card.ledger-modal-card th, .modal-card.ledger-modal-card td { font-size: var(--fs-sub) !important; }
+.modal-card table th, .modal-card table td, .deck-tax-card table th, .deck-tax-card table td { font-size: var(--fs-sub); }
 
 /* 16번 — 대장 법정 서식 안 8~9px 초소형 글씨도 최소 12px 로 (ID 선택자 덮어쓰기) */
 #ledgerModal .ledger-foot-meta, #ledgerModal .ledger-foot-meta span, #ledgerModal .ledger-mini-note, #ledgerModal .ledger-bld-foot-mini, #ledgerModal .ledger-form-note,
 #ledgerModal .ledger-paper-size, #ledgerModal .ledger-unit, #ledgerModal .ledger-cell-sub, #ledgerModal .ledger-missing,
-#ledgerModal table.ledger-form tr.ledger-subtr td, #ledgerModal table.ledger-form td.ledger-mini-cell { font-size: 12px !important; }
+#ledgerModal table.ledger-form tr.ledger-subtr td, #ledgerModal table.ledger-form td.ledger-mini-cell { font-size: var(--fs-sub) !important; }
