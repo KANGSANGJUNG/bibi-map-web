@@ -443,6 +443,27 @@ def check_parcel(browser, label, addr, target, tabs):
             ok(rm82.get("cap") == i82.get("maxFloors") and rm82.get("existing", 0) + rm82.get("maxAdd", 0) <= i82.get("maxFloors") and "4층 이하" in (rm82.get("short") or ""),
                label + " (+.82-4) 리모델링 수직증축 상한 — 용도지역 법정 %d층 이하(기존 %d층 + 증축 %d층) · shortBasis 근거" % (i82.get("maxFloors"), rm82.get("existing", 0), rm82.get("maxAdd", 0)), rm82)
 
+    # (+.83) 공장/창고 단독 배타 모드 — 주거·상업지역(준주거·제1종일반주거)에는 공장/창고 옵션이 나오지 않고 기존 대안 100% 유지
+    ind83 = page.evaluate("""() => { const S=DeckUI.state(), IM=window.IndustrialMode||{};
+      const keys=(S.cases||[]).map(c=>c.useKey);
+      let repInd=false;
+      try { const pp=(S.purpose||'rebuild'); const sl=DeckUI.buildSlides(pp, (S.inputs&&S.inputs[pp])||{}, {purposes:S.purposes}); const h=(sl&&sl.html)||''; repInd = h.indexOf('reportIndustrialModeNote')>=0 || h.indexOf('공장/창고 단독 분석')>=0; } catch(e) {}
+      return { keys, hasInd: keys.some(k=>k==='factory'||k==='warehouse'), indDom: document.querySelectorAll('.deck-case-ind').length,
+        indCard: !!document.getElementById('deckIndustrialSummary'), zone: (S.D||{}).zone,
+        nat: IM.zoneClass ? IM.zoneClass('자연녹지지역') : null, junju: IM.zoneClass ? IM.zoneClass('준주거지역') : null, j1: IM.zoneClass ? IM.zoneClass('제1종일반주거지역') : null,
+        cond: IM.COND_TEXT||'', p350: IM.parkCount ? IM.parkCount(350,'factory').count : null, p400: IM.parkCount ? IM.parkCount(400,'warehouse').count : null,
+        p100: IM.parkCount ? IM.parkCount(100,'factory').count : null, p174: IM.parkCount ? IM.parkCount(174,'factory').count : null,
+        su: IM.standardBuildUnit ? IM.standardBuildUnit('factory').manPerPyeong : null, suw: IM.standardBuildUnit ? IM.standardBuildUnit('warehouse').manPerPyeong : null,
+        repInd }; }""")
+    ok(not ind83["hasInd"] and ind83["indDom"] == 0 and not ind83["indCard"] and not ind83["repInd"],
+       label + " (+.83-1) 용도지역 %s — 공장/창고 옵션 미노출(탭·카드·리포트 0건) · 기존 대안 그대로" % (ind83.get("zone") or ""), ind83)
+    want83 = ["shophouse", "dadase", "dahouse"] if label.startswith("사직동") else ["shophouse", "dahouse", "dadase"]
+    ok(ind83["keys"] == want83, label + " (+.83-2) 추천 대안 100%% 유지 — %s (공장/창고 없음)" % want83, ind83["keys"])
+    ok((ind83.get("nat") or {}).get("kind") == "conditional" and ind83.get("cond") == "첨단·식품·지산 등 조례 허용 업종만 가능 (배출기준·조례 확인)"
+       and ind83.get("junju") is None and ind83.get("j1") is None
+       and ind83.get("p350") == 1 and ind83.get("p400") == 1 and ind83.get("p100") == 0 and ind83.get("p174") == 0 and ind83.get("su") == 348.2 and ind83.get("suw") == 284.6,
+       label + " (+.83-3) IndustrialMode — 자연녹지 조건부 · 주거/상업 미노출 · 주차 350/400㎡당 1대(1대 미만 0대) · 표준 신축단가 348.2/284.6만원/평", ind83)
+
     # (e) 콘솔 오류 · 5xx · 가로 넘침
     ov = page.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")
     ok(not console, label + " (e) JS 콘솔 오류 0건", console[:4])
@@ -450,11 +471,110 @@ def check_parcel(browser, label, addr, target, tabs):
     ok(ov["sw"] <= ov["cw"] + 1, label + " (e) 가로 넘침 0건", ov)
     ctx.close()
 
+def check_industrial(browser):
+    """[2027.01.01.17] .83 1·2번 — 합정동 52(자연녹지 · 자동차관련시설 → 공장·창고) 실브라우저 검증.
+      분류·건물 탭 안내·사업성 버튼 유지·공장/창고 조건부 옵션·배타 잠금·단독 카드·3 통합 리포트 1:1."""
+    label = "합정동 52"
+    console, errs = [], []
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
+    if TOKEN:
+        ctx.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+    ctx.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+    page = ctx.new_page()
+    page.on("console", lambda m: (m.type == "error") and console.append(m.text[:200]))
+    page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+    page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+    page.goto(BASE + "/map?addr=" + urllib.parse.quote("경기도 평택시 합정동 52"), wait_until="domcontentloaded")
+    wait_lookup(page)
+    parcel = page.evaluate("""() => { const p=appState.customParcel||{};
+      const fb=document.getElementById('btnFeasibility');
+      return { propKind: p.propKind, jimok: p.jimok, mainPurps: ((p.building||{}).main_purps)||p.bldgUse||'', floorRent: !!p.floorRent, hasFeas: !!fb && fb.style.display !== 'none' && !fb.disabled }; }""")
+    ok(parcel["propKind"] == "공장·창고" and "자동차" in (parcel["mainPurps"] or "") and parcel["floorRent"] is False and parcel["hasFeas"],
+       label + " (+.83-4) 자동차관련시설 → 공장·창고 분류 · 직방 상가 임대 호가(floorRent) 차단 · 사업성 분석 버튼 표시 유지", parcel)
+    page.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"building\"]'); if (el) el.click(); }")
+    page.wait_for_timeout(2400)
+    bl = page.evaluate("""() => { const n=document.getElementById('floorRentNoOfferNote');
+      return { note: n ? n.innerText.trim() : null, card: !!document.getElementById('floorRentCard'), body: document.body.innerText.indexOf('부동산 유형')>=0 }; }""")
+    ok(bl["note"] == "공장·창고 유형은 직방 임대 호가·권리금이 제공되지 않습니다. (매매 실거래는 실거래/유사거래 탭 참고)" and bl["card"] is False,
+       label + " (+.83-5) 건물 탭 — 직방 상가 호가·권리금 카드 0건 · 정직 안내 1줄 표시", bl)
+    page.wait_for_function("() => window.DeckCalc && DeckCalc.ordinancesReady && DeckCalc.ordinancesReady()", timeout=30000)
+    page.click(".d-tab[data-dtab='land']"); page.wait_for_timeout(400)
+    page.click("#btnFeasibility"); page.wait_for_timeout(1200)
+    page.click("#deckTargets [data-deck-target='owner']"); page.wait_for_timeout(900)
+    s1 = page.evaluate("""() => { const S=DeckUI.state(); return { purposes:(S.purposes||[]).slice(), zone:(S.D||{}).zone }; }""")
+    rb1 = page.evaluate("""() => { const b=document.querySelector('#deckPurposeGrid [data-deck-purpose="rebuild"]');
+      const before=(DeckUI.state().purposes||[]).slice(); if (b && !b.classList.contains('on')) b.click();
+      return { before, btn: !!b, badge: b ? ((b.querySelector('.deck-purpose-age')||{}).innerText||'') : '' }; }""")
+    page.wait_for_timeout(700)
+    after1 = page.evaluate("() => (DeckUI.state().purposes||[]).slice()")
+    ok(rb1["btn"] is True and rb1["badge"] == "준공 8년차 · 철거 실익 낮음" and "rebuild" in after1 and "rebuild" not in rb1["before"],
+       label + " (+.83-6) 1단계 — 철거·신축 카드 유지(준공 8년차 · 철거 실익 낮음 배지) · 기본 해제 → 클릭해 선택 가능 · 용도지역 " + str(s1.get("zone")), {"before": rb1["before"], "after": after1, "badge": rb1["badge"]})
+    page.click("#btnDeckStart")
+    for _ in range(80):
+        st = page.evaluate("() => { const S=DeckUI.state(); return {step:S.step, purpose:S.purpose, cases:(S.cases||[]).length}; }")
+        if st.get("step") == 2 and st.get("cases"): break
+        page.wait_for_timeout(400)
+    page.wait_for_timeout(1400)
+    s2 = page.evaluate("""() => { const S=DeckUI.state();
+      return { keys:(S.cases||[]).map(c=>c.useKey), cur:(S.inputs.rebuild||{}).caseKey, sel:(S.selectedCases||[]).slice(),
+        indCase:(S.cases||[]).filter(c=>c.useKey==='factory'||c.useKey==='warehouse').map(c=>({use:c.useKey, tag:c.tag, cond:c.conditional, cap:c.zoneFloorCap, fl:c.floors, condText:c.condText||''})) }; }""")
+    ic = s2["indCase"]
+    ok(len(ic) == 2 and ic[0]["use"] == "factory" and ic[1]["use"] == "warehouse" and all(x["cond"] and x["cap"] == 4 and x["fl"] <= 4 and "첨단·식품·지산" in x["condText"] for x in ic)
+       and "factory" not in s2["sel"] and "warehouse" not in s2["sel"],
+       label + " (+.83-7) 2단계 — 공장(4안)·창고(5안) 조건부 옵션 노출 · 4층 이하 상한 · 기본 선택은 상가·주거만", s2)
+    # 공장 탭 클릭 → 배타 잠금 + 단독 카드
+    page.click("#deckCaseTabs [data-deck-case='c4']"); page.wait_for_timeout(1500)
+    s3 = page.evaluate("""() => { const S=DeckUI.state();
+      const g=(id)=>{ const e=document.getElementById(id); return e ? e.innerText.replace(/\\s+/g,' ').trim() : null; };
+      const tabs=[...document.querySelectorAll('#deckCaseTabs .deck-case-tab')].map(b=>({case:b.getAttribute('data-deck-case'), chk:(b.querySelector('.deck-case-chk')||{}).getAttribute('aria-checked'), dis:(b.querySelector('.deck-case-chk')||{}).getAttribute('aria-disabled')}));
+      const r=DeckCalc.calcRebuild(S.inputs.rebuild, S.D, S.cases);
+      return { sel:(S.selectedCases||[]).slice(), tabs, table: !!document.getElementById('deckCasesTable'), card: !!document.getElementById('deckIndustrialSummary'),
+        note: g('deckIndustrialModeNote'), cond: g('deckIndustrialCondNote'), scale:g('indCardScale'), floors:g('indCardFloors'), cost:g('indCardCost'),
+        parking:g('indCardParking'), sale:g('indCardSale'), rent:g('indCardRent'), profit:g('indCardProfit'),
+        r:{ sale:r.saleValueMan, method:r.saleMethod, assump:r.saleAssumption, unit:r.constructionUnitManPy, parkN:r.parking.parking.count, parkDiv:r.parking.parking.divisor_m2, parkRaw:r.parking.parking.raw, cap:r.zoneFloorCap, dep:r.depositMan, rent:r.monthlyRentMan, gfa:r.gfaM2, floors:r.floors } }; }""")
+    ok(s3["sel"] == ["c4"] and all(t["chk"] == "false" and t["dis"] == "true" for t in s3["tabs"] if t["case"] in ("c1", "c2", "c3"))
+       and any(t["case"] == "c4" and t["chk"] == "true" for t in s3["tabs"]) and s3["table"] is False and s3["card"] is True and bool(s3["note"]),
+       label + " (+.83-8) 공장 탭 선택 → 상가·주거 대안 체크 자동 해제·잠금 · 비교표 대신 단독 카드(#deckIndustrialSummary)", s3["tabs"])
+    import math as _m
+    exp_park = int(_m.floor(s3["r"]["gfa"] / 350.0 + 0.5 + 1e-9))
+    ok(s3["cond"] and "첨단·식품·지산" in (s3["cond"] or "") and "4층 이하" in (s3["floors"] or "") and "350㎡당 1대" in (s3["parking"] or "")
+       and s3["r"]["unit"] == 348 and s3["r"]["parkDiv"] == 350 and s3["r"]["parkN"] == exp_park and s3["r"]["cap"] == 4 and s3["r"]["dep"] == 0
+       and s3["r"]["floors"] <= 4
+       and ("참고 추정치" in (s3["sale"] or "") or "실거래" in (s3["sale"] or "")) and "직방 상가" not in (s3["sale"] or "")
+       and "참고 추정치" in (s3["rent"] or "") and bool(s3["cost"]) and "348" in (s3["cost"] or ""),
+       label + " (+.83-9) 단독 카드 — 조건부 배지 · 층수 상한 4층 이하 · 주차 350㎡당 1대(공장 %d대 = %g㎡÷350) · 표준 신축단가 348만원/평 · 매각가 실거래/참고 추정치 · 임대 수익성 참고 추정치(직방 호가 미적용)" % (exp_park, s3["r"]["gfa"]),
+       {"floors": s3["floors"], "parking": s3["parking"], "sale": s3["sale"], "rent": s3["rent"], "r": s3["r"]})
+    rep = page.evaluate("""() => { const S=DeckUI.state();
+      try { const sl=DeckUI.buildSlides('rebuild', S.inputs.rebuild||{}, {purposes:S.purposes}); const h=(sl&&sl.html)||'';
+        return { note: h.indexOf('reportIndustrialModeNote')>=0, single: h.indexOf('공장/창고 단독 분석 —')>=0, condBox: h.indexOf('reportIndustrialCond')>=0,
+                 altTable: h.indexOf('건축 가능 대안 비교')>=0, park: h.indexOf('350㎡당 1대')>=0, cap4: h.indexOf('4층 이하')>=0, ref: h.indexOf('참고 추정치')>=0 }; }
+      catch(e) { return { err: String(e) }; } }""")
+    ok(rep.get("note") is True and rep.get("single") is True and rep.get("condBox") is True and rep.get("altTable") is False
+       and rep.get("park") is True and rep.get("cap4") is True and rep.get("ref") is True,
+       label + " (+.83-10) 3 통합 리포트 1:1 — 공장/창고 단독 분석 표 · 조건부 박스 · 350㎡당 1대 · 4층 이하 · 참고 추정치 (대안 비교표 0건)", rep)
+    # 상가·주거 탭 복귀 → 잠금 해제·비교표 복원
+    page.click("#deckCaseTabs [data-deck-case='c1']"); page.wait_for_timeout(1300)
+    s4 = page.evaluate("""() => { const S=DeckUI.state();
+      const tabs=[...document.querySelectorAll('#deckCaseTabs .deck-case-tab')].map(b=>({case:b.getAttribute('data-deck-case'), chk:(b.querySelector('.deck-case-chk')||{}).getAttribute('aria-checked'), dis:(b.querySelector('.deck-case-chk')||{}).getAttribute('aria-disabled')}));
+      return { sel:(S.selectedCases||[]).slice(), tabs, table: !!document.getElementById('deckCasesTable'), card: !!document.getElementById('deckIndustrialSummary') }; }""")
+    ok(s4["table"] is True and s4["card"] is False and all(t["dis"] == "false" for t in s4["tabs"]) and "c4" not in s4["sel"] and "c5" not in s4["sel"] and len(s4["sel"]) >= 1,
+       label + " (+.83-11) 상가·주거 탭 복귀 → 공장/창고 자동 해제 · 체크 잠금 해제 · 비교표 복원", s4)
+    # (e) 콘솔 오류 · 5xx · 가로 넘침
+    ov = page.evaluate("() => ({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})")
+    ok(not console, label + " (+.83) (e) JS 콘솔 오류 0건", console[:4])
+    ok(not errs, label + " (+.83) (e) 5xx 0건", errs[:4])
+    ok(ov["sw"] <= ov["cw"] + 1, label + " (+.83) (e) 가로 넘침 0건", ov)
+    ctx.close()
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         for label, addr, target, tabs in PARCELS:
             check_parcel(browser, label, addr, target, tabs)
+        try:
+            check_industrial(browser)
+        except Exception as e:
+            ok(False, "합정동 52 (+.83) 공장/창고 단독 모드 검증 실행", str(e)[:300])
         browser.close()
     print("\n=== CROSSCHECK RESULT: %d PASS / %d FAIL ===" % (len(passes), len(fails)))
     if fails:

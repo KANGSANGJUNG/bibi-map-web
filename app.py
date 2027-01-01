@@ -242,10 +242,12 @@ def _trade_payload():
 
 
 _APT_KW = ("공동주택", "아파트")
-_FAC_KW = ("공장", "창고", "위험물저장", "분뇨", "자원순환", "운수")
+# [2027.01.01.17] .83 1번 — `자동차`(자동차관련시설: 정비공장·검사장·매매장 등)를 상업·업무에서 공장·창고(_FAC_KW)로 이동(A안 확정).
+#   · 경기 평택시 합정동 52(`자동차관련시설`) → `공장·창고` 배지 · 실거래 핀테이트 INDUSTRIAL/콘마켓 indu · compute_floor_rent None(상가 임대 호가 차단)
+_FAC_KW = ("공장", "창고", "위험물저장", "분뇨", "자원순환", "운수", "자동차")
 _COMM_KW = (
     "근린생활", "업무", "판매", "숙박", "위락", "운동", "의료", "교육연구",
-    "문화", "종교", "상가", "소매", "자동차",
+    "문화", "종교", "상가", "소매",
     "장례", "동물",
 )
 _HOUSE_KW = ("단독주택", "다가구", "다중주택")
@@ -2275,7 +2277,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.01.16"
+APP_VERSION = "2027.01.01.17"
+# [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
+#   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
+CLASSIFIER_VERSION = "2027.01.01.17"
 
 
 @app.get("/healthz")
@@ -9914,6 +9919,7 @@ def compute_land_rent_yield(zone, lat, lng, buildable):
     · 주거지역(주거·준주거): 국토부 전·월세 실거래(핀테이트 RENT dots)의 월세 중앙값(만원/평)
     · 상업지역 등: 직방 인근 상가 임대 호가의 월세 중앙값(만원/평)
     · 수익률 = 연 임대수익 ÷ 예상 건축비(범위 중간값) — 토지비·공실·관리비·대출이자·세금 미반영
+    · [2027.01.01.17] .83 2번 — 공장/창고 대안은 이 rent_yield(직방 상가 호가)를 쓰지 않는다(사업성 분석 공장/창고 단독 모드에서 참고 추정치로 계산).
     """
     try:
         gfa_py = float((buildable or {}).get("max_gfa_pyeong") or 0)
@@ -11925,6 +11931,12 @@ def _swr_lc_store_key(q, lazy):
     return _lc_swr_key(_swr_key(q, lazy))
 
 
+def _swr_class_ok(payload):
+    """[2027.01.01.17] .83 1번 — 분류 규칙 버전(CLASSIFIER_VERSION)이 같은 조회 결과만 SWR 히트로 인정한다.
+    분류 규칙이 바뀐 뒤(예: 자동차 → 공장·창고) 옛 prop_kind 를 담은 응답을 재사용하지 않게 한다."""
+    return isinstance(payload, dict) and payload.get("classifier_version") == CLASSIFIER_VERSION
+
+
 def _swr_lc_read(q, lazy):
     """장기 캐시에 영구 저장된 SWR 항목 → {ts, payload, ctx} 또는 None.
     partial 응답은 어떤 경우에도 돌려주지 않는다(_swr_put 의 partial skip 규칙 유지)."""
@@ -11936,6 +11948,8 @@ def _swr_lc_read(q, lazy):
         return None
     payload = rec.get("payload")
     if not isinstance(payload, dict) or not payload.get("ok"):
+        return None
+    if not _swr_class_ok(payload):
         return None
     if payload.get("partial_blocked") or payload.get("live_partial"):
         return None
@@ -11952,7 +11966,7 @@ def _swr_get(q, lazy):
     now = time.time()
     with _LOOKUP_SWR_LOCK:
         hit = _LOOKUP_SWR_MEM.get(key)
-    if hit and (now - float(hit.get("ts") or 0)) <= _LOOKUP_SWR_STALE_SEC:
+    if hit and (now - float(hit.get("ts") or 0)) <= _LOOKUP_SWR_STALE_SEC and _swr_class_ok(hit.get("payload")):
         return hit
     try:
         conn = _swr_db()
@@ -11963,7 +11977,7 @@ def _swr_get(q, lazy):
         if row and (now - float(row[0] or 0)) <= _LOOKUP_SWR_STALE_SEC:
             payload = json.loads(row[1]) if row[1] else None
             ctx = json.loads(row[2]) if row[2] else None
-            if isinstance(payload, dict) and payload.get("ok"):
+            if _swr_class_ok(payload) and payload.get("ok"):
                 ent = {"ts": float(row[0] or 0), "payload": payload, "ctx": ctx}
                 _swr_mem_put(key, ent)
                 return ent
@@ -12010,6 +12024,9 @@ def _partial_blocked_valuation(sources=None):
 def _swr_put(q, lazy, payload, ctx=None):
     if not isinstance(payload, dict) or not payload.get("ok"):
         return
+    # [2027.01.01.17] .83 1번 — 저장하는 모든 조회 payload 에 현재 분류 규칙 버전을 찍는다(옛 버전 응답은 _swr_get 이 미스로 본다)
+    if "classifier_version" not in payload:
+        payload = dict(payload); payload["classifier_version"] = CLASSIFIER_VERSION
     # [2026.12.29.8] 외부 실거래 호출이 타임아웃으로 빠진 불완전 응답은 12시간 신선 캐시에 저장하지 않는다
     #   — 잠깐 느렸다는 이유로 빠진 소스의 추정시세·배수가 캐시에 눌러앉지 않도록 (다시 조회하면 정상 응답을 캐시)
     if payload.get("partial_blocked") or payload.get("live_partial"):
@@ -12909,6 +12926,7 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "polygons": polygons,
         "partial_blocked": bool(_partial_blocked),
         "partial_sources": _partial_sources,
+        "classifier_version": CLASSIFIER_VERSION,
     }
     if lazy:
         # [2026.12.28.4] 경량 응답 — 클라이언트는 pending_tabs 의 탭이 열릴 때 /api/parcel_tab 으로 지연 로드한다.

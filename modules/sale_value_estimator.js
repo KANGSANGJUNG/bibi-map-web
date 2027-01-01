@@ -57,6 +57,11 @@
     var n = String(name || "");
     return k === "dadase" || k === "officetel" || /다세대|오피스텔/.test(n);
   };
+  /* [2027.01.01.17] .83 2번 — 공장/창고(단독 모드) 판정 — IndustrialMode 단일 출처 */
+  SaleValueEstimator.prototype.isIndustrial = function (useKey, name) {
+    var k = String(useKey || "");
+    return k === "factory" || k === "warehouse";
+  };
   /* ══ [2027.01.01.13] .79 3번 — 분양 평당가 표본 단일 출처 ═══════════════════════════════════════
      · 기존: 매물분석 비교사례(D.exact·D.similar)의 unitManPy 를 그대로 썼다.
        나대지(용이동 662-8)에서는 그 비교사례가 **토지 실거래**여서 토지 평당가(중앙값 641만원/평)가
@@ -218,6 +223,36 @@
       perHouseholdSaleMan: 0, supplyPyeong: 0, households: 0,
     };
 
+    /* ══ [2027.01.01.17] .83 2번 — 공장/창고 단독 매각가 (IndustrialMode 단일 출처) ══
+       · 공장·창고 실거래(핀테이트 INDUSTRIAL · 콘마켓 indu) 표본이 있으면 그 중앙값 × 연면적
+       · 표본이 없으면 한국부동산원 「2025년도 건물신축단가표」 공장 348.2만원/평 · 창고 284.6만원/평 기준 '참고 추정치'
+       · 직방 상가 매매·임대 호가와 상업·업무 실거래(D.rsrc)는 쓰지 않는다 */
+    if (this.isIndustrial(spec.useKey, spec.name)) {
+      var IM = root.IndustrialMode || null;
+      var indEst = IM ? IM.estimateSaleMan(D, spec.useKey, gfaPyeong) : null;
+      if (indEst) {
+        var saleInd = Math.round(Number(indEst.saleValueMan) || 0);
+        out.saleValueMan = saleInd;
+        out.method = indEst.source === "trades" ? "industrial_trades" : "industrial_standard";
+        out.methodLabel = indEst.source === "trades" ? ("공장·창고 실거래 " + indEst.sampleN + "건 대지 평당 중앙값") : "참고 추정치(공장·창고 표준 단가)";
+        out.unitManPy = indEst.unitManPy;
+        out.sampleN = indEst.sampleN || 0;
+        out.industrial = true;
+        out.assumption = !!indEst.assumption;
+        out.industrialSource = indEst.source;
+        out.costValueMan = Math.round((Number(indEst.landEstMan) || 0) + (Number(indEst.bldNewMan) || 0));
+        out.landEstMan = Number(indEst.landEstMan) || 0; out.bldNewMan = Number(indEst.bldNewMan) || 0;
+        out.crossChecked = false; out.incomeWeightPct = 0;
+        out.lines = [
+          "적용 방식: 공장/창고 단독 — 공장·창고 실거래(핀테이트 INDUSTRIAL · 콘마켓 indu) 표본만 사용(상가·주거·상업·업무 실거래 섞지 않음)",
+          indEst.source === "trades"
+            ? ("매각가: 대지면적 " + comma(indEst.landAreaPyeong) + "평 × " + comma(indEst.unitManPy) + "만원/평 = " + comma(saleInd) + "만원 — " + indEst.label)
+            : ("매각가(참고 추정치): 토지 추정가 " + comma(indEst.landEstMan) + "만원 + 연면적 " + comma(Math.round(gfaPyeong * 10) / 10) + "평 × 표준 신축단가 " + comma(indEst.unitManPy) + "만원/평 = " + comma(saleInd) + "만원 — " + indEst.label),
+          "직방 상가 임대 호가(보증금·월세·권리금)는 공장·창고에 적용하지 않습니다."
+        ];
+        return out;
+      }
+    }
     if (isSaleType) {
       /* ── 분양형(다세대·오피스텔): 주변 최근 10년 이내 동종 실거래 × 공급면적 × 세대수 ── */
       var samples = this.recentUnitSamples();

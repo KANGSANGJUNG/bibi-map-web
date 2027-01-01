@@ -1013,6 +1013,8 @@
       costUnitPyLow: Number(bc.low || 0), costUnitPyHigh: Number(bc.high || 0),
       costUnitOfficialPy: Number((bc.official && bc.official.man_per_pyeong) || 0),
       costBasis: bc.as_of || "", costNote: bc.note || "",
+      /* [2027.01.01.17] .83 2번 — rent_yield(주변 상가·주거 임대 시세)는 상가·주거 대안 계산용 그대로 두고,
+         공장/창고 대안(factory·warehouse)은 이 값을 쓰지 않는다(IndustrialMode 단일 계산 — 직방 상가 호가 미적용) */
       rentYield: {
         available: !!ry.available, unitRentManPy: Number(ry.unit_rent_man_py || 0), unitDepositManPy: Number(ry.unit_deposit_man_py || 0),
         estMonthlyMan: Number(ry.est_monthly_man || 0), estAnnualMan: Number(ry.est_annual_man || 0), yieldPct: ry.yield_pct != null ? Number(ry.yield_pct) : null,
@@ -1085,6 +1087,15 @@
     officetel:    { key: "officetel",    name: "오피스텔",       label: "오피스텔(업무시설·분양 가능)", floorUse: "오피스텔", bcrFactor: 1.0, farFactor: 1.0, costFactor: 1.08, saleFactor: 1.02, rentFactor: 0.95, floorsMax: 20 },
     detached:     { key: "detached",     name: "단독주택",       label: "단독주택",       floorUse: "주택", bcrFactor: 1.0, farFactor: 0.7, costFactor: 1.0, saleFactor: 0.9, rentFactor: 1.0, floorsMax: 3 },
   };
+  /* ══ [2027.01.01.17] .83 2번 — 공장/창고 단독 배타 모드 단일 출처 모듈(modules/industrial_mode.js) ══
+     · USE_DEFS.factory(공장 · 주차 350㎡당 1대) / USE_DEFS.warehouse(창고 · 주차 400㎡당 1대) 를 병합한다
+     · 용도지역 게이트(공업=허용 · 자연녹지·생산녹지·계획관리·생산관리=조건부) · 주차기준 · 표준 단가를 모듈 하나에 둔다 */
+  function indMod() { return global.IndustrialMode || null; }
+  (function () {
+    var IM = indMod();
+    if (IM && IM.USE_DEFS) Object.keys(IM.USE_DEFS).forEach(function (k) { if (!USE_DEFS[k]) USE_DEFS[k] = IM.USE_DEFS[k]; });
+  })();
+  function isIndustrialUseKey(k) { var IM = indMod(); return !!(IM && IM.isIndustrialUse(k)); }
   var USE_ACT_PATTERNS = {
     neighborhood: [/근린생활시설/, /근린생활/],
     shophouse: [/근린생활시설/, /근린생활/, /단독주택/],
@@ -1130,6 +1141,9 @@
        · 준주거·상업지역은 별표 7('건축할 수 없는 건축물')에 오피스텔 제한이 없다 → 원칙 허용 */
   function zoneAllowsUse(zone, key) {
     var z = String(zone || "").replace(/\s+/g, "");
+    /* [2027.01.01.17] .83 2번 — 공장/창고: 공업지역(허용) · 자연녹지·생산녹지·계획관리·생산관리(조건부)만, 주거·상업지역 등은 불가(미노출) */
+    var IMz = indMod();
+    if (IMz && IMz.isIndustrialUse(key)) return IMz.zoneAllowed(zone, key);
     if (!z) return { ok: true, source: "zone_unknown", reason: "용도지역 미확인 — 관할 구청 확인 필요" };
     var isResOnly = /제1종전용주거|제2종전용주거/.test(z);
     var isGeneral1 = /제1종일반주거/.test(z);
@@ -1213,6 +1227,11 @@
       if (nm && tx) out.push(nm + " — " + tx);
       else if (nm || tx) out.push(nm || tx);
     });
+    /* [2027.01.01.17] .83 2번 — 용도지역 조건부(공장/창고 등)는 actItems 항목이 없어 condText를 그대로 목록으로 보여 준다 */
+    if (!out.length) {
+      var ct0 = String((c && c.condText) || (c && c.allowed && c.allowed.condText) || "").trim();
+      if (ct0) out.push(ct0);
+    }
     return out;
   }
   /* [2026.12.30.4] .39 — 오피스텔 실무 추천 하한(2026-12-30 전국 1,402동·용도지역 250동 실조사 기반 사용자 확정)
@@ -1420,7 +1439,11 @@
     var bcrPct = round1(footprint / land * 100);
     var farPct = round1(gfa / land * 100);
     var gfaPy = gfa / PY;
-    var cc = Math.round(gfaPy * unitCostMid * costFactor);
+    /* ══ [2027.01.01.17] .83 2번 — 공장/창고 단독 모드: 건축비는 한국부동산원 「2025년도 건물신축단가표」 공장 348.2만원/평 · 창고 284.6만원/평
+       (참고 추정치 — 공장·창고 실거래 건축비 표본 없음). 상가·주택 기본 단가(600~750만원/평)나 직방 상가 호가는 쓰지 않는다. ══ */
+    var isIndCase = !!(def.industrial && indMod());
+    var unitCostUse = isIndCase ? Number(def.standardCostManPy) || unitCostMid : (unitCostMid * costFactor);
+    var cc = Math.round(gfaPy * unitCostUse);
     var design = Math.round(cc * 0.055);
     var contingency = Math.round(cc * 0.03);
     var months = floors <= 3 ? 10 : (floors <= 5 ? 14 : (floors <= 7 ? 18 : 24));
@@ -1428,8 +1451,9 @@
     var bldLoan = Math.round(cc * lpol.rebuild.bldLoanRatio / 100);
     var interest = Math.round(landLoan * lpol.rebuild.landLoanRate / 100 * months / 12 + bldLoan * lpol.rebuild.bldLoanRate / 100 * months / 12 * 0.5);
     var total = landMan + cc + demoMan + design + contingency + interest;
-    var monthly = rentUnit > 0 ? Math.round(rentUnit * gfaPy * rentFactor) : 0;
-    var deposit = depUnit > 0 ? Math.round(depUnit * gfaPy * rentFactor) : 0;
+    /* 공장/창고 임대료 — 공개 임대 실거래·호가 없음 → 실거래 기반 매각가 × 참고 환원율 4.5% 역산 '참고 추정치'(IndustrialMode 단일 출처) */
+    var monthly = isIndCase ? indMod().assumedMonthlyRentForGfa(D, def.key, gfaPy) : (rentUnit > 0 ? Math.round(rentUnit * gfaPy * rentFactor) : 0);
+    var deposit = isIndCase ? 0 : (depUnit > 0 ? Math.round(depUnit * gfaPy * rentFactor) : 0);
     /* [2026.12.31.6] .52 15번 — 대안 카드 매각가도 SaleValueEstimator 단일 출처(×0.75·구축 단순 비례식 삭제) */
     var saleEstMk = new global.SaleValueEstimator(D).estimate({
       useKey: def.key, name: def.name, floors: floors, gfaM2: gfa, gfaPyeong: gfaPy,
@@ -1447,10 +1471,10 @@
       bcrRatioPct: plate.legalBcrPct > 0 ? round1(bcrPct / plate.legalBcrPct * 100) : null,
       farRatioPct: plate.legalFarPct > 0 ? round1(farPct / plate.legalFarPct * 100) : null,
       floorAreaM2: round1(plate.floorAreaRaw), maxFootprintM2: plate.maxFootprintM2, maxGfaM2: plate.maxGfaM2,
-      costFactor: costFactor, rentFactor: rentFactor, baseUnitManPy: Math.round(unitCostMid),
+      costFactor: costFactor, rentFactor: rentFactor, baseUnitManPy: Math.round(isIndCase ? unitCostUse : unitCostMid),
       floorHeightM: prof.typical, firstFloorH: prof.first, heightM: buildingHeight(def.name, prof.typical, floors),
       footprintM2: footprint, gfaM2: gfa, gfaPyeong: round1(gfaPy),
-      costUnitManPy: Math.round(unitCostMid * costFactor),
+      costUnitManPy: Math.round(unitCostUse), industrial: isIndCase,
       constructionMan: cc, demolitionMan: demoMan, designMan: design, contingencyMan: contingency,
       periodMonths: months, landLoanMan: landLoan, bldLoanMan: bldLoan, interestMan: interest,
       totalProjectCostMan: total, equityMan: Math.max(0, equity),
@@ -1503,6 +1527,20 @@
     if (!touched.constructionMan) {
       ins.constructionMan = Math.round(gfaPy * (Number(c.costUnitManPy) || 0));
       changed.push("constructionMan");
+    }
+    /* [2027.01.01.17] .83 2번 — 공장/창고: 층수 변경 시 매각가·임대료도 같은 기준(실거래 표본 → 없으면 표준 단가 참고 추정치)으로 다시 계산 */
+    var IMfs = indMod();
+    if (IMfs && IMfs.isIndustrialUse(c.useKey)) {
+      if (!touched.saleValueMan) {
+        ins.saleValueMan = IMfs.estimateSaleMan(D, c.useKey, gfaPy).saleValueMan;
+        changed.push("saleValueMan");
+      }
+      if (!touched.monthlyRentMan) {
+        ins.monthlyRentMan = IMfs.assumedMonthlyRentForGfa(D, c.useKey, gfaPy);
+        changed.push("monthlyRentMan");
+      }
+      if (!touched.depositMan) { ins.depositMan = 0; changed.push("depositMan"); }
+      return changed;
     }
     if (!touched.saleValueMan && D.rsrc && Number(D.rsrc.saleTotalMan) > 0 && D.rentYield && Number(D.rentYield.gfaPyeong) > 0) {
       ins.saleValueMan = Math.round(Number(D.rsrc.saleTotalMan) * (gfaPy / Number(D.rentYield.gfaPyeong)));
@@ -1611,8 +1649,13 @@
     if (!oft.ok) allowed = allowed.filter(function (k) { return k !== "officetel"; });
     if (!allowed.length) allowed = [order[0]];
     var picked = allowed.slice(0, 4);
+    /* [2027.01.01.17] .83 2번 — 공장/창고 건축 가능 지역(공업지역 · 자연녹지·생산녹지·계획관리·생산관리)에서만
+       신축 대안에 `공장` · `창고`를 자동 노출한다(주거·상업지역 등 불가 지역은 미노출 — IndustrialMode 단일 게이트) */
+    var IMrc = indMod();
+    var indKeysRc = IMrc ? IMrc.industrialKeysForZone(zone) : [];
+    indKeysRc.forEach(function (k) { if (picked.indexOf(k) < 0) picked.push(k); });
     /* [2027.01.01.6] .72 14번 — `추천안 1안`/`대안 2안` 2줄 표기 → `1안` 한 줄(카드에서 이름과 한 줄로: `1안 상가/상가주택`) */
-    var tags = ["1안", "2안", "3안", "4안"];
+    var tags = ["1안", "2안", "3안", "4안", "5안", "6안"];
     return picked.map(function (k, idx) {
       var def = USE_DEFS[k];
       /* [2026.12.30.9] .44 — 2번: 조례(법정) 건폐율·용적률 기준 기본 추천 층수 = ceil(법정 용적률 ÷ 법정 건폐율)
@@ -1899,6 +1942,12 @@
     var baseUnitPy = (D.costMidMan > 0 && D.gfaPyeong > 0) ? Math.round(D.costMidMan / D.gfaPyeong) : Math.round((Number(D.costUnitPyLow || 0) + Number(D.costUnitPyHigh || 0)) / 2) || 675;
     var useCostF = (base.costFactor != null) ? Number(base.costFactor) : 1;
     var unitExpl = "평당 " + comma(unitPy) + "만원 = 기본 단가 " + comma(baseUnitPy) + "만원/평 × 용도 계수 " + useCostF + "(" + (base.name || "용도") + ": 구조·마감·설비 차이) — 국토부·조달청/업계 참고 범위 " + comma(refLow) + "~" + comma(refHigh) + "만원/평은 용도 계수 반영 전 기준";
+    /* [2027.01.01.17] .83 2번 — 공장/창고 신축비 근거: 한국부동산원 「2025년도 건물신축단가표」 공장 348.2 · 창고 284.6만원/평 (참고 추정치) */
+    var IMuc = indMod();
+    if (IMuc && IMuc.isIndustrialUse(base.useKey)) {
+      var sbuU = IMuc.standardBuildUnit(base.useKey);
+      unitExpl = "평당 " + comma(unitPy) + "만원 = " + sbuU.label + " 표준 신축단가 " + sbuU.manPerPyeong + "만원/평 (" + sbuU.source + " — 공장·창고 실거래 건축비 표본 없음·참고 추정치)";
+    }
     if (inputs._touched && inputs._touched.constructionMan) unitExpl += " · 신축비를 직접 수정해 실제 평당 단가가 달라졌을 수 있음";
     var basisConstruction = "신축 연면적 " + round1(gfaPy) + "평 × " + unitExpl;
     var singleTotal = D.rsrc ? Number(D.rsrc.saleTotalMan || 0) : 0;
@@ -1983,6 +2032,10 @@
       totalProjectCostMan: total, saleValueMan: sale, monthlyRentMan: monthly, depositMan: deposit, annualRentMan: annual,
       /* [2026.12.31.6] .52 15번 — 매각가 엔진(SaleValueEstimator) 결과를 ? 툴팁·검증용으로 노출 */
       saleMethod: _saleEst.method, saleMethodLabel: _saleEst.methodLabel, saleTooltipLines: _saleEst.lines,
+      /* [2027.01.01.17] .83 2번 — 공장/창고 단독 모드: 실거래 표본 기반(assumption=false) 또는 표준 단가 참고 추정치(assumption=true) */
+      industrial: !!base.industrial || isIndustrialUseKey(base.useKey || ""),
+      saleAssumption: !!_saleEst.assumption, industrialSaleSource: _saleEst.industrialSource || "",
+      rentAssumption: !!(IMuc && IMuc.isIndustrialUse(base.useKey)),
       saleCostValueMan: Number(_saleEst.costValueMan) || 0, saleCrossChecked: !!_saleEst.crossChecked, saleIncomeWeightPct: Number(_saleEst.incomeWeightPct) || 0,
       saleCapRateFrom: _saleEst.capRateFrom || "", saleCapRateSource: _saleEst.capRateSource || "",
       saleUnitManPy: Number(_saleEst.unitManPy) || 0, saleSampleN: Number(_saleEst.sampleN) || 0,
@@ -3554,6 +3607,11 @@
   }
   function parkingRuleFor(caseName) {
     var nm = String(caseName || "");
+    /* ══ [2027.01.01.17] .83 2번 — 공장/창고 단독 모드 주차 기준: 주차장법 시행령 별표 1
+       공장(아파트형 제외) 시설면적 350㎡당 1대 · 창고시설 시설면적 400㎡당 1대 (IndustrialMode 단일 출처) ══ */
+    var IMp = indMod();
+    var indRule = IMp ? IMp.parkRuleFor(nm) : null;
+    if (indRule) { indRule.industrial = true; return indRule; }
     /* [2027.01.01.1] .67 D3 — 단독주택(다가구 제외)은 별표 1 제4호·조례 detached 공식 */
     if (/단독주택|detached/i.test(nm) && !/다가구|상가주택/.test(nm)) {
       return { key: "detached", divisor: 100, label: "단독주택(다가구 제외)", basis: "시설면적 50㎡ 초과 150㎡ 이하 1대 · 150㎡ 초과 100㎡당 1대(주차장법 시행령 별표 1 제4호)" };
@@ -3750,7 +3808,7 @@
     return {
       count: count, raw: round2(raw), sumRounded: _parkFloor1(raw), divisor_m2: divisor, key: rule.key, label: label, basis: basis,
       approx: !!rule.approx, gfa_m2: round1(gfa),
-      note: "주차장법 시행령 제6조·별표 1(시행 2026. 8. 28.) — 소수점 0.5 이상 올림, 1대 미만이면 0대",
+      note: rule.note || "주차장법 시행령 제6조·별표 1(시행 2026. 8. 28.) — 소수점 0.5 이상 올림, 1대 미만이면 0대",
       local_note: om.basis_text, ordinance: om,
     };
   }
@@ -4127,6 +4185,10 @@
        — 주차장법 시행령 별표1 비고4·6호 용도별 소수첫째자리 합산·최종 반올림 + 비고2 주차시설 면적 제외 + 1층 필로티 재산정 */
     var siteRef = { landAreaM2: land, maxFootprintM2: footprint, bcrPct: legalBcr, siteWidthM: D.siteWidthM, siteDepthM: D.siteDepthM, zone: D.zone, pnu: D.pnu || "", address: D.address || "", useKey: base.useKey || "", _siteGeom: D._siteGeom || null };
     var useMixed = isShophouseCase(base.name) || hasShop;
+    /* ══ [2027.01.01.17] .83 2번 — 공장/창고 단독 모드: 층 용도는 공장·창고 하나이고 주차는 별표 1 공장 350㎡·창고 400㎡당 1대
+       (상가·주거 혼합 기준을 쓰지 않는다 — 공장/창고 단독 주차 기준만) ══ */
+    var isIndPark = isIndustrialUseKey(base.useKey || base.key);
+    if (isIndPark) { useMixed = false; uses = null; }
     if (useMixed) uses = usesAll;
     /* [2026.12.31.2] .48 — PNU 지역코드로 지자체 주차장 조례 별표를 찾는다(없으면 시행령 별표 1 기본) */
     var parkOrd = parkingOrdinanceFor(D);
@@ -5328,6 +5390,40 @@
   }
 
   /* ── 3단계 진입 시 목적별 입력 초기화 ── */
+  /* ══ [2027.01.01.17] .83 2번 — 공장/창고 단독 배타 모드 (단일 헬퍼) ═══════════════════════════
+     · 공장/창고(USE_DEFS.factory·warehouse)와 상가·주거 대안은 배타 선택:
+       공장/창고를 선택하면 상가·주거 대안 체크를 자동 해제하고 잠금(비교·리포트에서 배제),
+       상가·주거 대안을 선택하면 공장/창고 선택을 자동 해제한다. */
+  function caseByKey(k) { var cs = S.cases || []; for (var i = 0; i < cs.length; i++) if (cs[i].key === k) return cs[i]; return null; }
+  function isIndustrialCase(c) { return !!(c && isIndustrialUseKey(c.useKey)); }
+  function industrialCaseKeys() { return (S.cases || []).filter(isIndustrialCase).map(function (c) { return c.key; }); }
+  function generalCaseKeys() { return (S.cases || []).filter(function (c) { return !isIndustrialCase(c); }).map(function (c) { return c.key; }); }
+  function industrialSelected() { return (S.selectedCases || []).some(function (k) { return isIndustrialCase(caseByKey(k)); }); }
+  function industrialCaseActive() { return isIndustrialCase(caseByKey((S.inputs && S.inputs.rebuild && S.inputs.rebuild.caseKey) || "")); }
+  function defaultCaseSelection(cases) {
+    var cs = cases || [];
+    var gen = cs.filter(function (c) { return !isIndustrialCase(c); }).map(function (c) { return c.key; });
+    return gen.length ? gen : cs.map(function (c) { return c.key; });
+  }
+  /* 대안 전환 시 배타 선택 강제 — 공장/창고 탭을 열면 상가·주거 체크 해제·잠금, 상가·주거 탭을 열면 공장/창고 자동 해제 */
+  function applyCaseExclusivity(targetKey) {
+    var indAll = industrialCaseKeys();
+    if (!indAll.length) return;
+    var tgt = caseByKey(targetKey);
+    if (!tgt) return;
+    var genKeys = generalCaseKeys();
+    if (isIndustrialCase(tgt)) {
+      var curGen = (S.selectedCases || []).filter(function (k) { return genKeys.indexOf(k) >= 0; });
+      if (curGen.length) S._preIndSel = curGen;
+      var curInd = (S.selectedCases || []).filter(function (k) { return indAll.indexOf(k) >= 0; });
+      if (curInd.indexOf(targetKey) < 0) curInd.push(targetKey);
+      S.selectedCases = (S.cases || []).map(function (c) { return c.key; }).filter(function (k) { return curInd.indexOf(k) >= 0; });
+    } else {
+      var restore = (S._preIndSel || []).filter(function (k) { return genKeys.indexOf(k) >= 0; });
+      S.selectedCases = restore.length ? restore : genKeys.slice();
+      S._preIndSel = null;
+    }
+  }
   function initPurpose(purpose) {
     if (!S.D) return;
     if (S.inputs[purpose]) return;
@@ -5340,7 +5436,8 @@
       S.caseInputs[S.inputs.rebuild.caseKey] = S.inputs.rebuild;
       var keys0 = (S.cases || []).map(function (c) { return c.key; });
       S.selectedCases = (Array.isArray(S.selectedCases) ? S.selectedCases : []).filter(function (k) { return keys0.indexOf(k) >= 0; });
-      if (!S.selectedCases.length) S.selectedCases = keys0.slice();
+      /* [2027.01.01.17] .83 2번 — 기본 선택은 상가·주거 대안만(공장/창고 옵션이 있어도 기본은 미체크 — 선택 시 배타 잠금) */
+      if (!S.selectedCases.length) S.selectedCases = defaultCaseSelection(S.cases);
     } else if (purpose === "remodel") S.inputs.remodel = DeckCalc.remodelDefaults(D, { target: S.target });
     else if (purpose === "buyhold") S.inputs.buyhold = DeckCalc.buyholdDefaults(D);
     else if (purpose === "flip") S.inputs.flip = DeckCalc.flipDefaults(D);
@@ -5367,7 +5464,7 @@
     }
     S.caseInputs[S.inputs.rebuild.caseKey] = S.inputs.rebuild;
     S.selectedCases = (Array.isArray(S.selectedCases) ? S.selectedCases : []).filter(function (k) { return keys.indexOf(k) >= 0; });
-    if (!S.selectedCases.length) S.selectedCases = keys.slice();
+    if (!S.selectedCases.length) S.selectedCases = defaultCaseSelection(S.cases);
   }
   function inp(purpose) {
     if (purpose === "rebuild" && !S.cases && S.D) S.cases = DeckCalc.recommendCases(S.D, { target: S.target });
@@ -6957,9 +7054,74 @@
     ins._touched = {}; ins._askMan = (S.askMan > 0) ? S.askMan : 0; ins._target = normTarget(S.target);
     return DeckCalc.calcRebuild(ins, D, S.cases || DeckCalc.recommendCases(D, { target: S.target }));
   }
+  /* ══ [2027.01.01.17] .83 2번 — 공장/창고 단독 분석 모드: `추천안 · 대안 비교` 표·카드 없이
+     사업비 · 층수 · 주차 · 실거래 기반 매각가·임대료 수익성만 단일 카드로 깔끔하게 표시한다. ══ */
+  /* 공장/창고 단독 카드·리포트 공용 데이터(단일 출처) — 화면 단독 카드와 3 통합 리포트가 같은 문장·숫자를 쓴다 */
+  function industrialSummaryData(c) {
+    var D = S.D;
+    if (!c || !isIndustrialCase(c)) return null;
+    var r = null; try { r = calcRebuildCaseWithAsk(c); } catch (eInd) { r = null; }
+    if (!r) return null;
+    var IM2 = indMod();
+    var isSale = rebuildSaleLabelMode(r);
+    var pl = rebuildProfitLabels(r, isSale);
+    var pk = (r.parking && r.parking.parking) || {};
+    var parkModeLbl = (r.parking && r.parking.modeLabel) || "";
+    var zInfo = r.zoneFloorInfo || (DeckCalc.zoneFloorInfo ? DeckCalc.zoneFloorInfo(D.zone, r.useKey) : null);
+    var zCapTxt = (zInfo && zInfo.hasLimit) ? ("법정 층수 상한 " + zInfo.maxFloors + "층 이하 (" + zInfo.bylaw + ")") : "법정 층수 상한 없음";
+    var ruleP = IM2 ? IM2.parkRuleFor(r.useKey) : null;
+    var parkLabel = pk.label || (ruleP ? ruleP.label : "");
+    var parkDiv = Number(pk.divisor_m2 || (ruleP ? ruleP.divisor : 0)) || 0;
+    var parkBasis = "시설면적 " + comma(parkDiv) + "㎡당 1대(" + parkLabel + ") — " + (Number(pk.raw) || 0).toFixed(2) + " → " + (Number(pk.count) || 0) + "대";
+    var saleSub = r.saleAssumption
+      ? ("참고 추정치 — 공장·창고 실거래 표본 없음 · 토지 추정가 + 연면적 × 공장/창고 표준 신축단가 " + comma(Number(r.saleUnitManPy) || 0) + "만원/평")
+      : ("공장·창고 실거래 " + (Number(r.saleSampleN) || 0) + "건 대지 평당 중앙값 " + comma(Number(r.saleUnitManPy) || 0) + "만원/평 기준");
+    var rentSub = "참고 추정치 — 공장·창고 임대 실거래·호가 없음 · 실거래 기반 매각가 × 참고 환원율 역산";
+    var profitLbl = pl.owner ? pl.realRow : pl.profitRow;
+    var profitVal = pl.owner ? pl.realTxt : pl.profitTxt;
+    var profitCls = pl.owner ? pl.realCls : pl.profitCls;
+    var rows = [
+      { id: "indCardScale", k: "유형 · 규모", v: c.tag + " " + r.name + " " + r.floors + "층 · 연면적 " + areaPairDot(r.gfaM2), s: "건폐율 " + r.bcrPct + "% · 용적률 " + r.farPct + "% (법정 " + r.legalBcrPct + "% · " + r.legalFarPct + "%)" },
+      { id: "indCardFloors", k: "층수 상한", v: zCapTxt, s: (zInfo && zInfo.hasLimit) ? ("「국토의 계획 및 이용에 관한 법률 시행령」 " + (zInfo.bylaw || "") + " — 필로티 포함") : "공업지역 등 — 법정 층수 제한 없음(조례·용적률에 따름)" },
+      { id: "indCardCost", k: "총사업비", v: fmtMan(r.totalProjectCostMan) + "원", s: "토지 " + (r.includeLand ? "포함" : "제외") + " · 신축비 " + fmtMan(r.constructionMan) + "원(평당 " + comma(r.constructionUnitManPy) + "만원 · 공장/창고 표준 신축단가 참고 추정치) · 설계·예비비·이자 포함" },
+      { id: "indCardParking", k: "주차", v: "법정 " + (Number(pk.count) || 0) + "대 · " + parkModeLbl, s: parkBasis + " · 소수점 0.5 이상 올림/1대 미만 0대 · 조례 ±50% 강화·완화 가능" },
+      { id: "indCardSale", k: "예상 매각가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + "원" : "표본 부족", s: saleSub },
+      { id: "indCardRent", k: "임대 수익성", v: (r.monthlyRentMan > 0 ? ("월 " + fmtMan(r.monthlyRentMan) + "원") : "-") + (pl.realNetYieldPct != null ? (" · 보유 시 순수익률(세전) " + pl.realNetYieldPct + "%") : ""), s: rentSub },
+      { id: "indCardProfit", k: profitLbl, v: profitVal, s: pl.owner ? pl.profitKpiSub : (pl.roePct != null ? ("ROE " + pl.roePct + "% · 마진 " + (pl.marginPct != null ? pl.marginPct + "%" : "-")) : ""), cls: profitCls }
+    ];
+    return { c: c, r: r, pl: pl, zInfo: zInfo, zCapTxt: zCapTxt, pk: pk, parkModeLbl: parkModeLbl, rows: rows };
+  }
+  function industrialCaseForSummary() {
+    var cases = S.cases || [];
+    var ins = S.inputs && S.inputs.rebuild ? S.inputs.rebuild : {};
+    var c = caseByKey(ins.caseKey);
+    if (isIndustrialCase(c)) return c;
+    var selInd = (S.selectedCases || []).filter(function (k) { return isIndustrialCase(caseByKey(k)); });
+    for (var j = 0; j < cases.length; j++) if (selInd.indexOf(cases[j].key) >= 0) return cases[j];
+    return null;
+  }
+  function industrialSummaryHtml() {
+    var data = industrialSummaryData(industrialCaseForSummary());
+    if (!data) return "";
+    var r = data.r;
+    var grid = data.rows.map(function (x) {
+      return '<div class="deck-ind-row" id="' + x.id + '"><div class="deck-ind-k">' + esc(x.k) + '</div><div class="deck-ind-v"><b class="' + (x.cls || "") + '">' + esc(x.v) + '</b><div class="deck-ind-s">' + esc(x.s) + '</div></div></div>';
+    }).join("");
+    return '<div class="deck-panel deck-cases-panel deck-industrial-panel" id="deckIndustrialSummary">' +
+      '<h4>🏭 공장/창고 단독 분석 <small>상가·주거 대안과 비교하지 않고 단독으로 분석합니다</small></h4>' +
+      (r.conditional ? '<div class="deck-note warn" id="deckIndustrialCondNote">⚠ 조건부 가능 — ' + esc(r.condText || "첨단·식품·지산 등 조례 허용 업종만 가능 (배출기준·조례 확인)") + '</div>' : '<div class="deck-note blue" id="deckIndustrialAllowedNote">✓ 공업지역 — 공장·창고 허용(국토계획법 시행령 별표 12~14 · 일부 업종·규모 제한은 조례 확인)</div>') +
+      '<div class="deck-ind-grid" id="deckIndustrialGrid">' + grid + '</div>' +
+      '<div class="deck-note" id="deckIndustrialFootNote">※ 공장·창고는 직방 상가 임대 호가·권리금을 적용하지 않습니다. 매매·임대 실거래 표본이 없을 때의 금액은 표준 단가 기준 <b>참고 추정치</b>입니다.</div>' +
+      '</div>';
+  }
   function rebuildCasesTable() {
     var D = S.D;
     var cases = S.cases || DeckCalc.recommendCases(D, { target: S.target });
+    /* [2027.01.01.17] .83 2번 — 공장/창고 안을 보고 있으면 비교표 대신 단독 분석 카드만 표시(공장 vs 다세대 비교 원천 차단) */
+    if (industrialCaseActive() || industrialSelected()) {
+      var indHtml = industrialSummaryHtml();
+      if (indHtml) return indHtml;
+    }
     var curKey = inp("rebuild").caseKey;
     var selKeys = (S.selectedCases && S.selectedCases.length) ? S.selectedCases : cases.map(function (c) { return c.key; });
     var shown = cases.filter(function (c) { return selKeys.indexOf(c.key) >= 0; });
@@ -7153,7 +7315,11 @@
     var showSell = ps.indexOf("sell") >= 0, showRemodel = ps.indexOf("remodel") >= 0, showRebuild = ps.indexOf("rebuild") >= 0;
     var rows = [];
     if (showRebuild) {
-      var cases = S.cases || [];
+      var allCasesCmp = S.cases || [];
+      /* [2027.01.01.17] .83 2번 — 공장/창고 단독 모드에서는 종합 대안 비교에도 공장/창고 안만 올린다(공장 vs 상가·주거 비교 금지) */
+      var indModeCmp = industrialSelected() || industrialCaseActive();
+      var cases = indModeCmp ? allCasesCmp.filter(isIndustrialCase) : allCasesCmp;
+      if (!cases.length) cases = allCasesCmp;
       var curCaseKey = (S.inputs && S.inputs.rebuild && S.inputs.rebuild.caseKey) || "";
       cases.forEach(function (c) {
         var r = null; try { r = calcRebuildCaseWithAsk(c); } catch (eB) { r = null; }
@@ -8250,16 +8416,23 @@
       /* [2026.12.30.9] .44 — 2번: 상단 요약 바의 적용 건폐율·용적률은 지금 계산값(calcRebuild)과 같은 값으로 그린다 */
       var rZoneNow = DeckCalc.calcRebuild(S.inputs.rebuild, D, cases);
       html += zoneSummaryHtml(D, { name: baseCase.name, bcrPct: rZoneNow.bcrPct, farPct: rZoneNow.farPct, gfaM2: rZoneNow.gfaM2, floors: rZoneNow.floors });
+      var indSelNow = industrialSelected();
       var tabs = '<div class="deck-case-tabs" id="deckCaseTabs" role="tablist" aria-label="신축 추천안">' + cases.map(function (c) {
         var pickedC = (S.selectedCases || []).indexOf(c.key) >= 0;
-        return '<div class="deck-case-cell' + (c.key === curKey ? " on" : "") + (pickedC ? " picked" : "") + '">' +
+        /* [2027.01.01.17] .83 2번 — 공장/창고가 선택되면 상가·주거 대안 체크는 자동 해제·잠금 */
+        var cInd = isIndustrialCase(c);
+        var lockedC = !cInd && indSelNow;
+        return '<div class="deck-case-cell' + (c.key === curKey ? " on" : "") + (pickedC ? " picked" : "") + (cInd ? " industrial" : "") + (lockedC ? " locked" : "") + '">' +
           '<button type="button" role="tab" aria-selected="' + (c.key === curKey ? "true" : "false") + '" class="deck-case-tab' + (c.key === curKey ? " on" : "") + '" data-deck-case="' + c.key + '">' +
           /* [2026.12.30.7] .42 — 1번: 원형 ✓ 체크박스를 1안·2안·3안 버튼 안쪽으로 삽입(체크 클릭=비교 포함 토글, 나머지 클릭=탭 전환) */
-          '<span class="deck-case-chk" role="checkbox" tabindex="0" aria-checked="' + (pickedC ? "true" : "false") + '" data-deck-casesel="' + c.key + '" title="비교·리포트에 포함" aria-label="비교 포함">✓</span>' +
+          '<span class="deck-case-chk' + (lockedC ? " locked" : "") + '" role="checkbox" tabindex="' + (lockedC ? "-1" : "0") + '" aria-checked="' + (pickedC ? "true" : "false") + '" aria-disabled="' + (lockedC ? "true" : "false") + '" data-deck-casesel="' + c.key + '" data-deck-caselock="' + (lockedC ? "1" : "0") + '" title="' + (lockedC ? "공장/창고 단독 분석 중 — 상가·주거 대안은 잠금" : "비교·리포트에 포함") + '" aria-label="비교 포함">✓</span>' +
           /* [2026.12.31.2] .48 — 3번②: 선택된 안의 탭 버튼은 고정 초기값(c.gfaM2) 대신 현재 계산값으로 표시 */
           /* [2027.01.01.6] .72 14번 — `1안 상가/상가주택` 한 줄 표기(추천안/대안 문구 제거) */
-          '<span class="deck-case-tab-line"><span class="tg">' + esc(c.tag) + (c.conditional ? ' <span class="deck-case-cond" title="토지이음 행위제한 조건부 — [자세히 보기]에서 항목 확인">조건부</span>' : '') + '</span><b>' + esc(c.name) + '</b></span><span class="rs">' + (c.key === curKey ? (rZoneNow.floors + '층 · ' + areaLabel('연면적', rZoneNow.gfaM2)) : (c.floors + '층 · ' + areaLabel('연면적', c.gfaM2))) + '</span></button></div>';
+          '<span class="deck-case-tab-line"><span class="tg">' + esc(c.tag) + (cInd ? ' <span class="deck-case-ind" title="공장/창고 단독 모드 — 상가·주거 대안과 배타 선택">단독</span>' : '') + (c.conditional ? ' <span class="deck-case-cond" title="토지이음 행위제한 조건부 — [자세히 보기]에서 항목 확인">조건부</span>' : '') + '</span><b>' + esc(c.name) + '</b></span><span class="rs">' + (c.key === curKey ? (rZoneNow.floors + '층 · ' + areaLabel('연면적', rZoneNow.gfaM2)) : (c.floors + '층 · ' + areaLabel('연면적', c.gfaM2))) + '</span></button></div>';
       }).join("") + '</div>';
+      if (indSelNow || isIndustrialCase(baseCase)) {
+        tabs += '<div class="deck-note blue" id="deckIndustrialModeNote">🏭 <b>공장/창고 단독 분석 모드</b> — 상가·주거 대안은 비교·리포트에서 자동 해제·잠금되었습니다. 상가·주거 대안을 다시 선택하려면 그 대안 탭을 누르세요.</div>';
+      }
       /* [2026.12.30.5] .40 — 조건부 세부 항목 수십 개를 한 줄로 이어 붙이지 않고 '⚠ 조건부 N개 · 자세히 보기' 토글만 */
       var ccG = caseCondGroups(cases);
       if (ccG.total > 0) {
@@ -9085,6 +9258,8 @@
     var cases = S.cases || DeckCalc.recommendCases(S.D, { target: S.target });
     var c = cases.filter(function (x) { return x.key === caseKey; })[0];
     if (!c) return;
+    /* [2027.01.01.17] .83 2번 — 공장/창고 ↔ 상가·주거 배타 선택 강제(탭을 열면 반대쪽 체크 자동 해제·잠금) */
+    applyCaseExclusivity(c.key);
     var prev = S.inputs.rebuild || {};
     S.caseInputs = S.caseInputs || {};
     /* [2026.12.30.4] .39 — 대안을 오가도 입력값이 사라지지 않게 대안별로 기억(caseInputs[caseKey]) */
@@ -9112,12 +9287,29 @@
   /* [2026.12.30.7] .42 — 1번: 원형 ✓ 체크박스로 비교·리포트 포함 대안 토글(최소 1개 유지) */
   function toggleCaseSel(key) {
     if (!key) return;
+    var cs = S.cases || [];
+    var cKey = caseByKey(key);
+    var isIndKey = isIndustrialCase(cKey);
     var arrS = (S.selectedCases || []).slice();
     var ixS = arrS.indexOf(key);
+    /* ══ [2027.01.01.17] .83 2번 — 공장/창고 단독 배타 모드 ══
+       · 공장/창고가 선택된 상태에서는 상가·주거 대안 체크를 잠금(클릭해도 변경되지 않는다)
+       · 공장/창고 체크박스를 켜면 그 안으로 탭 전환 + 상가·주거 체크 자동 해제·잠금
+       · 상가·주거 대안을 선택하면(탭 전환·체크) 공장/창고는 자동 해제된다 */
+    if (!isIndKey && industrialSelected()) {
+      toast("공장/창고 단독 분석 중에는 상가·주거 대안을 함께 비교할 수 없습니다. 상가·주거 대안 탭을 누르면 공장/창고 선택이 해제됩니다.");
+      return;
+    }
+    if (isIndKey && ixS < 0) { switchRebuildCase(key); markDraftEdited(); return; }
     if (ixS >= 0) {
       if (arrS.length <= 1) { toast("최소 1개 대안은 비교에 포함해야 해요."); return; }
       arrS.splice(ixS, 1);
-    } else arrS.push(key);
+    } else {
+      if (isIndKey) arrS = arrS.filter(function (k) { return isIndustrialCase(caseByKey(k)); });
+      else arrS = arrS.filter(function (k) { return !isIndustrialCase(caseByKey(k)); });
+      arrS.push(key);
+    }
+    var wasIndSel = industrialSelected();
     var ordKeysS = (S.cases || []).map(function (c) { return c.key; });
     S.selectedCases = ordKeysS.filter(function (k) { return arrS.indexOf(k) >= 0; });
     var on = S.selectedCases.indexOf(key) >= 0;
@@ -9127,7 +9319,9 @@
       var cell = el.closest(".deck-case-cell");
       if (cell) cell.classList.toggle("picked", on);
     });
-    patchOutputs();
+    /* 잠금 상태가 바뀌면(공장/창고 선택 유무) 탭의 잠금 표시·단독 요약을 다시 렌더 */
+    if (wasIndSel !== industrialSelected()) { render(true); }
+    else { patchOutputs(); }
     markDraftEdited();
   }
   /* [2027.01.01.8] .74 9번 — 2단계(목적별 분석) 진입 시 자동 최대화. 사용자가 직접 줄인 뒤에는 다시 강제하지 않는다(단일 헬퍼) */
@@ -13506,6 +13700,21 @@
       /* [2027.01.01.3] .69 — 주인(!includeLand): 대안 비교표·참고 비교 모두 단일 헬퍼 */
       var _repPL = rebuildProfitLabels(r, rebuildSaleLabelMode(r));
       if (S.cases && S.cases.length) {
+        /* ══ [2027.01.01.17] .83 2번 — 공장/창고 단독 모드: 3 통합 리포트에서도 대안 비교표 대신 단독 요약표만(공장 vs 상가·주거 비교 금지) ══ */
+        var indRepActive = industrialSelected() || isIndustrialCase(curCase);
+        if (indRepActive) {
+          var indRepCase = isIndustrialCase(curCase) ? curCase : industrialCaseForSummary();
+          var indRepData = industrialSummaryData(indRepCase);
+          if (indRepData) {
+            var indRepR = indRepData.r;
+            simBlocks.push(blkText('<div class="deck-b-box" id="reportIndustrialModeNote"><b>🏭 공장/창고 단독 분석 모드</b> — 공장/창고는 상가·주거 대안과 비교하지 않고 단독으로 분석합니다. 상가·주거 대안은 비교·리포트에서 제외됩니다.</div>'));
+            simBlocks.push(blkTable("공장/창고 단독 분석 — " + (indRepCase.tag + " " + shortUseName(indRepCase.name) + " " + r.floors + "층"),
+              '<tr><th style="width:18%">항목</th><th>내용</th></tr>',
+              indRepData.rows.map(function (x) { return '<tr><td>' + esc(x.k) + '</td><td><b>' + esc(x.v) + '</b>' + (x.s ? '<br><span style="color:#64748b;font-size:var(--fs-sub);">' + esc(x.s) + '</span>' : '') + '</td></tr>'; }),
+              { note: "공장·창고 실거래(핀테이트 INDUSTRIAL · 콘마켓 indu) 표본이 없으면 한국부동산원 「2025년도 건물신축단가표」 공장 348.2만원/평 · 창고 284.6만원/평 기준 참고 추정치 · 직방 상가 임대 호가 미적용" }));
+            if (indRepR.conditional) simBlocks.push(blkText('<div class="deck-b-box gold" id="reportIndustrialCond"><b>⚠ 조건부 승인(△)</b> — ' + esc(indRepR.condText || "첨단·식품·지산 등 조례 허용 업종만 가능 (배출기준·조례 확인)") + '</div>'));
+          }
+        } else {
         /* D-3 — 비교 체크(멀티 선택)한 대안만 · 보증금+연 월세(환산보증금 병기) · 개발이익(매각가/분양가 기준) · ✓ 선택은 실제 계산된 케이스(r.caseKey)와 일치 */
         var selKeysR = (S.selectedCases && S.selectedCases.length) ? S.selectedCases : S.cases.map(function (c) { return c.key; });
         var shownR = S.cases.filter(function (c) { return selKeysR.indexOf(c.key) >= 0; });
@@ -13547,6 +13756,7 @@
             return "<b>" + esc(g.name) + "</b> — 조건부 " + g.items.length + "개" + (g.items.length > 0 ? " (" + esc(ix) + (g.items.length > 12 ? " 외 " + (g.items.length - 12) + "개" : "") + ")" : "");
           }).join("<br>");
           simBlocks.push(blkText('<div class="deck-b-box gold"><b>⚠ 조건부 승인(△) 대안</b> — 토지이음 토지이용계획상 일부 용도가 조건부로만 허용됩니다. 관할 구청·건축사 확인이 필요합니다.<br>' + _ccLines + '</div>'));
+        }
         }
       }
       if (fp && fp.isShophouse) simBlocks.push(blkText('<div class="deck-b-box"><b>상가/상가주택 층별 용도 구성</b> — ' + esc(fp.rows.map(function (x) { return x.label + " " + x.use; }).join(" · ")) + '<br><span style="color:#64748b;font-size:var(--fs-sub);">' + esc(fp.useBasis || "") + '</span></div>'));
