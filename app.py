@@ -2345,10 +2345,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.02.2"
+APP_VERSION = "2027.01.02.3"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.02.2"
+CLASSIFIER_VERSION = "2027.01.02.3"
 
 
 @app.get("/healthz")
@@ -6464,6 +6464,13 @@ VAL_UNIT_HALF_LIFE_MONTHS = 18.0
 VAL_MIN_AREA_M2 = 10.0
 VAL_MIN_PRICE_WON = 20_000_000
 VAL_HALF_LIFE_YEARS = 5.0
+# [2027.01.02.3] .90 1번 — 토지/건물 분리(원가법 역산)에서 토지 추정이 공시지가 총액 밑으로 내려가는
+#   비정상 저가 역산을 막는다. 일반 지목(대·공장용지·창고용지·상업 등)은 공시지가 총액(1.0배)이 토지 최소값.
+#   임야·농지(전·답·과수원·목장용지 등)·공공·제한 지목은 제외하고 기존처럼 역산 결과를 그대로 쓴다.
+SPLIT_LAND_FLOOR_RATIO = 1.0
+SPLIT_LAND_FLOOR_EXCLUDE_JIMOK = tuple(
+    j for j in (SPECIAL_HOLD_JIMOK + SPECIAL_CAUTION_JIMOK) if j != "창고용지"
+)
 
 
 def _ratio_floor(prop_kind: str, land) -> float:
@@ -7099,18 +7106,39 @@ def _apt_valuation(exact_trades, similar_trades, prop_kind="아파트", target_c
         "dropped_count": dropped,
         "comp_radius_m": FINTATE_NEARBY_RADIUS_M,
         "basis": f"최근 거래 면적 {round(ref_area, 1):,}㎡({ref_py:.1f}평) × 평당 실거래가 중앙값 {med:,.0f}만원/평{area_note}",
-        "note": "전용면적 기준 평당 실거래가의 중앙값입니다. 동일 단지 최근 24개월 실거래를 우선 사용하고(2건 미만이면 60개월 → 최근 8건 순으로 넓힘), 부족하면 인근 단지 실거래를 참고합니다. 오래된 거래일수록 가중치를 낮춰(반감기 1.5년) 가중 중앙값을 씁니다.",
+        # [2027.01.02.3] .90 2번 — 수식·파라미터 없이 3줄 요약(산정 기준 팝업 `📌 별도 항목`).
+        "note": (
+            "같은 단지 최근 거래의 전용면적 평당 가격 중간값으로 계산했습니다.\n"
+            "최근 2년 거래를 우선하고, 적으면 최근 5년 → 최근 거래 8건 → 인근 단지 순으로 넓혀 찾았습니다.\n"
+            "오래된 거래일수록 가격에 덜 반영했고, 평당 가격이 크게 벗어난 특수거래는 뺐습니다."
+        ),
         "disclaimer": "감정평가액이 아닌 참고용 추정치입니다 (층·향·수리 상태·특수관계 거래 미반영).",
         "reason": "",
     }
 
 
+# ── [2027.01.02.3] .90 1번 — 용도별(·구조별) 신축단가 단일 기준표 ─────────────────────────
+#   출처: 한국부동산원 「2025년도 건물신축단가표 용도별 평균값」(국토교통부 시달, 2025-11 발간)
+#     · 근린생활시설 1,920,997원/㎡ (≈635.0만원/평) — 기존 BUILD_COST_REF.official 과 동일
+#     · 다가구 주택   2,079,879원/㎡ (≈687.6만원/평)
+#     · 공장        1,053,375원/㎡ (≈348.2만원/평 — 시스템 에어컨·승강기 설비비 제외)
+#     · 창고          860,857원/㎡ (≈284.6만원/평 — 시스템 에어컨·승강기 설비비 제외)
+#   적산법(토지 배수 + 건물 원가법)·원가법 역산(토지/건물 분리)·건물 신축비(팝업 단가 출처)가 모두 이 표 하나를 쓴다.
+#   (사업성 분석 공장·창고 표준 단가는 modules/industrial_mode.js OFFICIAL_BUILD 와 같은 값)
+NEW_BUILD_UNITS = {
+    "commercial": {"label": "근린생활시설", "won_per_m2": 1920997, "man_per_pyeong": 635.0},
+    "house": {"label": "다가구 주택", "won_per_m2": 2079879, "man_per_pyeong": 687.6},
+    "factory": {"label": "공장", "won_per_m2": 1053375, "man_per_pyeong": 348.2},
+    "warehouse": {"label": "창고", "won_per_m2": 860857, "man_per_pyeong": 284.6},
+}
+NEW_BUILD_SOURCE = "한국부동산원 「2025년도 건물신축단가표 용도별 평균값」"
+NEW_BUILD_WAREHOUSE_RE = re.compile(r"(창고|보관|물류|집배송|하역)")
+NEW_BUILD_FACTORY_RE = re.compile(r"(공장|제조|정비|수리|가공|조립|인쇄|염색|도장|용접|제재|제분|양조|공작)")
+
+
 # ── 상가주택(상업·업무 건물 중 주거+상가 혼합) 판별 · 층별 신축단가 분리 ─────────────
-#   · 단가 출처: 한국부동산원 「2025년도 건물신축단가표 용도별 평균값」(국토교통부 시달, 2025-11 발간)
-#     - 근린생활시설 1,920,997원/㎡ (≈635.0만원/평) — 기존 BUILD_COST_REF.official 과 동일
-#     - 다가구 주택 2,079,879원/㎡ (≈687.6만원/평) — 용도별 평균값 표의 주택(다가구 주택) 단가
-SHOP_HOUSE_COM_UNIT = {"label": "근린생활시설", "won_per_m2": 1920997, "man_per_pyeong": 635.0}
-SHOP_HOUSE_RES_UNIT = {"label": "다가구 주택", "won_per_m2": 2079879, "man_per_pyeong": 687.6}
+SHOP_HOUSE_COM_UNIT = dict(NEW_BUILD_UNITS["commercial"])
+SHOP_HOUSE_RES_UNIT = dict(NEW_BUILD_UNITS["house"])
 SHOP_HOUSE_RES_RE = re.compile(r"(단독주택|다가구|공동주택|아파트|연립주택|다세대|다중주택|주거용)")
 SHOP_HOUSE_COM_RE = re.compile(
     r"(근린생활시설|근린생활|판매시설|판매|업무시설|소매점|상가|점포|학원|교습소|음식점|미용|사무소|도소매|휴게)"
@@ -7134,6 +7162,49 @@ def _classify_floor_use(f):
     if SHOP_HOUSE_RES_RE.search(txt):
         return "residential"
     return "other"
+
+
+def _building_purpose_text(building):
+    """건축물대장 건물·동·층의 주용도/기타용도/건물명을 한 문자열로 (공장·창고 용도 판별용)."""
+    b = building or {}
+    parts = [b.get("main_purps"), b.get("etc_purps"), b.get("bld_nm")]
+    for u in (b.get("floor_uses") or []):
+        parts.append(u)
+    for d in (b.get("dongs") or []):
+        parts.append(d.get("main_purps")); parts.append(d.get("etc_purps")); parts.append(d.get("bld_nm"))
+        for f in (d.get("floors") or []):
+            parts.append(f.get("mainPurps")); parts.append(f.get("etcPurps"))
+    return " ".join(str(x or "") for x in parts)
+
+
+def _new_build_unit(prop_kind, building=None):
+    """용도(·구조)에 맞는 신축단가 1개 — 적산법·원가법 역산·건물 신축비 공통 단일 출처.
+
+    · 상업·업무(근린생활시설): 635.0만원/평 (기존 유지)
+    · 공장·창고: 용도가 창고면 창고 단가(284.6만원/평), 그 밖(공장·정비공장 등)은 공장 단가(348.2만원/평).
+      철골·경량철골 구조의 공장·창고 실무 단가와 같은 표(한국부동산원 2025 용도별 평균값)를 쓴다.
+    · 그 밖 유형(단독주택 등)은 기존처럼 근린생활시설 단가를 참고 적용한다(기존 값 유지).
+    """
+    key = "commercial"
+    if prop_kind == "공장·창고":
+        txt = _building_purpose_text(building)
+        key = "warehouse" if (NEW_BUILD_WAREHOUSE_RE.search(txt) and not NEW_BUILD_FACTORY_RE.search(txt)) else "factory"
+    unit = dict(NEW_BUILD_UNITS[key])
+    unit["key"] = key
+    return unit
+
+
+def _new_build_unit_note(prop_kind, unit, cost_split=None):
+    """신축단가 근거 1줄 — 팝업 `기준 출처`·`단가 출처` 표시용."""
+    if cost_split:
+        return (f"{NEW_BUILD_SOURCE} — 상가(근린생활시설) {NEW_BUILD_UNITS['commercial']['man_per_pyeong']:g}만원/평 · "
+                f"주택(다가구 주택) {NEW_BUILD_UNITS['house']['man_per_pyeong']:g}만원/평, 층별 용도 면적 비율로 분리 계산")
+    note = f"{NEW_BUILD_SOURCE} {unit['label']} 평균 {unit['man_per_pyeong']:g}만원/평"
+    if prop_kind == "공장·창고":
+        note += " (철골·경량철골 공장·창고 기준)"
+    elif prop_kind != "상업·업무":
+        note += f" · {prop_kind} 참고 적용"
+    return note
 
 
 def _shop_house_info(prop_kind, building, floors):
@@ -7284,8 +7355,10 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
     if tot_area <= 0 or bld_year <= 1900:
         return None
 
-    unit_won_m2 = int((BUILD_COST_REF.get("official") or {}).get("won_per_m2") or 1920997)
-    unit_man_py = int((BUILD_COST_REF.get("official") or {}).get("man_per_pyeong") or 635)
+    # [2027.01.02.3] .90 1번 — 용도별 신축단가 단일 기준표(NEW_BUILD_UNITS)에서 고른다.
+    unit = _new_build_unit(prop_kind, building)
+    unit_won_m2 = int(unit["won_per_m2"])
+    unit_man_py = (int(unit["man_per_pyeong"]) if float(unit["man_per_pyeong"]).is_integer() else unit["man_per_pyeong"])
     strct_raw = building.get("strct") or ""
     useful_life, strct_label = _useful_life_years(strct_raw)
     age = max(0, int(now_year) - bld_year)
@@ -7393,14 +7466,7 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
     total_high = land_high + bld_est
     bld_share = round((bld_est / float(total_est)) * 100.0, 1) if total_est > 0 else 0.0
     land_share = round(max(0.0, 100.0 - bld_share), 1)
-    unit_note = "한국부동산원 2025 건물신축단가표(근린생활시설 평균 635만원/평)"
-    if cost_split:
-        unit_note = (
-            "한국부동산원 2025 건물신축단가표 — 상가(근린생활시설) 635만원/평 · "
-            "주택(다가구 주택) 687.6만원/평, 층별 용도 면적 비율로 분리 계산"
-        )
-    elif prop_kind != "상업·업무":
-        unit_note += f" · {prop_kind} 참고 적용"
+    unit_note = _new_build_unit_note(prop_kind, unit, cost_split)
 
     return {
         "ok": True,
@@ -7435,24 +7501,26 @@ def _compute_summation_valuation(kept_recs, target_jiga, target_area, prop_kind,
         "bld_new_cost": replacement_new,
         "bld_unit_won_m2": unit_won_m2,
         "bld_unit_man_py": unit_man_py,
+        "bld_unit_label": unit["label"],
         "bld_cost_split": cost_split,
         "bld_exceeds_total": False,
         "unit_source": unit_note,
         "note": (
-            f"적산법(토지 독립 추정 + 건물 원가법 합산): 비교사례 {len(land_pairs)}건에서 거래 당시 건물가를 뺀 "
-            f"순수 토지 배수 중앙값({land_med:.2f}배)으로 토지를 따로 구하고, 대상 건물 원가법 추정치를 합산했습니다."
-            + (
-                f" 건물값은 층별 용도 면적 비율로 상가 {cost_split['commercial_area_m2']:,.1f}㎡ × 근린생활시설 "
-                f"{cost_split['commercial_unit_man_py']:g}만원/평 + 주택 {cost_split['residential_area_m2']:,.1f}㎡ × "
-                f"다가구 주택 {cost_split['residential_unit_man_py']:g}만원/평으로 나눠 계산했습니다(상가주택)."
-                if cost_split else ""
-            )
+            f"땅값은 주변 비슷한 거래 {len(land_pairs)}건에서 거래 당시 건물값을 뺀 '순수 토지 배수' 중간값({land_med:.2f}배)으로 계산했고, "
+            "건물값은 새로 짓는 비용에서 사용 연수만큼 감가상각해 더했습니다."
+            + (" 상가·주택이 섞인 건물은 층별 용도 면적 비율로 단가를 나눠 계산했습니다." if cost_split else "")
         ),
     }
 
 
-def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_year, shop_house=None):
-    """비교 추정 총액을 토지 추정치 / 건물 추정치(원가법 감가 반영)로 분리 (참고용)."""
+def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_year, shop_house=None, jimok=""):
+    """비교 추정 총액을 토지 추정치 / 건물 추정치(원가법 감가 반영)로 분리 (참고용).
+
+    [2027.01.02.3] .90 1번 — 건물 신축비는 _new_build_unit(용도별 신축단가 단일 표)로 계산한다.
+      비교사례가 적어(적산법을 못 쓰고) 빼기 역산을 탔는데 토지 추정이 공시지가 총액 밑으로 내려가면,
+      일반 지목에서는 그 값을 보여 주지 않고 토지 = 공시지가 총액(1.0배) 최소값 · 건물 = 총 추정 − 토지 로 보정한다
+      (토지 + 건물 = 총 추정 유지). 총 추정이 공시지가 총액보다 낮으면 분리 참고치를 내지 않는다(ok=False, unavailable).
+    """
     if not est_total or est_total <= 0 or not target_jiga or not target_area or target_area <= 0:
         return None
     jiga_total = int(round(target_jiga * target_area))
@@ -7492,8 +7560,9 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
     else:
         remain_ratio = max(0.20, round(1.0 - (age / float(useful_life)) * 0.90, 4))
         remain_rule = "정액 감가 (내용연수 기준 · 최소 20%)"
-    unit_won_m2 = int((BUILD_COST_REF.get("official") or {}).get("won_per_m2") or 1920997)
-    unit_man_py = int((BUILD_COST_REF.get("official") or {}).get("man_per_pyeong") or 635)
+    unit = _new_build_unit(prop_kind, building)
+    unit_won_m2 = int(unit["won_per_m2"])
+    unit_man_py = (int(unit["man_per_pyeong"]) if float(unit["man_per_pyeong"]).is_integer() else unit["man_per_pyeong"])
     cost_split = _shop_house_cost_split(shop_house, tot_area)
     if cost_split:
         replacement_new = int(cost_split["total_cost_new"])
@@ -7503,16 +7572,28 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
     raw_land_est = int(round(est_total - bld_est))
     exceed = bld_est > est_total
     land_est = max(0, raw_land_est)
+    # [2027.01.02.3] .90 1번 — 비정상 저가 토지 역산 차단
+    #   ① 총 추정이 공시지가 총액보다 낮으면 토지·건물 분리 참고치 자체를 내지 않는다(합계를 맞출 수 없음).
+    #   ② 일반 지목인데 토지 역산값이 공시지가 총액(1.0배) 밑이면 토지 = 공시지가 총액, 건물 = 총 추정 − 토지.
+    if est_total <= jiga_total:
+        return {
+            "ok": False, "mode": "unavailable",
+            "total_est": int(est_total), "jiga_total": jiga_total,
+            "reason": "총 추정시세가 공시지가 총액보다 낮아 토지·건물 분리 참고치를 보여 드리지 않습니다.",
+        }
+    floor_applied = False
+    land_floor = int(round(jiga_total * SPLIT_LAND_FLOOR_RATIO))
+    if str(jimok or "").strip() not in SPLIT_LAND_FLOOR_EXCLUDE_JIMOK and land_est < land_floor:
+        land_est = land_floor
+        bld_est = int(est_total - land_floor)
+        exceed = False
+        floor_applied = True
+        remain_pct = round((bld_est / float(replacement_new)) * 100.0, 1) if replacement_new > 0 else 0.0
+    else:
+        remain_pct = round(remain_ratio * 100.0, 1)
     bld_share = round(min(100.0, (bld_est / float(est_total)) * 100.0), 1)
     land_share = round(max(0.0, 100.0 - bld_share), 1)
-    unit_note = "한국부동산원 2025 건물신축단가표(근린생활시설 평균 635만원/평)"
-    if cost_split:
-        unit_note = (
-            "한국부동산원 2025 건물신축단가표 — 상가(근린생활시설) 635만원/평 · "
-            "주택(다가구 주택) 687.6만원/평, 층별 용도 면적 비율로 분리 계산"
-        )
-    elif prop_kind != "상업·업무":
-        unit_note += f" · {prop_kind} 참고 적용"
+    unit_note = _new_build_unit_note(prop_kind, unit, cost_split)
     return {
         "ok": True,
         "mode": "cost_residual",
@@ -7532,18 +7613,25 @@ def _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, bui
         "bld_age_years": age,
         "bld_strct": strct_label,
         "bld_useful_life": useful_life,
-        "bld_remain_pct": round(remain_ratio * 100.0, 1),
+        "bld_remain_pct": remain_pct,
         "bld_remain_rule": remain_rule,
         "bld_new_cost": replacement_new,
         "bld_unit_won_m2": unit_won_m2,
         "bld_unit_man_py": unit_man_py,
+        "bld_unit_label": unit["label"],
+        "bld_floor_applied": floor_applied,
         "bld_cost_split": cost_split,
         "bld_exceeds_total": exceed,
         "unit_source": unit_note,
         "note": (
             "감가 반영 건물가가 비교 추정 총액보다 커서 노후·저평가 또는 거래 표본 확인이 필요합니다."
             if exceed
-            else "토지 추정치 = 비교 추정 총액 − 건물 추정치(원가법 정액 감가). 건물 신축·리모델링 상태는 미반영된 참고치입니다."
+            else (
+                "토지·건물 분리 금액은 토지값이 공시지가 총액보다 낮아지지 않도록 공시지가 총액(1.0배)을 토지 최소값으로 잡고, "
+                "총 추정에서 남은 금액을 건물값으로 본 참고치입니다."
+                if floor_applied
+                else "토지·건물 분리 금액은 총 추정에서 건물 원가법 가액(감가 반영)을 빼서 나눈 참고치입니다."
+            )
         ),
     }
 
@@ -8027,53 +8115,31 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
     ym_txt = str(target_jiga_ym or "").replace("/", ".")
     window_txt = sel["label"]
     basis = f"{ym_txt} 공시지가 {target_jiga:,}원/㎡ × 대지면적 {target_area:,.1f}㎡ · {window_txt} 비교 {len(comps)}건"
-    if sel["relaxed"]:
-        grade_txt = (
-            f"급지 유사 사례가 {VAL_MIN_GRADE_N}건 미만이라 "
-            f"공시지가 급지({VAL_GRADE_LO:g}~{VAL_GRADE_HI:g}배) 필터를 완화했습니다"
-        )
-    else:
-        grade_txt = f"비교사례는 거래연도 공시지가가 대상 같은 연도 공시지가의 {VAL_GRADE_LO:g}~{VAL_GRADE_HI:g}배인 유사 급지만 사용했습니다"
-    common_txt = (
-        f"최근 {int(VAL_RECENT_YEARS)}년 거래를 우선하고(3건 미만이면 {int(VAL_WIDEN_YEARS)}년→전체로 확장), "
-        f"오래된 거래일수록 가중치를 낮춰(반감기 {VAL_HALF_LIFE_YEARS:g}년) 가중 중앙값을 씁니다. "
-        f"대상과 대지면적이 비슷한 사례에 가중치를 더 주고(1/(1+|ln(면적비)|)), "
-        f"대상 필지 자신의 거래(자기거래)는 비교사례에서 제외합니다. "
-        f"{grade_txt}. 배수 {ratio_lo:g}~{VAL_RATIO_HI:g} 밖 이상치와 "
-        f"{VAL_MIN_AREA_M2:g}㎡ 미만·{int(VAL_MIN_PRICE_WON / 10000):,}만원 미만 특수거래는 제외합니다."
+    # [2027.01.02.3] .90 2번 — 산정 기준 팝업 `📌 별도 항목` 설명은 수식·내부 서비스명(콘마켓 등)·과도한 파라미터 없이
+    #   일반 사용자가 바로 읽는 3~4줄 요약만 남긴다. 반경 확장·비교 건수(basis)·이상치 제외 건수·참고용 고지는
+    #   각각 짧은 1줄씩 그대로 보여 준다(map.js 별도 항목 카드).
+    sel_line = (
+        "비슷한 지역·비슷한 크기의 최근 거래를 우선했고, 오래되거나 공시지가 수준이 너무 다른 거래, "
+        "특수한 사정이 있는 거래, 너무 작은 거래는 뺐습니다."
+        + (" 비교사례가 적어 공시지가 수준 기준은 조금 완화했습니다." if sel["relaxed"] else "")
     )
     if prop_kind == "토지":
-        jm_t = str((land or {}).get("jimok") or "").strip()
-        if jm_t in ("도로", "구거", "하천", "제방", "철도용지", "수도용지", "유지", "공원", "광장", "묘지", "사적지"):
-            common_txt += (
-                f" 이 토지는 지목이 '{jm_t}'이라 일반 대지보다 공시지가 대비 시장 배수가 낮게 형성될 수 있어 "
-                f"주의가 필요합니다(참고)."
-            )
-        common_txt += " 거래면적이 대지면적에 못 미치는 지분거래(거래면적 < 대지면적 90%)는 제외합니다."
-    if window_txt != "최근 7년":
-        common_txt += f" (최근 {int(VAL_RECENT_YEARS)}년 표본 부족 → {window_txt} 기준)"
+        _tlines = [
+            "추정시세는 이 땅의 공시지가 총액(공시지가 × 대지면적)에 주변 비슷한 거래에서 구한 '공시지가 대비 배수' 중간값을 곱해 계산했습니다.",
+            sel_line,
+            "대지면적보다 작은 지분거래는 뺐습니다.",
+        ]
+        if jimok_t in (SPECIAL_HOLD_JIMOK + SPECIAL_CAUTION_JIMOK):
+            _tlines.append(f"지목이 '{jimok_t}'인 땅은 대지와 시세가 달라 참고값으로만 보여 드립니다.")
+        note = "\n".join(_tlines)
+    else:
+        note = ""  # 적산법/원가법 결과에 맞춰 아래에서 3~4줄로 조립
     bld_year = 0
     if building:
         try:
             bld_year = int(str(building.get("approval_year") or "")[:4] or str(building.get("use_apr_day") or "")[:4] or 0)
         except Exception:
             bld_year = 0
-    if bld_year and now_tm.tm_year - bld_year >= 30:
-        common_txt += (
-            f" {bld_year}년 사용승인 건물(노후)은 별도 건물 감정 없이 "
-            f"동일 유형 매매가(건물 포함 총액)에 함께 반영됩니다."
-        )
-    if prop_kind == "토지":
-        note = (
-            "추정시세 = 대상 개별공시지가 총액(공시지가 × 대지면적) × 비교사례 배수 가중 중앙값. "
-            "사례 배수 = 매매가 ÷ 거래연도 개별공시지가(토지 평당 단가 ÷ 거래연도 공시지가). " + common_txt
-        )
-    else:
-        note = (
-            "추정시세 = 대상 개별공시지가 총액(공시지가 × 대지면적) × 비교사례 배수 가중 중앙값. "
-            f"{prop_kind} 사례 배수 = 매매가(토지·건물 포함 총액) ÷ 거래연도 개별공시지가 총액(공시지가 × 대지면적). "
-            + common_txt + " 콘마켓 평당가는 건물면적 기준이라 참고로만 표시합니다."
-        )
     legacy_est_total = est_total
     _sum_diag = {}
     summation = _compute_summation_valuation(sel["kept"], target_jiga, target_area, prop_kind, building, now_tm.tm_year, shop_house=shop_house, diag=_sum_diag)
@@ -8091,16 +8157,26 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
         est_pyeong = int(round(est_unit_sqm * PY_SQM))
         badge_txt = f"적산법 (토지 {summation['land_jiga_ratio']:.2f}배 · 건물 원가법 · {window_txt} {summation['land_comp_count']}건)"
         method_lbl = "적산법 (토지 배수 + 건물 원가법)"
-        note = summation["note"] + " " + common_txt
+        note = summation["note"] + "\n" + sel_line
     else:
-        split = _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_tm.tm_year, shop_house=shop_house)
+        split = _compute_split_valuation(est_total, target_jiga, target_area, prop_kind, building, now_tm.tm_year, shop_house=shop_house, jimok=jimok_t)
         badge_txt = f"공시지가 배수 비교 ({med:.2f}배 · {window_txt} {len(comps)}건)"
         method_lbl = "공시지가 배수 비교"
+        _lines = ["추정시세는 이 땅의 공시지가 총액(공시지가 × 대지면적)에 주변 비슷한 거래에서 구한 '공시지가 대비 배수' 중간값을 곱해 계산했습니다."]
+        if split and split.get("ok"):
+            _lines.append(split.get("note") or "")
+        elif split and split.get("mode") == "unavailable":
+            _lines.append(split.get("reason") or "")
+        _lines.append(sel_line)
+        if building and bld_year and now_tm.tm_year - bld_year >= 30:
+            _lines.append("노후 건물은 따로 감정하지 않고 매매가에 포함해 계산했습니다.")
+        note = "\n".join([x for x in _lines if x])
     # [2027.01.01.20] .86 1번 — 공장·창고 반경 확장(1km·2km) 시 쓴 반경을 배지·설명에 솔직하게 표시
     _used_radius_m = int(comp_radius_m or FINTATE_NEARBY_RADIUS_M)
     if _used_radius_m > FINTATE_NEARBY_RADIUS_M:
         _rad_lbl = _fmt_radius_label(_used_radius_m)
         badge_txt += f" · 반경 {_rad_lbl} 기준"
+        note = note + "\n"
         note += (f" 반경 500m에 공장·창고 비교사례가 2건 미만이라 반경 {_rad_lbl}까지 넓혀 찾았고, "
                  f"건축물대장 주용도가 공장·창고로 확인된 거래만 썼습니다.")
     # ── [2026.12.28.2] 추정시세 신뢰도 경고 배지 · 신뢰구간 확장 ────────────────
@@ -8228,8 +8304,8 @@ def compute_valuation(found, land, building, prop_kind, exact_trades, similar_tr
                 "text": "실거래에 건물 일부(호실·지분) 거래가 있습니다. 이 추정시세는 필지·건물 전체 기준이라 호실 거래가와 직접 비교할 수 없습니다.",
             })
 
-    if warnings:
-        note = note + " " + " ".join(w["text"] for w in warnings)
+    # [2027.01.02.3] .90 2번 — 경고 문구는 팝업 `⚠ 추정시세 신뢰도 · 주의` 카드에서 따로 보여 주므로
+    #   `📌 별도 항목` 설명(note)에는 다시 붙이지 않는다(3~4줄 요약 유지).
     est_low, est_high = ci_low, ci_high
     return {
         "ok": True,

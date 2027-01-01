@@ -21,6 +21,8 @@
   (+.89-1~7) 유사거래 아파트 500m 일치(1041·93-8) · 매물 단지 내 상가 정리·500m 원(1041) · 건물 탭 맨 위 외관 로드뷰(98-8) ·
               팝업 최대화 버튼 다크·라이트 1개·대비 · 업데이트 이력 쉬운 문구 · 법무부 주택·상가 표준계약서(상가/아파트/매매 분기) ·
               확인·설명서 인라인 체크박스·입력 글자 크기(14/13px)
+  (+.90-1~7) 공장·창고 신축단가 분리(공장 348.2·창고 284.6만원/평, 합정동 52) · 비정상 저가 토지 역산 차단(공시지가 1.0배 최소,
+              토지+건물=총 추정) · 상업·업무 적산법 기존 값 유지(98-8) · 산정 기준 팝업 `📌 별도 항목` 3~4줄 요약(수식·콘마켓 0)
   (+.85-1~9) 평형별 최근 실거래 필터(사직동 93-8) · 부동산 유형 배지 앰버 원복 · ↻ 새로고침 = 🔍 조회 오른쪽 ·
               매물분석 헤더 다국어 선택기(공유 키 bibi_lang_v1) · 토지이용계획 판단 배너(주의·참고·안심)·용어 툴팁 ·
               전 화면 글자 크기 공통 변수 전수 감사 · 세금 계산 한 줄 정렬 · 법령 근거 조문 칩 · 중복 요약 줄 삭제 · 등기부 안내 1줄
@@ -702,8 +704,8 @@ def check_industrial(browser):
     hd = p84.get("head") or ""
     ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
        label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
-    ok(p84["ltV"] == "2027.01.02.2" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
-       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.2 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
+    ok(p84["ltV"] == "2027.01.02.3" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.3 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
        {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
     ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
        and p84["tabList"] == ["A동", "B동"] and all(p84["rep"].values()),
@@ -1609,14 +1611,14 @@ def check_89(browser):
       const bad=['--fs-','건축HUB','VWorld','app.py','SWR','localStorage','341.0평','반경 83m','Supabase','SQLite','JSON','CSS','px','모듈','커밋','OCR','PWA'];
       return { n:H.length, v0:H[0]&&H[0].ver, d0:H[0]&&H[0].date, t0:H[0]&&H[0].title, last:H[H.length-1]&&H[H.length-1].ver,
         bad:bad.filter(b=>all.includes(b)), maxLen:Math.max(...H.flatMap(e=>e.items.map(x=>x.length))) }; }""")
-    ok(hist["v0"] == "2027.01.02.2" and hist["d0"] == "2027-01-02" and ".89" in hist["t0"] and hist["n"] == 102 and hist["last"] == "2026.12.21.1"
+    ok(hist["v0"] == "2027.01.02.3" and hist["d0"] == "2027-01-02" and ".90" in hist["t0"] and hist["n"] == 103 and hist["last"] == "2026.12.21.1"
        and hist["bad"] == [] and hist["maxLen"] <= 150,
-       "매물관리 설정 (+.89-5) 업데이트 이력 — .89 최상단(2027.01.02.2) · 102개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
+       "매물관리 설정 (+.89-5) 업데이트 이력 — .90 최상단(2027.01.02.3) · 103개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
     page4.click("#btnSettings"); page4.wait_for_timeout(700)
     page4.click('.modal-tab[data-stab="updates"]'); page4.wait_for_timeout(1100)
     hui = page4.evaluate("""() => { const m=document.getElementById('settingsModal'); const t=(m?m.innerText:'').replace(/\\s+/g,' ');
-      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.89 —') && t.includes('2027.01.02.2') }; }""")
-    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .89 표시", hui)
+      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.90 —') && t.includes('2027.01.02.3') }; }""")
+    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .90 표시", hui)
     page4.click('#settingsModal [data-close="settingsModal"]'); page4.wait_for_timeout(400)
     # (6) 거래계약서 — 상가 월세(상가건물 표준) · 아파트 월세(주택 표준) · 매매(기존 시행령 제22조)
     page4.evaluate("() => document.documentElement.setAttribute('data-theme','dark')"); page4.wait_for_timeout(300)
@@ -1771,6 +1773,104 @@ def check_89(browser):
 
 
 
+def check_90(browser):
+    """[2027.01.02.3] .90 — 1) 공장·창고(합정동 52) 용도별 신축단가(공장 348.2만원/평) + 비정상 저가 토지 역산 차단
+    (토지 = 공시지가 총액 1.0배 최소, 건물 = 총 추정 - 토지, 합계 = 총 추정) ·
+    2) 사직동 98-8 기존 적산법 회귀 없음 · 3) 산정 기준 팝업 `📌 별도 항목` — 수식·콘마켓·파라미터 없는 3~4줄 요약 +
+    반경 확장·비교 건수·이상치 제외·참고용 고지 1줄씩 유지."""
+    console, errs = [], []
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
+    if TOKEN:
+        ctx.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+    ctx.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+    page = ctx.new_page()
+    page.on("console", lambda m: (m.type == "error") and console.append(m.text[:200]))
+    page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+    page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+
+    BANNED = ["1/(1+", "ln(", "반감기 5년", "콘마켓", "0.8~12", "10㎡ 미만", "2,000만원", "적산법(토지 독립 추정"]
+
+    def read_parcel(addr):
+        page.goto(BASE + "/map?addr=" + urllib.parse.quote(addr), wait_until="domcontentloaded")
+        wait_lookup(page); page.wait_for_timeout(800)
+        v = page.evaluate("""() => { const p=appState.customParcel||{}; const v=p.valuation||{};
+          return { ok:!!v.ok, est_total:v.est_total, note:v.note||'', split:v.split||null, prop_kind: v.prop_kind||'',
+            btot: Number((p.building||{}).tot_area||0) }; }""")
+        side = page.evaluate("""() => { const e=document.querySelector('.val-split-box'); return e ? e.innerText.replace(/\\s+/g,' ').trim() : ''; }""")
+        sideDisc = page.evaluate("""() => { const e=document.querySelector('.val-disc'); return e ? (e.innerHTML||'') : ''; }""")
+        page.click("#btnValInfoModal"); page.wait_for_timeout(800)
+        pop = page.evaluate("""(banned) => { const b=document.getElementById('modalBody')||document.body;
+          const cards=[...b.querySelectorAll('.vi-card')].map(c=>({head:((c.querySelector('.vi-card-head')||{}).innerText||'').trim(), body:((c.querySelector('.vi-card-body')||{}).innerText||'')}));
+          const last=cards.length?cards[cards.length-1]:{head:'',body:''};
+          const full=(b.innerText||'');
+          return { nCards:cards.length, lastHead:last.head, lastBody:last.body, full:full,
+            banned: banned.filter(x=>full.indexOf(x)>=0),
+            noteLines: (last.body.match(/※ /g)||[]).length }; }""", BANNED)
+        page.evaluate("() => { document.querySelectorAll('#infoModal .modal-x-btn, .modal-backdrop.open .modal-x-btn').forEach(x=>{try{x.click();}catch(e){}}); }")
+        page.wait_for_timeout(300)
+        return v, side, sideDisc, pop
+
+    # (1) 합정동 52 — 공장·창고: 공장 신축단가(348.2만원/평) + 저가 토지 역산 차단(공시지가 1.0배 최소)
+    v52, side52, disc52, pop52 = read_parcel("경기도 평택시 합정동 52")
+    sp = v52.get("split") or {}
+    ok(v52["ok"] and sp.get("ok") and sp.get("mode") == "cost_residual" and sp.get("bld_floor_applied") is True
+       and sp.get("bld_unit_label") == "공장" and sp.get("bld_unit_won_m2") == 1053375 and abs(float(sp.get("bld_unit_man_py") or 0) - 348.2) < 0.01
+       and sp.get("bld_new_cost") == int(round(float(v52.get("btot") or 0) * 1053375))
+       and sp.get("land_est") == sp.get("jiga_total") and sp.get("land_est") + sp.get("bld_est") == v52["est_total"]
+       and sp.get("bld_est") == v52["est_total"] - sp.get("jiga_total")
+       and sp.get("land_jiga_ratio") == 1.0 and float(sp.get("land_share_pct") or 0) > 60,
+       "합정동 52 (+.90-1) 공장·창고 신축단가 분리 — 공장 348.2만원/평(1,053,375원/㎡) · 건물 신축비 = 연면적 × 공장 단가 · 토지 = 공시지가 총액(1.00배, 11.88억) 최소 보정 · 건물 = 총 추정 − 토지(6.04억) · 토지+건물 = 총 추정(17.92억)",
+       {"split": {k: sp.get(k) for k in ("mode", "bld_unit_label", "bld_unit_won_m2", "bld_unit_man_py", "bld_new_cost", "btot", "land_est", "bld_est", "jiga_total", "land_jiga_ratio", "bld_floor_applied", "bld_remain_pct")}, "btot": v52.get("btot"), "est_total": v52.get("est_total")})
+    n52 = [x.strip() for x in (v52.get("note") or "").split("\n") if x.strip()]
+    ok(3 <= len(n52) <= 5 and len(v52.get("note") or "") <= 520
+       and not any(b in (v52.get("note") or "") for b in BANNED)
+       and "공시지가 총액" in n52[0] and "공시지가 총액(1.0배)" in " ".join(n52)
+       and "반경 1km까지 넓혀 찾았고" in (v52.get("note") or ""),
+       "합정동 52 (+.90-2) 산정 기준 note — 수식·콘마켓·파라미터 0건 · 3~5줄 요약(계산 방식 · 공시지가 1.0배 보정 · 거래 고르기 · 반경 확장 1줄)",
+       {"lines": len(n52), "len": len(v52.get("note") or ""), "note": v52.get("note")})
+    ok("공시지가 1.00배" in side52 and "공시지가 최소 보정" in side52
+       and "지금 새로 지으면 드는 비용" not in side52
+       and "토지 추정은 공시지가 총액(1.0배) 밑으로 내려가지 않도록 보정" in side52,
+       "합정동 52 (+.90-3) 사이드바 토지/건물 분리 카드 — 토지 11.88억 · 공시지가 1.00배 · `원가법 감가 역산 · 공시지가 최소 보정` · 공시지가 1.0배 보정 안내 한 줄",
+       {"side": side52[:300]})
+    _lb52 = pop52.get("lastBody") or ""
+    ok(pop52["lastHead"] == "📌 별도 항목" and [x for x in BANNED if x in _lb52] == [] and 4 <= pop52["noteLines"] <= 6
+       and "전체 비교 2건" in _lb52 and "이상치 제외" in _lb52
+       and "표본 기간" in _lb52 and "감정평가액이 아닌 참고용 추정치" in _lb52
+       and "공장 평균 348.2만원/평" in pop52["full"]
+       and "공시지가 최소 기준 보정" in pop52["full"] and "1.00배" in pop52["full"]
+       and "근린생활시설 평균 635만원/평" not in pop52["full"],
+       "합정동 52 (+.90-4) 산정 기준 팝업 `📌 별도 항목` — 수식·콘마켓·파라미터 0건 · ※ 요약 4~5줄 + 비교 2건 · 표본 기간 · 이상치 제외 · 참고용 고지 1줄씩 · 건물 카드 공장 348.2만원/평 · 공시지가 최소 기준 보정 행",
+       {"lastHead": pop52.get("lastHead"), "banned": pop52.get("banned"), "noteLines": pop52.get("noteLines"), "lastBody": (pop52.get("lastBody") or "")[:600]})
+
+    # (2) 사직동 98-8 — 상업·업무 적산법 기존 값 유지(회귀 없음)
+    v98, side98, disc98, pop98 = read_parcel("부산광역시 동래구 사직동 98-8")
+    sp98 = v98.get("split") or {}
+    ok(v98["ok"] and sp98.get("ok") and sp98.get("mode") == "summation"
+       and sp98.get("bld_unit_label") == "근린생활시설" and sp98.get("bld_unit_man_py") == 635
+       and sp98.get("bld_new_cost") == int(round(float(v98.get("btot") or 0) * 1920997))
+       and abs(float(sp98.get("land_jiga_ratio") or 0) - 1.91) < 0.005
+       and sp98.get("land_est") + sp98.get("bld_est") == v98["est_total"]
+       and sp98.get("bld_floor_applied") in (None, False)
+       and v98["est_total"] == 1729006691,
+       "사직동 98-8 (+.90-5) 상업·업무 적산법 기존 값 유지(기존 확인) — 토지 배수 1.91배 · 건물 근린생활시설 635만원/평 · 땅값 14.25억 + 건물 3.04억 = 총 추정 17.29억(변동 0)",
+       {"split": {k: sp98.get(k) for k in ("mode", "bld_unit_label", "bld_unit_man_py", "bld_new_cost", "land_jiga_ratio", "land_est", "bld_est", "bld_floor_applied")}, "est_total": v98.get("est_total")})
+    n98 = [x.strip() for x in (v98.get("note") or "").split("\n") if x.strip()]
+    ok(2 <= len(n98) <= 4 and not any(b in (v98.get("note") or "") for b in BANNED)
+       and "땅값은 주변 비슷한 거래" in n98[0] and "건물값은 새로 짓는 비용" in n98[0],
+       "사직동 98-8 (+.90-6) 산정 기준 note — 적산법 2줄 요약(수식·반감기·콘마켓 평당가·10㎡·2,000만원 0건)",
+       {"lines": len(n98), "note": v98.get("note")})
+    ok(pop98["lastHead"] == "📌 별도 항목" and [x for x in BANNED if x in (pop98.get("lastBody") or "")] == [] and 2 <= pop98["noteLines"] <= 4
+       and "최근 7년 비교 23건" in pop98["lastBody"] and "이상치 제외" in pop98["lastBody"]
+       and "감정평가액이 아닌 참고용 추정치" in pop98["lastBody"]
+       and "근린생활시설 평균 635만원/평" in pop98["full"]
+       and len((pop98.get("lastBody") or "")) <= 700,
+       "사직동 98-8 (+.90-7) 산정 기준 팝업 `📌 별도 항목` — 수식·콘마켓 0건 · ※ 요약 2~3줄 · 비교 23건 · 이상치 제외 5건 · 참고용 고지 유지 · 근린생활시설 635만원/평",
+       {"lastHead": pop98.get("lastHead"), "banned": pop98.get("banned"), "noteLines": pop98.get("noteLines"), "bodyLen": len(pop98.get("lastBody") or ""), "lastBody": (pop98.get("lastBody") or "")[:500]})
+    ok(not console and not errs, "합정동 52 · 사직동 98-8 (+.90) JS 콘솔 오류 0 · 5xx 0", {"console": console[:5], "errs": errs[:5]})
+    ctx.close()
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
@@ -1804,6 +1904,10 @@ def main():
             check_89(browser)
         except Exception as e:
             ok(False, "(.89) 유사거래 500m·단지 내 상가·외관 로드뷰·팝업 최대화·업데이트 이력·표준계약서·확인설명서 체크박스 검증 실행", str(e)[:300])
+        try:
+            check_90(browser)
+        except Exception as e:
+            ok(False, "(.90) 공장·창고 신축단가·저가 토지 역산 차단·산정 기준 요약 검증 실행", str(e)[:300])
         browser.close()
     print("\n=== CROSSCHECK RESULT: %d PASS / %d FAIL ===" % (len(passes), len(fails)))
     if fails:

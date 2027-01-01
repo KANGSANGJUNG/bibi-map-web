@@ -2304,7 +2304,7 @@ function renderValuationSplit(use) {
   const unitCostRef = isPyeongUnit()
     ? `${Number(sp.bld_unit_man_py || 635).toLocaleString()}만원/평`
     : `${Number(sp.bld_unit_won_m2 || 1920997).toLocaleString()}원/㎡`;
-  const modeLabel = isPureLand ? "나대지 · 토지 100%" : (sp.mode === "summation" ? "적산법 (독립 합산)" : "원가법 감가 역산");
+  const modeLabel = isPureLand ? "나대지 · 토지 100%" : (sp.mode === "summation" ? "적산법 (독립 합산)" : (sp.bld_floor_applied ? "원가법 감가 역산 · 공시지가 최소 보정" : "원가법 감가 역산"));
   const landCompLine = sp.mode === "summation"
     ? `· 토지: 공시지가 합계 약 ${escapeHtml(fmtEokShort(sp.jiga_total))} × 순수 토지 배수 ${Number(sp.land_jiga_ratio || 0).toFixed(2)}배 (비교사례 ${Number(sp.land_comp_count || 0)}건 건물가 제외 중앙값 · 범위 ${Number(sp.land_ratio_low || 0).toFixed(2)}~${Number(sp.land_ratio_high || 0).toFixed(2)}배)<br>`
     : `· 공시지가 합계(참고): 약 ${escapeHtml(fmtEokShort(sp.jiga_total))}<br>`;
@@ -2336,6 +2336,7 @@ function renderValuationSplit(use) {
         </div>
       </div>
       ${pureLandFoot}
+      ${sp.bld_floor_applied ? `<div class="val-split-sub" style="margin-top:5px;">· 토지 추정은 공시지가 총액(1.0배) 밑으로 내려가지 않도록 보정했고, 나머지를 건물값으로 잡았어요(합계 = 총 추정)</div>` : ""}
       ${sp.bld_exceeds_total ? `<div class="val-split-sub" style="color:var(--red);font-weight:700;margin-top:5px;">⚠ ${escapeHtml(sp.note)}</div>` : ""}
       ${Number(sp.bld_age_years || 0) >= 30 ? `<div class="val-old-badge"><div>⚠ 노후 건물 ${Number(sp.bld_age_years)}년${sp.bld_approval_year ? ` (${sp.bld_approval_year}년 사용승인)` : ""}</div><div>· ${escapeHtml(sp.bld_remain_rule || "노후(30년+) 지수감가 (반감기 25년 · 최소 5%)")} 적용</div><div>· 건물 상태·리모델링에 따라 실제 가치 차이가 클 수 있어요</div></div>` : ""}
     </div>`;
@@ -2817,6 +2818,12 @@ function bindBldgAccEvents(p) {
   });
 }
 
+/* [2027.01.02.3] .90 2번 — 산정 기준 설명(여러 줄 요약)을 팝업·사이드바에서 줄마다 `※`로 보여 준다. */
+function fmtValNoteLines(note) {
+  return fmtUnitWordText(String(note || "")).split(/\n+/).map(s => s.trim()).filter(Boolean)
+    .map(s => "※ " + escapeHtml(s)).join("<br>");
+}
+
 /* 추정시세 산정 기준 팝업 — 카드형 섹션(산식 · 토지 추정 · 건물 추정 · 기준 출처 · 별도 항목), 평↔㎡ 설정에 맞춰 실시간 변환 */
 function valInfoHtml(p, useObj, valObj) {
   if (!useObj) return "";
@@ -2877,6 +2884,8 @@ function valInfoHtml(p, useObj, valObj) {
       const bldPct = Number(sp.bld_share_pct) || 0;
       const csp = sp.bld_cost_split || null;
       const bldUnit = bldUnitTxt(sp.bld_unit_man_py, sp.bld_unit_won_m2);
+      /* [2027.01.02.3] .90 1번 — 용도별 신축단가 라벨(공장·창고는 공장/창고 단가, 상가·업무는 근린생활시설) */
+      const bldUnitLabel = sp.bld_unit_label ? String(sp.bld_unit_label) : "근린생활시설";
       const otherAreaNote = csp && Number(csp.other_area_m2 || 0) > 0 ? ` · 기타 면적 ${fmtArea(csp.other_area_m2, "-")}은 주택·상가 면적 비율로 배분` : "";
       const bubble = csp ? `
         <span class="vh-title">지금 새로 지으면 드는 비용</span>
@@ -2887,7 +2896,7 @@ function valInfoHtml(p, useObj, valObj) {
         <span class="vh-row"><span class="vh-k">별도 항목</span> 설계 · 감리 · 철거 · 지하층 · 부가세${escapeHtml(otherAreaNote)}</span>` : `
         <span class="vh-title">지금 새로 지으면 드는 비용</span>
         <span class="vh-row"><span class="vh-k">산식</span> 건물 연면적 ${escapeHtml(fmtArea(sp.bld_tot_area, "-"))} × ${escapeHtml(bldUnit)} = 약 ${escapeHtml(fmtEokShort(sp.bld_new_cost))}</span>
-        <span class="vh-row"><span class="vh-k">기준 출처</span> 한국부동산원 「2025년도 건물신축단가표」 용도별 평균값 (근린생활시설 평균 ${escapeHtml(bldUnit)})</span>
+        <span class="vh-row"><span class="vh-k">기준 출처</span> 한국부동산원 「2025년도 건물신축단가표」 용도별 평균값 (${escapeHtml(bldUnitLabel)} 평균 ${escapeHtml(bldUnit)})</span>
         <span class="vh-row"><span class="vh-k">별도 항목</span> 설계 · 감리 · 철거 · 지하층 · 부가세</span>`;
       const bldHelpTip = `<span class="val-help"><button type="button" class="val-help-btn" aria-label="지금 새로 지으면 드는 비용 계산식 보기">?</button><span class="val-help-bubble vh-left">${bubble}</span></span>`;
       /* [2026.12.30.8] .43 — 6번: '사용기간 / 보통수명' ? 말풍선 — 법인세법 시행규칙 [별표 5](개정 2024.11.11.) 기준내용연수 근거 */
@@ -2906,12 +2915,13 @@ function valInfoHtml(p, useObj, valObj) {
         csp ? row("└ 상가 부분 (근린생활시설 단가)", `${escapeHtml(fmtArea(csp.commercial_area_m2, "-"))} × ${escapeHtml(bldUnitTxt(csp.commercial_unit_man_py, csp.commercial_unit_won_m2))} = 약 ${escapeHtml(fmtEokShort(csp.commercial_cost_new))}`) : "",
         csp ? row("└ 주택 부분 (다가구 주택 단가)", `${escapeHtml(fmtArea(csp.residential_area_m2, "-"))} × ${escapeHtml(bldUnitTxt(csp.residential_unit_man_py, csp.residential_unit_won_m2))} = 약 ${escapeHtml(fmtEokShort(csp.residential_cost_new || csp.cost))}`) : "",
         row("잔존 비율(감가상각 후)", `${Number(sp.bld_remain_pct || 0).toFixed(1)}% 남음`),
+        sp.bld_floor_applied ? row("└ 공시지가 최소 기준 보정", "토지 추정이 공시지가 총액보다 낮아지지 않도록 공시지가 총액(1.0배)을 토지 최소값으로 잡고, 총 추정에서 남은 금액을 건물값으로 배분") : "",
         row(`지금 ${unitWord()} 건축비 단가`, escapeHtml(bldUnit)),
         row("건물 추정 금액", `약 ${escapeHtml(fmtEokShort(sp.bld_est))} <span class="vi-note">(${bldPct.toFixed(1)}%)</span>`),
       ].join("");
       const unitSrc = csp
         ? `근린생활시설 ${bldUnitTxt(csp.commercial_unit_man_py, csp.commercial_unit_won_m2)} · 다가구 주택 ${bldUnitTxt(csp.residential_unit_man_py, csp.residential_unit_won_m2)}`
-        : `근린생활시설 평균 ${bldUnit}`;
+        : `${bldUnitLabel} 평균 ${bldUnit}`;
       const bldDesc = (csp
         ? `새로 지을 때 드는 돈을 층별 용도 면적 비율로 나눠(상가 면적 × 근린생활시설 단가 + 주택 면적 × 다가구 주택 단가) 계산한 뒤,<br>사용 기간만큼 감가상각해 지금 남은 가치를 구했어요.`
         : `새로 지을 때 드는 돈(연면적 × 건축비 단가)에서<br>사용 기간만큼 감가상각해 지금 남은 가치를 구했어요.`)
@@ -2939,6 +2949,11 @@ function valInfoHtml(p, useObj, valObj) {
   ].join("");
 
   const extraParts = [];
+  /* [2027.01.02.3] .90 2번 — 세부 항목은 짧은 1줄씩: 표본 기간 · 비교 건수(basis 줄) · 이상치 제외 · 참고용 고지.
+     반경 확장은 서버 note 마지막 줄(`반경 500m에 … 반경 1km까지 넓혀 찾았고 …`)이 1줄로 담당한다. */
+  if (isJiga && useObj.window && useObj.window !== "최근 7년") {
+    extraParts.push(row("표본 기간", useObj.window === "전체" ? "최근 7년 거래가 부족해 전체 기간 거래까지 넓혔어요" : `최근 7년 거래가 부족해 ${escapeHtml(useObj.window)}까지 넓혔어요`));
+  }
   if (Number(useObj.dropped_count) > 0) {
     const _ro = Number(useObj.ratio_outlier_count) || 0;
     const _sp = Number(useObj.special_excluded_count) || 0;
@@ -2956,7 +2971,7 @@ function valInfoHtml(p, useObj, valObj) {
   const extraHtml = `
     <div class="vi-formula">${escapeHtml(fmtBasisText(useObj.basis || ""))}</div>
     ${extraParts.join("")}
-    <div class="vi-note" style="margin-top:8px;">※ ${escapeHtml(fmtUnitWordText(vv.note || useObj.note || ""))}<br>※ ${escapeHtml(fmtUnitWordText(useObj.disclaimer || vv.disclaimer || "감정평가액이 아닌 참고용 추정치입니다."))}</div>`;
+    <div class="vi-note" style="margin-top:8px;">${fmtValNoteLines(vv.note || useObj.note || "")}<br>※ ${escapeHtml(fmtUnitWordText(useObj.disclaimer || vv.disclaimer || "감정평가액이 아닌 참고용 추정치입니다."))}</div>`;
 
   // [2026.12.27.12] 비교사례 거리 조건 + 3가지 필터를 쉬운 말로 설명하는 카드
   const _gfmt = v => String(Number(Number(v).toFixed(2)));
@@ -3177,7 +3192,7 @@ function renderValuationDetail(p) {
       <div class="val-comp-list">
         ${compRows || `<div style="font-size: var(--fs-body);color:var(--ink-muted);padding:8px 0;">비교 사례가 없습니다.</div>`}
       </div>
-      <div class="val-disc">${escapeHtml(fmtUnitWordText(v.note || use.note || ""))}${droppedTxt ? ` ${droppedTxt}` : ""}<br>${escapeHtml(fmtUnitWordText(use.disclaimer || v.disclaimer || "감정평가액이 아닌 참고용 추정치입니다."))}</div>
+      <div class="val-disc">${fmtValNoteLines(v.note || use.note || "")}${droppedTxt ? ` ${droppedTxt}` : ""}<br>${escapeHtml(fmtUnitWordText(use.disclaimer || v.disclaimer || "감정평가액이 아닌 참고용 추정치입니다."))}</div>
     </div>`;
 }
 
