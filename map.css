@@ -2906,7 +2906,13 @@ html[data-view-mode="pc"] .modal-card,
 .bld-dong-tab { flex:0 0 auto; min-height:28px; padding:0 11px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink-muted); font-size: 12.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
 .bld-dong-tab.on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
 .bld-more-row { opacity:.6; }
-.room-line { display:flex; justify-content:space-between; gap:8px; font-size: 12.5px; color:var(--ink); }
+.room-line { display:flex; justify-content:space-between; gap:8px; font-size: 12.5px; color:var(--ink); flex-wrap:wrap; row-gap:2px; }
+/* [2027.01.01.7] .73 6번 — '월 87만 / 원' · '12.1 / 평' 처럼 글자 중간에서 줄바꿈되지 않도록 면적·금액 덩어리를 nowrap */
+.room-line .rl-main { min-width:0; }
+.room-line .rl-area { display:inline-block; white-space:nowrap; }
+.room-line .rl-use { color:var(--ink-muted); font-weight:700; }
+.room-line .rl-est { white-space:nowrap; margin-left:auto; text-align:right; }
+.room-line.room-line-struct .rl-main { color:var(--ink); }
 .chip-tabs { display:flex; gap:2px; margin:6px 0 8px; }
 .chip-tabs .pill-toggle { flex:1; justify-content:center; padding:6px 8px; font-size: 12.5px; min-height:28px; }
 /* 앱 전체 공통 밑줄 탭 (탭 역할 전환기 전용 · 필터 칩은 둥근 칩 유지) */
@@ -2924,6 +2930,9 @@ html[data-view-mode="pc"] .modal-card,
 .bld-dong-tabs.ul-tabs { gap:2px; padding-bottom:0; }
 .bld-dong-tab.ul-tab { min-height:0; padding:8px 10px 7px; border-radius:0; border:0; border-bottom:2px solid transparent; background:transparent; font-size: 12.5px; }
 .bld-dong-tab.ul-tab.on, .bld-dong-tab.ul-tab.active { border-color:transparent; border-bottom-color:var(--accent); background:transparent; color:var(--accent); }
+/* [2027.01.01.7] .73 5번 — 단지 내 상가동 선택 서브탭(근생-1동 · 근생-2동 …) */
+.bld-shop-tabs { margin:2px 0 8px; }
+.bld-shop-tabs .ul-tab { white-space:nowrap; }
 /* [2026.12.27.1] 동별 탭 좌·우 이동 — 둥근 SVG 화살표 버튼 + 양끝 페이드(마스크) + hover 반응 */
 .bld-dong-nav { flex:0 0 auto; width:26px; height:26px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--accent); cursor:pointer; box-shadow:0 1px 4px rgba(15,23,42,.12); transition:transform .12s ease, background .15s, color .15s, border-color .15s, box-shadow .15s; }
 .bld-dong-nav svg { display:block; width:14px; height:14px; pointer-events:none; }
@@ -2947,7 +2956,9 @@ html[data-view-mode="pc"] .modal-card,
 .apt-room-est-row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:5px 8px; border-radius:8px; background:var(--surface); border:1px solid transparent; }
 .apt-room-est-row.on { border-color:var(--accent); }
 .apt-room-est-row .are-k { font-size: 12.5px; font-weight:800; color:var(--ink-muted); white-space:nowrap; }
-.apt-room-est-row .are-v { font-size:13.5px; font-weight:900; color:var(--ink); text-align:right; }
+.apt-room-est-row .are-v { font-size:13.5px; font-weight:900; color:var(--ink); text-align:right; white-space:nowrap; }
+.apt-room-est-row .are-v .are-s { white-space:normal; }
+.apt-room-est-row.is-empty .are-v { color:var(--ink-muted); font-weight:700; }
 .apt-room-est-row.on .are-v { color:var(--accent); }
 .apt-room-est-row .are-s { display:block; font-size: 12.5px; font-weight:600; color:var(--ink-muted); }
 .apt-room-est-note { margin-top:6px; font-size: 12.5px; color:var(--ink-muted); line-height:1.5; word-break:keep-all; }
@@ -3104,6 +3115,22 @@ html[data-view-mode="pc"] .modal-card,
 .tax-owner-table th:nth-child(7), .tax-owner-table td:nth-child(7) { width:36px; min-width:36px; padding-left:2px; padding-right:2px; text-align:center; }
 .tax-owner-table td:nth-child(7) .tax-row-del { margin:0 auto; display:block; }
 .tax-row-del { border:1px solid rgba(239,68,68,.45); background:rgba(239,68,68,.10); color:#ef4444; border-radius:6px; width:24px; height:24px; font-weight:800; cursor:pointer; }
+/* [2027.01.01.7] .73 1·2번 — 세금 팝업 섹션 접기/펼치기 아코디언(소유자 목록 · 산출 근거 · 산출 항목) */
+.tax-acc { border:1px solid var(--border); border-radius:10px; background:var(--surface); margin:0 0 8px; }
+.tax-acc > summary.tax-acc-head { list-style:none; cursor:pointer; display:flex; align-items:center; gap:6px; padding:8px 10px; font-size:13px; font-weight:900; color:var(--heading, #1E3A5F); user-select:none; word-break:keep-all; }
+.tax-acc > summary.tax-acc-head::-webkit-details-marker { display:none; }
+.tax-acc .tax-acc-caret { display:inline-block; font-size:12px; color:var(--ink-muted); transition:transform .12s; }
+.tax-acc[open] > .tax-acc-head .tax-acc-caret { transform:rotate(90deg); }
+.tax-acc .tax-acc-ttl { flex:1 1 auto; min-width:0; }
+.tax-acc .tax-acc-sum { font-size:12.5px; font-weight:700; color:var(--ink-muted); white-space:nowrap; }
+.tax-acc .tax-acc-body { padding:0 10px 10px; }
+.tax-acc .tax-acc-body > .tax-owner-head:first-child { margin-top:0; }
+.tax-acc[data-taxacc="grounds"] > summary.tax-acc-head { color:#059669; }
+.tax-acc > summary.tax-acc-head:hover { background:var(--surface-alt); border-radius:10px; }
+/* 산출 항목 표 바로 위 한 줄 요약 */
+.tax-compact-summary { font-size:12.5px; font-weight:800; color:var(--ink); background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:6px 9px; margin:0 0 7px; white-space:normal; word-break:keep-all; }
+.tax-compact-summary b { color:var(--heading, #1E3A5F); font-weight:900; }
+.tax-compact-summary .tcs-sep { color:var(--ink-muted); font-weight:700; }
 .tax-owner-add { margin:6px 0 4px; min-height:30px; font-size: 12.5px; padding:0 10px; }
 #taxResult { margin-top:10px; }
 .tax-ratio-line { font-size: 12.5px; color:var(--ink-muted); font-weight:700; margin-bottom:6px; }
@@ -3122,6 +3149,17 @@ html[data-view-mode="pc"] .modal-card,
 .tax-table tr.sub th, .tax-table tr.sub td { background:var(--surface-alt); }
 .tax-table tr.total th, .tax-table tr.total td { background:rgba(37,99,235,.12); color:var(--accent); font-size:13px; font-weight:900; border-bottom:0; }
 .tax-table.tax-multi th, .tax-table.tax-multi td { padding:4px 5px; font-size: 12.5px; }
+/* [2027.01.01.7] .73 1번 — 합계 열이 잘리지 않도록 표는 내용 폭(max-content, 최소 100%)으로 두고 가로 스크롤에 맡긴다 */
+.tax-table.tax-multi { width:max-content; min-width:100%; }
+.tax-table.tax-multi th, .tax-table.tax-multi td { white-space:nowrap; }
+.tax-table.tax-multi td small, .tax-table.tax-multi th small { white-space:nowrap; }
+.tax-table.tax-multi .tax-total-col { background:var(--surface-alt); }
+.tax-table.tax-multi thead th.tax-total-col { color:var(--heading, #1E3A5F); font-weight:900; }
+/* 합계 열은 오른쪽에 고정(sticky)해 가로 스크롤 전에도 항상 보이게 */
+.tax-table.tax-multi th.tax-total-col, .tax-table.tax-multi td.tax-total-col { position:sticky; right:0; z-index:1; background:var(--surface); box-shadow:-6px 0 8px -6px rgba(15,23,42,.18); }
+.tax-table.tax-multi thead th.tax-total-col { background:var(--surface-alt); }
+.tax-table.tax-multi tr.sub td.tax-total-col { background:var(--surface-alt); }
+.tax-table.tax-multi tr.total td.tax-total-col { background:rgba(37,99,235,.12); }
 .tax-table.tax-multi thead th { font-size: 12.5px; }
 .tax-table.tax-multi tbody th { font-size: 12.5px; }
 .tax-table.tax-multi td small, .tax-table.tax-multi th small { font-size: 12.5px; }

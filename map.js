@@ -274,6 +274,8 @@ let appState = {
   bldDong: "",
   bldDongParc: "",
   bldDongScroll: 0,
+  /* [2027.01.01.7] .73 5번 — 단지 내 상가동 탭 선택(건축물대장 동별: 근생-1동 · 근생-2동 …) */
+  shopDong: "",
   bldRentTab: "sale",
   aptRentTab: "sale",
   aptRoomKey: "",
@@ -901,11 +903,9 @@ function dongFloorSourceBubble(p) {
 }
 function cohousingFloorSourceBubble(p) {
   const ep = (p && p.exclusiveParts) || null;
-  const mode = appState.bldRentTab || "sale";
-  const modeTxt = mode === "sale" ? "매매 추정시세" : (mode === "jeonse" ? "전세" : "월세");
-  return `<span class="vh-title">층별 현황 · 호실별 시세 자료 출처</span>`
+  return `<span class="vh-title">층별 현황 · 호실 구조 자료 출처</span>`
     + `<span class="vh-row"><span class="vh-k">출처</span> ${escapeHtml((ep && ep.source) || "국토교통부 건축HUB 건축물대장 전유공용면적")}</span>`
-    + `<span class="vh-row">· 호실 면적은 전용·주거공용(공급면적)이고, 금액은 ${escapeHtml(modeTxt)} 전용평당 시세 × 전용면적 기준의 참고 추정치입니다.</span>`
+    + `<span class="vh-row">· 호실 면적은 전용·주거공용(공급면적)입니다. 매매·전세·월세 추정시세는 바로 아래 '적정 매매·전세·월세 시세' 섹션에 있습니다.</span>`
     + (ep && ep.note ? `<span class="vh-row">· ${escapeHtml(ep.note)}</span>` : "");
 }
 function aptShopSourceBubble() {
@@ -913,13 +913,17 @@ function aptShopSourceBubble() {
     + `<span class="vh-row"><span class="vh-k">출처</span> 소상공인시장진흥공단 상가(상권)정보 · 건축물대장 층별현황·전유부</span>`
     + `<span class="vh-row">· 조회 시점에 따라 달라집니다.</span>`;
 }
+/* [2027.01.01.7] .73 4번 — 위 '동별·층별 현황' 단면도는 호실 구조·공급/전용 면적만 표시한다.
+   매매·전세·월세 추정시세는 바로 아래 '적정 매매·전세·월세 시세' 섹션이 전담(중복 표시 제거). */
+function roomStructureLineHtml(p, room) {
+  const supLbl = fmtSupplyMain(p, room);
+  const bits = [];
+  if (supLbl) bits.push(`<b>${escapeHtml(supLbl)}</b>`);
+  bits.push(`전용 ${fmtSqm(room.exclusive_m2)}`);
+  return `<div class="room-line room-line-struct"><span class="rl-main"><strong>${escapeHtml(hoLabel(room.ho))}</strong> ${bits.map(x => `<span class="rl-area">${x}</span>`).join(" ")}</span></div>`;
+}
 function renderCoHouseFloorsHtml(p) {
   const ep = p.exclusiveParts || null;
-  const mode = appState.bldRentTab || "sale";
-  const modeLbl = { sale: "💰 매매(추정시세)", jeonse: "🔑 전세", monthly: "🔑 월세" };
-  const tabsHtml = `<div class="chip-tabs ul-tabs" id="bldRentTabs" role="tablist" aria-label="호실별 시세 구분">
-    ${["sale", "jeonse", "monthly"].map(k => `<button type="button" role="tab" aria-selected="${mode === k ? "true" : "false"}" class="ul-tab${mode === k ? " active" : ""}" data-bldrent="${k}">${modeLbl[k]}</button>`).join("")}
-  </div>`;
   let rooms = (ep && Array.isArray(ep.rooms)) ? ep.rooms.slice() : [];
   // [2026.12.27.12] 전유부에 상가동 호실이 섞여 있으면 주거(아파트 등) 호실만 남긴다
   if (rooms.length) {
@@ -941,7 +945,7 @@ function renderCoHouseFloorsHtml(p) {
   if (!rooms.length) {
     // 호실 상세가 없으면 기존 세대수·평균 면적 기준 안내만 표시
     const why = lazyMsg || ((ep && ep.note) ? ep.note : "건축물대장 전유부(호실 명세)가 없어 호실별 금액은 표시하지 않았습니다.");
-    return `${tabsHtml}<div class="lp-note" style="margin-top:0;">${escapeHtml(why)}</div>`;
+    return `<div class="lp-note" style="margin-top:0;">${escapeHtml(why)}</div>`;
   }
   const floors = [];
   const byFloor = {};
@@ -952,23 +956,22 @@ function renderCoHouseFloorsHtml(p) {
   Object.keys(byFloor).forEach(f => {
     const rs = byFloor[f].slice().sort((a, b) => String(a.ho).localeCompare(String(b.ho), "ko", { numeric: true }));
     const kind = bldKindOf(f);
-    const body = `<div class="floor-body">${rs.map(r => roomLineHtml(p, r, mode)).join("")}</div>`;
-    const sig = rs.map(r => `${Math.round(Number(r.exclusive_m2) || 0)}|${roomSupplyInfo(p, r).supply_pyeong}|${roomUnitEstimate(p, r, mode)}`).join(",");
+    const body = `<div class="floor-body">${rs.map(r => roomStructureLineHtml(p, r)).join("")}</div>`;
+    const sig = rs.map(r => `${Math.round(Number(r.exclusive_m2) || 0)}|${roomSupplyInfo(p, r).supply_pyeong}`).join(",");
     const firstSup = rs.map(r => fmtSupplyMain(p, r)).filter(Boolean)[0] || "";
     floors.push({ floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${rs.length}|${sig}`, sigLabel: `${rs.length}호 · ${firstSup}` });
   });
   floors.sort((a, b) => floorSortRank(String(b.floor || "")) - floorSortRank(String(a.floor || "")));
   const totEx = rooms.reduce((s, r) => s + (Number(r.exclusive_m2) || 0), 0);
-  return `${tabsHtml}
-    <div class="floor-summary"><span>층별 현황 <strong>${floors.length}개 층 · ${rooms.length}호</strong></span><span>전유 합계 <span class="floor-sum-area">${fmtSqm(totEx)}</span></span></div>
+  return `<div class="floor-summary"><span>층별 현황 <strong>${floors.length}개 층 · ${rooms.length}호</strong></span><span>전유 합계 <span class="floor-sum-area">${fmtSqm(totEx)}</span></span></div>
     ${buildingFrameHtml(collapseFloorRows(floors))}`;
 }
 function renderDongFloorsHtml(p, dongName) {
   const dd = p.dongData || {};
   const meta = (dd.dongs || []).find(d => d.name === dongName) || {};
   const rows = ((dd.floors_by_dong || {})[dongName] || []).slice();
-  const mode = appState.bldRentTab || "sale";
-  /* [2026.12.27.1] 동별 현황도 층 합계 대신 호실별(공급평형 + 시세) — 전유부를 동별로 지연 조회한다 */
+  /* [2026.12.27.1] 동별 현황도 층 합계 대신 호실별 — 전유부를 동별로 지연 조회한다
+     [2027.01.01.7] .73 4번 — 호실 구조·공급/전용 면적만 표시(추정가는 아래 적정 시세 섹션 전담) */
   const rr = unitRoomsFor(p, dongName);
   const rooms = rr.rooms || [];
   const metaTxt = `${escapeHtml(dongName)}${meta.main_purps ? ` · ${escapeHtml(meta.main_purps)}` : ""}${meta.grnd_flr ? ` · 지상 ${escapeHtml(String(meta.grnd_flr))}층` : ""}${meta.ugrnd_flr ? ` / 지하 ${escapeHtml(String(meta.ugrnd_flr))}층` : ""}`;
@@ -978,8 +981,8 @@ function renderDongFloorsHtml(p, dongName) {
     const fls = Object.keys(byRoomFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
       const rs = byRoomFloor[f].slice().sort((a, b) => String(a.ho).localeCompare(String(b.ho), "ko", { numeric: true }));
       const kind = bldKindOf(f);
-      const body = `<div class="floor-body">${rs.map(r => roomLineHtml(p, r, mode)).join("")}</div>`;
-      const sig = rs.map(r => `${Math.round(Number(r.exclusive_m2) || 0)}|${roomSupplyInfo(p, r).supply_pyeong}|${roomUnitEstimate(p, r, mode)}`).join(",");
+      const body = `<div class="floor-body">${rs.map(r => roomStructureLineHtml(p, r)).join("")}</div>`;
+      const sig = rs.map(r => `${Math.round(Number(r.exclusive_m2) || 0)}|${roomSupplyInfo(p, r).supply_pyeong}`).join(",");
       const firstSup = rs.map(r => fmtSupplyMain(p, r)).filter(Boolean)[0] || "";
       return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${rs.length}|${sig}`, sigLabel: `${rs.length}호 · ${firstSup}` };
     });
@@ -1093,90 +1096,142 @@ function shopFloorRentGroup(floor) {
   if (n === 2) return "2층";
   return "3층이상";
 }
+/* [2027.01.01.7] .73 6번 — 상가 호실 시세 패널: 아파트 동 '적정 매매·전세·월세 시세'와 같은 .apt-room-est 컴포넌트를 재사용 */
+function shopFloorRentRow(p, floor) {
+  const fr = p.floorRent || ((p.aptCommercial && p.aptCommercial.floor_rent) || null);
+  if (!fr || !Array.isArray(fr.rows)) return { fr: null, row: null };
+  const grp = shopFloorRentGroup(floor);
+  const row = fr.rows.find(x => x && (x.floor === grp || x.label === grp || x.floor === String(floor || ""))) || null;
+  return { fr: fr, row: row };
+}
+function shopFloorRentShortHtml(p, floor) {
+  const q = shopFloorRentRow(p, floor);
+  if (!q.fr) return `<span style="color:var(--ink-muted);">상가층 임대 호가 정보 없음</span>`;
+  if (!q.row || q.row.noSample) return `<span style="color:var(--ink-muted);">표본 없음</span>`;
+  return `보증금 ${frFmtMan(q.row.estDeposit)} / 월 ${Number(q.row.estRent).toLocaleString()}만원`;
+}
 function renderShopRoomEstHtml(p, dongName, selRoom) {
   if (!selRoom) return "";
   const excl = Number(selRoom.exclusive_m2) || 0;
-  const supM2 = Number(selRoom.supply_m2) || 0;
-  const comM2 = Number(selRoom.common_m2) || 0;
-  const areaBits = [`전용 ${fmtSqm(excl)}`];
-  if (comM2 > 0) areaBits.push(`공용 ${fmtSqm(comM2)}`);
-  if (supM2 > 0) areaBits.push(`공급 ${fmtSqm(supM2)}`);
-  const fr = p.floorRent || ((p.aptCommercial && p.aptCommercial.floor_rent) || null);
-  let rentHtml = "<span style=\"color:var(--ink-muted);\">상가층 임대 호가 정보 없음</span>";
-  if (fr && Array.isArray(fr.rows)) {
-    const grp = shopFloorRentGroup(selRoom.floor);
-    const row = fr.rows.find(x => x && (x.floor === grp || x.label === grp || x.floor === String(selRoom.floor || "")));
-    if (!row) rentHtml = "<span style=\"color:var(--ink-muted);\">해당 층 임대 호가 표본 없음</span>";
-    else if (row.noSample) rentHtml = "<span style=\"color:var(--ink-muted);\">해당 층 임대 호가 표본 없음</span>";
-    else {
-      const prem = (row.estPremium === null || row.estPremium === undefined) ? "정보 없음" : (Number(row.estPremium) === 0 ? "무권리(0)" : frFmtMan(row.estPremium));
-      rentHtml = `보증금 ${frFmtMan(row.estDeposit)} · 월세 ${Number(row.estRent).toLocaleString()}만원 · 권리금 ${prem}`;
-    }
-  }
-  const supTxt = [fmtSupplyMain(p, selRoom), excl > 0 ? `전용 ${fmtSqm(excl)}` : ""].filter(Boolean).join(" · ") || areaBits.join(" · ");
-  return `<div class="apt-room-est" id="shopRoomEst">
-    <div class="apt-room-est-head">🏪 ${escapeHtml(dongName)} ${escapeHtml(hoLabel(selRoom.ho))} <small>· ${escapeHtml(String(selRoom.floor || ""))}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · ${escapeHtml(supTxt)}</small>${helpTipHtml(`<span class="vh-title">상가 호실 임대 시세 안내</span><span class="vh-row">· 선택한 호실의 면적은 건축물대장 전유부 기준</span><span class="vh-row">· 임대 시세는 인근 상가 호가 중앙값을 해당 층·면적에 적용한 참고치입니다.</span>`, "상가 호실 임대 시세 안내 보기")}</div>
-    <div class="apt-room-est-grid"><div class="apt-room-est-row"><span class="are-k">층별 임대 시세</span><span class="are-v">${rentHtml}<span class="are-s">같은 층 인근 상가 임대 호가 참고치 (보증금·월세·권리금)</span></span></div></div>
+  const sup = roomSupplyInfo(p, selRoom);
+  const supLbl = supplyLabelByMode(sup);
+  const areaTxt = isPyeongUnit() ? `전용 ${fmtDecimalComma(excl / PYEONG_SQM, 1)}평` : `전용 ${fmtDecimalComma(excl, 1)}㎡`;
+  const q = shopFloorRentRow(p, selRoom.floor);
+  const noData = !q.fr || !q.row || q.row.noSample;
+  const depVal = noData ? "표본 없음" : frFmtMan(q.row.estDeposit);
+  const rentVal = noData ? "표본 없음" : `${Number(q.row.estRent).toLocaleString()}만원`;
+  const premVal = noData ? "표본 없음" : ((q.row.estPremium === null || q.row.estPremium === undefined) ? "정보 없음" : (Number(q.row.estPremium) === 0 ? "무권리(0)" : frFmtMan(q.row.estPremium)));
+  const noteTxt = noData ? (q.fr ? "해당 층 인근 상가 임대 호가 표본이 없습니다." : "상가층 임대 호가 정보가 없습니다.") : `${String(selRoom.floor || "")} 같은 층 인근 상가 임대 호가 참고치 (보증금·월세·권리금)`;
+  const head = `<div class="apt-room-est-head">🏪 ${escapeHtml(dongName)} ${escapeHtml(hoLabel(selRoom.ho))} <small>· ${escapeHtml(String(selRoom.floor || ""))}${supLbl ? ` · <b>${escapeHtml(supLbl)}</b>` : ""} · ${escapeHtml(areaTxt)}${selRoom.use ? ` · ${escapeHtml(String(selRoom.use))}` : ""} · 1호실 기준</small>${helpTipHtml(`<span class="vh-title">상가 호실 임대 시세 안내</span><span class="vh-row">· 선택한 호실의 면적은 건축물대장 전유부 기준</span><span class="vh-row">· 임대 시세는 인근 상가 호가 중앙값을 해당 층·면적에 적용한 참고치입니다.</span>`, "상가 호실 임대 시세 안내 보기")}</div>`;
+  const row = (label, val) => `<div class="apt-room-est-row${noData ? " is-empty" : ""}"><span class="are-k">${label}</span><span class="are-v">${val}</span></div>`;
+  return `<div class="apt-room-est" id="shopRoomEst">${head}
+    <div class="apt-room-est-grid">
+      ${row("보증금", escapeHtml(depVal))}
+      ${row("월세", escapeHtml(rentVal))}
+      ${row("권리금", escapeHtml(premVal))}
+    </div>
+    <div class="apt-room-est-note">${escapeHtml(noteTxt)}</div>
   </div>`;
 }
-function renderShopDongRoomsHtml(p) {
-  const dongs = shopDongCandidates(p);
-  if (!dongs.length) return "";
-  return dongs.map(d => {
-    const dongName = String(d.name || "");
-    const raw = dongName.replace(/동\s*$/, "").trim();
-    const key = shopExclCacheKey(p, dongName);
-    const data = SHOP_EXCL.data[key] || ensureShopExcl(p, dongName);
-    const rooms = (data && Array.isArray(data.rooms)) ? data.rooms : [];
-    const head = `<div style="margin-top:10px;"><div style="font-size: 12.5px;font-weight:800;">🏪 상가동 호실 <span style="color:var(--ink-muted);font-weight:600;">${escapeHtml(dongName)}${rooms.length ? ` · ${rooms.length}호` : ""} · 건축물대장 전유부</span>${helpTipHtml(`<span class="vh-title">상가동 호실 자료 안내</span><span class="vh-row">· ${escapeHtml((data && data.note) || "건축물대장 전유부 기준 호실별 전용·공용면적입니다.")}</span>`, "상가동 호실 자료 안내 보기")}</div>`;
-    if (!rooms.length) {
-      const msg = SHOP_EXCL.tried[key]
-        ? (SHOP_EXCL.err[key] || "상가동 호실 정보가 없습니다.")
-        : "상가동 호실(전유부) 정보를 불러오는 중…";
-      return `${head}<div class="lp-note" style="margin-top:4px;">${escapeHtml(msg)}</div></div>`;
-    }
-    const rp = shopRoomPickerState(p, dongName);
+/* 상가 호실 줄 — 아파트 roomLineHtml 과 같은 구조(왼쪽 호실·면적 / 오른쪽 층별 임대 시세) */
+function shopRoomLineHtml(p, room) {
+  const excl = Number(room.exclusive_m2) || 0;
+  const supLbl = fmtSupplyMain(p, room);
+  const parts = [];
+  if (supLbl) parts.push(`<span class="rl-area"><b>${escapeHtml(supLbl)}</b></span>`);
+  parts.push(`<span class="rl-area">전용 ${fmtSqm(excl)}</span>`);
+  if (room.use) parts.push(`<span class="rl-area rl-use">${escapeHtml(String(room.use))}</span>`);
+  return `<div class="room-line"><span class="rl-main"><strong>${escapeHtml(hoLabel(room.ho))}</strong> ${parts.join(" ")}</span><span class="rl-est">${shopFloorRentShortHtml(p, room.floor)}</span></div>`;
+}
+/* [2027.01.01.7] .73 5·6번 — 단지 내 상가: 건축물대장 동별(근생-1동·근생-2동 …) 선택 탭 + 각 동 기준 단면도·호실 시세 */
+function renderShopDongSectionHtml(p, dong) {
+  const dongName = String(dong.name || "");
+  const meta = dong && dong.main_purps ? ` · ${escapeHtml(dong.main_purps)}` : "";
+  const rr = unitRoomsFor(p, dongName);
+  const rooms = rr.rooms || [];
+  const rp = shopRoomPickerState(p, dongName);
+  const cacheKey = shopExclCacheKey(p, dongName);
+  const cacheData = SHOP_EXCL.data[cacheKey];
+  const noteTxt = (cacheData && cacheData.note) || "건축물대장 전유부 기준 호실별 전용·공용면적입니다.";
+  const headSummary = `<div class="floor-summary"><span>🏪 ${escapeHtml(dongName)}${meta} <strong>${rooms.length ? `${rooms.length}호` : "호실 정보 없음"}</strong></span><span>${helpTipHtml(`<span class="vh-title">상가동 호실 자료 안내</span><span class="vh-row">· ${escapeHtml(noteTxt)}</span><span class="vh-row">· 단면도는 위층 → 아래층(1층 아래) 정방향 순서입니다.</span>`, "상가동 호실 자료 안내 보기")}</span></div>`;
+  let pickerHtml = "";
+  if (rooms.length) {
     const floorOpts = `<option value="">층 선택</option>` + rp.floors.map(f => `<option value="${escapeHtml(f)}"${rp.selFloor === f ? " selected" : ""}>${escapeHtml(f)}</option>`).join("");
-    const hoOpts = `<option value="">호실 선택</option>` + rp.floorRooms.map(r => `<option value="${escapeHtml(String(r.ho))}"${rp.selHo === String(r.ho) ? " selected" : ""}>${escapeHtml(hoLabel(r.ho))}${Number(r.exclusive_m2) > 0 ? ` · 전용 ${fmtSqm(r.exclusive_m2)}` : ""}</option>`).join("");
-    const pickerHtml = `<div class="apt-room-pick" id="shopRoomPick">
+    const hoOpts = `<option value="">호실 선택</option>` + rp.floorRooms.map(r => {
+      const sup = fmtSupplyMain(p, r) || (Number(r.exclusive_m2) > 0 ? `전용 ${fmtSqm(r.exclusive_m2)}` : "");
+      return `<option value="${escapeHtml(String(r.ho))}"${rp.selHo === String(r.ho) ? " selected" : ""}>${escapeHtml(hoLabel(r.ho))}${sup ? ` · ${escapeHtml(sup)}` : ""}</option>`;
+    }).join("");
+    pickerHtml = `<div class="apt-room-pick" id="shopRoomPick">
       <span class="arp-lbl">층 → 호실</span>
       <select data-shop-room-kind="floor" data-shop-room-key="${escapeHtml(rp.key)}" aria-label="상가 층 선택">${floorOpts}</select>
       <span class="arp-arrow">→</span>
       <select data-shop-room-kind="ho" data-shop-room-key="${escapeHtml(rp.key)}" aria-label="상가 호실 선택"${rp.selFloor ? "" : " disabled"}>${hoOpts}</select>
     </div>${renderShopRoomEstHtml(p, dongName, rp.selRoom)}`;
+  }
+  let frameHtml = "";
+  if (rooms.length) {
     const byFloor = {};
-    rooms.forEach(r => {
-      const f = String(r.floor || "층 미상").trim() || "층 미상";
-      (byFloor[f] = byFloor[f] || []).push(r);
-    });
-    const floors = Object.keys(byFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a));
-    const floorHtml = floors.map(f => {
+    rooms.forEach(r => { const f = String(r.floor || "층 미상").trim() || "층 미상"; (byFloor[f] = byFloor[f] || []).push(r); });
+    const fls = Object.keys(byFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
       const rs = byFloor[f].slice().sort((a, b) => String(a.ho).localeCompare(String(b.ho), "ko", { numeric: true }));
-      const totEx = rs.reduce((s, r) => s + (Number(r.exclusive_m2) || 0), 0);
-      const totSup = rs.reduce((s, r) => s + (Number(r.supply_m2) || 0), 0);
-      return `<div class="info-card" style="padding:8px 10px;margin-top:6px;">
-        <div class="floor-summary" style="margin:0 0 4px;"><span><strong>${escapeHtml(f)}</strong> · ${rs.length}호</span><span>전유 합 ${fmtSqm(totEx)}${totSup > 0 ? ` · 공급 합 ${fmtSqm(totSup)}` : ""}</span></div>
-        ${rs.map(r => `<div class="room-line" style="padding:3px 0;border-top:1px dashed var(--border);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span><strong>${escapeHtml(String(r.ho))}호</strong> <span style="color:var(--ink-muted);">전용 ${fmtSqm(r.exclusive_m2)}${Number(r.common_m2) > 0 ? ` · 공용 ${fmtSqm(r.common_m2)}` : ""}${Number(r.supply_m2) > 0 ? ` · 공급 ${fmtSqm(r.supply_m2)}` : ""}</span></span>${r.use ? `<span style="font-weight:700;color:var(--ink-muted);font-size: 12.5px;">${escapeHtml(r.use)}</span>` : ""}</div>`).join("")}
-      </div>`;
-    }).join("");
-    return `${head}${pickerHtml}${floorHtml}</div>`;
-  }).join("");
+      const kind = bldKindOf(f);
+      const body = `<div class="floor-body">${rs.map(r => shopRoomLineHtml(p, r)).join("")}</div>`;
+      const sig = rs.map(r => `${Math.round(Number(r.exclusive_m2) || 0)}|${roomSupplyInfo(p, r).supply_pyeong}|${r.use || ""}`).join(",");
+      const firstSup = rs.map(r => fmtSupplyMain(p, r)).filter(Boolean)[0] || "";
+      return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${rs.length}|${sig}`, sigLabel: `${rs.length}호 · ${firstSup}` };
+    });
+    const totEx = rooms.reduce((s, r) => s + (Number(r.exclusive_m2) || 0), 0);
+    frameHtml = `<div class="floor-summary"><span>🏪 ${escapeHtml(dongName)} 호실별 단면도 <strong>${fls.length}개 층 · ${rooms.length}호</strong></span><span>전유 합계 <span class="floor-sum-area">${fmtSqm(totEx)}</span></span></div>${buildingFrameHtml(collapseFloorRows(fls))}`;
+  } else {
+    const dfloors = ((p.dongData && p.dongData.floors_by_dong && p.dongData.floors_by_dong[dongName]) || []).slice();
+    if (dfloors.length) {
+      const byFloor = {};
+      dfloors.forEach(r => { const k = r.floor || "-"; (byFloor[k] = byFloor[k] || []).push(r); });
+      const fls = Object.keys(byFloor).sort((a, b) => floorSortRank(b) - floorSortRank(a)).map(f => {
+        const rs = byFloor[f];
+        const tot = rs.reduce((s, r) => s + (Number(r.area) || 0), 0);
+        const uses = Array.from(new Set(rs.map(r => r.use || "용도 미상"))).join(" · ");
+        const kind = bldKindOf(f);
+        const body = `<div class="floor-body">${rs.map(r => `<div class="floor-use">${escapeHtml(r.use || "용도 미상")} <span class="floor-area">· 층 면적 ${fmtSqm(r.area)}</span></div>`).join("")}</div>`;
+        return { floor: f, kind, html: bldRowHtml(kind, f, "", body), sig: `${uses}|${Math.round(tot)}`, sigLabel: `${uses} · 층 면적 ${fmtSqm(tot)}` };
+      });
+      const total = dfloors.reduce((s, r) => s + (Number(r.area) || 0), 0);
+      frameHtml = `<div class="floor-summary"><span>🏪 ${escapeHtml(dongName)}${meta} <strong>${fls.length}개 층</strong></span><span>층별 면적 합계 <span class="floor-sum-area">${fmtSqm(total)}</span></span></div>${buildingFrameHtml(collapseFloorRows(fls))}`;
+    }
+  }
+  const msg = rooms.length ? "" : (rr.errMsg || SHOP_EXCL.err[cacheKey] || "상가동 호실(전유부) 정보를 불러오는 중…");
+  return `${headSummary}${pickerHtml}${msg ? `<div class="lp-note" style="margin-top:0;">${escapeHtml(msg)}</div>` : ""}${frameHtml}`;
+}
+function shopStoreListHtml(stores) {
+  if (!stores.length) return "";
+  return `<div style="margin-top:8px;"><div style="font-size: 12.5px;font-weight:800;">입점 업체 <span style="color:var(--ink-muted);font-weight:600;">${stores.length}곳 · 소상공인 상가정보</span>${helpTipHtml(`<span class="vh-title">입점 업체 자료 안내</span><span class="vh-row">· 소상공인시장진흥공단 상가(상권)정보 — 층 정보까지만 제공(동 구분 없음)</span><span class="vh-row">· 갱신 시차로 실제와 다를 수 있습니다.</span>`, "입점 업체 자료 안내 보기")}</div>${stores.map(s => `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size: 12.5px;"><span style="font-weight:700;word-break:keep-all;">${escapeHtml(s.name)}</span><span style="color:var(--ink-muted);flex-shrink:0;white-space:nowrap;">${escapeHtml([s.category, s.floor ? `${s.floor}층` : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>`;
 }
 function renderAptShopTabHtml(p) {
   const ac = p.aptCommercial || {};
   const stores = ac.stores || [];
   const shopFloors = ac.shop_floors || [];
-  const rows = [];
-  shopFloors.forEach(f => {
-    const kind = bldKindOf(String(f.floor || ""));
-    rows.push({ kind, sig: `${f.use || "상가"}|${Math.round(Number(f.area) || 0)}`, sigLabel: `${f.use || "상가"} · 층 면적 ${fmtSqm(f.area)}`, html: bldRowHtml(kind, String(f.floor || ""), "", `<div class="floor-body"><div class="floor-use">${escapeHtml(f.use || "상가")} <span class="floor-area">· 층 면적 ${fmtSqm(f.area)}</span></div>${stores.filter(s => normStoreFloorKey(s.floor) === normStoreFloorKey(String(f.floor || "").replace("층", ""))).map(s => `<div class="floor-store">${storeLineHtml(s)}</div>`).join("")}</div>`) });
-  });
-  const section = rows.length ? buildingFrameHtml(collapseFloorRows(rows)) : "";
-  const storeList = stores.length ? `<div style="margin-top:8px;"><div style="font-size: 12.5px;font-weight:800;">입점 업체 <span style="color:var(--ink-muted);font-weight:600;">${stores.length}곳 · 소상공인 상가정보</span></div>${stores.map(s => `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size: 12.5px;"><span style="font-weight:700;word-break:keep-all;">${escapeHtml(s.name)}</span><span style="color:var(--ink-muted);flex-shrink:0;">${escapeHtml([s.category, s.floor ? `${s.floor}층` : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>` : "";
-  const shopRoomsHtml = renderShopDongRoomsHtml(p);
-  return `<div class="floor-summary"><span>🏪 단지 내 상가 <strong>연면적 ${escapeHtml(fmtArea(ac.shop_area_m2))}</strong>${shopFloors.length ? ` · 건축물대장 ${shopFloors.length}개 층` : ""}</span><span>입점 <strong>${stores.length}곳</strong></span></div>
-    ${section}${shopRoomsHtml}${storeList}
-`;
+  const shopDongs = shopDongCandidates(p);
+  let tabsHtml = "";
+  let bodyHtml = "";
+  if (shopDongs.length) {
+    let cur = appState.shopDong || "";
+    if (!shopDongs.some(d => d.name === cur)) cur = shopDongs[0].name;
+    if (shopDongs.length >= 2) {
+      tabsHtml = `<div class="chip-tabs ul-tabs bld-shop-tabs" id="shopDongTabs" role="tablist" aria-label="상가동 선택">${shopDongs.map(d => `<button type="button" role="tab" aria-selected="${cur === d.name}" class="ul-tab${cur === d.name ? " active" : ""}" data-shopdong="${escapeHtml(d.name)}">${escapeHtml(d.name)}</button>`).join("")}</div>`;
+    }
+    const dong = shopDongs.find(d => d.name === cur) || shopDongs[0];
+    bodyHtml = renderShopDongSectionHtml(p, dong);
+  } else {
+    /* 건축물대장 동별 정보가 없을 때만 기존 합산 층별현황(층 정렬은 위층 → 아래층) */
+    const rows = [];
+    shopFloors.slice().sort((a, b) => floorSortRank(String(b.floor || "")) - floorSortRank(String(a.floor || ""))).forEach(f => {
+      const kind = bldKindOf(String(f.floor || ""));
+      rows.push({ kind, sig: `${f.use || "상가"}|${Math.round(Number(f.area) || 0)}`, sigLabel: `${f.use || "상가"} · 층 면적 ${fmtSqm(f.area)}`, html: bldRowHtml(kind, String(f.floor || ""), "", `<div class="floor-body"><div class="floor-use">${escapeHtml(f.use || "상가")} <span class="floor-area">· 층 면적 ${fmtSqm(f.area)}</span></div>${stores.filter(s => normStoreFloorKey(s.floor) === normStoreFloorKey(String(f.floor || "").replace("층", ""))).map(s => `<div class="floor-store">${storeLineHtml(s)}</div>`).join("")}</div>`) });
+    });
+    bodyHtml = rows.length ? buildingFrameHtml(collapseFloorRows(rows)) : "";
+  }
+  const summary = `<div class="floor-summary"><span>🏪 단지 내 상가 <strong>연면적 ${escapeHtml(fmtArea(ac.shop_area_m2))}</strong>${shopDongs.length ? ` · 상가동 ${shopDongs.length}개` : (shopFloors.length ? ` · 건축물대장 ${shopFloors.length}개 층` : "")}</span><span>입점 <strong>${stores.length}곳</strong></span></div>`;
+  return `<div id="aptShopTab" data-shop-dongs="${shopDongs.length}">${summary}${tabsHtml}<div id="shopDongBody">${bodyHtml}</div>${shopStoreListHtml(stores)}</div>`;
 }
 
 /* [2026.12.31.3] .49 — 1번: 건물 탭 3개 아코디언 제목 옆 ? 풍선도움말 내용 (기존 본문 출처·※ 줄을 그대로 옮김) */
@@ -1432,9 +1487,11 @@ function roomUnitEstimate(p, room, mode) {
   if (!(prices.unit > 0)) return `<span style="color:var(--ink-muted);">표본 없음</span>`;
   return `${mode === "jeonse" ? "전세 " : ""}약 ${fmtManShort(py * prices.unit)}`;
 }
+/* [2027.01.01.7] .73 6번 — 호실 줄: 공급평형·전용면적·시세 금액을 각각 nowrap 덩어리로 묶어
+   '월 87만 / 원' · '12.1 / 평' 처럼 글자 중간에서 줄바꿈되던 문제를 고친다 */
 function roomLineHtml(p, room, mode) {
   const supLbl = fmtSupplyMain(p, room);
-  return `<div class="room-line" style="padding:2px 0;border-top:1px dashed var(--border);"><span><strong>${escapeHtml(hoLabel(room.ho))}</strong> <span style="color:var(--ink-muted);">${supLbl ? `<b style="color:var(--ink);">${escapeHtml(supLbl)}</b> · ` : ""}전용 ${fmtSqm(room.exclusive_m2)}</span></span><span style="font-weight:800;color:var(--accent);">${roomUnitEstimate(p, room, mode)}</span></div>`;
+  return `<div class="room-line" style="padding:2px 0;border-top:1px dashed var(--border);"><span class="rl-main"><strong>${escapeHtml(hoLabel(room.ho))}</strong> ${supLbl ? `<span class="rl-area"><b style="color:var(--ink);">${escapeHtml(supLbl)}</b></span>` : ""} <span class="rl-area"><span style="color:var(--ink-muted);">전용 ${fmtSqm(room.exclusive_m2)}</span></span></span><span class="rl-est" style="font-weight:800;color:var(--accent);">${roomUnitEstimate(p, room, mode)}</span></div>`;
 }
 /* 동별 전유부 조회 결과(지연 조회 캐시) — 다동 단지는 동 이름, 단일동 공동주택은 exclusive_parts.rooms 를 바로 쓴다 */
 function unitRoomsFor(p, dongName) {
@@ -3502,7 +3559,7 @@ function renderSidebar() {
     const ac = p.aptCommercial || null;
     const hasShopTab = !!(ac && ac.available && (((ac.shop_floors || []).length) || ((ac.stores || []).length) || ((ac.listings || []).length) || ((ac.trades || []).length)));
     const dongParcKey = (p.pnu || p.jibun || "");
-    if (appState.bldDongParc !== dongParcKey) { appState.bldDong = ""; appState.bldDongParc = dongParcKey; appState.bldDongScroll = 0; appState.aptRoomKey = ""; appState.aptRoomFloor = ""; appState.aptRoomHo = ""; }
+    if (appState.bldDongParc !== dongParcKey) { appState.bldDong = ""; appState.shopDong = ""; appState.bldDongParc = dongParcKey; appState.bldDongScroll = 0; appState.aptRoomKey = ""; appState.aptRoomFloor = ""; appState.aptRoomHo = ""; }
     /* [2026.12.27.1] 공동주택(아파트·연립·다세대·오피스텔) = 호실별 거래 유형. 적정 시세 단면도·층→호실 선택을 공통 적용 */
     const isCoHouse = ["아파트", "연립·다세대", "오피스텔"].indexOf(p.propKind || "") >= 0;
     /* [2026.12.28.6] 건물 탭 아코디언 개편 — 토지 탭의 details.land-acc 스타일 재사용, 섹션 순서는 기존 화면 그대로:
@@ -3531,7 +3588,7 @@ function renderSidebar() {
     } else if (isCoHouse) {
       const ep = p.exclusiveParts || null;
       floorAccHtml = bldgAccWrap(p, "floors",
-        `층별 현황 · 호실별 시세${(ep && ep.room_count) ? ` <span style="font-weight:700;color:var(--accent);">${ep.room_count}호</span>` : ""}${(ac && ac.available) ? ` <span class="val-badge" style="margin-left:4px;">🏪 상가 연면적 ${fmtArea(ac.shop_area_m2)}</span>` : ""}${helpTipHtml(cohousingFloorSourceBubble(p), "호실별 시세 자료 출처 보기")}`,
+        `층별 현황 · 호실 구조${(ep && ep.room_count) ? ` <span style="font-weight:700;color:var(--accent);">${ep.room_count}호</span>` : ""}${(ac && ac.available) ? ` <span class="val-badge" style="margin-left:4px;">🏪 상가 연면적 ${fmtArea(ac.shop_area_m2)}</span>` : ""}${helpTipHtml(cohousingFloorSourceBubble(p), "호실 구조 자료 출처 보기")}`,
         `<div id="floorStoreCard">${renderCoHouseFloorsHtml(p)}</div>`);
       if (p.stores && p.stores.length) storesAccHtml = bldgAccWrap(p, "stores", legacyStoreTitle + helpTipHtml(floorStoreSourceBubble(p), "층별현황·입점 업체 자료 출처 보기"), legacyStoreBody);
     } else {
@@ -3580,6 +3637,12 @@ function renderSidebar() {
       });
     });
     bindBldgAccEvents(p);
+    body.querySelectorAll("[data-shopdong]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        appState.shopDong = btn.dataset.shopdong || "";
+        renderSidebar();
+      });
+    });
     body.querySelectorAll("[data-blddong]").forEach(btn => {
       btn.addEventListener("click", () => {
         /* [2026.12.27.1] 동 탭 클릭 직전 현재 scrollLeft 를 명시 저장 → 재렌더 후 그 위치를 그대로 복원(맨 끝 탭 클릭 시 처음으로 돌아가던 버그 수정) */
@@ -8786,6 +8849,8 @@ const TaxCalc = (() => {
         basic: basic, taxable: taxable, taxRate: t.rate, taxDeduction: t.deduction, shortTermRate: shortTermRate, surchargePct: surchargeApplied,
         tax: t.tax, localTax: localTax, totalTax: totalTax, cause: cause, carryover: carryover, longResident: longRes,
         acqEst: o.acqEst || null,
+        /* [2027.01.01.7] .73 3번 — 필요경비 자동 추정(개산공제) 출처를 행에 보존 */
+        expAuto: !!o.expAuto, expEst: o.expEst || null,
         carryoverLeft: carryover ? Math.max(0, 10 - Math.floor(months / 12)) : 0,
       });
     });
@@ -8888,33 +8953,32 @@ const TaxCalc = (() => {
           }
         });
       }
-      /* 그룹 세액을 각 행에 양도소득금액 비율로 안분 — 합계는 그룹 세액과 정확히 일치 */
+      /* [2027.01.01.7] .73 3번 — 그룹 세액뿐 아니라 기본공제·과세표준도 양도소득금액 양수 행에 비례 안분한다.
+         · 예전에는 합산 과세표준(totalIncome − 기본공제)을 그룹 첫 행(건물분)에 그대로 넣어
+           '양도소득금액 −7,083만 → 과세표준 1억 7,616만' 같은 열 모순이 생겼다.
+         · 각 행 합계는 그룹 값과 정확히 일치한다(마지막 양수 행이 잔액 인수). */
       const posRows = list.filter(r => (Number(r.income) || 0) > 0);
       const posSum = posRows.reduce((s, r) => s + Number(r.income), 0);
-      let allocatedTax = 0;
+      const groupTaxable = Math.max(0, totalIncome - groupBasic);
+      const negOffset = totalIncome < posSum;   /* 한쪽 적자가 다른 쪽 소득을 깎은 경우 */
+      let allocatedTax = 0, allocatedBasic = 0, allocatedTaxable = 0;
       list.forEach(r => {
         const inc = Number(r.income) || 0;
-        let tShare = 0;
-        if (tax > 0 && inc > 0 && posSum > 0) {
-          if (r === posRows[posRows.length - 1]) tShare = tax - allocatedTax;
-          else { tShare = Math.round(tax * inc / posSum); allocatedTax += tShare; }
-        }
-        r.basic = 0;
-        r.tax = tShare;
+        r.basic = 0; r.tax = 0; r.localTax = 0; r.totalTax = 0; r.taxable = 0;
+        r.taxRate = marginal; r.taxDeduction = ded; r.surchargePct = surcharge;
+        r.aggregated = list.length > 1; r.aggCount = list.length;
+        r.aggGroupIncome = totalIncome; r.aggGroupBasic = groupBasic; r.aggGroupTaxable = groupTaxable; r.aggGroupTax = tax;
+        r.aggNegOffset = negOffset; r.longResident = longRes;
+        if (!(inc > 0) || !(posSum > 0)) return;
+        const last = r === posRows[posRows.length - 1];
+        const tShare = (tax > 0) ? (last ? Math.max(0, tax - allocatedTax) : Math.round(tax * inc / posSum)) : 0;
+        const bShare = (groupBasic > 0) ? (last ? Math.max(0, groupBasic - allocatedBasic) : Math.round(groupBasic * inc / posSum)) : 0;
+        const xShare = (groupTaxable > 0) ? (last ? Math.max(0, groupTaxable - allocatedTaxable) : Math.round(groupTaxable * inc / posSum)) : 0;
+        allocatedTax += tShare; allocatedBasic += bShare; allocatedTaxable += xShare;
+        r.basic = bShare; r.taxable = xShare; r.tax = tShare;
         r.localTax = Math.round(tShare * 0.1);
         r.totalTax = tShare + r.localTax;
-        r.taxRate = marginal;
-        r.taxDeduction = ded;
-        r.surchargePct = surcharge;
-        r.taxable = Math.max(0, inc);
-        r.aggregated = list.length > 1;
-        r.aggCount = list.length;
-        r.longResident = longRes;
       });
-      if (list[0]) {
-        list[0].basic = groupBasic;
-        list[0].taxable = Math.max(0, totalIncome - groupBasic);
-      }
     });
     return { surchargePct: surcharge, longResident: longRes, houseCount: hc, adjusted: !!o.adjusted, groups: groups.length };
   }
@@ -9061,7 +9125,42 @@ const taxState = {
   acqInput: "", acqKind: "", acqCount: "1", acqAdjusted: false, acqOver85: false,
   /* [2026.12.29.6] 토지·건물 등기부 2슬롯: regSplit=분리 계산, regSame=취득일·가액 같아 일괄 1건 */
   regSplit: false, regSame: false,
+  /* [2027.01.01.7] .73 1·2번 — 섹션 접기/펼치기 상태(기본: 소유자 목록 열림 · 산출 근거 닫힘 · 산출 항목 열림) */
+  acc: { owner: true, grounds: false, table: true },
 };
+const TAX_ACC_DEFAULTS = { owner: true, grounds: false, table: true };
+function taxAccIsOpen(key) {
+  if (!taxState.acc) taxState.acc = Object.assign({}, TAX_ACC_DEFAULTS);
+  return (key in taxState.acc) ? !!taxState.acc[key] : (TAX_ACC_DEFAULTS[key] !== false);
+}
+/* 세금 팝업 공통 접기/펼치기 섹션 — 초록 박스 등은 본문에 그대로 두고 기본만 접는다 */
+function taxAccWrapHtml(key, titleHtml, bodyHtml, sumHtml) {
+  const open = taxAccIsOpen(key);
+  return `<details class="tax-acc" data-taxacc="${escapeHtml(key)}" id="taxAcc-${escapeHtml(key)}"${open ? " open" : ""}>` +
+    `<summary class="tax-acc-head"><span class="tax-acc-caret" aria-hidden="true">▸</span><span class="tax-acc-ttl">${titleHtml}</span>${sumHtml ? `<span class="tax-acc-sum">${sumHtml}</span>` : ""}</summary>` +
+    `<div class="tax-acc-body">${bodyHtml}</div></details>`;
+}
+/* 정리된 섹션의 열림/닫힘을 taxState.acc 에 기억(문서 위임 클릭 — 내부 재렌더에도 유지) */
+document.addEventListener("click", (e) => {
+  const sm = (e.target && e.target.closest) ? e.target.closest("details.tax-acc > summary") : null;
+  if (!sm) return;
+  const d = sm.parentElement;
+  const key = (d && d.dataset) ? d.dataset.taxacc : "";
+  if (!key) return;
+  setTimeout(() => { if (!taxState.acc) taxState.acc = {}; taxState.acc[key] = !!d.open; }, 0);
+});
+/* 산출 항목 표 바로 위 한 줄 요약 — 예: 토지 82% · 건물 18% | 총 납부예상세액 2억 9,262만원 */
+function taxCompactSummaryHtml(res) {
+  const fmtP = v => String(Number(v || 0).toFixed(1).replace(/\.?0+$/, ""));
+  const bits = [];
+  if (res.split || Number(res.landPct) > 0 || Number(res.bldPct) > 0) {
+    bits.push(`토지 ${fmtP(res.landPct)}%`); bits.push(`건물 ${fmtP(res.bldPct)}%`);
+  } else if (res.rows && res.rows.length > 1) {
+    bits.push(`공동소유 ${res.rows.length}명`);
+  }
+  const headTxt = bits.length ? `${escapeHtml(bits.join(" · "))}<span class="tcs-sep"> | </span>` : "";
+  return `<div class="tax-compact-summary" id="taxCompactSummary">${headTxt}총 납부예상세액 <b>${escapeHtml(TaxCalc.fmtWon(res.totals.totalTax))}</b></div>`;
+}
 
 function taxKindOptions(sel) {
   const kinds = ["아파트", "연립·다세대", "단독주택", "오피스텔", "상업·업무", "토지", "공장·창고"];
@@ -9092,6 +9191,7 @@ function initTaxState(p) {
   const _hasReg = !!(_slots0.land || _slots0.building);
   taxState.regSplit = false;
   taxState.regSame = false;
+  taxState.acc = Object.assign({}, TAX_ACC_DEFAULTS);
   taxState.owners = _hasReg ? [] : [{ name: "", share: "100%", cause: "", acquireDate: "", acquisitionCost: "", expense: "" }];
   if (_hasReg && typeof taxApplyRegistryOwners === "function") taxApplyRegistryOwners(p);
   if (!(taxState.owners || []).length) taxState.owners = [{ name: "", share: "100%", cause: "", acquireDate: "", acquisitionCost: "", expense: "" }];
@@ -9160,15 +9260,16 @@ function taxTransferFormHtml(p) {
         <input type="number" min="0" max="50" step="1" data-tax-field="trResideYears" value="${escapeHtml(String(taxState.trResideYears == null ? "" : taxState.trResideYears))}" placeholder="예: 10"></label>
       <div class="tax-reg-note">※ 2027-01-01 시행 소득세법 반영 — 제104조⑧ 다주택 중과 한시 완화(2027년 2주택 +5%p·3주택↑ +10%p / 2028년 +10%p·+15%p / 2029년 원복), 제95조② 중과 대상 장특공제 배제, 제103조① 단서 장기거주 기본공제 2,500만원.</div>
     </div>` : ""}
-    ${regNote}
-    <div class="tax-owner-head"><strong>소유자별 취득 정보</strong><span class="tax-owner-note">공동소유 1~6명 · 1/4 · 25% · 0.25 모두 인식 · 필요경비는 1인분 기준</span></div>
-    <div class="tax-owner-scroll">
-      <table class="tax-owner-table">
-        <thead><tr><th>소유자</th><th>지분</th><th>등기원인</th><th>등기접수일(취득일)</th><th>취득가액</th><th>필요경비</th><th></th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>
-    <button type="button" class="btn btn-outline tax-owner-add" id="btnTaxOwnerAdd"${(taxState.owners || []).length >= 6 ? " disabled" : ""}>＋ 소유자 추가</button>
+    ${taxAccWrapHtml("owner", "소유자 목록", `
+      ${regNote}
+      <div class="tax-owner-head"><strong>소유자별 취득 정보</strong><span class="tax-owner-note">공동소유 1~6명 · 1/4 · 25% · 0.25 모두 인식 · 필요경비는 1인분 기준</span></div>
+      <div class="tax-owner-scroll">
+        <table class="tax-owner-table">
+          <thead><tr><th>소유자</th><th>지분</th><th>등기원인</th><th>등기접수일(취득일)</th><th>취득가액</th><th>필요경비</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <button type="button" class="btn btn-outline tax-owner-add" id="btnTaxOwnerAdd"${(taxState.owners || []).length >= 6 ? " disabled" : ""}>＋ 소유자 추가</button>`, `${(taxState.owners || []).length}명`)}
     <div id="taxResult"></div>
   `;
 }
@@ -9218,24 +9319,51 @@ function taxUpdateResults() {
 }
 
 /* [2026.12.30.4] .39 — 양도세 계산 결과 객체(팝업 표시·분석 창 반영 공용) */
+/* [2027.01.01.7] .73 3번 — 자동 취득가액·자동 필요경비(개산공제) 공통 헬퍼
+   · 필요경비 자동 추정은 매도 정산과 같은 단일 출처 DeckCalc.estimateSellExpense 를 쓴다(취득세+중개보수+등기비). */
+function taxEstimateSellExpense(costWon) {
+  const dc = (typeof window !== "undefined" && window.DeckCalc && typeof window.DeckCalc.estimateSellExpense === "function") ? window.DeckCalc : null;
+  const costMan = Math.round((Number(costWon) || 0) / 10000);
+  if (!dc || !(costMan > 0)) return null;
+  try { return dc.estimateSellExpense(costMan, { propKind: taxState.propKind || "", jimok: taxState.jimok || "" }); } catch (e) { return null; }
+}
 /* [2027.01.01.5] .71 — 취득가액 미입력(0원) 소유자 → 공시지가 이력으로 자동 추정(공통 헬퍼 BibiShared.acqValueEstimate)
      · 증여·상속: 취득일 공시지가 × 대지면적 × 지분 / 매매·보존·기타: 환산취득가액
-     · 사용자가 입력한 취득가액(원 > 0)은 그대로 최우선(손대지 않음) */
+     · 사용자가 입력한 취득가액(원 > 0)은 그대로 최우선(손대지 않음)
+   [2027.01.01.7] .73 3번 — 자동 추정값에는 isAuto 출처 플래그를 두어 '직접 입력'으로 굳지 않게 한다.
+     · isAuto === true 이거나 빈칸이면 매 호출마다 현재 양도가액 기준으로 다시 산출(매도가 변경 → 즉시 재산출)
+     · 사용자가 실제로 타이핑한 값(isAuto === false 또는 isAuto 미지정 + 원 > 0)만 '직접 입력'으로 유지
+     · 필요경비도 같은 방식으로 행의 취득가액 기준 자동 추정(expAuto) — 취득가액이 바뀌면 함께 재계산 */
 function taxApplyAutoAcq(owners, partSaleMan, saleDate) {
   const estFn = (typeof window !== "undefined" && window.BibiShared && typeof window.BibiShared.acqValueEstimate === "function") ? window.BibiShared.acqValueEstimate : null;
   const norm = TaxCalc.normalizeShares(owners || []);
   return norm.map(o => {
     const rawCost = TaxCalc.parseWon(o.acquisitionCost);
-    if (rawCost > 0) return Object.assign({}, o, { acquisitionCost: rawCost, acqEst: { mode: "user", label: "직접 입력", note: "" } });
-    if (!estFn) return Object.assign({}, o, { acquisitionCost: 0, acqEst: { mode: "unknown", label: "취득가액 미확인", note: "취득가액을 직접 입력하세요." } });
-    const est = estFn({
-      /* saleMan·costMan 모두 만원 단위 — partSaleMan(원)을 만원으로 환산해 넘긴다 */
-      acqMan: 0, saleMan: Math.round((Number(partSaleMan) || 0) * (Number(o.shareFrac) || 0) / 10000), cause: o.cause || "",
-      acquireDate: o.acquireDate || "", saleDate: saleDate || "",
-      trend: taxState.trend || [], trendLabels: taxState.trendLabels || [],
-      areaM2: taxState.landAreaM2 || 0, shareFrac: Number(o.shareFrac) || 0,
-    });
-    return Object.assign({}, o, { acquisitionCost: Math.round((Number(est.costMan) || 0) * 10000), acqEst: est });
+    const costIsUser = (o.isAuto === false) || (rawCost > 0 && o.isAuto !== true);
+    let costWon = rawCost, acqEst = { mode: "user", label: "직접 입력", note: "" }, isAuto = false;
+    if (!costIsUser) {
+      if (!estFn) {
+        costWon = 0; acqEst = { mode: "unknown", label: "취득가액 미확인", note: "취득가액을 직접 입력하세요." }; isAuto = true;
+      } else {
+        const est = estFn({
+          /* saleMan·costMan 모두 만원 단위 — partSaleMan(원)을 만원으로 환산해 넘긴다 */
+          acqMan: 0, saleMan: Math.round((Number(partSaleMan) || 0) * (Number(o.shareFrac) || 0) / 10000), cause: o.cause || "",
+          acquireDate: o.acquireDate || "", saleDate: saleDate || "",
+          trend: taxState.trend || [], trendLabels: taxState.trendLabels || [],
+          areaM2: taxState.landAreaM2 || 0, shareFrac: Number(o.shareFrac) || 0,
+        });
+        costWon = Math.round((Number(est.costMan) || 0) * 10000); acqEst = est; isAuto = true;
+      }
+    }
+    const rawExp = TaxCalc.parseWon(o.expense);
+    const expIsUser = (o.expAuto === false) || (rawExp > 0 && o.expAuto !== true);
+    let expWon = rawExp, expAuto = false, expEst = null;
+    if (!expIsUser) {
+      const ex = taxEstimateSellExpense(costWon);
+      if (ex && ex.ok) { expWon = Math.round(ex.totalMan * 10000); expAuto = true; expEst = ex; }
+      else expWon = 0;
+    }
+    return Object.assign({}, o, { acquisitionCost: costWon, acqEst: acqEst, isAuto: isAuto, expense: expWon, expAuto: expAuto, expEst: expEst });
   });
 }
 function taxComputeTransferResult() {
@@ -9243,6 +9371,8 @@ function taxComputeTransferResult() {
     name: o.name || "", share: o.share, cause: o.cause, acquireDate: o.acquireDate,
     acquisitionCost: TaxCalc.parseWon(o.acquisitionCost), expense: TaxCalc.parseWon(o.expense),
     asset: o.asset || "", idNo: o.idNo || "",
+    /* [2027.01.01.7] .73 3번 — 자동 추정 출처 플래그 전달(자동값은 매도가 변경 시 재산출) */
+    isAuto: o.isAuto, expAuto: o.expAuto,
   }));
   const bOwners0 = ownersInput.filter(o => o.asset === "building");
   const lOwners0 = ownersInput.filter(o => o.asset === "land");
@@ -9291,31 +9421,35 @@ function taxTransferResultHtmlSafe() {
   const row = (label, cellFn, cls) => {
     const tds = res.rows.map(r => cellFn(r)).join("");
     let totalCell = "";
-    if (multi) totalCell = cellFn({ __total: true, __field: null });
+    if (multi) totalCell = cellFn({ __total: true, __field: null }).replace('class="num"', 'class="num tax-total-col"');
     return `<tr class="${cls || ""}"><th>${label}</th>${tds}${totalCell}</tr>`;
   };
   const val = (r, k) => (r.__total ? res.totals[k] : r[k]);
   const rowsHtml = [
     row("양도가액", r => cell(val(r, "sale"))),
     row("− 취득가액", r => (r.__total ? cell(res.totals.cost) : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.cost))}<br><small>${escapeHtml((r.acqEst && r.acqEst.label) || "직접 입력")}</small></td>`)),
-    row("− 필요경비", r => cell(val(r, "expense"))),
+    row("− 필요경비", r => (r.__total ? cell(res.totals.expense) : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.expense))}${r.expAuto ? `<br><small>자동 추정</small>` : (r.expense > 0 ? `<br><small>직접 입력</small>` : "")}</td>`)),
     row("= 양도차익", r => cell(val(r, "gain")), "sub"),
     row("− 장기보유특별공제", r => (r.__total
       ? cell(res.totals.ltcg)
       : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.ltcg))}<br><small>${r.ltcgExcluded ? "중과 대상 — 장특공제 배제" : (r.hasDate ? `보유 ${r.years}년·${r.ltcgRate}%` : "취득일 입력 시 자동 계산")}</small></td>`)),
     row("= 양도소득금액", r => cell(val(r, "income")), "sub"),
-    row("− 기본공제", r => (r.__total ? cell(res.totals.basic) : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.basic))}<br><small>${r.longResident ? "2,500만원 장기거주" : "250만원 인별"}</small></td>`)),
-    row("= 과세표준", r => cell(val(r, "taxable")), "sub"),
+    row("− 기본공제", r => (r.__total ? cell(res.totals.basic) : `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.basic))}<br><small>${r.aggregated ? ("합산 안분" + (r.longResident ? " · 장기거주" : "")) : (r.longResident ? "2,500만원 장기거주" : "250만원 인별")}</small></td>`)),
+    row("= 과세표준", r => (r.__total ? cell(res.totals.taxable) : (r.aggregated
+      ? `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.taxable))}<br><small>합산 안분${r.aggNegOffset ? " · 적자 상계" : ""}</small></td>`
+      : cell(val(r, "taxable")))), "sub"),
     row("× 세율(누진공제)", r => (r.__total
       ? `<td class="num">—</td>`
       : (r.shortTermRate
         ? `<td class="num">${r.shortTermRate}%<br><small>보유 ${r.years}년 미만 단기세율</small></td>`
-        : `<td class="num">${r.taxRate}%<br><small>${r.taxDeduction ? `누진공제 ${Math.round(r.taxDeduction / 10000).toLocaleString()}만원` : "기본세율"}${r.surchargePct ? ` · 중과 +${r.surchargePct}%p` : ""}</small></td>`))),
-    row("= 산출세액 (국세)", r => cell(val(r, "tax")), "sub"),
+        : `<td class="num">${r.taxRate}%<br><small>${r.aggregated ? `합산과세 ${r.aggCount}건 기준` : (r.taxDeduction ? "" : "기본세율")}${r.taxDeduction ? `${r.aggregated ? " · " : ""}누진공제 ${Math.round(r.taxDeduction / 10000).toLocaleString()}만원` : ""}${r.surchargePct ? ` · 중과 +${r.surchargePct}%p` : ""}</small></td>`))),
+    row("= 산출세액 (국세)", r => (r.__total ? cell(res.totals.tax) : (r.aggregated
+      ? `<td class="num">${escapeHtml(TaxCalc.fmtWon(r.tax))}<br><small>합산 안분</small></td>`
+      : cell(val(r, "tax")))), "sub"),
     row("+ 지방소득세 (10%)", r => cell(val(r, "localTax"))),
     row("= 총 납부예상세액", r => cell(val(r, "totalTax")), "total"),
   ].join("");
-  const badges = res.rows.map((r, i) => {
+  const badgeList = res.rows.map((r, i) => {
     if (r.cause === "증여" && r.carryover) {
       return `<div class="tax-badge warn">⚠ ${escapeHtml(r.name || `소유자 ${i + 1}`)} — 증여 후 10년 미만 <b>이월과세 대상</b><br>10년 이내 배우자·직계존비속 증여는 증여자의 취득가액·취득일 기준으로 계산해야 합니다. (소득세법 제97조의2①)</div>`;
     }
@@ -9323,22 +9457,23 @@ function taxTransferResultHtmlSafe() {
       return `<div class="tax-badge ok">✓ ${escapeHtml(r.name || `소유자 ${i + 1}`)} — 증여 후 10년 경과 · 이월과세 아님 (보유 ${r.years}년 · 장특 ${r.ltcgRate}%)</div>`;
     }
     return "";
-  }).filter(Boolean).join("");
+  }).filter(Boolean);
   /* [2027.01.01.5] .71 — 취득가액 자동 추정 방식 공시지가·환산취득가액·미확인을 계산표에 명시 */
-  const acqBadges = res.rows.map((r, i) => {
+  const acqBadgeList = res.rows.map((r, i) => {
     const est = r.acqEst;
     if (!est || est.mode === "user") return "";
     const nm = escapeHtml(r.name || `소유자 ${i + 1}`);
     if (est.mode === "gongsi") return `<div class="tax-badge ok tax-acq-badge" data-acq-mode="gongsi">✓ ${nm} 취득가액 자동 추정(공시지가) — ${escapeHtml(est.note || "")}<br>${escapeHtml(est.basisText || "")} = <b>${escapeHtml(TaxCalc.fmtWon(Math.round((Number(est.costMan) || 0) * 10000)))}</b></div>`;
     if (est.mode === "hwanSan") return `<div class="tax-badge ok tax-acq-badge" data-acq-mode="hwanSan">✓ ${nm} 취득가액 자동 산출(환산취득가액) — ${escapeHtml(est.note || "")}<br>${escapeHtml(est.basisText || "")} = <b>${escapeHtml(TaxCalc.fmtWon(Math.round((Number(est.costMan) || 0) * 10000)))}</b></div>`;
     return `<div class="tax-badge warn tax-acq-badge" data-acq-mode="unknown">⚠ ${nm} 취득가액 미확인 — ${escapeHtml(est.note || "취득가액을 직접 입력하세요.")}</div>`;
-  }).filter(Boolean).join("");
+  }).filter(Boolean);
   const acqModeLine = (function () {
     const modes = res.rows.map(r => (r.acqEst && r.acqEst.mode) || "user").filter((v, i, a) => a.indexOf(v) === i);
     if (!modes.length) return "";
     const names = { user: "직접 입력·등기 거래가액", gongsi: "증여·상속일 공시지가 추정", hwanSan: "환산취득가액", unknown: "미확인" };
     return `<div class="tax-ratio-line" id="taxAcqModeLine">취득가액 산출 방식 — ${modes.map(m => names[m] || m).join(" · ")}</div>`;
   })();
+  /* [2027.01.01.7] .73 3번 — 합산과세 그룹별로 합산 결과(양도소득금액 합계 → 기본공제 → 과세표준 → 산출세액)를 근거에 명시 */
   const ruleBadges = (function () {
     const out = [];
     if (res.surchargePct > 0) {
@@ -9346,30 +9481,44 @@ function taxTransferResultHtmlSafe() {
       out.push(`<div class="tax-badge warn" id="taxSurchargeBadge">⚠ 조정대상지역 다주택 중과 — ${escapeHtml(y)}년 양도 한시 세율 <b>기본세율 +${res.surchargePct}%p</b> (${escapeHtml(String(res.houseCount))}주택) · 장기보유특별공제 배제 (소득세법 제104조⑧·제95조②)</div>`);
     }
     if (res.longResident) out.push(`<div class="tax-badge ok" id="taxLongResidentBadge">✓ 1세대 1주택 장기거주(거주 10년 이상·양도가액 30억원 이하) — 양도소득 기본공제 <b>연 2,500만원</b> (소득세법 제103조① 단서)</div>`);
-    if (res.aggregated) out.push(`<div class="tax-badge ok" id="taxAggBadge">✓ 같은 사람의 토지분·건물분 양도소득금액을 합산해 <b>기본공제 1회·누진세율 1회</b>로 계산했습니다 (동일 과세연도 합산과세)</div>`);
+    if (res.aggregated) {
+      let aggDetail = "";
+      try {
+        TaxCalc.groupTransferRows(res.rows).forEach(g => {
+          if (g.length <= 1) return;
+          const r0 = g[0];
+          const nm = escapeHtml(r0.name || "같은 사람");
+          const partsTxt = g.map(r => `${escapeHtml(r.assetLabel ? r.assetLabel + "분" : "소득")} ${escapeHtml(TaxCalc.fmtWon(r.income))}`).join(" + ");
+          aggDetail += `<br>· <b>${nm} 합산과세</b> — ${partsTxt} = 양도소득금액 <b>${escapeHtml(TaxCalc.fmtWon(r0.aggGroupIncome))}</b> − 기본공제 ${escapeHtml(TaxCalc.fmtWon(r0.aggGroupBasic))} = 과세표준 <b>${escapeHtml(TaxCalc.fmtWon(r0.aggGroupTaxable))}</b> → 산출세액 <b>${escapeHtml(TaxCalc.fmtWon(r0.aggGroupTax))}</b>${r0.aggNegOffset ? " (적자 소득은 합산 소득에서 상계)" : ""} · 열마다 표시한 과세표준·세액은 양도소득금액 비율로 안분한 금액`;
+        });
+      } catch (e) {}
+      out.push(`<div class="tax-badge ok" id="taxAggBadge">✓ 같은 사람의 토지분·건물분 양도소득금액을 합산해 <b>기본공제 1회·누진세율 1회</b>로 계산했습니다 (동일 과세연도 합산과세)${aggDetail}</div>`);
+    }
     return out.join("");
   })();
   const ratioLine = (res.landPct > 0 || res.bldPct > 0)
     ? `<div class="tax-ratio-line">토지·건물 안분 — 토지 ${escapeHtml(String(Number(res.landPct).toFixed(1).replace(/\.?0+$/, "")))}% ${escapeHtml(TaxCalc.fmtWon(res.landSale))} · 건물 ${escapeHtml(String(Number(res.bldPct).toFixed(1).replace(/\.?0+$/, "")))}% ${escapeHtml(TaxCalc.fmtWon(res.bldSale))}</div>`
     : "";
-  /* [2026.12.29.6] 토지·건물 2슬롯 분리 계산 — 각 부분의 합계와 「소득세법」 제100조 제2항 참고 안내 1줄 */
+  const splitTip = res.split
+    ? helpTipHtml(`<span class="vh-title">토지·건물 분리 계산</span><span class="vh-row">· 「소득세법」 제100조 제2항</span><span class="vh-row">· 토지와 건물의 양도차익은 각각의 취득가액·기준시가 비율로 안분해 계산합니다.</span><span class="vh-row">· 위 금액은 토지분·건물분을 각자의 보유기간(장기보유특별공제·세율)과 취득가액으로 나눠 계산해 합산한 참고용 금액입니다.</span>`, "토지·건물 분리 계산 안내 보기")
+    : "";
   const splitLine = res.split
-    ? `<div class="tax-ratio-line" id="taxSplitLine">${res.parts.map(pt => `${escapeHtml(pt.label)}분 ${escapeHtml(String(Number(pt.pct).toFixed(1).replace(/\.?0+$/, "")))}% (양도 ${escapeHtml(TaxCalc.fmtWon(pt.sale))}) — 총 납부예상세액 <b>${escapeHtml(TaxCalc.fmtWon(pt.totalTax))}</b>`).join(" · ")} · 합계 <b>${escapeHtml(TaxCalc.fmtWon(res.totals.totalTax))}</b></div>` +
-      helpTipHtml(`<span class="vh-title">토지·건물 분리 계산</span><span class="vh-row">· 「소득세법」 제100조 제2항</span><span class="vh-row">· 토지와 건물의 양도차익은 각각의 취득가액·기준시가 비율로 안분해 계산합니다.</span><span class="vh-row">· 위 금액은 토지분·건물분을 각자의 보유기간(장기보유특별공제·세율)과 취득가액으로 나눠 계산해 합산한 참고용 금액입니다.</span>`, "토지·건물 분리 계산 안내 보기")
+    ? `<div class="tax-ratio-line" id="taxSplitLine">${res.parts.map(pt => `${escapeHtml(pt.label)}분 ${escapeHtml(String(Number(pt.pct).toFixed(1).replace(/\.?0+$/, "")))}% (양도 ${escapeHtml(TaxCalc.fmtWon(pt.sale))}) — 총 납부예상세액 <b>${escapeHtml(TaxCalc.fmtWon(pt.totalTax))}</b>`).join(" · ")} · 합계 <b>${escapeHtml(TaxCalc.fmtWon(res.totals.totalTax))}</b></div>`
     : (taxState.regSame ? `<div class="tax-reg-note" id="taxSameNote">※ 토지·건물 등기부의 취득일·거래가액이 같아 일괄 1건으로 계산했어요.</div>` : "");
   if (!(res.salePrice > 0)) {
     return `<div class="tax-empty">양도가액을 입력하면 산출표가 표시됩니다. (예: 26억)</div>`;
   }
-  return `
-    ${ratioLine}
-    ${splitLine}
-    ${acqModeLine}
-    ${ruleBadges}
-    ${acqBadges}
-    ${badges}
+  /* [2027.01.01.7] .73 1·2번 — 초록 산출 근거 박스는 디자인 그대로 두고 접힘 아코디언 안으로(기본 닫힘),
+     산출 항목 표는 바로 위 한 줄 요약 + 열림 아코디언(기본 열림)으로 정리 */
+  const groundsParts = [ratioLine, splitLine, splitTip, acqModeLine, ruleBadges, acqBadgeList.join(""), badgeList.join("")].filter(Boolean);
+  const nGrounds = (ratioLine ? 1 : 0) + (splitLine ? 1 : 0) + (acqModeLine ? 1 : 0) + acqBadgeList.length + badgeList.length
+    + (res.surchargePct > 0 ? 1 : 0) + (res.longResident ? 1 : 0) + (res.aggregated ? 1 : 0);
+  const groundsHtml = taxAccWrapHtml("grounds", `산출 근거 ${nGrounds}건 보기`, groundsParts.join(""), "");
+  const tableHtml = `
+    ${taxCompactSummaryHtml(res)}
     <div class="tax-table-scroll">
       <table class="tax-table${multi ? " tax-multi" : ""}" id="taxTransferTable">
-        <thead><tr><th>산출 항목</th>${head}${multi ? "<th>합계</th>" : ""}</tr></thead>
+        <thead><tr><th>산출 항목</th>${head}${multi ? "<th class=\"tax-total-col\">합계</th>" : ""}</tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>
     </div>
@@ -9380,6 +9529,7 @@ function taxTransferResultHtmlSafe() {
     <div class="tax-summary-line">총 양도가액 ${escapeHtml(TaxCalc.fmtWon(res.salePrice))} · 총 납부예상세액 <b>${escapeHtml(TaxCalc.fmtWon(res.totals.totalTax))}</b> (국세 ${escapeHtml(TaxCalc.fmtWon(res.totals.tax))} + 지방소득세 ${escapeHtml(TaxCalc.fmtWon(res.totals.localTax))})</div>
     ${taxLawFooterHtml()}
   `;
+  return `${groundsHtml}${taxAccWrapHtml("table", "산출 항목", tableHtml, "")}`;
 }
 
 function taxAcqResultHtml() {
@@ -9397,7 +9547,7 @@ function taxAcqResultHtml() {
     ? (res.acqRate >= 8 ? `주택 중과 ${rTxt(res.acqRate)} (지방세법 제13조의2① — ${res.houseCount >= 3 ? (res.adjusted ? "조정대상지역 3주택 이상" : "비조정대상지역 3주택") : "조정대상지역 2주택"})`
       : `주택 유상취득 ${rTxt(res.acqRate)} (지방세법 제11조①8호)`)
     : `유상취득 ${rTxt(res.acqRate)} — ${res.farm ? "농지(지방세법 제11조①7호가)" : "그 밖의 부동산(지방세법 제11조①7호나목)"}`;
-  return `
+  return taxAccWrapHtml("table", "산출 항목", `
     <div class="tax-table-scroll">
       <table class="tax-table tax-acq-table" id="taxAcqTable">
         <thead><tr><th>산출 항목</th><th>금액</th></tr></thead>
@@ -9412,7 +9562,7 @@ function taxAcqResultHtml() {
     </div>
     <div class="tax-summary-line">취득가액 ${escapeHtml(TaxCalc.fmtWon(res.price))} · 합계 세율 <b>${rTxt(res.acqRate + res.eduRate + res.ruralRate)}</b> · 총 납부예상세액 <b>${escapeHtml(TaxCalc.fmtWon(res.totalTax))}</b></div>
     ${taxLawFooterHtml()}
-  `;
+  `, "");
 }
 
 function taxLawFooterHtml() {
@@ -9427,9 +9577,20 @@ function bindTaxModalInputs(scope) {
   const body = scope || document.getElementById("taxModalBody");
   if (!body) return;
   const onEdit = () => { taxSyncFromDom(); taxUpdateResults(); };
+  /* [2027.01.01.7] .73 3번 — 사용자가 실제로 타이핑한 취득가액·필요경비만 '직접 입력'(isAuto/expAuto=false)으로 유지 */
+  const clearAutoFlag = (ev) => {
+    const t = ev && ev.target;
+    if (!t || !t.dataset || t.dataset.ownerIdx == null) return;
+    const i = Number(t.dataset.ownerIdx), f = t.dataset.ownerField;
+    const ow = taxState.owners && taxState.owners[i];
+    if (!ow) return;
+    if (f === "acquisitionCost") ow.isAuto = false;
+    if (f === "expense") ow.expAuto = false;
+  };
   body.querySelectorAll("[data-tax-field], [data-owner-idx]").forEach(el => {
-    el.addEventListener("input", onEdit);
-    el.addEventListener("change", () => {
+    el.addEventListener("input", (ev) => { clearAutoFlag(ev); onEdit(); });
+    el.addEventListener("change", (ev) => {
+      clearAutoFlag(ev);
       taxSyncFromDom();
       if (el.dataset && el.dataset.taxField === "acqKind") {
         // 유형을 바꾸면 안내 문구(농지 등)를 다시 그린다
@@ -9573,9 +9734,13 @@ function openDeckTaxModal(opts) {
   if (pre.saleDate) taxState.saleDate = pre.saleDate;
   if (pre.acqMan > 0) { taxState.acqInput = `${Number(pre.acqMan / 10000).toFixed(4).replace(/\.?0+$/, "")}억`; if (!pre.keepSale) taxState.saleInput = taxState.saleInput || taxState.acqInput; }
   if (pre.acqKind) taxState.acqKind = pre.acqKind;
-  if (pre.acqPriceMan > 0 && taxState.owners && taxState.owners[0] && !taxState.owners[0].acquisitionCost) taxState.owners[0].acquisitionCost = `${pre.acqPriceMan / 10000}억`;
+  /* [2027.01.01.7] .73 3번 — 자동 추정값(acqAuto·expenseAuto)은 소유자 입력칸에 '직접 입력'으로 굳히지 않는다.
+     · 예전에는 매도 정산의 전체 필지 환산취득가액(52636만)·개산공제(3047만)가
+       첫 소유자(강대우 건물분) 칸에 문자열로 박혀 매도가를 바꿔도 그대로 남았다.
+     · 진짜 사용자가 입력한 값(acqAuto !== true)만 프리셋으로 채운다. */
+  if (pre.acqPriceMan > 0 && pre.acqAuto !== true && taxState.owners && taxState.owners[0] && !taxState.owners[0].acquisitionCost) taxState.owners[0].acquisitionCost = `${pre.acqPriceMan / 10000}억`;
   if (pre.acqDate && taxState.owners && taxState.owners[0] && !taxState.owners[0].acquireDate) taxState.owners[0].acquireDate = pre.acqDate;
-  if (pre.expenseMan != null && taxState.owners && taxState.owners[0] && !taxState.owners[0].expense) taxState.owners[0].expense = `${pre.expenseMan}만원`;
+  if (pre.expenseMan != null && pre.expenseAuto !== true && taxState.owners && taxState.owners[0] && !taxState.owners[0].expense) taxState.owners[0].expense = `${pre.expenseMan}만원`;
   let pop = document.getElementById("deckTaxPop");
   if (!pop) {
     pop = document.createElement("div");
