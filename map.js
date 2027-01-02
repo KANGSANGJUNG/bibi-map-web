@@ -5932,6 +5932,7 @@ function ledgerBldPage2Html(p, ctx) {
   const relRows = ["건축주", "설계자", "공사감리자", "공사시공자<br>(현장관리인)"].map(g =>
     `<tr><td class="ledger-rh">${g}</td><td>${none}</td><td>${none}</td></tr>`).join("");
   /* [2027.01.02.6] .93 5번 — 공식 발급본 ※주차장 칸: 자주식·기계식·전기차 × 옥내·옥외·인근·면제.
+     칸 비율 [15, 26, 19.7, 19.7, 19.6] — 윈도우 바탕체에서 `1,388 대` 같은 옥내 숫자가 칸 밖으로 넘치지 않게 옥내 칸을 넓힘(값 칸은 여유 있음).
      각 칸은 `숫자 대` / `숫자 ㎡` 두 줄 배치(값이 없으면 발급본처럼 `대` · `㎡` 자리표시). 요약줄(`주차대수 0대`)은 삭제. */
   const pkPh = `<div class="ledger-pk-ph">대</div><div class="ledger-pk-ph">㎡</div>`;
   const pkCell = (cnt, area) => {
@@ -5984,7 +5985,7 @@ function ledgerBldPage2Html(p, ctx) {
         </thead>
         <tbody>${relRows}</tbody>
       </table>
-      <table class="ledger-form ledger-park-tbl">${ledgerCols([16, 21, 21, 21, 21])}
+      <table class="ledger-form ledger-park-tbl">${ledgerCols([15, 26, 19.7, 19.7, 19.6])}
         <thead>
           <tr><th colspan="5" class="ledger-block-head">※주차장</th></tr>
           <tr><th>구분</th><th>옥내</th><th>옥외</th><th>인근</th><th>면제</th></tr>
