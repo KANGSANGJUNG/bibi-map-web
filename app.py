@@ -1028,6 +1028,41 @@ def _reconcile_pnu_with_jibun(pnu, jibun, san=False):
     return f"{pnu[:10]}{'2' if san else '1'}{bun}{ji}"
 
 
+def _bldg_floor_summary_from_siblings(building, matches):
+    """[2027.01.02.4] .91 1번 — 대표 건축물의 지상/지하 층수가 0이면 같은 필지 표제부(동별)에서 최고 층수를 채운다.
+
+    아파트 단지(사직동 1041 등)는 대표 행으로 연면적이 가장 큰 총괄표제부(지상 0층·지하 3층)가 잡혀
+    `건축물 대장 요약`의 규모·층수가 `지하3층 / 지상 0층`으로 표시됐다. 같은 지번의 표제부 행들을
+    모두 살펴 지상·지하 최고 층수를 메운다(이미 값이 있는 행·층수가 더 큰 행은 그대로 둔다)."""
+    if not building or not matches or len(matches) < 2:
+        return building
+
+    def _lv(v):
+        try:
+            return max(0, int(float(v or 0)))
+        except Exception:
+            return 0
+
+    cur_g = _lv(building.get("grnd_flr"))
+    cur_u = _lv(building.get("ugrnd_flr"))
+    # 지상 층수가 이미 있는 대표 건축물은 건드리지 않는다(기존 값 유지 — 93-8 등 부작용 0)
+    if cur_g > 0:
+        return building
+    best_g, best_u = cur_g, cur_u
+    for m in matches:
+        if m is building:
+            continue
+        best_g = max(best_g, _lv(m.get("grnd_flr")))
+        best_u = max(best_u, _lv(m.get("ugrnd_flr")))
+    if best_g == cur_g:
+        return building
+    out = dict(building)
+    out["grnd_flr"] = best_g
+    out["ugrnd_flr"] = best_u
+    out["floors_from_dongs"] = True
+    return out
+
+
 def find_building(query: str, resolved_addr: str):
     pub = load_public()
     blds = pub.get("buildings", [])
@@ -1048,7 +1083,7 @@ def find_building(query: str, resolved_addr: str):
                    and _is_san_jibun_text(b.get("plat_plc") or b.get("new_plat_plc")) == q_san]
         if matches:
             matches.sort(key=lambda x: x.get("tot_area") or 0, reverse=True)
-            building = matches[0]
+            building = _bldg_floor_summary_from_siblings(matches[0], matches)
 
     if not building and not q_san:
         clean_q = re.sub(r"부산광역시|경상남도|양산시|동래구|[가-힣0-9]+(?:동|읍|면)" + _DONG_GA, "", query or "").strip()
@@ -1306,6 +1341,174 @@ def _kakao_keyword_candidates(query: str, limit: int = 5):
             "category": d.get("category_name") or "",
         })
     return out
+
+
+# ── [2027.01.02.4] .91 4번 — 매물관리 자체 주소 검색 창(도로명·지번·건물명 → 도로명주소 + 지번주소 + 우편번호) ──
+#   카카오(다음) 우편번호 위젯(postcode.v2.js)을 쓰지 않고, 서버에서 카카오 로컬 REST를 호출해
+#   같은 정보(도로명·지번·건물명·우편번호 5자리 zone_no·좌표)를 돌려준다. 결과는 10분 캐시.
+ADDR_SEARCH_TTL_SEC = 600
+ADDR_SEARCH_EMPTY_TTL_SEC = 45
+ADDR_SEARCH_MAX = 12
+ADDR_SEARCH_KEYWORD_MAX = 4
+
+
+def _kakao_local_json(path, params, timeout=4.0):
+    """카카오 로컬 REST GET → dict(실패·키없음→None)."""
+    if not KAKAO_REST_API_KEY:
+        return None
+    try:
+        r = requests.get(
+            "https://dapi.kakao.com" + path, params=params,
+            headers={"Authorization": f"KakaoAK {KAKAO_REST_API_KEY}"}, timeout=timeout,
+        )
+        if r.status_code != 200:
+            return None
+        j = r.json()
+        return j if isinstance(j, dict) else None
+    except Exception:
+        return None
+
+
+def _addr_search_result(road, jibun, zone, building, lat, lng, kind, place_name=""):
+    road = str(road or "").strip()
+    jibun = str(jibun or "").strip()
+    building = str(building or "").strip()
+    if not road and not jibun:
+        return None
+    return {
+        "type": kind or ("road" if road else "jibun"),
+        "placeName": str(place_name or "").strip(),
+        "road": road, "jibun": jibun,
+        "roadAddress": road, "jibunAddress": jibun,
+        "buildingName": building,
+        "zonecode": str(zone or "").strip(),
+        "userSelectedType": "R" if road else "J",
+        "lat": lat, "lng": lng,
+    }
+
+
+def _addr_search_from_address_doc(d):
+    """카카오 주소검색(address.json) 문서 1건 → 결과 1건."""
+    ra = d.get("road_address") if isinstance(d.get("road_address"), dict) else {}
+    ja = d.get("address") if isinstance(d.get("address"), dict) else {}
+    atype = str(d.get("address_type") or "")
+    name = str(d.get("address_name") or "").strip()
+    road = str(ra.get("address_name") or "").strip()
+    jibun = str(ja.get("address_name") or "").strip()
+    if not road and atype in ("ROAD_ADDR", "ROAD"):
+        road = name
+    if not jibun and atype in ("REGION_ADDR", "REGION"):
+        jibun = name
+    try:
+        lat, lng = round(float(d.get("y")), 6), round(float(d.get("x")), 6)
+    except Exception:
+        lat, lng = None, None
+    return _addr_search_result(road, jibun, ra.get("zone_no"), ra.get("building_name"), lat, lng, "road" if road else "jibun")
+
+
+def _addr_search_from_place_doc(d):
+    """카카오 키워드(장소)검색 문서 1건(건물명 검색) → 결과 1건. 우편번호는 좌표 역지오코딩으로 보충."""
+    road = str(d.get("road_address_name") or "").strip()
+    jibun = str(d.get("address_name") or "").strip()
+    try:
+        lat, lng = round(float(d.get("y")), 6), round(float(d.get("x")), 6)
+    except Exception:
+        lat, lng = None, None
+    zone = ""
+    if lat is not None and lng is not None:
+        c = _kakao_local_json("/v2/local/geo/coord2address.json", {"x": lng, "y": lat, "input_coord": "WGS84"}, timeout=3.0)
+        docs = (c or {}).get("documents") or []
+        if docs and isinstance(docs[0], dict):
+            cra = docs[0].get("road_address") if isinstance(docs[0].get("road_address"), dict) else {}
+            cja = docs[0].get("address") if isinstance(docs[0].get("address"), dict) else {}
+            zone = str(cra.get("zone_no") or "").strip()
+            if not road:
+                road = str(cra.get("address_name") or "").strip()
+            if not jibun:
+                jibun = str(cja.get("address_name") or "").strip()
+    res = _addr_search_result(road, jibun, zone, d.get("place_name"), lat, lng, "place", d.get("place_name"))
+    if res:
+        res["category"] = str(d.get("category_name") or "").strip()
+    return res
+
+
+def _address_search_payload(q):
+    """도로명·지번·건물명 검색 → [{road, jibun, zonecode, buildingName, lat, lng, type}] (10분 캐시)."""
+    q = re.sub(r"\s+", " ", str(q or "").strip())
+    if len(q) < 2:
+        return {"ok": True, "q": q, "count": 0, "results": [], "configured": True}
+    if not KAKAO_REST_API_KEY:
+        return {"ok": False, "q": q, "count": 0, "results": [], "configured": False,
+                "error": "주소 검색 서비스가 지금은 설정되어 있지 않습니다."}
+    ck = "addr_search:v1:" + q
+    hit = _cache_read(ck, ADDR_SEARCH_TTL_SEC)
+    if isinstance(hit, dict) and isinstance(hit.get("results"), list):
+        return hit
+    if _cache_read(ck + ":empty", ADDR_SEARCH_EMPTY_TTL_SEC) is not None:
+        return {"ok": True, "q": q, "count": 0, "results": [], "configured": True}
+    addr_docs, kw_docs = [], []
+    try:
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            f_addr = ex.submit(_kakao_local_json, "/v2/local/search/address.json", {"query": q, "size": 10})
+            f_kw = ex.submit(_kakao_local_json, "/v2/local/search/keyword.json", {"query": q, "size": ADDR_SEARCH_KEYWORD_MAX + 1})
+            try:
+                addr_docs = ((f_addr.result(timeout=6.0) or {}).get("documents") or [])
+            except Exception:
+                addr_docs = []
+            try:
+                kw_docs = ((f_kw.result(timeout=6.0) or {}).get("documents") or [])
+            except Exception:
+                kw_docs = []
+    except Exception:
+        pass
+    results, seen = [], set()
+
+    def _add(r):
+        if not r:
+            return
+        key = (r.get("road") or "") + "|" + (r.get("jibun") or "") + "|" + (r.get("buildingName") or "")
+        if key in seen:
+            return
+        seen.add(key)
+        results.append(r)
+
+    for d in addr_docs:
+        if isinstance(d, dict):
+            _add(_addr_search_from_address_doc(d))
+    kw_added = 0
+    for d in kw_docs:
+        if not isinstance(d, dict):
+            continue
+        # 주소검색에 이미 있는 도로명·지번은 건물명 검색 결과로 중복 추가하지 않는다
+        rd = str(d.get("road_address_name") or "").strip()
+        jb = str(d.get("address_name") or "").strip()
+        if rd and any((x.get("road") == rd and x.get("jibun") == jb) for x in results):
+            continue
+        r = _addr_search_from_place_doc(d)
+        if r and (r.get("road") or r.get("jibun")):
+            _add(r)
+            kw_added += 1
+        if kw_added >= ADDR_SEARCH_KEYWORD_MAX:
+            break
+    out = {"ok": True, "q": q, "count": len(results), "results": results[:ADDR_SEARCH_MAX], "configured": True}
+    try:
+        if results:
+            _cache_write(ck, out)
+        else:
+            _cache_write(ck + ":empty", {"q": q})
+    except Exception:
+        pass
+    return out
+
+
+@app.get("/api/address_search")
+def address_search():
+    """[2027.01.02.4] .91 4번 — 매물관리 자체 주소 검색 창 백엔드(카카오 로컬 REST 서버사이드)."""
+    q = (request.args.get("q") or "").strip()
+    if not q:
+        return jsonify(ok=True, q="", count=0, results=[], configured=bool(KAKAO_REST_API_KEY))
+    out = _address_search_payload(q)
+    return jsonify(out), (200 if out.get("ok") else 503)
 
 
 # 입지조건·비선호시설(카카오 Local) 헬퍼는 legal_api.py (2026.12.27.5 2단계 분리)
@@ -2345,10 +2548,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.02.3"
+APP_VERSION = "2027.01.02.4"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.02.3"
+CLASSIFIER_VERSION = "2027.01.02.4"
 
 
 @app.get("/healthz")
@@ -12515,6 +12718,234 @@ def exclusive_dong():
     return jsonify(res)
 
 
+# ── [2027.01.02.4] .91 5번 — 매물관리 확인·설명서 자동 채움 전용 경량 필지 기본값 ─────────────
+#   기존 fetchLegalParcelPrefill 이 /api/lookup 전체 파이프라인(실거래·유사거래·직방 매물·상가정보·추정시세)을
+#   통째로 호출해 5초 이상 걸리던 것을, 토지·건축물대장 기본값만 돌려주는 전용 경로로 바꾼다.
+#   · 실거래 · 유사거래 · 직방 매물 · 소상공인 상가정보 · 추정시세 계산은 절대 호출하지 않는다.
+#   · /api/lookup SWR 캐시(같은 주소)나 PNU·토지이음 장기 캐시가 이미 있으면 외부 호출 없이 즉시 꺼낸다.
+#   · 사용하는 필드: jimok · landArea · zone · bcr · far · structure · mainPurpose · jigaTotalText ·
+#     official_won · official_ym · roadCond · parkingCount (+ 클라이언트 호환용 land · building 부분집합)
+LEGAL_PREFILL_KEYS = ("jimok", "landArea", "zone", "bcr", "far", "structure", "mainPurpose",
+                      "jigaTotalText", "official_won", "official_ym", "roadCond", "parkingCount")
+
+
+def _prefill_num(v):
+    try:
+        return float(v or 0)
+    except Exception:
+        return 0.0
+
+
+def _prefill_jiga_text(official_won, official_ym, land_area):
+    """개별공시지가 ㎡당 + 총액 텍스트(매물관리 기존 manager.js legalFmtWon 표기와 같은 모양)."""
+    won = _prefill_num(official_won)
+    if won <= 0:
+        return ""
+    txt = f"㎡당 {int(round(won)):,}원"
+    if str(official_ym or "").strip():
+        txt += f" ({str(official_ym).strip()} 기준)"
+    if _prefill_num(land_area) > 0:
+        total = int(round(won * _prefill_num(land_area)))
+        eok, man = total // 100000000, int(round((total % 100000000) / 10000.0))
+        parts = []
+        if eok:
+            parts.append(f"{eok:,}억")
+        if man:
+            parts.append(f"{man:,}만원")
+        txt += f" · 공시지가 총액 {' '.join(parts) if parts else f'{total:,}원'}"
+    return txt
+
+
+def _legal_prefill_land_slim(land):
+    if not isinstance(land, dict):
+        return {}
+    keep = ("pnu", "loc", "jimok", "area", "zone", "road_side", "official_won", "official_ym",
+            "trend", "trend_labels", "jiga_text", "use_zone", "limitations")
+    return {k: land.get(k) for k in keep if land.get(k) is not None}
+
+
+def _legal_prefill_building_slim(building):
+    if not isinstance(building, dict):
+        return {}
+    keep = ("bld_nm", "main_purps", "strct", "bc_rat", "vl_rat", "grnd_flr", "ugrnd_flr",
+            "parking_cnt", "tot_area", "arch_area", "plat_area", "use_apr_day", "plat_plc", "new_plat_plc")
+    return {k: building.get(k) for k in keep if building.get(k) is not None}
+
+
+def _legal_prefill_out(q, address, pnu, land, building, lat=None, lng=None, from_cache=False, t0=None):
+    l, b = (land or {}), (building or {})
+    official_won = _prefill_num(l.get("official_won"))
+    if not (official_won > 0) and isinstance(l.get("trend"), list) and l.get("trend"):
+        official_won = _prefill_num(l.get("trend")[-1]) * 10000
+    land_area = _prefill_num(l.get("area") or l.get("parea"))
+    official_ym = str(l.get("official_ym") or "").strip()
+    lim = l.get("limitations") if isinstance(l.get("limitations"), dict) else {}
+    bcr_lim = (lim.get("bcr") or {}).get("pct") if isinstance(lim.get("bcr"), dict) else 0
+    far_lim = (lim.get("far") or {}).get("pct") if isinstance(lim.get("far"), dict) else 0
+    out = {
+        "ok": True, "q": q, "address": address or q, "pnu": pnu or "",
+        "lat": lat, "lng": lng, "from_cache": bool(from_cache),
+        "jimok": str(l.get("jimok") or "").strip(),
+        "landArea": land_area or "",
+        "zone": str(l.get("zone") or l.get("use_zone") or "").strip(),
+        "bcr": _prefill_num(b.get("bc_rat") or b.get("bcr") or bcr_lim),
+        "far": _prefill_num(b.get("vl_rat") or b.get("far") or far_lim),
+        "structure": str(b.get("strct") or b.get("structure") or "").strip(),
+        "mainPurpose": str(b.get("main_purps") or b.get("main_purpose") or "").strip(),
+        "jigaTotalText": str(l.get("jiga_text") or "").strip() or _prefill_jiga_text(official_won, official_ym, land_area),
+        "official_won": official_won or 0,
+        "official_ym": official_ym,
+        "roadCond": str(l.get("road_side") or l.get("road_cond") or "").strip(),
+        "parkingCount": int(_prefill_num(b.get("parking_cnt") or b.get("parkingTotal") or 0)),
+        "land": _legal_prefill_land_slim(l),
+        "building": _legal_prefill_building_slim(b),
+    }
+    out["elapsed_ms"] = int(round((time.time() - (t0 or time.time())) * 1000))
+    return out
+
+
+def _legal_parcel_prefill_payload(q="", lat=None, lng=None, host_url=""):
+    """토지·건축물 기본값만 돌려주는 경량 필지 prefill(실거래·유사거래·직방·상가정보·추정시세 호출 0)."""
+    t0 = time.time()
+    q_norm = _normalize_lookup_query(str(q or "")) or str(q or "").strip()
+    # 1) 같은 주소의 /api/lookup SWR 캐시(신선·stale 모두) → 외부 호출 0으로 즉시 응답
+    if q_norm:
+        for lz in (True, False):
+            try:
+                ent = _swr_get(q_norm, lz)
+            except Exception:
+                ent = None
+            pl = (ent or {}).get("payload")
+            if not isinstance(pl, dict) or not pl.get("ok"):
+                continue
+            ln = pl.get("land") if isinstance(pl.get("land"), dict) else {}
+            bd = pl.get("building") if isinstance(pl.get("building"), dict) else {}
+            if not (ln.get("jimok") or ln.get("area") or bd):
+                continue
+            place = pl.get("place") if isinstance(pl.get("place"), dict) else {}
+            pnu = str(pl.get("store_pnu") or place.get("pnu") or ln.get("pnu") or "").strip()
+            return _legal_prefill_out(q_norm, place.get("address") or q, pnu, ln, bd,
+                                      lat=place.get("lat"), lng=place.get("lng"), from_cache=True, t0=t0)
+    # 2) 좌표·주소·PNU 확인 — PNU 30일 캐시 → 지오코딩(캐시) → 좌표 역지오코딩 순
+    address, pnu = q_norm, ""
+    f_lat, f_lng = lat, lng
+    found = None
+    if q_norm:
+        pc = _lc_get("pnu", q_norm)
+        if isinstance(pc, dict) and isinstance(pc.get("found"), dict):
+            found = dict(pc["found"])
+    if found is None and q_norm:
+        try:
+            places = run_maps_lookup(q_norm)
+        except Exception:
+            places = []
+        if places:
+            found = dict(places[0])
+    if found:
+        address = found.get("address") or q_norm or address
+        pnu = str(found.get("pnu") or "")
+        if found.get("lat") is not None:
+            f_lat, f_lng = found.get("lat"), found.get("lng")
+        road_like = _is_road_name_address(q_norm) or _is_road_name_address(address)
+        if (road_like or not extract_jibun(address)) and f_lat and f_lng:
+            rev = _kakao_reverse_jibun(f_lat, f_lng)
+            if rev and rev.get("jibun"):
+                address = rev["jibun"]
+                if rev.get("pnu"):
+                    pnu = rev["pnu"]
+            elif not pnu:
+                vw = _vworld_parcel_at(f_lat, f_lng, host_url)
+                if isinstance(vw, dict):
+                    pnu = str(vw.get("pnu") or "")
+                    if not extract_jibun(address) and vw.get("addr"):
+                        address = vw["addr"]
+    elif f_lat and f_lng and (not q_norm or not found):
+        # 주소 없이 좌표만 온 경우 — 역지오코딩으로 주소·PNU 확보
+        rev = _kakao_reverse_jibun(f_lat, f_lng)
+        if rev and rev.get("jibun"):
+            address = rev["jibun"]
+            pnu = rev.get("pnu") or ""
+        else:
+            vw = _vworld_parcel_at(f_lat, f_lng, host_url)
+            if isinstance(vw, dict):
+                pnu = str(vw.get("pnu") or "")
+                if vw.get("addr"):
+                    address = vw["addr"]
+    if isinstance(pnu, str) and len(pnu) != 19:
+        pnu = ""
+    if not pnu and address:
+        pnu = pnu_from_query(address) or pnu_from_query(q_norm) or ""
+        pnu = pnu or ""
+    if pnu:
+        pnu = _reconcile_pnu_with_jibun(
+            pnu,
+            extract_jibun(address) or extract_jibun(q_norm),
+            _is_san_jibun_text(address) or _is_san_jibun_text(q_norm),
+        )
+    if not address:
+        return {"ok": False, "error": "주소나 좌표를 확인하지 못했습니다.", "elapsed_ms": int(round((time.time() - t0) * 1000))}
+    # 3) 건축물대장(로컬 색인 → 핀테이트 → 콘마켓) · 토지이음(30일 캐시) — 실거래·직방·상가정보 호출 없음
+    try:
+        building = find_building(q_norm or address, address)
+    except Exception:
+        building = None
+    if not building and isinstance(pnu, str) and len(pnu) == 19 and pnu.isdigit():
+        try:
+            det = _fintate_parcel_detail(pnu)
+        except Exception:
+            det = None
+        if det is not None:
+            try:
+                fb = _fintate_building_to_fields(det, pnu, q_norm, address)
+            except Exception:
+                fb = None
+            if fb:
+                _fb_jb = extract_jibun(fb.get("plat_plc") or "")
+                _addr_jb = extract_jibun(address) or extract_jibun(q_norm)
+                if _addr_jb and _fb_jb and (_fb_jb != _addr_jb or _is_san_jibun_text(fb.get("plat_plc") or "") != (_is_san_jibun_text(address) or _is_san_jibun_text(q_norm))):
+                    fb = None
+            if fb:
+                building = fb
+        else:
+            try:
+                cm_bld = _cm_current_building(pnu)
+            except Exception:
+                cm_bld = None
+            if cm_bld:
+                building = _cm_building_to_fields(cm_bld, pnu, q_norm, address)
+    land = None
+    try:
+        land = fetch_eum_land(address, q_norm or address, bcode_hint=((pnu[:10] if len(pnu) == 19 else "")))
+    except Exception:
+        land = None
+    if isinstance(land, dict) and not land.get("pnu"):
+        land["pnu"] = pnu
+    if not pnu and isinstance(land, dict):
+        pnu = str(land.get("pnu") or "")
+    if not building and not (isinstance(land, dict) and (land.get("jimok") or land.get("area"))):
+        return {"ok": False, "error": "토지·건축물 기본 정보를 확인하지 못했습니다.",
+                "address": address, "q": q_norm, "elapsed_ms": int(round((time.time() - t0) * 1000))}
+    return _legal_prefill_out(q_norm, address, pnu, land, building, lat=f_lat, lng=f_lng, from_cache=False, t0=t0)
+
+
+@app.get("/api/legal_parcel_prefill")
+def legal_parcel_prefill():
+    """[2027.01.02.4] .91 5번 — 매물관리 확인·설명서 자동 채움 경량 엔드포인트.
+    GET ?q=<주소> 또는 ?lat=&lng= → 토지·건축물 기본값만(실거래·유사거래·직방 매물·상가정보·추정시세 0회)."""
+    q = (request.args.get("q") or "").strip()
+    lat_a, lng_a = request.args.get("lat"), request.args.get("lng")
+    lat = lng = None
+    if lat_a is not None and lng_a is not None:
+        try:
+            lat, lng = float(lat_a), float(lng_a)
+        except Exception:
+            return jsonify(ok=False, error="좌표 형식이 올바르지 않습니다."), 400
+    if not q and lat is None:
+        return jsonify(ok=False, error="주소나 좌표를 입력해 주세요."), 400
+    out = _legal_parcel_prefill_payload(q, lat, lng, request.host_url)
+    return jsonify(out), (200 if out.get("ok") else 404)
+
+
 @app.get("/api/ledger_building")
 def ledger_building():
     """[2027.01.01.20] .86 3번 — 건축물대장 보기 팝업 전용 건축HUB 원본(표제부 다동 전체·총괄표제부·층별개요·전유부·인허가 이력).
@@ -14263,6 +14694,7 @@ _LOGIN_CACHE_TTL_SEC = 15.0
 _MAP_API_PROTECTED = (
     "/api/lookup", "/api/lookup_stream", "/api/parcel_tab", "/api/quick_parcel", "/api/addr_suggest",
     "/api/mortgage_rates", "/api/exclusive_dong", "/api/land_ownership", "/api/ledger_building",
+    "/api/legal_parcel_prefill", "/api/address_search",
     "/api/stores", "/api/floors", "/api/trades", "/api/parcel_trades",
     "/api/land_act", "/api/ordinance", "/api/law_search", "/api/land_plan_detail",
     "/api/parcel_polygon", "/api/tile", "/api/map_image", "/api/legal_place",

@@ -698,8 +698,33 @@
   .ldate-foot { display:flex; justify-content:space-between; gap:8px; margin-top:10px; }
   .ldate-foot .btn { flex:1; justify-content:center; padding:7px 10px; }
   /* [2026.12.28.3] .modal.postcode-modal 기본 폭 560px 은 common_modal.css 에서 */
-  .postcode-modal .modal-body { padding:0; min-height:430px; overflow:auto; background:var(--bg); }
-  #postcodeEmbed { width:100%; min-height:430px; }
+  .postcode-modal .modal-body { padding:0; min-height:0; overflow:auto; background:var(--bg); }
+  #postcodeEmbed { width:100%; min-height:0; }
+  /* [2027.01.02.4] .91 4번 — 자체 주소 검색 창(modules/address_search.js). 다크·라이트 공통 CSS 변수만 쓴다 */
+  .addr-search { display:flex; flex-direction:column; gap:8px; padding:12px 12px 14px; box-sizing:border-box; max-width:100%; overflow-x:hidden; }
+  .addr-search-form { display:flex; gap:6px; align-items:stretch; min-width:0; }
+  .addr-search-input { flex:1 1 auto; min-width:0; height:42px; padding:0 12px; border-radius:10px; border:1.5px solid var(--border); background:var(--card); color:var(--ink); font-size:var(--fs-body); font-weight:700; box-sizing:border-box; }
+  .addr-search-input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  .addr-search-input::placeholder { color:var(--muted); font-weight:600; }
+  .addr-search-btn { flex:0 0 auto; height:42px; padding:0 14px; font-size:var(--fs-body); font-weight:800; white-space:nowrap; }
+  .addr-search-status { min-height:20px; font-size:var(--fs-head); font-weight:700; color:var(--muted); line-height:1.45; word-break:keep-all; display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
+  .addr-search-status.ok { color:var(--muted); }
+  .addr-search-status.empty, .addr-search-status.error { color:var(--ink); }
+  .addr-search-empty { display:inline-block; }
+  .addr-search-retry { flex:0 0 auto; min-height:30px; padding:0 11px; border-radius:999px; border:1px solid var(--border); background:var(--card); color:var(--ink); font-size:var(--fs-head); font-weight:800; cursor:pointer; }
+  .addr-search-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .addr-item { display:block; width:100%; box-sizing:border-box; padding:9px 11px; border-radius:10px; border:1.5px solid var(--border); background:var(--card); cursor:pointer; text-align:left; word-break:keep-all; overflow-wrap:anywhere; }
+  .addr-item:hover, .addr-item.on { border-color:var(--accent); background:var(--accent-soft); }
+  .addr-item-top { display:flex; flex-wrap:wrap; align-items:center; gap:5px 7px; }
+  .addr-item-type { flex:0 0 auto; padding:1px 6px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--muted); font-size:var(--fs-badge); font-weight:800; line-height:1.5; }
+  .addr-item-main { flex:1 1 auto; min-width:0; font-size:var(--fs-body); font-weight:800; color:var(--ink); line-height:1.4; }
+  .addr-item-zone { flex:0 0 auto; padding:1px 6px; border-radius:6px; background:var(--accent); color:#fff; font-size:var(--fs-badge); font-weight:800; line-height:1.5; white-space:nowrap; }
+  .addr-item-sub { margin-top:3px; font-size:var(--fs-head); font-weight:600; color:var(--muted); line-height:1.4; }
+  .addr-search-foot { padding-top:2px; font-size:var(--fs-sub); font-weight:600; color:var(--muted); line-height:1.45; word-break:keep-all; }
+  @media (max-width: 560px) {
+    .addr-search { padding:10px 10px 12px; }
+    .addr-search-btn { padding:0 11px; }
+  }
   @media (max-width: 900px) {
     .legal-inline-3, .legal-inline-4, .legal-inline-5 { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }

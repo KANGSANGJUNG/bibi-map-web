@@ -1408,111 +1408,44 @@ function rotateManagerRoadviewCone(pan) {
 
 /* [2027.01.02.2] .89 3번 — 도로→매물 방위각 계산은 modules/exterior_roadview.js(ExteriorRoadview.bearingDeg) 한 곳으로 통합 */
 
+/* [2027.01.02.4] .91 2번 — 매물 위치 미니맵(빨간 핀 + 실시간 시야각 부채꼴)은 modules/exterior_roadview.js
+   (ExteriorRoadview.attachMinimap · mount({minimapEl})) 한 곳으로 통합했다.
+   매물관리 `매물 상세`와 매물분석 `건물` 탭 맨 위 `외관 로드뷰`가 같은 코드로 미니맵·방향 부채꼴을 표시한다. */
 function clearListingMinimap() {
-  try {
-    [STATE._miniCone, STATE._miniCam, STATE._miniPin].forEach(o => {
-      if (o && o.overlay && typeof o.overlay.setMap === "function") o.overlay.setMap(null);
-    });
-  } catch (e) {}
-  STATE._miniCone = null; STATE._miniCam = null; STATE._miniPin = null;
-  STATE._miniMap = null;
+  try { if (STATE._rvMini && typeof STATE._rvMini.destroy === "function") STATE._rvMini.destroy(); } catch (e) {}
+  STATE._rvMini = null;
   const mini = document.getElementById("listingRoadviewMini");
   if (mini) { mini.style.display = "none"; mini.innerHTML = ""; }
 }
 
-/* 등록창 로드뷰 위에 작은 카카오 미니맵 — 매물 빨간 핀 + 카메라 시야각 부채꼴 */
-function ensureListingMinimap(targetLat, targetLng) {
-  const mini = document.getElementById("listingRoadviewMini");
-  if (!mini || !(window.kakao && kakao.maps && typeof kakao.maps.Map === "function")) return null;
-  clearListingMinimap();
-  try {
-    // 미니맵 컨테이너를 먼저 보이게 한 뒤 지도를 만든다(숨김 상태에서 만들면 크기가 0으로 잡힘)
-    mini.style.display = "block";
-    const map = new kakao.maps.Map(mini, { center: new kakao.maps.LatLng(Number(targetLat), Number(targetLng)), level: 3 });
-    // 사용자가 미니맵을 드래그·확대/축소할 수 있게 setDraggable/setZoomable 제한은 두지 않는다.
-    setTimeout(() => {
-      try { map.relayout(); map.setCenter(new kakao.maps.LatLng(Number(targetLat), Number(targetLng))); } catch (e) {}
-    }, 60);
-    const pinEl = document.createElement("div");
-    pinEl.className = "rv-mini-pin";
-    const pin = new kakao.maps.CustomOverlay({
-      position: new kakao.maps.LatLng(Number(targetLat), Number(targetLng)),
-      content: pinEl, xAnchor: 0.5, yAnchor: 0.95, zIndex: 4, clickable: false,
-    });
-    pin.setMap(map);
-    const camEl = document.createElement("div");
-    camEl.className = "rv-mini-cam";
-    const cam = new kakao.maps.CustomOverlay({
-      position: new kakao.maps.LatLng(Number(targetLat), Number(targetLng)),
-      content: camEl, xAnchor: 0.5, yAnchor: 0.5, zIndex: 5, clickable: false,
-    });
-    const coneEl = document.createElement("div");
-    coneEl.className = "rv-mini-cone";
-    coneEl.innerHTML = `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M36 36 L20 10 A30 30 0 0 1 52 10 Z" fill="rgba(37,99,235,.38)" stroke="#2563eb" stroke-width="2.5"/><circle cx="36" cy="36" r="5.5" fill="#2563eb" stroke="#ffffff" stroke-width="2"/></svg>`;
-    const cone = new kakao.maps.CustomOverlay({
-      position: new kakao.maps.LatLng(Number(targetLat), Number(targetLng)),
-      content: coneEl, xAnchor: 0.5, yAnchor: 0.5, zIndex: 6, clickable: false,
-    });
-    const lbl = document.createElement("div");
-    lbl.className = "rv-mini-label";
-    lbl.textContent = "매물 핀 · 시야각";
-    mini.appendChild(lbl);
-    STATE._miniMap = map;
-    STATE._miniPin = { overlay: pin };
-    STATE._miniCam = { overlay: cam, el: camEl };
-    STATE._miniCone = { overlay: cone, el: coneEl };
-    return map;
-  } catch (e) {
-    mini.style.display = "none";
-    return null;
-  }
-}
-
-function updateListingMinimap(rv) {
-  try {
-    if (!rv || !STATE._miniMap) return;
-    const p = typeof rv.getPosition === "function" ? rv.getPosition() : null;
-    if (!p) return;
-    const vp = typeof rv.getViewpoint === "function" ? rv.getViewpoint() : null;
-    const pan = (vp && vp.pan !== undefined && vp.pan !== null) ? Number(vp.pan) : 0;
-    if (STATE._miniCam) { STATE._miniCam.overlay.setPosition(p); STATE._miniCam.overlay.setMap(STATE._miniMap); }
-    if (STATE._miniCone) {
-      STATE._miniCone.overlay.setPosition(p);
-      STATE._miniCone.overlay.setMap(STATE._miniMap);
-      if (STATE._miniCone.el) STATE._miniCone.el.style.transform = `rotate(${pan}deg)`;
-    }
-  } catch (e) {}
-}
-
 function relayoutManagerRoadview() {
   try { if (STATE._roadview && typeof STATE._roadview.relayout === "function") STATE._roadview.relayout(); } catch (e) {}
+  try { if (STATE._rvMini && typeof STATE._rvMini.relayout === "function") STATE._rvMini.relayout(); } catch (e) {}
 }
 
 function renderRoadviewInto(box, msgEl, lat, lng, opts) {
   opts = opts || {};
   if (!box) return;
   /* [2027.01.02.2] .89 3번 — 카카오 실시간 로드뷰 단일 컴포넌트(modules/exterior_roadview.js)를 그대로 쓴다.
-     매물분석 건물 탭의 외관 로드뷰도 같은 컴포넌트를 쓴다(비슷한 로직 한 곳 정의). */
+     [2027.01.02.4] .91 2번 — 미니맵·시야각 부채꼴도 같은 컴포넌트 옵션(minimapEl)으로 넘긴다(공용 헬퍼). */
   if (!window.ExteriorRoadview) {
     if (msgEl) msgEl.textContent = "카카오 지도를 불러온 뒤 로드뷰를 볼 수 있어요.";
     return;
   }
   const res = ExteriorRoadview.mount(box, msgEl, lat, lng, {
     targetLat: opts.targetLat, targetLng: opts.targetLng,
-    onViewpoint: (vp, rv) => {
+    minimapEl: opts.minimapEl || null,
+    minimapLabel: opts.minimapLabel || "매물 핀 · 시야각",
+    onViewpoint: (vp) => {
       try { if (vp && vp.pan !== undefined && vp.pan !== null) rotateManagerRoadviewCone(vp.pan); } catch (e) {}
-      updateListingMinimap(rv);
     },
-    onPosition: (p, rv) => {
+    onPosition: (p) => {
       try { if (p && STATE._rvCone && STATE._rvCone.overlay) STATE._rvCone.overlay.setPosition(p); } catch (e) {}
-      updateListingMinimap(rv);
-    },
-    onPano: (panoId, rv) => { setTimeout(() => updateListingMinimap(rv), 120); }
+    }
   });
+  STATE._rvMini = (res && res.minimap) ? res.minimap : null;
   if (res && res.ok && res.rv) {
     STATE._roadview = res.rv;
-    // 초기 위치·시야각도 미니맵에 바로 반영
-    updateListingMinimap(res.rv);
   }
 }
 
@@ -1531,11 +1464,10 @@ function renderListingRoadview(it, locked) {
   sec.style.display = "block";
   box.innerHTML = "";
   clearListingMinimap();
+  const miniEl = document.getElementById("listingRoadviewMini");
   // 등록창 로드뷰: 도로(로드뷰 위치) → 매물 좌표 방위각으로 처음부터 매물을 바라보게 자동 회전 + 미니맵(매물 핀·시야각 부채꼴)
-  const mini = ensureListingMinimap(lat, lng);
-  if (mini) { setTimeout(() => { try { mini.relayout(); } catch (e) {} }, 140); }
   if (msg) msg.textContent = "매물 정면 로드뷰를 불러오는 중…";
-  setTimeout(() => renderRoadviewInto(box, msg, lat, lng, { targetLat: lat, targetLng: lng, minimap: true }), 80);
+  setTimeout(() => renderRoadviewInto(box, msg, lat, lng, { targetLat: lat, targetLng: lng, minimapEl: miniEl, minimapLabel: "매물 핀 · 시야각" }), 80);
 }
 
 function toggleManagerRoadview(force, silent) {
@@ -2300,6 +2232,7 @@ function closeModal(id) {
   }
   if (id === "postcodeModal") {
     _postcodeTarget = null;
+    try { if (window.AddressSearch) AddressSearch.close(); } catch (e) {}
     const pe = document.getElementById("postcodeEmbed");
     if (pe) pe.innerHTML = "";
   }
@@ -3770,6 +3703,14 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2027.01.02.4", date: "2027-01-02", title: ".91 — 건축물대장 층수 바로잡기 · 외관 로드뷰 방향 미니맵 · 공식 서식 모양 정리 · 주소 검색 창 · 확인·설명서 빨라진 열기", items: [
+    "아파트 단지 건축물대장 요약의 규모·층수가 '지상 0층'으로 나오던 문제를 고쳤습니다. 이제 같은 단지 동들의 표제부를 함께 살펴 실제 최고층과 지하 층수를 보여 줍니다.",
+    "매물분석 건물 탭의 외관 로드뷰 오른쪽 위에 매물 위치 미니맵을 추가했습니다. 매물 핀과 지금 바라보는 방향·범위를 나타내는 파란 부채꼴이 로드뷰를 돌리면 실시간으로 함께 움직입니다.",
+    "건축물대장·토지대장 보기 창을 실제 발급본과 같은 가로 A4 공식 서식 모양으로 다듬었습니다. 칸과 선, 글씨 위치, 쪽수 표기, 층별 구분(주1·부1)과 층 순서, 소유자 현황 네 칸, 두 쪽 구성이 발급본과 같습니다.",
+    "토지대장·임야대장도 같은 가로 A4 크기로 맞추고, 공유 토지는 공유지연명부를 함께 보여 줍니다.",
+    "매물관리 주소 검색 창을 자체 검색 창으로 바꿨습니다. 도로명·지번·건물명으로 찾아 도로명주소·지번주소·우편번호를 보여 주고, 아래 안내 문구는 없앴습니다.",
+    "매물 상세에서 확인·설명서나 거래계약서를 열 때 공적 자료를 더 빠르게 불러옵니다. 꼭 필요한 토지·건물 기본 정보만 받아 오도록 바꿨습니다.",
+  ] },
   { ver: "2027.01.02.3", date: "2027-01-02", title: ".90 — 공장·창고 건물값 계산 바로잡기 · 추정가 산정 기준 안내 정리", items: [
     "공장·창고의 건물값을 새로 짓는 공장·창고 공식 단가(공장 평당 348.2만원, 창고 평당 284.6만원)로 계산하도록 고쳤습니다. 상가 단가를 쓰던 때보다 건물값이 현실에 가깝게 줄어듭니다.",
     "공시지가보다 낮게 계산되던 토지값은 공시지가만큼은 최소로 잡고, 나머지를 건물값으로 옮겨 토지·건물 금액의 합이 추정가와 그대로 맞도록 했습니다.",
@@ -5663,8 +5604,10 @@ async function fetchLegalPlacePrefill(it, lookup) {
 async function fetchLegalParcelPrefill(it) {
   if (!it || !it.address || _legalParcelCache[it.address]) return;
   try {
-    const r = await fetch(`api/lookup?q=${encodeURIComponent(it.address)}`).then(res => res.json());
-    const d = r && (r.data || r);
+    /* [2027.01.02.4] .91 5번 — /api/lookup 전체 파이프라인(실거래·유사거래·직방·상가정보·추정시세) 대신
+       토지·건축물 기본값만 돌려주는 경량 엔드포인트를 쓴다(캐시가 있으면 외부 호출 0). */
+    const r = await fetch(`api/legal_parcel_prefill?q=${encodeURIComponent(it.address)}`, { credentials: "same-origin" }).then(res => res.json());
+    const d = r && r.ok ? r : null;
     if (!d) return;
     const b = d.building || (Array.isArray(d.buildings) && d.buildings[0]) || {};
     const l = d.land || {};
@@ -5693,7 +5636,7 @@ async function fetchLegalParcelPrefill(it) {
       permitArea: "",
     };
     // [2026.12.27.2] 토지이용계획·공법상 규제는 /api/land_act로 보강한다(토지이음 장애 시 lookup만 사용).
-    const pnu = d.store_pnu || (d.place && d.place.pnu) || l.pnu || "";
+    const pnu = d.pnu || d.store_pnu || (d.place && d.place.pnu) || l.pnu || "";
     const laP = (String(pnu).length === 19) ? fetch(`api/land_act?pnu=${encodeURIComponent(pnu)}`).then(x => x.json()).catch(() => null) : Promise.resolve(null);
     fetchLegalPlacePrefill(it, d);
     let la = null;
@@ -6543,63 +6486,40 @@ function updateLegalBizBadge(field) {
     });
   }, 350);
 }
-/* [2026.12.27.2] 카카오(다음) 우편번호 표준 검색창 — postcode.v2.js embed()로 모바일 웹뷰에서도 안전하게 연다. */
-const KAKAO_POSTCODE_SRC = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+/* [2027.01.02.4] .91 4번 — 매물관리 자체 주소 검색 창(modules/address_search.js)으로 교체.
+   예전 카카오 우편번호 위젯 임베드와 그 하단 문구는 쓰지 않는다. 주소 검색 결과는
+   예전 콜백과 같은 모양({ roadAddress, jibunAddress, zonecode, buildingName, userSelectedType })으로 받는다. */
 let _postcodeTarget = null;
-function loadKakaoPostcode() {
-  if (window.daum && window.daum.Postcode) return Promise.resolve(window.daum);
-  if (loadKakaoPostcode._p) return loadKakaoPostcode._p;
-  loadKakaoPostcode._p = new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = KAKAO_POSTCODE_SRC;
-    s.async = true;
-    s.onload = () => (window.daum && window.daum.Postcode) ? resolve(window.daum) : reject(new Error("postcode unavailable"));
-    s.onerror = () => reject(new Error("postcode load failed"));
-    document.head.appendChild(s);
-  });
-  return loadKakaoPostcode._p;
-}
-function legalPostcodeTheme() {
-  const dark = document.documentElement.getAttribute("data-theme") === "dark";
-  return dark ? {
-    bgColor: "#111827", searchBgColor: "#1e293b", contentBgColor: "#172033", pageBgColor: "#0b1120",
-    textColor: "#f8fafc", queryTextColor: "#cbd5e1", postcodeTextColor: "#60a5fa", emphTextColor: "#fcd34d", outlineColor: "#334155"
-  } : {
-    bgColor: "#ffffff", searchBgColor: "#f1f5f9", contentBgColor: "#ffffff", pageBgColor: "#f8fafc",
-    textColor: "#0f172a", queryTextColor: "#475569", postcodeTextColor: "#1d4ed8", emphTextColor: "#1E3A5F", outlineColor: "#cbd5e1"
-  };
+function legalApplyPickedAddress(field, data) {
+  if (!field || !data) return;
+  const road = String(data.roadAddress || "").trim();
+  const jibun = String(data.jibunAddress || "").trim();
+  const base = data.userSelectedType === "J" ? (jibun || road) : (road || jibun);
+  const bname = String(data.buildingName || "").trim();
+  const addr = base + (bname && base.indexOf(bname) === -1 ? ` (${bname})` : "");
+  const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
+  draft[field] = addr;
+  const inp = document.querySelector(`#legalFormBody [data-lk="${field}"]`);
+  if (inp) { inp.value = addr; inp.dispatchEvent(new Event("input", { bubbles: true })); }
+  const zc = String(data.zonecode || data.zone_no || "").trim();
+  toast("주소를 입력했어요: " + addr + (zc ? ` (우편번호 ${zc})` : ""));
+  closeModal("postcodeModal");
 }
 function openPostcodeModal(k) {
   if (!_legalItem) return;
   _postcodeTarget = k;
   const box = document.getElementById("postcodeEmbed");
-  if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--muted);font-size: var(--fs-head);\">주소 검색을 불러오는 중…</div>";
   openModal("postcodeModal");
-  loadKakaoPostcode().then(daum => {
-    if (!box || !_postcodeTarget) return;
-    box.innerHTML = "";
-    const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
-    new daum.Postcode({
-      theme: legalPostcodeTheme(),
-      oncomplete: data => {
-        const road = String(data.roadAddress || "").trim();
-        const jibun = String(data.jibunAddress || "").trim();
-        const base = data.userSelectedType === "J" ? (jibun || road) : (road || jibun);
-        const bname = String(data.buildingName || "").trim();
-        const addr = base + (bname && base.indexOf(bname) === -1 ? ` (${bname})` : "");
-        const field = _postcodeTarget;
-        if (field) {
-          draft[field] = addr;
-          const inp = document.querySelector(`#legalFormBody [data-lk="${field}"]`);
-          if (inp) { inp.value = addr; inp.dispatchEvent(new Event("input", { bubbles: true })); }
-          toast("주소를 입력했어요: " + addr);
-        }
-        closeModal("postcodeModal");
-      },
-      onclose: () => { closeModal("postcodeModal"); }
-    }).embed(box, { autoClose: true, theme: legalPostcodeTheme(), q: String(draft[_postcodeTarget] || "") });
-  }).catch(() => {
-    if (box) box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--red);font-size: var(--fs-head);\">주소 검색 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</div>";
+  if (!box) return;
+  const draft = (_legalDraft[_legalTab] = _legalDraft[_legalTab] || {});
+  if (!window.AddressSearch) {
+    box.innerHTML = "<div style=\"padding:24px;text-align:center;color:var(--red);font-size: var(--fs-head);\">주소 검색 모듈을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</div>";
+    return;
+  }
+  AddressSearch.open({
+    box: box,
+    query: String(draft[k] || ""),
+    onSelect: (data) => legalApplyPickedAddress(k, data)
   });
 }
 /* [2026.12.27.2] 비비맵 테마 커스텀 달력 팝업 — YYYY-MM-DD, 연/월 이동, 주말 색상, 오늘·닫기 */
@@ -6697,7 +6617,7 @@ document.addEventListener("keydown", e => {
     e.preventDefault(); e.stopImmediatePropagation();
   }
 }, true);
-/* 기존 함수명 호환 — 주소 검색은 카카오 우편번호 모달을 연다. */
+/* 기존 함수명 호환 — 주소 검색은 자체 주소 검색 창(modules/address_search.js)을 연다. */
 function searchLegalAddress(k) { openPostcodeModal(k); }
 function legalCheckEditorCellHtml(fieldKey, tab, val) {
   const groups = legalCheckGroups(fieldKey, tab);

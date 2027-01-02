@@ -3771,21 +3771,21 @@ function clearParcelTabCaches(pnu, q) {
 /* ══ [2027.01.02.2] .89 3번 — 매물분석 · 건물 탭 맨 위 외관 로드뷰 ══
    매물관리 `매물 상세`의 카카오 실시간 로드뷰 컴포넌트(modules/exterior_roadview.js)를 그대로 재사용,
    사이드바 폭에 맞춰 보여 준다. 건물 탭을 열 때만 클라이언트에서 띄우므로 /api/lookup 첫 조회 속도에는 영향이 없다. */
-const BLD_RV = { key: "", wrap: null, rv: null };
+const BLD_RV = { key: "", wrap: null, rv: null, mini: null };
 function bldExteriorRoadviewHtml(p) {
   const lat = Number(p && p.lat), lng = Number(p && p.lng);
   const ok = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
   return `<div class="info-card bld-roadview-card" id="bldRoadviewSection" style="padding:10px 12px;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
       <div style="font-size: var(--fs-body);font-weight:800;color:var(--ink);line-height:1.5;">🛣️ 외관 로드뷰 <span style="color:var(--ink-muted);font-weight:600;font-size:var(--fs-head);">카카오 실시간 · 캡처·저장 없음</span></div>
-      ${helpTipHtml(`<span class="vh-title">외관 로드뷰 안내</span><span class="vh-row">· 카카오 실시간 로드뷰를 위젯으로만 보여 주며 화면 캡처·저장은 하지 않습니다.</span><span class="vh-row">· 가장 가까운 도로의 로드뷰를 자동으로 찾아 매물 방향으로 보여 줍니다.</span>`, "외관 로드뷰 안내 보기")}
+      ${helpTipHtml(`<span class="vh-title">외관 로드뷰 안내</span><span class="vh-row">· 카카오 실시간 로드뷰를 위젯으로만 보여 주며 화면 캡처·저장은 하지 않습니다.</span><span class="vh-row">· 가장 가까운 도로의 로드뷰를 자동으로 찾아 매물 방향으로 보여 줍니다.</span><span class="vh-row">· 오른쪽 위 미니맵의 빨간 핀은 매물, 파란 부채꼴은 지금 보고 있는 방향·범위를 실시간으로 보여 줍니다.</span>`, "외관 로드뷰 안내 보기")}
     </div>
     ${ok ? `<div id="bldRoadviewSlot"></div>` : `<div class="lp-note" id="bldRoadviewNone">위치 좌표가 없어 외관 로드뷰를 표시할 수 없습니다.</div>`}
   </div>`;
 }
 function mountBldExteriorRoadview(p) {
   const slot = document.getElementById("bldRoadviewSlot");
-  if (!slot) { BLD_RV.key = ""; BLD_RV.wrap = null; BLD_RV.rv = null; return; }
+  if (!slot) { BLD_RV.key = ""; BLD_RV.wrap = null; BLD_RV.rv = null; BLD_RV.mini = null; return; }
   const lat = Number(p && p.lat), lng = Number(p && p.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) return;
   const key = `${p.pnu || p.id || p.jibun || ""}:${lat.toFixed(6)}:${lng.toFixed(6)}`;
@@ -3793,19 +3793,26 @@ function mountBldExteriorRoadview(p) {
   if (BLD_RV.key === key && BLD_RV.wrap) {
     slot.appendChild(BLD_RV.wrap);
     try { if (BLD_RV.rv && typeof BLD_RV.rv.relayout === "function") BLD_RV.rv.relayout(); } catch (e) {}
+    try { if (BLD_RV.mini && typeof BLD_RV.mini.relayout === "function") BLD_RV.mini.relayout(); } catch (e2) {}
     return;
   }
   const wrap = document.createElement("div");
   wrap.className = "bld-roadview-wrap";
-  wrap.innerHTML = `<div class="bld-roadview-box" id="bldRoadviewBox"></div><div class="bld-roadview-msg" id="bldRoadviewMsg">가장 가까운 로드뷰를 불러오는 중…</div>`;
+  /* [2027.01.02.4] .91 2번 — 오른쪽 위에 공용 미니맵(매물 빨간 핀 + 카메라 + 실시간 회전하는 파란 시야각 부채꼴) */
+  wrap.innerHTML = `<div class="bld-roadview-box" id="bldRoadviewBox"></div><div class="rv-mini rv-mini-bld" id="bldRoadviewMini" style="display:none;" aria-label="매물 위치 미니맵 · 시야각"></div><div class="bld-roadview-msg" id="bldRoadviewMsg">가장 가까운 로드뷰를 불러오는 중…</div>`;
   slot.innerHTML = ""; slot.appendChild(wrap);
-  BLD_RV.key = key; BLD_RV.wrap = wrap; BLD_RV.rv = null;
+  BLD_RV.key = key; BLD_RV.wrap = wrap; BLD_RV.rv = null; BLD_RV.mini = null;
   const box = wrap.querySelector(".bld-roadview-box"), msg = wrap.querySelector(".bld-roadview-msg");
+  const miniEl = wrap.querySelector("#bldRoadviewMini");
   setTimeout(() => {
     if (BLD_RV.wrap !== wrap) return;
     if (!window.ExteriorRoadview) { if (msg) msg.textContent = "카카오 지도를 불러온 뒤 로드뷰를 볼 수 있어요."; return; }
-    const res = ExteriorRoadview.mount(box, msg, lat, lng, { targetLat: lat, targetLng: lng });
+    const res = ExteriorRoadview.mount(box, msg, lat, lng, {
+      targetLat: lat, targetLng: lng,
+      minimapEl: miniEl, minimapLabel: "매물 핀 · 시야각",
+    });
     if (res && res.rv) BLD_RV.rv = res.rv;
+    if (res && res.minimap) BLD_RV.mini = res.minimap;
   }, 60);
 }
 
@@ -5275,20 +5282,20 @@ function ledgerNum(m2) {
 function ledgerAreaVal(m2) {
   const n = Number(m2) || 0;
   if (!(n > 0)) return ledgerNone();
-  return `${escapeHtml(ledgerNum(n))}<span class="ledger-unit"> ㎡</span>`;
+  return `<span class="ledger-val">${escapeHtml(ledgerNum(n))}<span class="ledger-unit"> ㎡</span></span>`;
 }
 
 function ledgerPctVal(v) {
   const n = Number(v) || 0;
   if (!(n > 0)) return ledgerNone();
-  return `${escapeHtml(String(Number(n.toFixed(2))))}<span class="ledger-unit"> %</span>`;
+  return `<span class="ledger-val">${escapeHtml(String(Number(n.toFixed(2))))}<span class="ledger-unit"> %</span></span>`;
 }
 
 /* [2027.01.01.21] .87 5번 — 건축HUB 필드 값 → 법정 서식 표기 헬퍼(단일 출처) */
 function ledgerTypedVal(v, unit) {
   const n = Number(v) || 0;
   if (!(n > 0)) return ledgerNone();
-  return `${escapeHtml(ledgerNum(n))}${unit ? `<span class="ledger-unit"> ${escapeHtml(unit)}</span>` : ""}`;
+  return `<span class="ledger-val">${escapeHtml(ledgerNum(n))}${unit ? `<span class="ledger-unit"> ${escapeHtml(unit)}</span>` : ""}</span>`;
 }
 function ledgerYmdDot(v) {
   const s = String(v || "").replace(/\D/g, "");
@@ -5300,9 +5307,10 @@ function ledgerWatermarkHtml() {
   return "";
 }
 
-function ledgerDocTopHtml(lawText) {
-  /* [2027.01.02.1] .88 4번 — 오른쪽 위 `참고용 · 법적 효력 없음` 배지 삭제(법령 서식 표기만) */
-  return `<div class="ledger-doc-top"><div class="ledger-law">${escapeHtml(lawText)}</div></div>`;
+function ledgerDocTopHtml(lawText, pageText) {
+  /* [2027.01.02.4] .91 3번 — 공식 서식처럼 왼쪽 법령 표기 · 오른쪽 쪽수(`(2쪽 중 제1쪽)`)를 한 줄에 둔다.
+     (예전에는 쪽수를 법령 문구 끝에 붙였는데 공식 원본은 오른쪽 끝 별도 표기다.) */
+  return `<div class="ledger-doc-top"><div class="ledger-law">${escapeHtml(lawText)}</div>${pageText ? `<div class="ledger-page-no">${escapeHtml(pageText)}</div>` : ""}</div>`;
 }
 
 function ledgerPaperSizeHtml(sizeText) {
@@ -5464,6 +5472,69 @@ function ledgerLandJigaTableHtml(p, z) {
   </table>`;
 }
 
+/* [2027.01.02.4] .91 3번 — 토지대장 [별지 제65호서식] 공유지연명부 (공유 필지일 때 같은 A4 가로 공식 격자로 추가) */
+function ledgerLandShareInfo(p) {
+  const o = (p && p.landOwnership) || null;
+  if (!o || !o.available) return null;
+  const rows = Array.isArray(o.rows) ? o.rows.filter(r => r && typeof r === "object") : [];
+  const n = Number(o["공유인수합계"] || o["공유인수"] || 0) || rows.length;
+  if (!(n > 1) && rows.length <= 1) return null;
+  return { rows: rows, count: Math.max(n, rows.length) };
+}
+
+function ledgerLandShareSheetHtml(p, info) {
+  const lawText = "■ 공간정보의 구축 및 관리 등에 관한 법률 시행규칙 [별지 제65호서식] <개정 2017. 1. 31.>";
+  const pnu = String((p && p.pnu) || "").trim();
+  const loc = ledgerLandLoc(p);
+  const jibunNo = ledgerJibunNo(p);
+  const none = ledgerNone();
+  const N = 10;
+  const list = (info && info.rows) ? info.rows.slice(0, N) : [];
+  const rowPair = (r, i) => {
+    if (!r) {
+      return `<tr>${`<td class="ledger-blank">&nbsp;</td>`.repeat(4)}</tr><tr>${`<td class="ledger-blank">&nbsp;</td>`.repeat(4)}</tr>`;
+    }
+    const sn = String(r["공유인일련번호"] || "").trim() || String(i + 1);
+    const dt = String(r["소유권변동일자"] || "").trim();
+    const cause = String(r["소유권변동원인"] || "").trim();
+    return `<tr><td rowspan="2" class="c">${escapeHtml(sn)}</td>` +
+      `<td class="c">${dt ? escapeHtml(ledgerKrDate(dt)) : "년 &nbsp; 월 &nbsp; 일"}</td>` +
+      `<td rowspan="2" class="c">${none}</td>` +
+      `<td rowspan="2" class="c">${i === 0 ? "※ 개인정보(주소·성명·등록번호)는 표시하지 않습니다" : "&nbsp;"}</td></tr>` +
+      `<tr><td>${cause ? escapeHtml(cause) : none}</td></tr>`;
+  };
+  let body = "";
+  for (let i = 0; i < N; i++) body += rowPair(list[i], i);
+  return `<div class="ledger-sheet ledger-land ledger-share" id="ledgerShareSheet" data-ledger-kind="land" data-ledger-form="65">
+    ${ledgerDocTopHtml(lawText)}
+    <div class="ledger-land-band ledger-share-band">
+      <table class="ledger-form ledger-share-head-l">${ledgerCols([24, 76])}
+        <tbody>
+          <tr><th>고유번호</th><td><span class="ledger-mono">${pnu ? escapeHtml(pnu) : none}</span></td></tr>
+          <tr><th>토지소재</th><td>${escapeHtml(loc)}</td></tr>
+          <tr><th>지 번</th><td>${escapeHtml(jibunNo)}</td></tr>
+        </tbody>
+      </table>
+      <div class="ledger-land-title-wrap"><h2 class="ledger-doc-title">공 유 지 연 명 부</h2></div>
+      <table class="ledger-form ledger-share-head-r">${ledgerCols([26, 74])}
+        <tbody>
+          <tr><th>장 번 호</th><td>${none}</td></tr>
+          <tr><th>비 고</th><td>공유자 ${escapeHtml(String((info && info.count) || list.length))}명</td></tr>
+          <tr><th>기 준 일</th><td>${String((p && p.officialYm) || "").trim() ? escapeHtml(String(p.officialYm)) : none}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <table class="ledger-form ledger-share-tbl">${ledgerCols([10, 28, 14, 48])}
+      <thead>
+        <tr><th rowspan="2">순번</th><th>변동일자</th><th rowspan="2">소유권 지분</th><th colspan="1">소 유 자</th></tr>
+        <tr><th>변동원인</th><th>주소 · 등록번호 · 성명 또는 명칭</th></tr>
+      </thead>
+      <tbody>${body}</tbody>
+    </table>
+    ${ledgerPaperSizeHtml("270㎜×190㎜[백상지(150g/㎡)]")}
+  </div>`;
+}
+
 function buildLandLedgerHtml(p) {
   const isSan = ledgerIsSan(p);
   const formNo = isSan ? 64 : 63;
@@ -5482,6 +5553,8 @@ function buildLandLedgerHtml(p) {
   const noteTxt = noteBits.join(" · ");
   const none = ledgerNone();
 
+  const shareInfo = ledgerLandShareInfo(p);
+  const shareHtml = shareInfo ? ledgerLandShareSheetHtml(p, shareInfo) : "";
   return `<div class="ledger-scroll-wrap"><div class="ledger-sheet ledger-land${isSan ? " ledger-san" : ""}" id="ledgerSheet" data-ledger-kind="land" data-ledger-form="${formNo}">
     ${ledgerWatermarkHtml()}
     ${ledgerDocTopHtml(lawText)}
@@ -5506,7 +5579,7 @@ function buildLandLedgerHtml(p) {
     ${ledgerLandJigaTableHtml(p, z)}
     ${ledgerPaperSizeHtml("270㎜×190㎜[백상지(150g/㎡)]")}
     ${ledgerFootHtml()}
-  </div></div>`;
+  </div>${shareHtml}</div>`;
 }
 
 /* ── 일반건축물대장(갑, 제1호) · 집합건축물대장(표제부, 갑, 제3호) ───── */
@@ -5560,7 +5633,14 @@ function ledgerFloorOrderKey(f) {
   return n;
 }
 function ledgerFloorSort(rows) {
-  return (Array.isArray(rows) ? rows.slice() : []).sort((a, b) => ledgerFloorOrderKey(a) - ledgerFloorOrderKey(b));
+  const arr = (Array.isArray(rows) ? rows.slice() : []);
+  /* [2027.01.02.4] .91 3번 — 집합건물(여러 동) 총괄 층 목록은 동별로 모아 보여 준다(각 동 안은 지1→1층→2층…) */
+  if (arr.some(f => f && f._dong)) {
+    const order = [];
+    arr.forEach(f => { const d = String((f && f._dong) || ""); if (order.indexOf(d) < 0) order.push(d); });
+    return arr.sort((a, b) => (order.indexOf(String((a && a._dong) || "")) - order.indexOf(String((b && b._dong) || ""))) || (ledgerFloorOrderKey(a) - ledgerFloorOrderKey(b)));
+  }
+  return arr.sort((a, b) => ledgerFloorOrderKey(a) - ledgerFloorOrderKey(b));
 }
 function ledgerFloorLabel(f) {
   if (f.flrNoNm) return String(f.flrNoNm);
@@ -5574,6 +5654,7 @@ function ledgerBldFloorRow(f) {
   const src = f || {};
   return {
     gb: String(src.flrGb || src.gb || "").trim(),
+    main_atch: String(src.main_atch || src.mainAtch || "").trim(),
     label: ledgerFloorLabel(src),
     use: String(src.mainPurps || src.use || "").trim(),
     etc: String(src.etcPurps || src.etc || "").trim(),
@@ -5582,14 +5663,24 @@ function ledgerBldFloorRow(f) {
   };
 }
 
+/* [2027.01.02.4] .91 3번 — 공식 건축물대장 `건축물 현황` 구분 칸: 지상/지하 대신 `주1`(주건축물 1) · `부1`(부속건축물 1) */
+function ledgerFloorGubun(f) {
+  const r = ledgerBldFloorRow(f);
+  return /부속/.test(r.main_atch) ? "부1" : "주1";
+}
+
+function ledgerFloorCellsHtml(f) {
+  const r = ledgerBldFloorRow(f);
+  const useTxt = r.use ? (r.etc && r.etc.indexOf(r.use) < 0 ? `${r.use} (${r.etc})` : r.use) : (r.etc || "-");
+  return `<td class="c">${escapeHtml(ledgerFloorGubun(f))}</td><td class="c">${escapeHtml(r.label || "-")}</td>` +
+    `<td>${escapeHtml(ledgerClip(r.strct || "-", 14))}</td><td>${escapeHtml(ledgerClip(useTxt || "-", 30))}</td>` +
+    `<td class="num">${r.area > 0 ? escapeHtml(ledgerNum(r.area)) : "-"}</td>`;
+}
+
 function ledgerFloorTableHtml(rows, minRows, quiet) {
   const list = Array.isArray(rows) ? rows : [];
   const body = list.length
-    ? list.map(f => {
-        const r = ledgerBldFloorRow(f);
-        const useTxt = r.use ? (r.etc && r.etc.indexOf(r.use) < 0 ? `${r.use} (${r.etc})` : r.use) : (r.etc || "-");
-        return `<tr><td>${escapeHtml(r.gb || "-")}</td><td>${escapeHtml(r.label || "-")}</td><td>${escapeHtml(ledgerClip(r.strct || "-", 14))}</td><td>${escapeHtml(ledgerClip(useTxt || "-", 30))}</td><td class="num">${r.area > 0 ? escapeHtml(ledgerNum(r.area)) : "-"}</td></tr>`;
-      }).join("")
+    ? list.map(f => `<tr>${ledgerFloorCellsHtml(f)}</tr>`).join("")
     : (quiet ? "" : `<tr><td colspan="5" class="ledger-none-cell">해당 없음</td></tr>${ledgerBlankRow(5)}`);
   const want = Number(minRows) || 0;
   let blanks = "";
@@ -5719,8 +5810,8 @@ function ledgerBldCtx(p) {
 }
 
 function ledgerBldPage1Html(p, ctx) {
-  /* [2027.01.02.1] .88 4번 — 화면은 2쪽(갑 1·2쪽)만 그리므로 쪽 표기 `(2쪽 중 제1쪽)` · 2쪽은 `(2쪽 중 제2쪽)` */
-  const lawText = `■ 건축물대장의 기재 및 관리 등에 관한 규칙 [별지 제${ctx.collective ? 3 : 1}호서식] <개정 2023. 8. 1.> (2쪽 중 제1쪽)`;
+  /* [2027.01.02.4] .91 3번 — 공식 서식처럼 왼쪽 법령 + 오른쪽 `(2쪽 중 제1쪽)` (현황도 제외 2쪽 구성) */
+  const lawText = `■ 건축물대장의 기재 및 관리 등에 관한 규칙 [별지 제${ctx.collective ? 3 : 1}호서식] <개정 2023. 8. 1.>`;
   const docTitle = ctx.collective ? "집합건축물대장(표제부, 갑)" : "일반건축물대장(갑)";
   const none = ledgerNone();
   const nameVal = ctx.bldName ? escapeHtml(ctx.bldName) : none;
@@ -5735,7 +5826,7 @@ function ledgerBldPage1Html(p, ctx) {
 
   const fr = ledgerFloorRows(p);
   const all = fr.rows || [];
-  const cap = ctx.collective ? 16 : 10;
+  const cap = ctx.collective ? 18 : 11;
   const shown = all.slice(0, cap);
   const dongNote = (fr.dongName && fr.dongName !== "전체 동") ? ` · 대상 동: ${escapeHtml(fr.dongName)}` : "";
   const moreNote = all.length > cap ? `<div class="ledger-mini-note">※ 외 ${all.length - cap}건의 층별 현황은 생략했습니다${dongNote}<br>— 건물 탭의 층별 현황에서 전체를 확인할 수 있습니다.</div>` : "";
@@ -5756,19 +5847,19 @@ function ledgerBldPage1Html(p, ctx) {
   if (ctx.collective) {
     const half = Math.ceil(shown.length / 2);
     bottom = `<div class="ledger-bld-split ledger-bld-split-2">
-      <div>${ledgerFloorTableHtml(shown.slice(0, half), 8)}</div>
-      <div>${ledgerFloorTableHtml(shown.slice(half), 8, shown.length > 0)}</div>
+      <div>${ledgerFloorTableHtml(shown.slice(0, half), 9)}</div>
+      <div>${ledgerFloorTableHtml(shown.slice(half), 9, shown.length > 0)}</div>
     </div>`;
   } else {
     bottom = `<div class="ledger-bld-split">
-      <div>${ledgerFloorTableHtml(shown, 9)}</div>
+      <div>${ledgerFloorTableHtml(shown, 11)}</div>
       <div>${ledgerOwnerStatusTableHtml(p)}</div>
     </div>`;
   }
 
   return `<div class="ledger-sheet ledger-bldg" id="ledgerSheet" data-ledger-kind="building" data-ledger-form="${ctx.collective ? 3 : 1}" data-ledger-page="1">
     ${ledgerWatermarkHtml()}
-    ${ledgerDocTopHtml(lawText)}
+    ${ledgerDocTopHtml(lawText, "(2쪽 중 제1쪽)")}
     <h2 class="ledger-doc-title">${docTitle}</h2>${hubMultiNote}
     <table class="ledger-form ledger-bld-head">${ledgerColsN(30)}
       <tbody>
@@ -5786,22 +5877,29 @@ function ledgerBldPage1Html(p, ctx) {
 }
 
 function ledgerBldPage2Html(p, ctx) {
+  /* [2027.01.02.4] .91 3번 — 공식 [별지 제1호·제3호서식] 2쪽 배치 1:1 재구성
+     · 상단 법령 표기(2쪽은 개정일 없음) + 오른쪽 `(2쪽 중 제2쪽)` 바로 아래 `대지위치` 표(3줄)
+     · 가운데 4칸: 건축관계자 | ※주차장 | 승강기 + ※하수처리시설·※급수설비(저수조) | 인허가 시기
+     · 아래 3칸: ※건축물 인증 현황 | 건축물 구조 현황 | 건축물 관리 현황 → 변동사항 */
   const formNo = ctx.collective ? 3 : 1;
-  const lawText = `■ 건축물대장의 기재 및 관리 등에 관한 규칙 [별지 제${formNo}호서식] <개정 2023. 8. 1.> (2쪽 중 제2쪽)`;
+  const lawText = `■ 건축물대장의 기재 및 관리 등에 관한 규칙 [별지 제${formNo}호서식]`;
   const none = ledgerNone();
   const nameVal = ctx.bldName ? escapeHtml(ctx.bldName) : none;
   const hhldVal = ctx.cntTxt ? escapeHtml(ctx.cntTxt) : none;
   const roadVal = ctx.roadAddr ? escapeHtml(ctx.roadAddr) : none;
 
   const relRows = ["건축주", "설계자", "공사감리자", "공사시공자<br>(현장관리인)"].map(g =>
-    `<tr><td>${g}</td><td>${none}</td><td>${none}</td></tr>`).join("");
-  /* [2027.01.01.21] .87 5번 — 표제부 주차 상세(옥내·옥외 × 자주식·기계식) 실데이터 매핑 */
-  const pkCell = (cnt, area) => cnt > 0 ? `${ledgerComma(cnt)}대 / ${ledgerAreaVal(area)}` : none;
+    `<tr><td class="ledger-rh">${g}</td><td>${none}</td><td>${none}</td></tr>`).join("");
+  /* 표제부 주차 상세(옥내·옥외 × 자주식·기계식) — 공식 칸처럼 `N대` 오른쪽 정렬 + 면적 아랫줄 */
+  const pkCell = (cnt, area) => cnt > 0
+    ? `<span class="ledger-val">${ledgerComma(cnt)}<span class="ledger-unit"> 대</span></span>` +
+      (area > 0 ? `<div class="ledger-cell-sub ledger-val-sub">${escapeHtml(ledgerNum(area))}<span class="ledger-unit"> ㎡</span></div>` : "")
+    : none;
   const pk = ctx.park || {};
   const parkRows =
-    `<tr><td>자주식</td><td>${pkCell(pk.indr_auto || 0, pk.indr_auto_area || 0)}</td><td>${pkCell(pk.oudr_auto || 0, pk.oudr_auto_area || 0)}</td><td>${none}</td><td>${none}</td></tr>` +
-    `<tr><td>기계식</td><td>${pkCell(pk.indr_mech || 0, pk.indr_mech_area || 0)}</td><td>${pkCell(pk.oudr_mech || 0, pk.oudr_mech_area || 0)}</td><td>${none}</td><td>${none}</td></tr>` +
-    `<tr><td>전기차</td><td>${none}</td><td>${none}</td><td>${none}</td><td>${none}</td></tr>`;
+    `<tr><td class="ledger-rh">자주식</td><td>${pkCell(pk.indr_auto || 0, pk.indr_auto_area || 0)}</td><td>${pkCell(pk.oudr_auto || 0, pk.oudr_auto_area || 0)}</td><td>${none}</td><td>${none}</td></tr>` +
+    `<tr><td class="ledger-rh">기계식</td><td>${pkCell(pk.indr_mech || 0, pk.indr_mech_area || 0)}</td><td>${pkCell(pk.oudr_mech || 0, pk.oudr_mech_area || 0)}</td><td>${none}</td><td>${none}</td></tr>` +
+    `<tr><td class="ledger-rh">전기차</td><td>${none}</td><td>${none}</td><td>${none}</td><td>${none}</td></tr>`;
   const parkNote = ctx.parking > 0
     ? `표제부 주차대수(전체): ${ledgerComma(ctx.parking)}대`
     : "주차대수 0대";
@@ -5810,86 +5908,115 @@ function ledgerBldPage2Html(p, ctx) {
   const certParts = [];
   if (ctx.engrGrade) certParts.push(`에너지효율등급 ${ctx.engrGrade}`);
   if (ctx.engrEpi > 0) certParts.push(`에너지절감률 ${ctx.engrEpi}%`);
+  if (ctx.engrRat > 0) certParts.push(`에너지성능지표 ${ctx.engrRat}점`);
   if (ctx.gnGrade) certParts.push(`녹색건축 ${ctx.gnGrade}`);
   if (ctx.gnCert > 0) certParts.push(`녹색건축 인증번호 ${ledgerComma(ctx.gnCert)}`);
   if (ctx.itgGrade) certParts.push(`지능형건축물 ${ctx.itgGrade}`);
   if (ctx.itgCert > 0) certParts.push(`지능형 인증번호 ${ledgerComma(ctx.itgCert)}`);
   const certTxt = certParts.join(" · ");
   const rqVal = ctx.rserthqk === "1" ? "적용" : (ctx.rserthqk === "0" ? "미적용" : none);
-  const elvtTxt = n => `${ledgerComma(n)}대`;
+  const elvtCell = n => `<span class="ledger-val">${ledgerComma(n)}<span class="ledger-unit"> 대</span></span>`;
+  const certRow = (c1, c2, c3) => `<tr><td>${c1}</td><td>${c2}</td><td>${c3}</td></tr>`;
+  const certBody = certTxt
+    ? certRow(escapeHtml(certTxt), none, none) + certRow("&nbsp;", "&nbsp;", "&nbsp;") + certRow("&nbsp;", "&nbsp;", "&nbsp;")
+    : certRow("&nbsp;", "&nbsp;", "&nbsp;") + certRow("&nbsp;", "&nbsp;", "&nbsp;") + certRow("&nbsp;", "&nbsp;", "&nbsp;");
 
   return `<div class="ledger-sheet ledger-bldg" data-ledger-kind="building" data-ledger-form="${formNo}" data-ledger-page="2">
     ${ledgerWatermarkHtml()}
-    ${ledgerDocTopHtml(lawText)}
+    ${ledgerDocTopHtml(lawText, "(2쪽 중 제2쪽)")}
     <!-- [2027.01.02.1] .88 4번 — 2쪽에 중복된 대장 제목(일반건축물대장(갑) 등) 삭제(공식 2쪽에는 제목 없음) -->
-    <table class="ledger-form ledger-bld-head">${ledgerColsN(30)}
+    <table class="ledger-form ledger-bld-head ledger-p2-head">${ledgerColsN(30)}
       <tbody>
-        ${ledgerFormRow([["th", 3, "대지위치"], ["td", 9, escapeHtml(ctx.platPlc)], ["th", 2, "명칭"], ["td", 7, nameVal], ["th", 4, "호수/가구수/세대수"], ["td", 5, hhldVal]])}
-        ${ledgerFormRow([["th", 2, "지번"], ["td", 3, escapeHtml(ctx.jibunNo)], ["th", 3, "지번 관련 주소"], ["td", 4, none], ["th", 3, "도로명주소"], ["td", 7, roadVal], ["th", 4, "도로명주소 관련 주소"], ["td", 4, none]])}
+        ${ledgerFormRow([["th", 2, "대지위치"], ["td", 13, escapeHtml(ctx.platPlc)], ["th", 2, "명칭"], ["td", 7, nameVal], ["th", 3, "호수/가구수/세대수"], ["td", 3, hhldVal]])}
+        ${ledgerFormRow([["th", 2, "지번"], ["td", 2, escapeHtml(ctx.jibunNo)], ["th", 3, "지번 관련 주소"], ["td", 4, none], ["th", 2, "도로명주소"], ["td", 17, roadVal]])}
+        ${ledgerFormRow([["td", 11, "&nbsp;"], ["th", 4, "도로명주소 관련 주소"], ["td", 15, "&nbsp;"]])}
       </tbody>
     </table>
 
     <div class="ledger-bld-p2-mid">
-      <div>
-        <table class="ledger-form ledger-rel-tbl">${ledgerCols([28, 38, 34])}
-          <thead>
-            <tr><th colspan="3" class="ledger-block-head">건축관계자</th></tr>
-            <tr><th>구분</th><th>성명 또는 명칭</th><th>면허(등록)번호</th></tr>
-          </thead>
-          <tbody>${relRows}</tbody>
-        </table>
-      </div>
-      <div>
-        <table class="ledger-form ledger-park-tbl">${ledgerCols([20, 20, 20, 20, 20])}
-          <thead>
-            <tr><th colspan="5" class="ledger-block-head">※주차장</th></tr>
-            <tr><th>구분</th><th>옥내<br>대 / ㎡</th><th>옥외<br>대 / ㎡</th><th>인근<br>대 / ㎡</th><th>면제<br>대 / ㎡</th></tr>
-          </thead>
-          <tbody>${parkRows}<tr><td colspan="5" class="ledger-mini-cell">${escapeHtml(parkNote)}</td></tr></tbody>
-        </table>
-      </div>
-      <div>
-        <table class="ledger-form ledger-elev-tbl">${ledgerCols([25, 25, 25, 25])}
+      <table class="ledger-form ledger-rel-tbl">${ledgerCols([22, 46, 32])}
+        <thead>
+          <tr><th colspan="3" class="ledger-block-head">건축관계자</th></tr>
+          <tr><th>구분</th><th>성명 또는 명칭</th><th>면허(등록)번호</th></tr>
+        </thead>
+        <tbody>${relRows}</tbody>
+      </table>
+      <table class="ledger-form ledger-park-tbl">${ledgerCols([16, 21, 21, 21, 21])}
+        <thead>
+          <tr><th colspan="5" class="ledger-block-head">※주차장</th></tr>
+          <tr><th>구분</th><th>옥내</th><th>옥외</th><th>인근</th><th>면제</th></tr>
+        </thead>
+        <tbody>${parkRows}<tr><td colspan="5" class="ledger-mini-cell">${escapeHtml(parkNote)}</td></tr></tbody>
+      </table>
+      <div class="ledger-p2-elev">
+        <table class="ledger-form ledger-elev-tbl">${ledgerCols([24, 26, 24, 26])}
           <thead>
             <tr><th colspan="4" class="ledger-block-head">승강기</th></tr>
-            <tr><th>승용</th><td>${elvtTxt(ctx.rideElvt)}</td><th>비상용</th><td>${elvtTxt(ctx.emgenElvt)}</td></tr>
+            <tr><th>승용</th><td>${elvtCell(ctx.rideElvt)}</td><th>비상용</th><td>${elvtCell(ctx.emgenElvt)}</td></tr>
           </thead>
         </table>
-        <table class="ledger-form ledger-elev-tbl">${ledgerCols([36, 64])}
-          <thead>
-            <tr><th colspan="2" class="ledger-block-head">※하수처리시설 · ※급수설비(저수조)</th></tr>
-          </thead>
-          <tbody>
-            <tr><th>하수처리시설</th><td>형식: ${none} · 용량: ${none}</td></tr>
-            <tr><th>급수설비(저수조)</th><td>지상: ${none} · 지하: ${none}</td></tr>
-          </tbody>
-        </table>
-        <table class="ledger-form ledger-permit-tbl">${ledgerCols([34, 66])}
-          <thead>
-            <tr><th colspan="3" class="ledger-block-head">인허가 시기</th></tr>
-            <tr><th>허가일</th><td>${pmsCell}</td></tr>
-            <tr><th>착공일</th><td>${ctx.stcnsTxt ? escapeHtml(ctx.stcnsTxt) : none}</td></tr>
-            <tr><th>사용승인일</th><td>${ctx.aprTxt ? escapeHtml(ctx.aprTxt) : none}</td></tr>
-          </thead>
-        </table>
+        <div class="ledger-p2-util">
+          <table class="ledger-form ledger-sewage-tbl">${ledgerCols([34, 66])}
+            <thead><tr><th colspan="2" class="ledger-block-head">※하수처리시설</th></tr></thead>
+            <tbody>
+              <tr><td class="ledger-rh">형식</td><td>${none}</td></tr>
+              <tr><td class="ledger-rh">용량</td><td>${none}</td></tr>
+            </tbody>
+          </table>
+          <table class="ledger-form ledger-water-tbl">${ledgerCols([30, 70])}
+            <thead>
+              <tr><th colspan="2" class="ledger-block-head">※급수설비(저수조)</th></tr>
+              <tr><th>구분</th><th>수량 및 총 용량(개 / ㎥)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="ledger-rh">지상</td><td>${none}</td></tr>
+              <tr><td class="ledger-rh">지하</td><td>${none}</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
+      <table class="ledger-form ledger-permit-tbl">${ledgerCols([36, 64])}
+        <thead><tr><th colspan="2" class="ledger-block-head">인허가 시기</th></tr></thead>
+        <tbody>
+          <tr><td class="ledger-rh">허가일</td><td>${pmsCell}</td></tr>
+          <tr><td class="ledger-rh">착공일</td><td>${ctx.stcnsTxt ? escapeHtml(ctx.stcnsTxt) : none}</td></tr>
+          <tr><td class="ledger-rh">사용승인일</td><td>${ctx.aprTxt ? escapeHtml(ctx.aprTxt) : none}</td></tr>
+        </tbody>
+      </table>
     </div>
 
-    <table class="ledger-form ledger-cert-tbl">${ledgerCols([18, 15, 17, 15, 20, 15])}
-      <tbody>
-        <tr><th colspan="6" class="ledger-block-head">※건축물 인증 현황 · 건축물 구조 현황 · 건축물 관리 현황</th></tr>
-        <tr><th>인증명</th><td colspan="3">${certTxt ? escapeHtml(certTxt) : none}</td><th>유효기간</th><td>${none}</td></tr>
-        <tr><th>내진설계 적용 여부</th><td>${rqVal}</td><th>내진능력</th><td>${ctx.rserthqkAblty ? escapeHtml(ctx.rserthqkAblty) : none}</td><th>특수구조 건축물</th><td>${none}</td></tr>
-        <tr><th>지하수위</th><td>${none}</td><th>기초형식</th><td>${none}</td><th>구조설계해석법</th><td>${none}</td></tr>
-        <tr><th>관리계획 수립 여부</th><td>${none}</td><th>건축물 관리점검 현황</th><td colspan="3">종류: ${none} · 점검유효기간: ${none}</td></tr>
-      </tbody>
-    </table>
+    <div class="ledger-bld-p2-cert">
+      <table class="ledger-form ledger-cert-tbl">${ledgerCols([34, 24, 42])}
+        <thead>
+          <tr><th colspan="3" class="ledger-block-head">※건축물 인증 현황</th></tr>
+          <tr><th>인증명</th><th>유효기간</th><th>성능</th></tr>
+        </thead>
+        <tbody>${certBody}</tbody>
+      </table>
+      <table class="ledger-form ledger-struct-tbl">${ledgerCols([50, 50])}
+        <thead><tr><th colspan="2" class="ledger-block-head">건축물 구조 현황</th></tr></thead>
+        <tbody>
+          <tr><td>내진설계 적용 여부 <span class="ledger-inline-val">${rqVal}</span></td><td>내진능력 <span class="ledger-inline-val">${ctx.rserthqkAblty ? escapeHtml(ctx.rserthqkAblty) : none}</span></td></tr>
+          <tr><td>특수구조 건축물<br>[해당(유형: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;), 미해당]</td><td>지하수위 <span class="ledger-unit-r">G.L &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; m</span></td></tr>
+          <tr><td>기초형식: [ &nbsp; ] 지내력기초( &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; t/㎡)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[ &nbsp; ] 파일기초</td><td>구조설계해석법: [ &nbsp; ] 등가정적해석법<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[ &nbsp; ] 동적해석법</td></tr>
+        </tbody>
+      </table>
+      <table class="ledger-form ledger-mgmt-tbl">${ledgerCols([50, 50])}
+        <thead><tr><th colspan="2" class="ledger-block-head">건축물 관리 현황</th></tr></thead>
+        <tbody>
+          <tr><td colspan="2">관리계획 수립 여부<br><span class="ledger-unit-r">(해당, 미해당)</span></td></tr>
+          <tr><th colspan="2">건축물 관리점검 현황</th></tr>
+          <tr><th>종류</th><th>점검유효기간</th></tr>
+          <tr><td>${none}</td><td>${none}</td></tr>
+        </tbody>
+      </table>
+    </div>
 
-    <table class="ledger-form ledger-change-tbl">${ledgerCols([14, 26, 14, 26, 20])}
+    <table class="ledger-form ledger-change-tbl">${ledgerCols([11, 29, 11, 33, 16])}
       <tbody>
         <tr><th colspan="5" class="ledger-block-head">변동사항</th></tr>
         <tr><th>변동일</th><th>변동내용 및 원인</th><th>변동일</th><th>변동내용 및 원인</th><th>그 밖의 기재사항</th></tr>
-        <tr><td>${none}</td><td>${none}</td><td>${none}</td><td>${none}</td><td>${none}</td></tr>
+        <tr class="ledger-change-body"><td>${none}</td><td>${none}</td><td>${none}</td><td>${none}</td><td>${none}</td></tr>
       </tbody>
     </table>
     <div class="ledger-form-note">※ 표시 항목은 총괄표제부가 있는 경우에는 적지 않을 수 있습니다.</div>
@@ -5897,7 +6024,6 @@ function ledgerBldPage2Html(p, ctx) {
     ${ledgerFootHtml()}
   </div>`;
 }
-
 /* ══════════════════════════════════════════════════════════════════════
  * [2027.01.01.20] .86 3번 — 건축물대장 보기 팝업 · 건축HUB 실제 원본 직결
  *   · 사용자가 `건축물대장 보기`를 눌렀을 때만 /api/ledger_building 을 호출한다(일반 필지 첫 조회 흐름·속도는 그대로).

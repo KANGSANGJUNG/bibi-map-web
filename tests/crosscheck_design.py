@@ -704,8 +704,8 @@ def check_industrial(browser):
     hd = p84.get("head") or ""
     ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
        label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
-    ok(p84["ltV"] == "2027.01.02.3" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
-       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.3 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
+    ok(p84["ltV"] == "2027.01.02.4" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.4 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
        {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
     ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
        and p84["tabList"] == ["A동", "B동"] and all(p84["rep"].values()),
@@ -1306,6 +1306,8 @@ def check_88(browser):
         ownerSpan: [...s1.querySelectorAll('.ledger-ownerh-tbl thead tr')].pop() ? [...s1.querySelectorAll('.ledger-ownerh-tbl thead tr')].pop().children.length : 0,
         shareTxt: (body.innerText.match(/명 공유|소유구분/g)||[]).length,
         p2law: ((s2.querySelector('.ledger-law')||{}).innerText||'').trim(),
+        p2page: ((s2.querySelector('.ledger-page-no')||{}).innerText||'').trim(),
+        p1page: ((s1.querySelector('.ledger-page-no')||{}).innerText||'').trim(),
         p2title: ((s2.querySelector('.ledger-doc-title')||{}).innerText||'').trim(),
         refbadge: body.querySelectorAll('.ledger-refbadge').length, watermark: body.querySelectorAll('.ledger-watermark').length,
         footN: body.querySelectorAll('.ledger-legal-note').length, notes: [...body.querySelectorAll('.ledger-legal-note')].map(x=>x.innerText.trim()),
@@ -1313,14 +1315,14 @@ def check_88(browser):
         p1law: ((s1.querySelector('.ledger-law')||{}).innerText||'').trim(),
         sheetText: (s1.innerText||'').replace(/\\s+/g,' ').slice(0,300) }; }""")
     ok(lb["open"] and lb["mis"] == 0 and bld["tabs"] == []
-       and bld["floorRows"][:4] == ["지하 지1 철근콘크리트구조 소매점 91", "지상 1층 철근콘크리트구조 일반음식점 134.08", "지상 2층 철근콘크리트구조 사무소 134.08", "지상 3층 철근콘크리트구조 사무소 134.08"]
+       and bld["floorRows"][:4] == ["주1 지1 철근콘크리트구조 소매점 91", "주1 1층 철근콘크리트구조 일반음식점 134.08", "주1 2층 철근콘크리트구조 사무소 134.08", "주1 3층 철근콘크리트구조 사무소 134.08"]
        and bld["ownerSpan"] == 4 and "성명(명칭)" in bld["ownerHead"][-1][0] and "주민(법인)등록번호" in bld["ownerHead"][-1][0]
        and bld["ownerHead"][-1][1] == "주소" and bld["ownerHead"][-1][2] == "소유권 지분" and "변동일" in bld["ownerHead"][-1][3] and "변동원인" in bld["ownerHead"][-1][3]
        and bld["shareTxt"] == 0 and "개인정보라 표시하지 않습니다" in lb["text"]
-       and bld["p1law"].endswith("(2쪽 중 제1쪽)"),
+       and bld["p1law"] == "■ 건축물대장의 기재 및 관리 등에 관한 규칙 [별지 제1호서식] <개정 2023. 8. 1.>" and bld["p1page"] == "(2쪽 중 제1쪽)",
        label98 + " (+.88-4) 건축물대장 — 1동 단일 건물 [본관] 탭 숨김 · 건축물 현황 지1→1층→2층→3층(아래→위) · 소유자 현황 4칸(성명(명칭)/주민(법인)등록번호 | 주소 | 소유권 지분 | 변동일/변동원인) · 토지 소유정보(공유) 오연결 0",
        {k: (str(bld.get(k))[:240]) for k in ("tabs", "floorRows", "ownerHead", "ownerSpan", "shareTxt")})
-    ok(bld["p2law"].endswith("(2쪽 중 제2쪽)") and bld["p2title"] == "" and bld["refbadge"] == 0 and bld["watermark"] == 0
+    ok(bld["p2law"] == "■ 건축물대장의 기재 및 관리 등에 관한 규칙 [별지 제1호서식]" and bld["p2page"] == "(2쪽 중 제2쪽)" and bld["p2title"] == "" and bld["refbadge"] == 0 and bld["watermark"] == 0
        and bld["footN"] == 1 and len(bld["notes"]) == 1 and "정부24" in bld["notes"][0]
        and bld["bldgId"] == "1033110673",
        label98 + " (+.88-4b) 건축물대장 2쪽 `(2쪽 중 제2쪽)` · 2쪽 중복 제목 삭제 · 상단 배지·워터마크 0 · 하단 1줄 안내만 · 건물ID = 건축HUB mgmBldrgstPk(1033110673)",
@@ -1611,14 +1613,14 @@ def check_89(browser):
       const bad=['--fs-','건축HUB','VWorld','app.py','SWR','localStorage','341.0평','반경 83m','Supabase','SQLite','JSON','CSS','px','모듈','커밋','OCR','PWA'];
       return { n:H.length, v0:H[0]&&H[0].ver, d0:H[0]&&H[0].date, t0:H[0]&&H[0].title, last:H[H.length-1]&&H[H.length-1].ver,
         bad:bad.filter(b=>all.includes(b)), maxLen:Math.max(...H.flatMap(e=>e.items.map(x=>x.length))) }; }""")
-    ok(hist["v0"] == "2027.01.02.3" and hist["d0"] == "2027-01-02" and ".90" in hist["t0"] and hist["n"] == 103 and hist["last"] == "2026.12.21.1"
+    ok(hist["v0"] == "2027.01.02.4" and hist["d0"] == "2027-01-02" and ".91" in hist["t0"] and hist["n"] == 104 and hist["last"] == "2026.12.21.1"
        and hist["bad"] == [] and hist["maxLen"] <= 150,
-       "매물관리 설정 (+.89-5) 업데이트 이력 — .90 최상단(2027.01.02.3) · 103개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
+       "매물관리 설정 (+.89-5) 업데이트 이력 — .91 최상단(2027.01.02.4) · 104개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
     page4.click("#btnSettings"); page4.wait_for_timeout(700)
     page4.click('.modal-tab[data-stab="updates"]'); page4.wait_for_timeout(1100)
     hui = page4.evaluate("""() => { const m=document.getElementById('settingsModal'); const t=(m?m.innerText:'').replace(/\\s+/g,' ');
-      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.90 —') && t.includes('2027.01.02.3') }; }""")
-    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .90 표시", hui)
+      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.91 —') && t.includes('2027.01.02.4') }; }""")
+    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .91 표시", hui)
     page4.click('#settingsModal [data-close="settingsModal"]'); page4.wait_for_timeout(400)
     # (6) 거래계약서 — 상가 월세(상가건물 표준) · 아파트 월세(주택 표준) · 매매(기존 시행령 제22조)
     page4.evaluate("() => document.documentElement.setAttribute('data-theme','dark')"); page4.wait_for_timeout(300)
@@ -1871,6 +1873,386 @@ def check_90(browser):
     ctx.close()
 
 
+def check_91(browser):
+    """[2027.01.02.4] .91 — 1) 건축물대장 요약 지상층수(사직동 1041·93-8) ·
+    2) 외관 로드뷰 미니맵·시야각 부채꼴 공용화(건물 탭 · 매물관리 매물 상세) ·
+    3) 공식 A4 가로 서식(건축물대장 별지 1·3호 2쪽 · 토지대장 63호, 쪽수·주1/부1·값 정렬·인쇄) ·
+    4) 자체 주소 검색 창(도로명·지번·건물명 + 우편번호, Powered by kakao 0, 빈 결과·오류·모바일) ·
+    5) 확인·설명서 경량 공적자료(legal_parcel_prefill, 실거래·직방·추정시세 0)."""
+    import re as _re
+    from pathlib import Path as _Path
+    ROOT = _Path(__file__).resolve().parent.parent
+
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+
+    AP = _read("app.py"); MAPJS = _read("map.js"); MGRJS = _read("manager.js"); MAPCSS = _read("map.css")
+    MGRCSS = _read("manager.css"); EXT = _read("modules/exterior_roadview.js"); ADRJ = _read("modules/address_search.js")
+    IDX = _read("index.html"); MGRH = _read("manager.html"); ADMH = _read("admin.html"); DECK = _read("deck_ui.js")
+    LANDJS = _read("modules/land_terms.js"); LAWJS = _read("modules/law_texts.js")
+
+    # ── (0) 버전 2027.01.02.4 · 업데이트 이력 .91 ──
+    hist = _re.search(r'const UPDATE_HISTORY = \[\s*\{\s*ver:\s*"([^"]+)",\s*date:\s*"([^"]+)",\s*title:\s*"([^"]+)",\s*items:\s*\[(.*?)\]\s*\}', MGRJS, _re.S)
+    items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
+    entry_txt = " ".join(items)
+    bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
+    ok('APP_VERSION = "2027.01.02.4"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.4"' in AP
+       and all(("?v=2027.01.02.3" not in x) and ("?v=2027.01.02.4" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.4" in DECK and 'VERSION = "2027.01.02.4"' in LANDJS and 'VERSION: "2027.01.02.4"' in LAWJS
+       and hist and hist.group(1) == "2027.01.02.4" and hist.group(3).startswith(".91 — ") and len(items) >= 5
+       and not bad_dev and all(len(x) <= 150 for x in items)
+       and MGRJS.count('{ ver: "') == 104,
+       "버전 2027.01.02.4 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .91(104개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
+
+    # ── (1) 지상층수 누락 수정 — 정적 + 브라우저 ──
+    ok("def _bldg_floor_summary_from_siblings(" in AP and "floors_from_dongs" in AP and "building = _bldg_floor_summary_from_siblings(matches[0], matches)" in AP,
+       "사직동 1041 (+.91-1) 건축물대장 요약 지상층수 — 같은 지번 표제부(동별)에서 최고 지상·지하 층수 보완(_bldg_floor_summary_from_siblings 단일 헬퍼)",
+       {"has": "def _bldg_floor_summary_from_siblings(" in AP})
+
+    def _ctx(width=1440, height=900):
+        c = browser.new_context(viewport={"width": width, "height": height}, locale="ko-KR")
+        if TOKEN:
+            c.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+        c.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_manager_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+        return c
+
+    # 1041 — 지하3층 / 지상 34층 (기존: 지하3층 / 지상 0층)
+    console, errs = [], []
+    ctx = _ctx(); page = ctx.new_page()
+    page.on("console", lambda m: (m.type == "error") and console.append(m.text[:200]))
+    page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+    page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+    page.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 1041"), wait_until="domcontentloaded")
+    wait_lookup(page); page.wait_for_timeout(700)
+    kv = page.evaluate("""() => { const p=appState.customParcel||{}; const b=p.building||{};
+      const bodyTxt = (document.body.innerText||'');
+      const lab = [...document.querySelectorAll('.kv-label')].find(l => (l.innerText||'').indexOf('층수') >= 0);
+      const summ = lab && lab.nextElementSibling ? (lab.nextElementSibling.innerText||'').trim() : '';
+      return { floors:String(p.floors||''), grnd:Number(b.grnd_flr||0), ugrnd:Number(b.ugrnd_flr||0), summ, txt: bodyTxt.indexOf('지하3층 / 지상 34층')>=0 }; }""")
+    page.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"building\"]'); if (el) el.click(); }")
+    page.wait_for_timeout(2500)
+    kv2 = page.evaluate("""() => { const t=(document.body.innerText||''); const v=[...document.querySelectorAll('.kv-val')].map(x=>(x.innerText||'').trim());
+      return { txt: t.indexOf('지하3층 / 지상 34층') >= 0, vals: v.filter(x=>/층/.test(x)).slice(0,3) }; }""")
+    ok(kv["grnd"] == 34 and kv["ugrnd"] == 3 and kv["floors"] == "지하3층 / 지상 34층" and kv2["txt"],
+       "사직동 1041 (+.91-1) 건축물 대장 요약 `규모·층수` — 지하3층 / 지상 0층 → 지하3층 / 지상 34층(동별 표제부 최고층)", {"kv": kv, "kv2": kv2})
+
+    # (2) 건물 탭 외관 로드뷰 미니맵(빨간 핀 + 실시간 회전 부채꼴) — 98-8, 가짜 파노라마로 시야각 회전 확인
+    ok("attachMinimap" in EXT and "opts.minimapEl" in EXT and "minimapEl:" in MAPJS and "minimapEl:" in MGRJS
+       and "ensureListingMinimap" not in MGRJS and "updateListingMinimap" not in MGRJS and "bldRoadviewMini" in MAPJS
+       and "ExteriorRoadview.attachMinimap" in EXT and "mini.update(rv" in EXT,
+       "외관 로드뷰 미니맵 (+.91-2) 공용화 — modules/exterior_roadview.js attachMinimap·mount({minimapEl}) 한 곳 정의를 건물 탭·매물 상세가 같이 사용(구 manager.js 전용 ensureListingMinimap·updateListingMinimap 제거)")
+    KAKAO_SHIM = """() => {
+      function LL(a, b) { this.a = a; this.b = b; }
+      LL.prototype.getLat = function () { return this.a; }; LL.prototype.getLng = function () { return this.b; };
+      function KMap(el, o) { this.el = el; this.center = (o && o.center) || new LL(0, 0); this.level = 3; el.style.position = 'relative';
+        this.host = document.createElement('div'); this.host.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;'; el.appendChild(this.host); }
+      KMap.prototype.relayout = function () {}; KMap.prototype.setCenter = function (c) { this.center = c; }; KMap.prototype.getCenter = function () { return this.center; };
+      KMap.prototype.setLevel = function (l) { this.level = l; }; KMap.prototype.getLevel = function () { return this.level; };
+      KMap.prototype.addOverlayMapTypeId = function () {}; KMap.prototype.removeOverlayMapTypeId = function () {}; KMap.prototype.setMapTypeId = function () {};
+      KMap.prototype.getBounds = function () { return { extend: function () { return this; } }; }; KMap.prototype.panTo = function () {};
+      KMap.prototype.getNode = function () { return this.el; };
+      KMap.prototype.getProjection = function () { return { containerPointFromCoords: function () { return { x: 10, y: 10 }; }, coordsFromContainerPoint: function () { return new LL(0, 0); } }; };
+      function CO(o) { this.o = o || {}; this.pos = this.o.position || null; this.el = document.createElement('div');
+        if (this.o.content && this.o.content.nodeType) this.el.appendChild(this.o.content); else if (typeof this.o.content === 'string') this.el.innerHTML = this.o.content; }
+      CO.prototype.setMap = function (m) { if (this.map && this.el.parentNode === this.map.host) this.map.host.removeChild(this.el); this.map = m || null; if (m && m.host) m.host.appendChild(this.el); };
+      CO.prototype.setPosition = function (p) { this.pos = p; }; CO.prototype.getPosition = function () { return this.pos; }; CO.prototype.setZIndex = function () {};
+      CO.prototype.setContent = function (c) { if (c && c.nodeType) this.el.appendChild(c); };
+      const L = {};
+      window.__rvL = L;
+      window.kakao = { maps: {} };
+      const K = window.kakao.maps;
+      K.LatLng = LL; K.Map = KMap; K.CustomOverlay = CO;
+      K.event = { addListener: function (o, e, cb) { (L[e] = L[e] || []).push(cb); }, removeListener: function () {}, trigger: function () {} };
+      function FRV(el) { this.pos = null; this.vp = { pan: 0, tilt: 0, zoom: 0 }; }
+      FRV.prototype.getPosition = function () { return this.pos; };
+      FRV.prototype.getViewpoint = function () { return this.vp; };
+      FRV.prototype.setViewpoint = function (v) { this.vp = Object.assign({}, this.vp, v); (L.viewpoint_changed || []).forEach(function (f) { f(); }); };
+      FRV.prototype.setPanoId = function (id, pos) { window.__rv = this; this.pos = new LL(35.1965, 129.0650);
+        setTimeout(() => this.setViewpoint({ pan: 57, tilt: 0, zoom: 0 }), 120); setTimeout(() => this.setViewpoint({ pan: 143, tilt: 0, zoom: 0 }), 650); };
+      FRV.prototype.relayout = function () {};
+      function FRC() {}
+      FRC.prototype.getNearestPanoId = function (p, r, cb) { cb('pano91'); };
+      K.Roadview = FRV; K.RoadviewClient = FRC;
+      K.MapTypeId = { ROADMAP: 1, ROADVIEW: 2, HYBRID: 3, SKYVIEW: 4 };
+      K.load = function (cb) { try { cb(); } catch (e) {} };
+    }"""
+    ctx2 = _ctx(); page2 = ctx2.new_page()
+    console2 = []
+    page2.on("pageerror", lambda e: console2.append("PAGEERROR: " + str(e)[:200]))
+    page2.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 98-8"), wait_until="domcontentloaded")
+    wait_lookup(page2); page2.wait_for_timeout(500)
+    # 테스트용 가짜 카카오 지도·로드뷰(파노라마 위치·시야각 이벤트를 내려 줌) — 건물 탭을 열기 전에 주입
+    page2.evaluate(KAKAO_SHIM)
+    page2.evaluate("""() => { const el=document.querySelector('.d-tab[data-dtab=\"building\"]'); if (el) el.click(); }""")
+    page2.wait_for_timeout(2600)
+    rv = page2.evaluate("""() => { const wrap=document.querySelector('.bld-roadview-wrap'); const mini=document.getElementById('bldRoadviewMini');
+      const box=wrap ? wrap.querySelector('.bld-roadview-box') : null;
+      if (!mini || !box) return { none: true };
+      const mr=mini.getBoundingClientRect(), br=box.getBoundingClientRect(), cs=getComputedStyle(mini);
+      return { disp: mini.style.display, pos: cs.position, w: Math.round(mr.width), h: Math.round(mr.height),
+        inBox: mr.right <= br.right + 1 && mr.left >= br.left - 1 && mr.top >= br.top - 1 && mr.bottom <= br.bottom + 1,
+        pin: mini.querySelectorAll('.rv-mini-pin').length, cam: mini.querySelectorAll('.rv-mini-cam').length, cone: mini.querySelectorAll('.rv-mini-cone').length,
+        svgPath: mini.querySelectorAll('.rv-mini-cone svg path').length, label: (mini.querySelector('.rv-mini-label')||{}).innerText||'',
+        rot: (mini.querySelector('.rv-mini-cone')||{style:{}}).style.transform || '', hasCtrl: !!(typeof BLD_RV !== 'undefined' && BLD_RV.mini) }; }""")
+    page2.wait_for_timeout(200)
+    rot2 = page2.evaluate("() => ((document.querySelector('#bldRoadviewMini .rv-mini-cone')||{style:{}}).style.transform || '')")
+    page2.wait_for_timeout(1200)
+    rot3 = page2.evaluate("() => ((document.querySelector('#bldRoadviewMini .rv-mini-cone')||{style:{}}).style.transform || '')")
+    ok(not rv.get("none") and rv["disp"] == "block" and rv["pos"] == "absolute" and rv["w"] == 118 and rv["h"] == 118 and rv["inBox"]
+       and rv["pin"] >= 1 and rv["cam"] >= 1 and rv["cone"] >= 1 and rv["svgPath"] >= 1 and rv["label"] == "매물 핀 · 시야각" and rv["hasCtrl"]
+       and ("57deg" in (rot2 + rv.get("rot", "")) or "143deg" in rot3) and "143deg" in rot3,
+       "사직동 98-8 건물 탭 외관 로드뷰 (+.91-2) 미니맵 118×118이 로드뷰 상자 안 오른쪽 위(가림 0) · 매물 빨간 핀 + 카메라 + 부채꼴 SVG · 시야각 실시간 회전(57° → 143°) · 라벨 `매물 핀 · 시야각`",
+       {"rv": rv, "rot2": rot2, "rot3": rot3})
+    ok(not console2, "사직동 98-8 건물 탭 로드뷰 (+.91-2) JS 콘솔 오류 0", console2[:3])
+
+    # ── (3) 공식 A4 가로 서식 — 사직동 98-8 건축물대장 1·2쪽 ──
+    page2.evaluate("() => { const b=document.getElementById('btnBldgLedgerSummary'); if (b) b.click(); }")
+    page2.wait_for_function("() => { const b=document.getElementById('ledgerModalBody'); return !!(b && b.querySelector('#ledgerSheet') && b.querySelector('#ledgerSourceNote')); }", timeout=40000)
+    page2.wait_for_timeout(400)
+    led = page2.evaluate("""() => { const body=document.getElementById('ledgerModalBody'); const sh=[...body.querySelectorAll('.ledger-sheet')];
+      const s1=sh[0], s2=sh[1];
+      const num = (s) => { const r=s.getBoundingClientRect(); return Math.round((r.width/r.height)*1000)/1000; };
+      const td1 = s1.querySelector('.ledger-floor-tbl tbody td'); const tbl1 = s1.querySelector('.ledger-bld-head');
+      const val = s1.querySelector('.ledger-val'); const unn = val ? val.querySelector('.ledger-unit') : null;
+      const txt2 = s2 ? s2.innerText.replace(/\\s+/g, ' ') : '';
+      return { n: sh.length, w1: Math.round(s1.getBoundingClientRect().width), ratio1: num(s1), ratio2: s2 ? num(s2) : 0,
+        s1ov: s1.scrollWidth - s1.clientWidth, s1ovY: s1.scrollHeight - s1.clientHeight, s2ov: s2 ? s2.scrollWidth - s2.clientWidth : -1, s2ovY: s2 ? s2.scrollHeight - s2.clientHeight : -1,
+        law1:(s1.querySelector('.ledger-law')||{}).innerText||'', page1:(s1.querySelector('.ledger-page-no')||{}).innerText||'',
+        title1:(s1.querySelector('.ledger-doc-title')||{}).innerText||'',
+        floorRows:[...s1.querySelectorAll('.ledger-floor-tbl tbody tr')].map(tr=>tr.innerText.replace(/\\s+/g,' ').trim()).filter(x=>x).slice(0,4),
+        ownerHead:[...s1.querySelectorAll('.ledger-ownerh-tbl thead tr')].map(tr=>[...tr.children].map(c=>c.innerText.replace(/\\s+/g,' ').trim())).pop() || [],
+        ownerNotice:((s1.querySelector('.ledger-ownerh-tbl tbody td')||{}).innerText||'').trim(),
+        tdBorder: td1 ? getComputedStyle(td1).borderTopWidth : '', tblBorder: tbl1 ? getComputedStyle(tbl1).borderTopWidth : '',
+        valAlign: val ? getComputedStyle(val).textAlign : '', valText: val ? val.innerText.replace(/\\s+/g,' ').trim() : '', unitW: unn ? getComputedStyle(unn).fontSize : '',
+        law2:(s2.querySelector('.ledger-law')||{}).innerText||'', page2:(s2.querySelector('.ledger-page-no')||{}).innerText||'',
+        title2:(s2.querySelector('.ledger-doc-title')||{}).innerText||'',
+        b2:['건축관계자','※주차장','승강기','※하수처리시설','※급수설비(저수조)','인허가 시기','※건축물 인증 현황','건축물 구조 현황','건축물 관리 현황','변동사항','대지위치','도로명주소 관련 주소'].filter(k=>txt2.includes(k)),
+        b2head:[...s2.querySelectorAll('.ledger-bld-p2-cert th.ledger-block-head')].map(x=>x.innerText.trim()),
+        refbadge: body.querySelectorAll('.ledger-refbadge').length, watermark: body.querySelectorAll('.ledger-watermark').length,
+        footN: body.querySelectorAll('.ledger-legal-note').length }; }""")
+    ok(led["n"] == 2 and abs(led["ratio1"] - 297/210) < 0.02 and abs(led["ratio2"] - 297/210) < 0.02 and led["s1ov"] <= 1 and led["s2ov"] <= 1 and led["s1ovY"] <= 2 and led["s2ovY"] <= 2
+       and led["law1"] == "■ 건축물대장의 기재 및 관리 등에 관한 규칙 [별지 제1호서식] <개정 2023. 8. 1.>" and led["page1"] == "(2쪽 중 제1쪽)"
+       and led["title1"] == "일반건축물대장(갑)"
+       and led["floorRows"] == ["주1 지1 철근콘크리트구조 소매점 91", "주1 1층 철근콘크리트구조 일반음식점 134.08", "주1 2층 철근콘크리트구조 사무소 134.08", "주1 3층 철근콘크리트구조 사무소 134.08"]
+       and led["tdBorder"] == "1px" and led["tblBorder"] in ("1px", "1.5px") and "border: 1.5px solid #000 !important" in MAPCSS and led["valAlign"] == "right" and "㎡" in led["valText"]
+       and len(led["ownerHead"]) == 4 and "성명(명칭)" in led["ownerHead"][0] and "주민(법인)등록번호" in led["ownerHead"][0] and "주소" == led["ownerHead"][1] and "소유권 지분" == led["ownerHead"][2] and "변동일" in led["ownerHead"][3] and "변동원인" in led["ownerHead"][3]
+       and "개인정보라 표시하지 않습니다" in led["ownerNotice"],
+       "사직동 98-8 건축물대장 1쪽 (+.91-3) A4 가로 297:210(%.3f) · 얇은 격자(칸 1px·바깥 1.5px CSS) · 법령 왼쪽+쪽수 `(2쪽 중 제1쪽)` 오른쪽 · 구분 주1 · 지1→1층→2층→3층 · 값 우하단 정렬·단위 ㎡ · 소유자 현황 4칸+개인정보 안내" % led["ratio1"], led)
+    ok(led["law2"] == "■ 건축물대장의 기재 및 관리 등에 관한 규칙 [별지 제1호서식]" and led["page2"] == "(2쪽 중 제2쪽)" and led["title2"] == ""
+       and len(led["b2"]) == 12 and led["b2head"] == ["※건축물 인증 현황", "건축물 구조 현황", "건축물 관리 현황"]
+       and led["refbadge"] == 0 and led["watermark"] == 0 and led["footN"] == 1,
+       "사직동 98-8 건축물대장 2쪽 (+.91-3) `(2쪽 중 제2쪽)` · 대장 제목 중복 0 · 대지위치 3줄 · 건축관계자·※주차장·승강기·※하수처리시설·※급수설비·인허가 시기 4칸 · 인증/구조/관리 3칸 · 변동사항 · 넘침 0",
+       {"b2": led["b2"], "b2head": led["b2head"], "law2": led["law2"]})
+    page2.click("#closeLedgerModal"); page2.wait_for_timeout(250)
+
+    # 토지대장 63호 — 같은 A4 가로 · 공식 격자
+    page2.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"land\"]'); if (el) el.click(); }")
+    page2.wait_for_timeout(2200)
+    page2.wait_for_selector("#btnLandLedgerSummary", timeout=20000)
+    _ledger_open_and_read(page2, button_sel="#btnLandLedgerSummary")
+    land = page2.evaluate("""() => { const body=document.getElementById('ledgerModalBody'); const s=body.querySelector('.ledger-sheet[data-ledger-kind=land]');
+      const r=s.getBoundingClientRect(); const val=s.querySelector('.ledger-val'); const ovx=s.scrollWidth-s.clientWidth, ovy=s.scrollHeight-s.clientHeight;
+      return { ratio: Math.round((r.width/r.height)*1000)/1000, law:(s.querySelector('.ledger-law')||{}).innerText||'', title:(s.querySelector('.ledger-doc-title')||{}).innerText||'',
+        paper:(s.querySelector('.ledger-paper-size')||{}).innerText||'', td:getComputedStyle(s.querySelector('td')).borderTopWidth, tb:getComputedStyle(s.querySelector('table')).borderTopWidth,
+        numAlign: getComputedStyle(s.querySelector('.ledger-land-main td.num')).textAlign, ovx, ovy, txt:(s.innerText||'').replace(/\\s+/g,' ').slice(0,200), shared: body.querySelectorAll('#ledgerShareSheet').length }; }""")
+    ok(abs(land["ratio"] - 297/210) < 0.02 and "별지 제63호서식" in land["law"] and "<개정 2017. 1. 31.>" in land["law"] and land["title"].replace(" ", "") == "토지대장"
+       and land["td"] == "1px" and land["tb"] in ("1px", "1.5px") and land["ovx"] <= 1 and land["ovy"] <= 2 and land["numAlign"] == "right",
+       "사직동 98-8 토지대장 (+.91-3) [별지 제63호서식] 가로 A4 비율(%.3f) · 얇은 격자 · 표준 격자 배치 · 넘침 0" % land["ratio"], land)
+    page2.click("#closeLedgerModal"); page2.wait_for_timeout(200)
+
+    # 1041 집합건축물대장(표제부, 갑 · 별지 제3호) + 52 다동
+    ctx3 = _ctx(); page3 = ctx3.new_page()
+    console3 = []
+    page3.on("pageerror", lambda e: console3.append("PAGEERROR: " + str(e)[:200]))
+    page3.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동구 동래구 사직동 1041".replace("동구 ", "")), wait_until="domcontentloaded")
+    wait_lookup(page3); page3.wait_for_timeout(600)
+    page3.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"building\"]'); if (el) el.click(); }")
+    page3.wait_for_timeout(2600)
+    page3.wait_for_selector("#btnBldgLedgerSummary", timeout=20000)
+    _ledger_open_and_read(page3)
+    col = page3.evaluate("""() => { const body=document.getElementById('ledgerModalBody'); const sh=[...body.querySelectorAll('.ledger-sheet')]; const s1=sh[0], s2=sh[1];
+      const txt=body.innerText.replace(/\\s+/g,' ');
+      const gub=[...s1.querySelectorAll('.ledger-floor-tbl tbody td:first-child')].map(x=>x.innerText.trim()).filter(Boolean);
+      return { n:sh.length, law1:(s1.querySelector('.ledger-law')||{}).innerText||'', page1:(s1.querySelector('.ledger-page-no')||{}).innerText||'',
+        title1:(s1.querySelector('.ledger-doc-title')||{}).innerText||'', page2:(s2.querySelector('.ledger-page-no')||{}).innerText||'',
+        title2:(s2.querySelector('.ledger-doc-title')||{}).innerText||'', ov1:s1.scrollWidth-s1.clientWidth, ov1y:s1.scrollHeight-s1.clientHeight, ov2:s2.scrollWidth-s2.clientWidth, ov2y:s2.scrollHeight-s2.clientHeight,
+        hasMain: gub.includes('주1'), hasAnnex: gub.includes('부1'), nGub:gub.length, txt: txt.indexOf('집합건축물대장(표제부, 갑)')>=0 }; }""")
+    ok(col["n"] == 2 and "별지 제3호서식" in col["law1"] and col["page1"] == "(2쪽 중 제1쪽)" and col["title1"] == "집합건축물대장(표제부, 갑)"
+       and col["page2"] == "(2쪽 중 제2쪽)" and col["title2"] == "" and col["hasMain"] and col["ov1"] <= 1 and col["ov2"] <= 1 and col["ov1y"] <= 2 and col["ov2y"] <= 2,
+       "사직동 1041 집합건축물대장 (+.91-3) [별지 제3호서식] (2쪽 중 제1쪽·제2쪽) · 집합건축물대장(표제부, 갑) · 구분 주1(%d행) · 두 쪽 넘침 0" % col["nGub"], col)
+    # 부속건축물 동(보육시설·주민공동시설 등) 선택 → 구분 `부1`
+    annex = page3.evaluate("""() => { const s=document.getElementById('ledgerDongSel'); if (!s) return {none:true};
+      const opts=[...s.options].map(o=>o.textContent.trim());
+      const o=[...s.options].find(o=>/보육|주민공동|202동|부속/.test(o.textContent));
+      if (!o) return {none:true, opts};
+      s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true}));
+      return { picked:o.textContent.trim(), opts:opts.slice(0,20) }; }""")
+    page3.wait_for_timeout(600)
+    annexG = page3.evaluate("""() => { const s1=document.querySelector('#ledgerModalBody .ledger-sheet'); if (!s1) return {};
+      return { gub:[...s1.querySelectorAll('.ledger-floor-tbl tbody td:first-child')].map(x=>x.innerText.trim()).filter(Boolean).slice(0,6) }; }""")
+    ok(bool(annexG.get("gub")) and "부1" in (annexG.get("gub") or []),
+       "사직동 1041 부속 동 선택 (+.91-3) 구분 `부1` 표시(%s)" % (annex.get("picked") or ""), {"annex": annex, "gub": annexG.get("gub")})
+    ok(not console3, "사직동 1041 대장 팝업 (+.91-3) JS 콘솔 오류 0", console3[:3])
+    ctx3.close()
+
+    # 인쇄 CSS 정적 — A4 가로 297mm · 210mm · page-break
+    ok("width: 297mm !important; height: 210mm !important" in MAPCSS and "page-break-after: always" in MAPCSS and "size: A4 landscape" in MAPJS
+       and ".ledger-sheet.ledger-land { width: 297mm !important; height: 210mm !important;" in MAPCSS and ".ledger-sheet.ledger-land { aspect-ratio: 297 / 210; }" in MAPCSS,
+       "인쇄 @media print (+.91-3) 대장 두 쪽 모두 A4 가로 297×210mm · 쪽 나눔(break-after) · @page A4 landscape · 토지대장도 A4 가로로 통일")
+    ctx2.close()
+
+    # ── (4) 매물관리 자체 주소 검색 창 ──
+    FAKE = {"ok": True, "configured": True, "q": "사직", "count": 2, "results": [
+        {"type": "road", "placeName": "", "road": "부산광역시 동래구 사직로 13", "jibun": "부산광역시 동래구 사직동 98-8",
+         "roadAddress": "부산광역시 동래구 사직로 13", "jibunAddress": "부산광역시 동래구 사직동 98-8", "buildingName": "",
+         "zonecode": "47893", "userSelectedType": "R", "lat": 35.196113, "lng": 129.064294},
+        {"type": "place", "placeName": "사직 롯데캐슬 더클래식", "road": "부산광역시 동래구 아시아드대로146번길 1", "jibun": "부산광역시 동래구 사직동 1041",
+         "roadAddress": "부산광역시 동래구 아시아드대로146번길 1", "jibunAddress": "부산광역시 동래구 사직동 1041",
+         "buildingName": "사직 롯데캐슬 더클래식", "zonecode": "47894", "userSelectedType": "R", "lat": 35.197809, "lng": 129.067471}]}
+    ok("postcode.v2.js" not in MGRJS and "daum.Postcode" not in MGRJS and "Powered by kakao" not in MGRJS and "Powered by kakao" not in MGRH
+       and "우편번호 서비스 안내" not in MGRH and "/modules/address_search.js" in MGRH and "AddressSearch.open" in MGRJS and "root.AddressSearch" in ADRJ
+       and '@app.get("/api/address_search")' in AP and "def _address_search_payload" in AP and '"/api/address_search"' in AP,
+       "주소 검색 창 (+.91-4) 카카오 우편번호 위젯(postcode.v2.js·daum.Postcode·Powered by kakao) 0건 → modules/address_search.js 자체 검색 창 + 서버 /api/address_search(카카오 로컬 REST)")
+
+    console4, errs4, reqs4 = [], [], []
+    ctx4 = _ctx(); page4 = ctx4.new_page()
+
+    def _addr_route(route):
+        u = urllib.parse.unquote(route.request.url)
+        if "오류" in u:
+            try: route.abort()
+            except Exception: pass
+            return
+        if "없는주소" in u:
+            body = {"ok": True, "q": "없는주소", "count": 0, "results": [], "configured": True}
+        else:
+            body = FAKE
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body, ensure_ascii=False))
+    ctx4.route("**/api/address_search**", _addr_route)
+    page4.on("console", lambda m: (m.type == "error") and ("Failed to load resource" not in m.text) and console4.append(m.text[:200]))
+    page4.on("pageerror", lambda e: console4.append("PAGEERROR: " + str(e)[:200]))
+    page4.on("response", lambda r: (r.status >= 500) and errs4.append("%d %s" % (r.status, r.url[:120])))
+    page4.on("request", lambda r: reqs4.append(r.url))
+    page4.goto(BASE + "/manager", wait_until="domcontentloaded")
+    page4.wait_for_timeout(2600)
+    page4.evaluate(KAKAO_SHIM)
+    lid = page4.evaluate("""() => { try { const l=(STATE.listings||[]).find(x=>x.address==='부산광역시 동래구 사직동 98-8') || (STATE.listings||[])[0]; return l ? l.id : 1; } catch(e) { return 1; } }""")
+    page4.evaluate("(id) => openEditModal(id)", lid)
+    page4.wait_for_timeout(2200)
+    mrv = page4.evaluate("""() => { const sec=document.getElementById('listingRoadviewSection'); const mini=document.getElementById('listingRoadviewMini');
+      const wrap = mini ? mini.closest('.rv-mini-wrap') : null; const mr = mini ? mini.getBoundingClientRect() : null; const br = wrap ? wrap.querySelector('.roadview-box').getBoundingClientRect() : null;
+      return { sec: sec ? getComputedStyle(sec).display : null, mini: mini ? { disp: mini.style.display, cls: mini.className, pos: getComputedStyle(mini).position, w: Math.round(mr.width), h: Math.round(mr.height),
+        inBox: !!(mr && br && mr.right <= br.right + 1 && mr.top >= br.top - 1 && mr.left >= br.left - 1 && mr.bottom <= br.bottom + 1),
+        pin: mini.querySelectorAll('.rv-mini-pin').length, label: (mini.querySelector('.rv-mini-label')||{}).innerText||'' } : null,
+        ctrl: (typeof STATE !== 'undefined' && STATE._rvMini) ? true : false }; }""")
+    ok(mrv["sec"] == "block" and mrv["mini"] and mrv["mini"]["disp"] == "block" and "rv-mini" in mrv["mini"]["cls"] and mrv["mini"]["pos"] == "absolute"
+       and mrv["mini"]["w"] == 148 and mrv["mini"]["h"] == 148 and mrv["mini"]["inBox"] and mrv["mini"]["pin"] >= 1
+       and mrv["mini"]["label"] == "매물 핀 · 시야각" and mrv["ctrl"],
+       "매물관리 매물 상세 외관 로드뷰 (+.91-2) 공용 미니맵 148×148 로드뷰 상자 안 오른쪽 위 · 매물 핀 + 라벨 · STATE._rvMini(공용 헬퍼) 연결", mrv)
+
+    # 확인·설명서 열기 → 경량 공적자료(legal_parcel_prefill) 호출 · /api/lookup 미호출
+    req_before = len(reqs4)
+    page4.evaluate("() => { if (typeof openLegalModal === 'function') openLegalModal(%d, 'disc'); }" % lid)
+    page4.wait_for_timeout(400)
+    got_pf = False
+    try:
+        page4.wait_for_function("() => { try { const c=_legalParcelCache['부산광역시 동래구 사직동 98-8']; return !!(c && c.jimok); } catch(e) { return false; } }", timeout=15000)
+        got_pf = True
+    except Exception:
+        got_pf = False
+    pf = page4.evaluate("""() => { let c={}; try { c=_legalParcelCache['부산광역시 동래구 사직동 98-8'] || {}; } catch(e) {}
+      const es = performance.getEntriesByType('resource').filter(e => e.name.indexOf('legal_parcel_prefill') >= 0);
+      return { jimok:c.jimok||'', landArea:c.landArea||0, zone:c.zone||'', bcr:c.bcr||0, far:c.far||0, structure:c.structure||'', mainPurpose:c.mainPurpose||'',
+        jiga:c.jigaTotalText||'', roadCond:c.roadCond||'', parking:c.parkingCount, dur: es.length ? Math.round(es[es.length-1].duration) : -1 }; }""")
+    pf_reqs = [u for u in reqs4 if "legal_parcel_prefill" in u]
+    lookup_reqs = [u for u in reqs4[req_before:] if ("/api/lookup" in u) and ("legal_parcel_prefill" not in u)]
+    ok(got_pf and len(pf_reqs) >= 1 and not lookup_reqs and pf["jimok"] == "대" and float(pf["landArea"] or 0) == 226.5 and "준주거" in pf["zone"]
+       and pf["structure"] == "철근콘크리트구조" and pf["mainPurpose"] == "제2종근린생활시설" and "3,301,000" in pf["jiga"] and pf["dur"] >= 0,
+       "매물 상세 → 확인·설명서 (+.91-5) 경량 공적자료 api/legal_parcel_prefill만 호출(전체 /api/lookup 0회) · 지목 대·면적 226.5㎡·용도지역 준주거지역·주구조·주용도·공시지가 3,301,000원/㎡ 채움 · 응답 %.0fms" % (pf["dur"] or 0),
+       {"got": got_pf, "pf": pf, "pf_reqs": len(pf_reqs), "lookup_reqs": len(lookup_reqs)})
+    ok('fetch(`api/legal_parcel_prefill?q=${encodeURIComponent(it.address)}`' in MGRJS and '@app.get("/api/legal_parcel_prefill")' in AP
+       and "def _legal_parcel_prefill_payload" in AP and "def _legal_parcel_prefill_payload" in AP and '"/api/legal_parcel_prefill"' in AP
+       and "augment_with_live_trades" not in AP.split("def _legal_parcel_prefill_payload")[1].split("@app.get(\"/api/ledger_building\")")[0]
+       and "compute_valuation" not in AP.split("def _legal_parcel_prefill_payload")[1].split("@app.get(\"/api/ledger_building\")")[0],
+       "확인·설명서 경량 엔드포인트 (+.91-5) /api/legal_parcel_prefill 단일 경로 · 실거래·유사거래·직방·상가정보·추정시세 계산 코드 미포함(단일 함수 _legal_parcel_prefill_payload)")
+
+    # 주소 검색 창 — 모달 열기 · 검색 · 선택 → 입력 · 빈 결과 · 오류 · 모바일 · 테마
+    btn = page4.evaluate("""() => { const b=document.querySelector('#legalFormBody [data-addrsearch]'); return b ? b.getAttribute('data-addrsearch') : null; }""")
+    ok(bool(btn), "매물 상세 확인·설명서 (+.91-4) 주소 입력칸 옆 🔍 주소 검색 버튼 존재", {"field": btn})
+    if btn:
+        page4.evaluate("(k) => { const b=document.querySelector('#legalFormBody [data-addrsearch=\"'+k+'\"]'); if (b) b.click(); }", btn)
+        page4.wait_for_selector("#addrSearchInput", timeout=5000)
+        ms = page4.evaluate("""() => { const m=document.getElementById('postcodeModal'); const inp=document.getElementById('addrSearchInput'); const box=document.getElementById('postcodeEmbed');
+          return { open: m.classList.contains('open'), placeholder: inp.placeholder, bodyTxt: (box.innerText||''), modalTxt: (m.innerText||''), fs: getComputedStyle(inp).fontSize }; }""")
+        ok(ms["open"] and "도로명" in ms["placeholder"] and "Powered by kakao" not in ms["modalTxt"] and "우편번호 서비스 안내" not in ms["modalTxt"],
+           "주소 검색 팝업 (+.91-4) 자체 검색 창 열림 · 입력 안내 `도로명 · 지번 · 건물명으로 검색` · Powered by kakao·우편번호 서비스 안내 0건", {"placeholder": ms["placeholder"]})
+        page4.fill("#addrSearchInput", "사직")
+        page4.wait_for_selector(".addr-item", timeout=6000)
+        rs = page4.evaluate("""() => { const items=[...document.querySelectorAll('.addr-item')].map(x=>x.innerText.replace(/\\s+/g,' ').trim());
+          const z=new Set([...document.querySelectorAll('.addr-item .addr-item-zone')].map(x=>x.innerText.trim()));
+          return { n: items.length, items, zones:[...z], status:(document.getElementById('addrSearchStatus')||{}).innerText||'' }; }""")
+        ok(rs["n"] == 2 and "우편번호 47893" in rs["zones"] and "우편번호 47894" in rs["zones"]
+           and any("지번 부산광역시 동래구 사직동 98-8" in x for x in rs["items"]) and any("건물명" in x and "사직 롯데캐슬 더클래식" in x for x in rs["items"])
+           and "2건을 찾았어요" in rs["status"],
+           "주소 검색 (+.91-4) 도로명·지번·건물명 결과 2건 — 도로명주소+지번주소+우편번호(47893·47894)+건물명 표시", rs)
+        page4.click(".addr-item")
+        page4.wait_for_timeout(600)
+        after = page4.evaluate("""(k) => { const inp=document.querySelector('#legalFormBody [data-lk=\"'+k+'\"]'); let draft={};
+          try { draft = _legalDraft[_legalTab] || {}; } catch(e) {}
+          return { val: inp ? inp.value : null, draft: draft[k] || '', open: document.getElementById('postcodeModal').classList.contains('open'), toast:(document.body.innerText||'').indexOf('우편번호 47893')>=0 }; }""", btn)
+        ok(after["val"] == "부산광역시 동래구 사직로 13" and after["draft"] == "부산광역시 동래구 사직로 13" and not after["open"],
+           "주소 선택 (+.91-4) 도로명주소가 기존과 같은 형태로 입력칸·초안에 들어가고 팝업 닫힘", after)
+        # 빈 결과 · 네트워크 오류
+        page4.evaluate("(k) => { const b=document.querySelector('#legalFormBody [data-addrsearch=\"'+k+'\"]'); if (b) b.click(); }", btn)
+        page4.wait_for_selector("#addrSearchInput", timeout=5000)
+        page4.fill("#addrSearchInput", "없는주소")
+        page4.wait_for_function("() => (document.getElementById('addrSearchStatus')||{}).innerText.indexOf('찾지 못했어요') >= 0", timeout=6000)
+        empty = page4.evaluate("() => ({ txt:(document.getElementById('addrSearchStatus')||{}).innerText||'', retry:!!document.querySelector('.addr-search-retry'), items:document.querySelectorAll('.addr-item').length })")
+        page4.fill("#addrSearchInput", "오류")
+        page4.wait_for_function("() => (document.getElementById('addrSearchStatus')||{}).innerText.indexOf('연결하지 못했어요') >= 0", timeout=6000)
+        errst = page4.evaluate("() => ({ txt:(document.getElementById('addrSearchStatus')||{}).innerText||'', retry:!!document.querySelector('.addr-search-retry') })")
+        ok("찾지 못했어요" in empty["txt"] and empty["retry"] and empty["items"] == 0 and "도로명과 건물번호" in empty["txt"]
+           and "연결하지 못했어요" in errst["txt"] and errst["retry"],
+           "주소 검색 빈 결과·오류 (+.91-4) 결과 없음 안내 + 다시 검색 버튼 · 네트워크 오류 안내 + 다시 검색 버튼", {"empty": empty, "err": errst})
+        # 모바일 390 가로 넘침 0
+        page4.set_viewport_size({"width": 390, "height": 844}); page4.wait_for_timeout(500)
+        mob = page4.evaluate("""() => { const body=document.querySelector('#postcodeModal .modal-body'); const card=document.getElementById('postcodeModalCard');
+          const sr=document.getElementById('addrSearchRoot'); const doc=document.documentElement;
+          return { sw: doc.scrollWidth, cw: doc.clientWidth, bodyOv: body ? body.scrollWidth - body.clientWidth : -1, cardW: card ? Math.round(card.getBoundingClientRect().width) : 0,
+            rootOv: sr ? sr.scrollWidth - sr.clientWidth : -1, inputFs: getComputedStyle(document.getElementById('addrSearchInput')).fontSize }; }""")
+        ok(mob["sw"] <= mob["cw"] + 1 and mob["bodyOv"] <= 1 and mob["rootOv"] <= 1 and mob["cardW"] <= 390 and mob["inputFs"] == "13px",
+           "주소 검색 모바일 390 (+.91-4) 가로 넘침 0 · 카드 폭 %dpx · 글씨 13px(--fs-body)" % mob["cardW"], mob)
+        page4.set_viewport_size({"width": 1440, "height": 900}); page4.wait_for_timeout(400)
+        # 다크·라이트 테마 — 공통 CSS 변수로 색이 바뀐다(결과 카드가 보이도록 다시 검색)
+        page4.fill("#addrSearchInput", "사직")
+        page4.wait_for_selector(".addr-item", timeout=6000)
+        them = page4.evaluate("""() => { const el=document.getElementById('addrSearchRoot'); if (!el) return {};
+          const inp=document.getElementById('addrSearchInput'); const item=document.querySelector('.addr-item');
+          const read=()=>({ inpBg:getComputedStyle(inp).backgroundColor, inpInk:getComputedStyle(inp).color, cardBg: item?getComputedStyle(item).backgroundColor:'', bodyBg:getComputedStyle(document.querySelector('#postcodeModal .modal-body')).backgroundColor });
+          document.documentElement.setAttribute('data-theme','light'); const a=read();
+          document.documentElement.removeAttribute('data-theme'); const b=read();
+          return { light:a, dark:b }; }""")
+        ok(bool(them) and them.get("light", {}).get("inpBg") != them.get("dark", {}).get("inpBg") and them.get("light", {}).get("inpInk") != them.get("dark", {}).get("inpInk")
+           and them.get("light", {}).get("cardBg") != them.get("dark", {}).get("cardBg"),
+           "주소 검색 다크·라이트 테마 (+.91-4) 입력칸·결과 카드 배경·글씨가 공통 CSS 변수로 함께 바뀜", them)
+        page4.evaluate("() => { const m=document.getElementById('postcodeModal'); if (m) m.classList.remove('open'); }")
+    ok(not console4, "매물관리 (+.91-4·5) JS 콘솔 오류 0", console4[:5])
+    ok(not errs4, "매물관리 (+.91-4·5) 5xx 0", errs4[:5])
+    ctx4.close()
+
+    # 기존 확인 — 93-8 지상 23층 유지
+    ctx5 = _ctx(); page5 = ctx5.new_page()
+    page5.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 93-8"), wait_until="domcontentloaded")
+    wait_lookup(page5); page5.wait_for_timeout(500)
+    k93 = page5.evaluate("() => { const p=appState.customParcel||{}; const b=p.building||{}; return { grnd:Number(b.grnd_flr||0), ugrnd:Number(b.ugrnd_flr||0), floors:String(p.floors||'') }; }")
+    ok(k93["grnd"] == 23 and k93["ugrnd"] == 1 and k93["floors"] == "지하1층 / 지상 23층",
+       "사직동 93-8 기존 확인 (+.91-1) 건축물대장 요약 지하1층 / 지상 23층 유지", k93)
+    ctx5.close()
+    ok(not console and not errs, "사직동 1041 (+.91) JS 콘솔 오류 0 · 5xx 0", {"console": console[:4], "errs": errs[:4]})
+    ctx.close()
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
@@ -1908,6 +2290,10 @@ def main():
             check_90(browser)
         except Exception as e:
             ok(False, "(.90) 공장·창고 신축단가·저가 토지 역산 차단·산정 기준 요약 검증 실행", str(e)[:300])
+        try:
+            check_91(browser)
+        except Exception as e:
+            ok(False, "(.91) 지상층수·외관 로드뷰 미니맵·공식 서식·자체 주소검색·경량 공적자료 검증 실행", str(e)[:300])
         browser.close()
     print("\n=== CROSSCHECK RESULT: %d PASS / %d FAIL ===" % (len(passes), len(fails)))
     if fails:
