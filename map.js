@@ -567,6 +567,8 @@ function applyTradeData(p, data) {
   p.partialSources = Array.isArray(data.partial_sources) ? data.partial_sources.slice() : [];
   if (data.rent_market !== undefined) p.rentMarket = data.rent_market;
   if (data.building_history !== undefined) p.buildingHistory = data.building_history;
+  /* [2027.01.02.8] .95 2번 — 건물 기준시가(시가표준액 참고) 추정·연도별 추이(서버 계산) */
+  if (data.bldg_std !== undefined) p.bldgStd = data.bldg_std || null;
   const exact = (data.exact_trades || []).map(parseTradeItem);
   p.exactTradeItems = exact;
   p.nearbyItems = (data.nearby_trades || []).map(parseTradeItem);
@@ -3251,6 +3253,72 @@ function buildingHistoryAccTitle(p) {
   return `건축 이력 · 리모델링${badge}${h.ok ? helpTipHtml(historySourceBubble(p), "건축 이력 기준·등재 누락 안내 보기") : ""}`;
 }
 
+/* ══ [2027.01.02.8] .95 2번 — 건물 기준시가(시가표준액 참고) 현재값 + 연도별 추이 ══
+   · 계산은 서버 bldg_std_price 단일 출처(국세청 「건물 기준시가 계산방법」 고시식) → 응답 bldg_std 를 그대로 그린다.
+   · 공동주택(아파트·오피스텔·연립/다세대)은 공동주택 공시가격 기준이라 `해당 없음` 안내만.
+   · 건물이 없는 나대지는 bldg_std 가 null → 이 아코디언 자체를 만들지 않는다(bldgAccWrap 이 빈 본문을 건너뛴다). */
+function bldgStdShort(won) {
+  const n = Number(won) || 0;
+  if (!(n > 0)) return "-";
+  if (n >= 1e8) return `${(Math.round((n / 1e8) * 100) / 100).toFixed(2).replace(/\.?0+$/, "")}억`;
+  return `${Math.round(n / 1e4).toLocaleString()}만`;
+}
+function bldgStdTipHtml(p) {
+  const s = (p && p.bldgStd) || {};
+  const rows = [`<span class="vh-title">건물 기준시가 · 시가표준액 참고 안내</span>`,
+    `<span class="vh-row">· ${escapeHtml(s.note || "국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)")}</span>`];
+  if (s.applicable) {
+    rows.push(`<span class="vh-row">· 계산식: ${escapeHtml(s.formula || "연면적 × (건물신축가격기준액 × 구조지수 × 용도지수 × 위치지수 × 경과연수별 잔가율)")}</span>`);
+    rows.push(`<span class="vh-row">· 근거: ${escapeHtml(s.cite || "")} (${escapeHtml(String(s.year || ""))}년 시행)</span>`);
+  }
+  if (s.disclaimer) rows.push(`<span class="vh-row">· ${escapeHtml(s.disclaimer)}</span>`);
+  return rows.join("");
+}
+function bldgStdAccTitle(p) {
+  const s = p && p.bldgStd;
+  if (!s) return "";
+  if (!s.applicable) return `건물 기준시가 <span class="lp-note" style="display:inline;font-weight:700;margin:0;">해당 없음</span>`;
+  const cur = s.current || {};
+  return `건물 기준시가 <span class="val-badge bldg-std-badge">${escapeHtml(bldgStdShort(cur.value))}</span>` + helpTipHtml(bldgStdTipHtml(p), "건물 기준시가 산정 기준 보기");
+}
+function renderBldgStdPriceHtml(p) {
+  const s = p && p.bldgStd;
+  if (!s) return "";
+  if (!s.applicable) {
+    return `<div id="bldgStdCard" class="bldg-std-card"><div class="lp-note" id="bldgStdNaNote" style="margin-top:0;">${escapeHtml(s.reason || "건물 기준시가 산정 대상이 아닙니다.")}</div></div>`;
+  }
+  const cur = s.current || {};
+  const f = s.factors || {};
+  const series = Array.isArray(s.series) ? s.series : [];
+  const vals = series.map(x => Number(x.value) || 0);
+  const maxV = Math.max.apply(null, vals.concat([1]));
+  const yoy = (cur.yoy_pct === null || cur.yoy_pct === undefined) ? null : Number(cur.yoy_pct);
+  const yoyCls = yoy === null ? "flat" : (yoy > 0 ? "up" : (yoy < 0 ? "down" : "flat"));
+  const yoyArrow = yoy === null ? "—" : (yoy > 0 ? "▲" : (yoy < 0 ? "▼" : "—"));
+  const yoyHtml = yoy === null ? "" : `<span class="bldg-std-yoy ${yoyCls}">전년 대비 ${yoyArrow} ${Math.abs(yoy).toFixed(1)}%</span>`;
+  const bars = series.map(x => {
+    const v = Number(x.value) || 0;
+    const pct = Math.max(4, Math.round((v / maxV) * 1000) / 10);
+    const on = Number(x.year) === Number(s.year);
+    return `<div class="bldg-std-row${on ? " on" : ""}" data-year="${escapeHtml(String(x.year))}"><span class="bldg-std-yr">${escapeHtml(String(x.year))}</span>` +
+      `<span class="bldg-std-track"><span class="bldg-std-fill" style="width:${pct}%"></span></span>` +
+      `<span class="bldg-std-val"><b>${escapeHtml(bldgStdShort(v))}</b><small>${escapeHtml(Number(x.per_m2 || 0).toLocaleString("ko-KR"))}원/㎡</small></span></div>`;
+  }).join("");
+  const facRows = [];
+  if (f.structure) facRows.push(`구조 ${escapeHtml(f.structure.label || f.structure.text || "-")} <small>지수 ${escapeHtml(String(f.structure.index))}</small>`);
+  if (f.use) facRows.push(`용도 ${escapeHtml(f.use.label || f.use.text || "-")} <small>지수 ${escapeHtml(String(f.use.index))}</small>`);
+  if (f.location) facRows.push(`위치지수 ${escapeHtml(String(f.location.index))} <small>개별공시지가 ${escapeHtml(Number(f.location.won_m2 || 0).toLocaleString("ko-KR"))}원/㎡</small>`);
+  if (cur.rate !== undefined) facRows.push(`잔가율 ${escapeHtml(String(cur.rate))} <small>${escapeHtml(String(s.build_year || ""))}년 신축 · 경과 ${Math.max(0, Number(s.year || 0) - Number(s.build_year || 0))}년</small>`);
+  return `<div id="bldgStdCard" class="bldg-std-card" data-std-year="${escapeHtml(String(s.year || ""))}">` +
+    `<div class="bldg-std-head"><div><div class="kv-label">${escapeHtml(String(s.year || ""))}년 건물 기준시가 <small>(시가표준액 참고)</small></div>` +
+    `<div class="bldg-std-big" id="bldgStdValue">${escapeHtml(fmtWonBig(cur.value))}</div></div>` +
+    `<div class="bldg-std-side"><div class="bldg-std-perm2" id="bldgStdPerM2">${escapeHtml(Number(cur.per_m2 || 0).toLocaleString("ko-KR"))}원/㎡</div>${yoyHtml}</div></div>` +
+    `<div class="bldg-std-bars" id="bldgStdBars">${bars}</div>` +
+    `<div class="lp-note bldg-std-factors" id="bldgStdFactors">연면적 ${escapeHtml(Number(s.area_sqm || 0).toLocaleString("ko-KR"))}㎡ · ${facRows.join(" · ")}</div>` +
+    `<div class="lp-note bldg-std-note" id="bldgStdNote">${escapeHtml(s.note || "국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)")} · ${escapeHtml(s.cite || "")}</div>` +
+    `</div>`;
+}
+
 function syncExternalMapLinks(p) {
   if (!p) return;
   const query = String(p.jibun || p.road || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
@@ -4193,6 +4261,7 @@ function renderSidebar() {
     body.innerHTML = `
       ${bldExteriorRoadviewHtml(p)}
       ${bldgAccWrap(p, "ledger", `건축물 대장 요약${shopHouseBadgeHtml(p)}${helpTipHtml(ledgerSourceBubble(p), "건축물 대장 요약 자료 출처·유의사항 보기")}`, bldgLedgerBodyHtml)}
+      ${bldgAccWrap(p, "stdprice", bldgStdAccTitle(p), renderBldgStdPriceHtml(p))}
       ${genDongSec ? bldgAccWrap(p, "gendong", genDongSec.title, genDongSec.body) : ""}
       ${bldgAccWrap(p, "history", buildingHistoryAccTitle(p), renderBuildingHistoryCard(p))}
       ${floorAccHtml}
@@ -5488,7 +5557,9 @@ function ledgerLandJigaTableHtml(p, z) {
   const lawsHtml = zp.laws.length ? `<div class="ledger-cell-sub">다른 법령: ${escapeHtml(zp.laws.join(" / "))}</div>` : "";
   /* [2027.01.02.6] .93 4번 — 실제 발급본(별지 제63호서식)처럼 왼쪽 라벨 + 같은 너비 8칸.
      등급수정 8칸 · 토지등급 8칸 `( )` · 개별공시지가 기준일 7칸 + `용도지역 등` 1칸 · 개별공시지가 7칸 + 용도지역 값 1칸.
-     (예전엔 날짜 12칸이 60px 로 좁아 `2022년 0 / 1월 01일`처럼 깨지고, 용도지역 등 칸만 18%로 넓었다.) */
+     (예전엔 날짜 12칸이 60px 로 좁아 `2022년 0 / 1월 01일`처럼 깨지고, 용도지역 등 칸만 18%로 넓었다.)
+     [2027.01.02.8] .95 1번 — `용도지역 등` 칸을 14.2% 로 넓히고(114→156px) 날짜·금액 칸을 9.9% 로 재배분:
+     긴 용도지역·다른 법령 문구(사직동 93-6)가 들어와도 개별공시지가 행 높이가 3배로 주지 않는다. */
   const N = 7;
   const slots = new Array(N).fill(null);
   const recent = items.slice(-N);
@@ -5497,7 +5568,7 @@ function ledgerLandJigaTableHtml(p, z) {
   const priceCells = slots.map(it => `<td class="num ledger-jiga-price">${it ? ledgerComma(it.won) : ""}</td>`).join("");
   const gradeCells = new Array(N + 1).fill(`<td class="c ledger-jiga-grade">( &nbsp; )</td>`).join("");
   const fixCells = new Array(N + 1).fill(`<td class="ledger-blank">&nbsp;</td>`).join("");
-  return `<table class="ledger-form ledger-land-price">${ledgerCols([17, 10.375, 10.375, 10.375, 10.375, 10.375, 10.375, 10.375, 10.375])}
+  return `<table class="ledger-form ledger-land-price">${ledgerCols([16.5, 9.9, 9.9, 9.9, 9.9, 9.9, 9.9, 9.9, 14.2])}
     <tbody>
       <tr><th>등 급 수 정<br>연 &nbsp; 월 &nbsp; 일</th>${fixCells}</tr>
       <tr><th>토 지 등 급<br>(기준수확량등급)</th>${gradeCells}</tr>

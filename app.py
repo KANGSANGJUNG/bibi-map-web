@@ -30,6 +30,8 @@ from floor_data import load_floors
 from sajik_data import load_public
 from store_data import load_stores
 from trade_data import load_trades
+# [2027.01.02.8] .95 2번 — 건물 기준시가(시가표준액 참고) 추정·연도별 추이 단일 출처 모듈
+import bldg_std_price
 
 # [2026.12.27.4] 1단계 소스 정리 — 등기부 OCR·파싱(ocr.py) / 직방 연동(zigbang.py) 모듈 분리
 from ocr import (
@@ -2548,10 +2550,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.02.7"
+APP_VERSION = "2027.01.02.8"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.02.7"
+CLASSIFIER_VERSION = "2027.01.02.8"
 
 
 @app.get("/healthz")
@@ -13379,10 +13381,31 @@ def _swr_ctx_snapshot(q, payload, lazy):
         return None
 
 
+def _attach_bldg_std(payload):
+    """[2027.01.02.8] .95 2번 — 조회 응답에 건물 기준시가(시가표준액 참고) 추정(`bldg_std`)을 붙인다.
+    계산은 bldg_std_price 단일 출처(신축·새 조회와 예전 SWR 캐시 응답이 같은 값을 내도록 응답 직전에 한 번 계산).
+    건물이 없으면(나대지) None → 화면은 섹션을 만들지 않고, 공동주택 등은 applicable=False 안내를 보여 준다."""
+    if not isinstance(payload, dict):
+        return payload
+    try:
+        land = payload.get("land") if isinstance(payload.get("land"), dict) else {}
+        payload["bldg_std"] = bldg_std_price.estimate(payload.get("building"), land.get("official_won"), payload.get("prop_kind") or "")
+    except Exception as _eBS0:
+        try:
+            app.logger.info("[bldg_std] estimate failed: %s", str(_eBS0)[:200])
+        except Exception:
+            pass
+        payload["bldg_std"] = None
+    return payload
+
+
 def _swr_annotate(payload, ent):
     age = max(0.0, time.time() - float((ent or {}).get("ts") or 0))
     out = dict(payload or {})
     out["_swr"] = {"hit": True, "age_sec": round(age, 2), "fresh": age <= _LOOKUP_SWR_FRESH_SEC, "fresh_sec": _LOOKUP_SWR_FRESH_SEC}
+    # [2027.01.02.8] .95 2번 — 예전 SWR 캐시 응답에도 건물 기준시가를 같은 계산으로 붙인다(없을 때만)
+    if "bldg_std" not in out:
+        _attach_bldg_std(out)
     # [2026.12.31.2] .48 — 캐시 히트 응답임을 timings_ms 에도 표시(원래 계산했던 구간 ms 는 그대로 보존)
     _tm = payload.get("timings_ms") if isinstance(payload, dict) else None
     if isinstance(_tm, dict):
@@ -14201,6 +14224,8 @@ def _lookup_pipeline(q, host_url="", lazy=False):
         "partial_sources": _partial_sources,
         "classifier_version": CLASSIFIER_VERSION,
     }
+    # [2027.01.02.8] .95 2번 — 건물 기준시가(시가표준액 참고) 현재값 + 연도별 추이(국세청 고시식 · 지자체 가감산 제외)
+    payload = _attach_bldg_std(payload)
     if lazy:
         # [2026.12.28.4] 경량 응답 — 클라이언트는 pending_tabs 의 탭이 열릴 때 /api/parcel_tab 으로 지연 로드한다.
         pending_tabs = _pending_tabs_for_lazy(prop_kind)

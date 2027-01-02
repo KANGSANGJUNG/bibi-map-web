@@ -2278,11 +2278,10 @@ function updateAreaHints() {
     if (!el || !he) return;
     const v = Number(el.value || 0);
     if (!(v > 0)) { he.textContent = ""; return; }
-    /* [2026.12.31.6] .52 9번 — 면적 힌트 천 단위 쉼표 누락 수정 */
+    /* [2026.12.31.6] .52 9번 — 면적 힌트 천 단위 쉼표 누락 수정
+       [2027.01.02.8] .95 5번 — 평·㎡ 병기(`74.1평 · 약 244.9㎡`) 제거, 지금 설정된 단위 하나만 표시(`74.1평` 또는 `244.9㎡`). */
     const fmtAreaNum = (x) => Number(Number(x).toFixed(1)).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
-    he.textContent = isPy
-      ? `${fmtAreaNum(v)}평 · 약 ${fmtAreaNum(v * 3.305785)}㎡`
-      : `${Number(v).toLocaleString("ko-KR")}㎡ · 약 ${fmtAreaNum(v / 3.305785)}평`;
+    he.textContent = isPy ? `${fmtAreaNum(v)}평` : `${fmtAreaNum(v)}㎡`;
   });
   /* [2026.12.30.8] .43 — 8번: 전용면적 입력칸 예시도 현재 단위에 맞춰 바꾼다(평 예: 25.6 / ㎡ 예: 84.5) */
   const exEl = document.getElementById("fAreaEx");
@@ -2337,11 +2336,13 @@ function syncFormFieldsByType() {
   const hoWrap = document.getElementById("unitHoSelectWrap");
   const allowUnitHo = (tp.isAptLike || tp.isCommercial) && _lastExclusiveRooms.length > 0;
   if (hoWrap) hoWrap.style.display = allowUnitHo ? "" : "none";
-  /* ④ 동일 지번 복수 임대 층·호실 선택 / 수기 해당 층·호실 — 토지는 숨김, 나머지는 거래유형 규칙 유지 */
+  /* ④ 동일 지번 복수 임대 층·호실 선택 / 수기 해당 층·호실 — 토지는 숨김, 나머지는 거래유형 규칙 유지
+     [2027.01.02.8] .95 3번 — 위쪽 `동 · 층 · 호실 선택 (건축물대장 전유부)` 가 보일 때(allowUnitHo)는
+     아래 `층 / 호실 선택 (동일 지번 복수 임대 물건)` · `해당 층 / 호실` 입력칸을 같이 띄우지 않는다(같은 선택이 두 번 보이던 것). */
   const floorSelWrap = document.getElementById("floorSelectWrap");
   const floorInpWrap = document.getElementById("floorInputWrap");
-  if (floorSelWrap) floorSelWrap.style.display = (!tp.isLand && !isSale && hasFloorRows) ? "flex" : "none";
-  if (floorInpWrap) floorInpWrap.style.display = (!tp.isLand && !isSale && !hasFloorRows) ? "flex" : "none";
+  if (floorSelWrap) floorSelWrap.style.display = (!tp.isLand && !isSale && hasFloorRows && !allowUnitHo) ? "flex" : "none";
+  if (floorInpWrap) floorInpWrap.style.display = (!tp.isLand && !isSale && !hasFloorRows && !allowUnitHo) ? "flex" : "none";
   if (rentWrap) rentWrap.style.display = (deal === "월세" || deal === "단기임대") ? "flex" : "none";
   const mgmtVal = Number(document.getElementById("fMgmt").value || 0);
   if (mgmtWrap) mgmtWrap.style.display = (tp.isHousing && mgmtVal >= 10) ? "flex" : "none";
@@ -3717,6 +3718,13 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2027.01.02.8", date: "2027-01-02", title: ".95 — 대장 글씨체 · 건물 기준시가 · 매물 상세 칸 정리 · 면적 단위 하나만", items: [
+    "토지대장과 공유지연명부 글씨를 정부24 발급본과 같은 고딕 계열로 되돌리고, 맨 위 머리표가 본표 선에 빈틈없이 붙도록 맞췄습니다. 용도지역 설명이 길어도 공시지가 칸이 지나치게 길어지지 않습니다.",
+    "건물 탭에 건물 기준시가(시가표준액 참고)를 추가했습니다. 국세청 공식 계산식으로 올해 값과 최근 6년 추이를 보여 주며, 지자체 가감산을 뺀 참고값임을 안내합니다. 공동주택은 공동주택 공시가격 기준이라 해당 없음으로 표시합니다.",
+    "매물 상세에서 건축물대장 전유부로 동·층·호실을 고를 때 아래의 층·호실 선택 칸이 함께 나오던 중복을 없앴습니다.",
+    "매물 상세의 층·호실 드롭다운 폭을 조정해 호실 이름과 면적이 잘리지 않게 했고, 폼 글씨 크기를 화면 전체 공통 기준에 맞춰 읽기 좋게 통일했습니다.",
+    "호실 드롭다운과 면적 입력칸 아래 안내가 평과 ㎡를 함께 보여 주던 것을 설정한 단위 하나만 보여 주도록 바꿨습니다.",
+  ] },
   { ver: "2027.01.02.7", date: "2027-01-02", title: ".94 — 지도 클릭 배율 유지 · 새로고침 깜박임 제거 · 미니맵 잘림 수정 · 대장 글씨 다듬기", items: [
     "지도를 확대해 둔 상태에서 옆 땅을 마우스로 누르면 화면이 멀리 축소되던 불편을 고쳤습니다. 이제 보던 배율 그대로 이어서 옆 필지를 눌러 볼 수 있고, 검색창으로 찾을 때만 주변 500m가 보이게 맞춥니다.",
     "매물분석과 매물관리를 새로고침할 때 어두운 화면이 잠깐 보였다가 밝게 바뀌던 깜박임을 없앴습니다. 저장해 둔 테마로 처음부터 바로 열립니다.",
@@ -6978,6 +6986,15 @@ document.getElementById("btnPrintLegal").addEventListener("click", printLegalMod
 document.getElementById("btnUnitToggle").addEventListener("click", () => {
   STATE.areaUnit = STATE.areaUnit === "sqm" ? "pyeong" : "sqm";
   try { localStorage.setItem("bibi_area_unit_v1", STATE.areaUnit); } catch (e) {}
+  /* [2027.01.02.8] .95 5번 — 단위를 바꿀 때 이미 입력된 면적 숫자도 바꿔 주는 단위로 환산한다.
+     (예전에는 숫자를 그대로 두어 평→㎡ 로 바꿔도 `74.08` 이 그대로 남아 힌트·저장값이 74.08㎡ 로 잘못 읽혔다.) */
+  ["fAreaLand", "fAreaSup", "fAreaEx"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const v = Number(el.value || 0);
+    if (!(v > 0)) return;
+    el.value = STATE.areaUnit === "sqm" ? Number((v * 3.305785).toFixed(2)) : Number((v / 3.305785).toFixed(2));
+  });
   syncUnitToggleUI();
   /* [2026.12.30.8] .43 — 8번: 단위를 바꾸면 층/호실 리스트의 면적 표시도 즉시 다시 렌더 */
   refreshAreaUnitDependentOptions();

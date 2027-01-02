@@ -3495,6 +3495,30 @@ details.bldg-acc > .land-acc-body > .regui-box { margin-bottom: 0; }
 details.bldg-acc > .land-acc-body > .lp-note:first-child { margin-top: 0; }
 details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 
+/* ══ [2027.01.02.8] .95 2번 — 건물 기준시가(시가표준액 참고) 카드 — 현재값 + 연도별 막대 추이 ══ */
+.bldg-std-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bldg-std-big { font-size: var(--fs-verdict); font-weight: 900; letter-spacing: -.01em; color: var(--ink); line-height: 1.3; }
+.bldg-std-side { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bldg-std-perm2 { font-size: var(--fs-sub); font-weight: 700; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.bldg-std-yoy { font-size: var(--fs-badge); font-weight: 800; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.bldg-std-yoy.up { color: #b91c1c; border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.1); }
+.bldg-std-yoy.down { color: #1d4ed8; border-color: rgba(37,99,235,.4); background: rgba(37,99,235,.1); }
+.bldg-std-yoy.flat { color: var(--ink-muted); }
+.bldg-std-bars { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 6px; }
+.bldg-std-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.bldg-std-yr { font-size: var(--fs-sub); font-weight: 700; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.bldg-std-track { display: block; height: 10px; border-radius: 999px; background: var(--surface-alt); overflow: hidden; }
+.bldg-std-fill { display: block; height: 100%; border-radius: 999px; background: #94a3b8; }
+.bldg-std-row.on .bldg-std-fill { background: var(--accent); }
+.bldg-std-val { font-size: var(--fs-sub); display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bldg-std-val b { font-weight: 800; min-width: 44px; text-align: right; }
+.bldg-std-row.on .bldg-std-val b { color: var(--accent); }
+.bldg-std-val small { font-size: var(--fs-badge); color: var(--ink-muted); font-weight: 600; }
+.bldg-std-factors { margin-top: 4px; line-height: 1.55; }
+.bldg-std-factors small { font-size: var(--fs-badge); color: var(--ink-muted); font-weight: 600; }
+.bldg-std-note { margin-top: 3px; }
+.bldg-std-badge { margin-left: 2px; }
+
 /* [2026.12.28.4] 탭별 지연 로딩 스켈레톤 — 아직 안 불러온 탭을 처음 열 때 표시 */
 .info-card.tab-load-card { padding: 16px 14px; min-height: 110px; }
 .tab-load-title { display: flex; align-items: center; gap: 8px; font-size: var(--fs-head); font-weight: 800; color: var(--heading, var(--ink)); margin-bottom: 8px; }
@@ -3695,7 +3719,7 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 #ledgerModal .ledger-ownerh-tbl td.ledger-none-cell { line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
 
 /* ══ [2027.01.02.1] .88 4번 — 토지대장 [별지 제63호서식] 공식 배치(상단 3단 띠 · 토지표시|소유자 · 공시지가 격자) ══ */
-#ledgerModal .ledger-land-band { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.6fr) minmax(0, 0.98fr); align-items: start; }
+#ledgerModal .ledger-land-band { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.6fr) minmax(0, 0.98fr); align-items: stretch; }
 #ledgerModal .ledger-land-band table.ledger-form { margin: 0; }
 #ledgerModal .ledger-land-title-wrap { display: flex; align-items: center; justify-content: center; min-height: 78px; }
 #ledgerModal .ledger-land-band .ledger-doc-title { margin: 0; font-size: 22px; letter-spacing: 0.3em; }
@@ -3714,24 +3738,30 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 #ledgerModal .ledger-land-price td { font-size: var(--fs-badge); padding: 2px 2px; }
 
 /* ══ [2027.01.02.6] .93 4·5번 — 정부24 발급본·공식 별지서식 1:1 대조 보정 ══ */
-/* 4-1) 토지대장·공유지연명부는 실제 정부24 발급본처럼 바탕체(명조·Serif).
-   예전엔 글꼴 목록에서 var(--font-sans)(Pretendard/고딕)가 serif 앞에 있어 바탕체가 없는 PC·폰에서 고딕으로 떨어졌다. */
+/* 4-1) [2027.01.02.8] .95 1번 — 토지대장·공유지연명부 글꼴은 정부24 발급본과 같은 고딕 계열(굴림·돋움·맑은 고딕).
+   .93 에서 바탕체로 바꿨던 것이 오판이었다 — 실제 발급본(굴림/돋움)과 대조해 고딕으로 되돌린다.
+   건축물대장(.ledger-bldg)은 기존 바탕체 유지(.ledger-sheet 기본 규칙) — 여기 규칙은 .ledger-land 에만 적용된다. */
 #ledgerModal .ledger-sheet.ledger-land,
 #ledgerModal .ledger-sheet.ledger-land * {
-  font-family: "Batang", "바탕", "Noto Serif KR", "NanumMyeongjo", "Nanum Myeongjo", "AppleMyungjo", "Noto Serif CJK KR", "Source Han Serif K", serif !important;
+  font-family: "Gulim", "굴림", "Dotum", "돋움", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Pretendard Variable", Pretendard, var(--font-sans), sans-serif !important;
 }
 #ledgerModal .ledger-nowrap { white-space: nowrap; }
-/* 4-2) 阶단 띠 — 발급본 비율(왼쪽 35.3% · 제목 28.9% · 오른쪽 35.8%) */
-#ledgerModal .ledger-land-band { grid-template-columns: minmax(0, 35.3fr) minmax(0, 28.9fr) minmax(0, 35.8fr); }
+/* 4-2) 상단 띠 — 발급본 비율(왼쪽 35.3% · 제목 28.9% · 오른쪽 35.8%) · [2027.01.02.8] .95 1번
+   머리표도 본표 높이까지 늘려(stretch) 본표 윤곽선에 딱 붙게 한다(예전엔 머리표 62px < 띠 78px 이라 14px 빈 틈이 생겨 떠 보였다). */
+#ledgerModal .ledger-land-band { grid-template-columns: minmax(0, 35.3fr) minmax(0, 28.9fr) minmax(0, 35.8fr); align-items: stretch; }
+#ledgerModal .ledger-land-band > table.ledger-form { height: 100%; }
 #ledgerModal .ledger-land-band .ledger-land-head-r th { white-space: nowrap; }
-/* 4-3) 개별공시지가 표 — 라벨 17% + 같은 너비 8칸(10.375%) · 날짜는 한 줄 */
+/* 4-3) 개별공시지가 표 — [2027.01.02.8] .95 1번: 라벨 16.5% + 같은 너비 7칸(9.9%) + `용도지역 등` 14.2%.
+   용도지역 칸을 넓히고(114→156px) 안 글씨를 문서 전용으로 줄여 긴 용도지역·다른 법령 문구가 들어와도 값 행이 넘치지 않게 한다. */
 #ledgerModal .ledger-land-price td { padding: 1px 2px; }
 #ledgerModal .ledger-land-price .ledger-jiga-date,
 #ledgerModal .ledger-land-price .ledger-jiga-price,
 #ledgerModal .ledger-land-price .ledger-jiga-grade,
 #ledgerModal .ledger-land-price .ledger-land-zone-h { white-space: nowrap; }
-#ledgerModal .ledger-land-price .ledger-land-zone-v { font-size: var(--fs-badge); word-break: keep-all; overflow-wrap: anywhere; }
-#ledgerModal .ledger-land-price .ledger-land-zone-v .ledger-cell-sub { font-size: var(--fs-sub); }
+/* !important 필요: common_modal.css `.modal-card.ledger-modal-card td { font-size: var(--fs-sub) !important; }` 가
+   서식 모든 칸을 12px 로 고정한다 → 문서 전용 축소는 더 높은 특이도(ID + td) + !important 로 덮는다. */
+#ledgerModal .ledger-land-price td.ledger-land-zone-v { font-size: calc(var(--fs-badge) - 1px); font-size: calc(var(--fs-badge) - 1px) !important; line-height: 1.22; word-break: keep-all; overflow-wrap: anywhere; padding: 2px 3px; }
+#ledgerModal .ledger-land-price td.ledger-land-zone-v .ledger-cell-sub { font-size: 0.95em !important; line-height: 1.2; margin-top: 2px; }
 /* 4-4) 사유/소유자 빈 칸 `--- 이하 여백 ---` */
 #ledgerModal .ledger-blank-note { color: #222 !important; text-align: center; white-space: nowrap; font-weight: 400; }
 /* 4-5) 공유지연명부 [별지 제65호서식] — 상단 2줄 띠 · 5칸 표 · 행 잘림 0 */
@@ -3741,7 +3771,8 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 #ledgerModal .ledger-share-head th { white-space: nowrap; }
 #ledgerModal .ledger-share-tbl { table-layout: fixed; }
 #ledgerModal .ledger-share-tbl thead th { height: 22px; white-space: nowrap; line-height: 1.2; }
-#ledgerModal .ledger-share-tbl tbody td { height: 24px; padding: 1px 4px; line-height: 1.25; }
+/* [2027.01.02.8] .95 1번 — 공유지연명부: 고딕 글씨에 맞춰 촘촘하고 단정한 행 높이(24→22px) · 좌우 여백 4→3px */
+#ledgerModal .ledger-share-tbl tbody td { height: 22px; padding: 1px 3px; line-height: 1.22; }
 #ledgerModal .ledger-share-tbl tbody td.ledger-nowrap { white-space: nowrap; }
 #ledgerModal .ledger-share + .ledger-mini-note, #ledgerModal #ledgerSharePrivacyNote { margin-top: 3px; }
 /* 5-1) 건축물대장 1·2쪽 — 머리글 한 줄(nowrap) · 값 칸 한 줄 */

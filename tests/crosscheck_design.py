@@ -30,6 +30,8 @@
               외관 로드뷰 헤더 문구 삭제(`카카오 실시간 · 캡처·저장 없음` 0건) · 토지대장 보기 즉시 로딩(ledgerLandSeq) ·
               토지대장·공유지연명부 정부24 발급본 대조(바탕체·균등 8칸·중복 행 0·주소/등록번호·성명 2칸 분리·행 잘림 0) ·
               건축물대장 1·2쪽 줄바꿈 0건 · ※주차장 `대 / ㎡` 배치
+  (+.95-1~5) 토지대장·공유지연명부 고딕 글꼴·머리표 선 맞춤·긴 용도지역 칸 높이 억제 · 건물 탭 건물 기준시가(시가표준액 참고) 현재값+연도별 추이 ·
+              매물 상세 전유부 선택 시 층/호실 선택 중복 숨김 · 층 좁게/호실 넓게 드롭다운 폭 + 폼 글꼴 공통 변수 · 면적 단위 하나만(평 또는 ㎡)
   (+.94-1~5) 지도 클릭 조회는 보던 축척 유지(검색창 조회만 500m 자동 맞춤) · 첫 화면 다크모드 깜빡임 제거(CSS 전 테마 선적용) ·
               외관 로드뷰 미니맵 핀+카메라 setBounds 자동 축소·레벨 3~6 클램프·왼쪽 위(+/- 버튼 안 가림) ·
               건축물대장 1쪽 고유번호 칸 여유·용도 괄호 자연 줄바꿈 · 공유지연명부 순번별 최신 1행 ·
@@ -712,8 +714,8 @@ def check_industrial(browser):
     hd = p84.get("head") or ""
     ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
        label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
-    ok(p84["ltV"] == "2027.01.02.7" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
-       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.7 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
+    ok(p84["ltV"] == "2027.01.02.8" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.8 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
        {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
     ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
        and p84["tabList"] == ["A동", "B동"] and all(p84["rep"].values()),
@@ -1621,14 +1623,14 @@ def check_89(browser):
       const bad=['--fs-','건축HUB','VWorld','app.py','SWR','localStorage','341.0평','반경 83m','Supabase','SQLite','JSON','CSS','px','모듈','커밋','OCR','PWA'];
       return { n:H.length, v0:H[0]&&H[0].ver, d0:H[0]&&H[0].date, t0:H[0]&&H[0].title, last:H[H.length-1]&&H[H.length-1].ver,
         bad:bad.filter(b=>all.includes(b)), maxLen:Math.max(...H.flatMap(e=>e.items.map(x=>x.length))) }; }""")
-    ok(hist["v0"] == "2027.01.02.7" and hist["d0"] == "2027-01-02" and ".94" in hist["t0"] and hist["n"] == 107 and hist["last"] == "2026.12.21.1"
+    ok(hist["v0"] == "2027.01.02.8" and hist["d0"] == "2027-01-02" and ".95" in hist["t0"] and hist["n"] == 108 and hist["last"] == "2026.12.21.1"
        and hist["bad"] == [] and hist["maxLen"] <= 150,
-       "매물관리 설정 (+.89-5) 업데이트 이력 — .94 최상단(2027.01.02.7) · 107개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
+       "매물관리 설정 (+.89-5) 업데이트 이력 — .95 최상단(2027.01.02.8) · 108개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
     page4.click("#btnSettings"); page4.wait_for_timeout(700)
     page4.click('.modal-tab[data-stab="updates"]'); page4.wait_for_timeout(1100)
     hui = page4.evaluate("""() => { const m=document.getElementById('settingsModal'); const t=(m?m.innerText:'').replace(/\\s+/g,' ');
-      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.94 —') && t.includes('2027.01.02.7') }; }""")
-    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .94 표시", hui)
+      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.95 —') && t.includes('2027.01.02.8') }; }""")
+    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .95 표시", hui)
     page4.click('#settingsModal [data-close="settingsModal"]'); page4.wait_for_timeout(400)
     # (6) 거래계약서 — 상가 월세(상가건물 표준) · 아파트 월세(주택 표준) · 매매(기존 시행령 제22조)
     page4.evaluate("() => document.documentElement.setAttribute('data-theme','dark')"); page4.wait_for_timeout(300)
@@ -1899,18 +1901,18 @@ def check_91(browser):
     IDX = _read("index.html"); MGRH = _read("manager.html"); ADMH = _read("admin.html"); DECK = _read("deck_ui.js")
     LANDJS = _read("modules/land_terms.js"); LAWJS = _read("modules/law_texts.js")
 
-    # ── (0) 버전 2027.01.02.7 · 업데이트 이력 .94 ──
+    # ── (0) 버전 2027.01.02.8 · 업데이트 이력 .94 ──
     hist = _re.search(r'const UPDATE_HISTORY = \[\s*\{\s*ver:\s*"([^"]+)",\s*date:\s*"([^"]+)",\s*title:\s*"([^"]+)",\s*items:\s*\[(.*?)\]\s*\}', MGRJS, _re.S)
     items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
     entry_txt = " ".join(items)
     bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
-    ok('APP_VERSION = "2027.01.02.7"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.7"' in AP
-       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.7" in x) for x in (IDX, MGRH, ADMH))
-       and "three.min.js?v=2027.01.02.7" in DECK and 'VERSION = "2027.01.02.7"' in LANDJS and 'VERSION: "2027.01.02.7"' in LAWJS
-       and hist and hist.group(1) == "2027.01.02.7" and hist.group(3).startswith(".94 — ") and len(items) >= 3
+    ok('APP_VERSION = "2027.01.02.8"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.8"' in AP
+       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.8" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.8" in DECK and 'VERSION = "2027.01.02.8"' in LANDJS and 'VERSION: "2027.01.02.8"' in LAWJS
+       and hist and hist.group(1) == "2027.01.02.8" and hist.group(3).startswith(".95 — ") and len(items) >= 3
        and not bad_dev and all(len(x) <= 150 for x in items)
-       and MGRJS.count('{ ver: "') == 107,
-       "버전 2027.01.02.7 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .94(107개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       and MGRJS.count('{ ver: "') == 108,
+       "버전 2027.01.02.8 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .94(107개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
        {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
 
     # ── (1) 지상층수 누락 수정 — 정적 + 브라우저 ──
@@ -1922,7 +1924,7 @@ def check_91(browser):
         c = browser.new_context(viewport={"width": width, "height": height}, locale="ko-KR")
         if TOKEN:
             c.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
-        c.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_manager_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+        c.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_manager_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){} window.__rv94Pano={lat:35.196250,lng:129.064500};")
         return c
 
     # 1041 — 지하3층 / 지상 34층 (기존: 지하3층 / 지상 0층)
@@ -2277,19 +2279,19 @@ def check_92(browser):
     IDX = _read("index.html"); MGRH = _read("manager.html"); ADMH = _read("admin.html"); DECK = _read("deck_ui.js")
     LANDJS = _read("modules/land_terms.js"); LAWJS = _read("modules/law_texts.js")
 
-    # ── (0) 버전 2027.01.02.7 · 업데이트 이력 .94 · 모듈화 ──
+    # ── (0) 버전 2027.01.02.8 · 업데이트 이력 .94 · 모듈화 ──
     hist = _re.search(r'const UPDATE_HISTORY = \[\s*\{\s*ver:\s*"([^"]+)",\s*date:\s*"([^"]+)",\s*title:\s*"([^"]+)",\s*items:\s*\[(.*?)\]\s*\}', MGRJS, _re.S)
     items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
     entry_txt = " ".join(items)
     bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
-    ok('APP_VERSION = "2027.01.02.7"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.7"' in AP
-       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.7" in x) for x in (IDX, MGRH, ADMH))
-       and "three.min.js?v=2027.01.02.7" in DECK and 'VERSION = "2027.01.02.7"' in LANDJS and 'VERSION: "2027.01.02.7"' in LAWJS
-       and 'VERSION = "2027.01.02.7"' in EXT
-       and hist and hist.group(1) == "2027.01.02.7" and hist.group(3).startswith(".94 — ") and len(items) >= 3
+    ok('APP_VERSION = "2027.01.02.8"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.8"' in AP
+       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.8" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.8" in DECK and 'VERSION = "2027.01.02.8"' in LANDJS and 'VERSION: "2027.01.02.8"' in LAWJS
+       and 'VERSION = "2027.01.02.8"' in EXT
+       and hist and hist.group(1) == "2027.01.02.8" and hist.group(3).startswith(".95 — ") and len(items) >= 3
        and not bad_dev and all(len(x) <= 150 for x in items)
-       and MGRJS.count('{ ver: "') == 107,
-       "버전 2027.01.02.7 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .94(107개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       and MGRJS.count('{ ver: "') == 108,
+       "버전 2027.01.02.8 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .94(107개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
        {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
 
     # ── (1) 단일 모듈 정적 확인 — init 기준 자동 회전 · 사용자 드래그 잠금 · 정문/도로명 우선 탐색 ──
@@ -2447,7 +2449,7 @@ def check_92(browser):
     }""")
     ok(a0["bn"] == 0 and a0["be"] == 90 and a0["bs"] == 180 and a0["bw"] == 270
        and a0["dSame"] == 0 and 110 <= a0["dRef"] <= 113 and a0["max"] == 180 and a0["sr"] == 120 and a0["cr"] == 90
-       and a0["dv"] == {"tilt": 0, "zoom": 0} and a0["ver"] == "2027.01.02.7"
+       and a0["dv"] == {"tilt": 0, "zoom": 0} and a0["ver"] == "2027.01.02.8"
        and len(a0["cands"]) == 2 and a0["cands"][0]["via"] == "front" and a0["cands"][1]["via"] == "big"
        and a0["cands"][1]["label"] == "대로" and all(x["d"] <= 180 for x in a0["cands"]) and not errs,
        "외관 로드뷰 방향 (+.92-1) bearingDeg 4방위(북 0°·동 90°·남 180°·서 270°) · distanceM · roadCandidates(frontLat 우선 → candidates 순 · 180m 넘는 후보 제외 · 중복 제거)",
@@ -2585,7 +2587,7 @@ def check_92(browser):
         c = browser.new_context(viewport={"width": width, "height": height}, locale="ko-KR")
         if TOKEN:
             c.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
-        c.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_manager_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+        c.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_manager_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){} window.__rv94Pano={lat:35.196250,lng:129.064500};")
         return c
 
     def _ui_case(browser, addr, want_road_addr_query, geo_pt, pano_pt, center_pt, want_via_pano, click_js, wait_ms, read_extra_js=""):
@@ -2787,14 +2789,15 @@ def check_93(browser):
        {"ols": ols[:220]})
 
     # ── (S5) 4) 토지대장·공유지연명부 서식(정적) ──
-    ok('font-family: "Batang", "바탕", "Noto Serif KR", "NanumMyeongjo", "Nanum Myeongjo", "AppleMyungjo", "Noto Serif CJK KR", "Source Han Serif K", serif !important' in MAPCSS
-       and "font-family: var(--font-sans), serif" not in MAPCSS
-       and "ledgerCols([17, 10.375, 10.375, 10.375, 10.375, 10.375, 10.375, 10.375, 10.375])" in MAPJS
+    # [2027.01.02.8] .95 1번 — 실제 정부24 발급본은 고딕 계열(.93 바탕체는 오판) + `용도지역 등` 칸을 14.2% 로 넓힘(7칸 9.9%). check_95 가 상세 실측.
+    ok('font-family: "Gulim", "굴림", "Dotum", "돋움", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Pretendard Variable", Pretendard, var(--font-sans), sans-serif !important' in MAPCSS
+       and 'font-family: "Batang", "바탕", "Noto Serif KR", "NanumMyeongjo", "Nanum Myeongjo", "AppleMyungjo", "Noto Serif CJK KR", "Source Han Serif K", serif !important' not in MAPCSS
+       and "ledgerCols([16.5, 9.9, 9.9, 9.9, 9.9, 9.9, 9.9, 9.9, 14.2])" in MAPJS
        and 'ledgerCols([6.1, 9.3, 31.5, 11.2, 26.4, 15.5])' in MAPJS
        and 'ledgerCols([9.1, 26.5, 12.6, 16.4, 14.4, 21])' in MAPJS and 'ledgerCols([8, 11.2, 13.2, 49.9, 17.7])' in MAPJS
        and 'return "정부24 확인";' in MAPJS and 'ledgerPnuDashed' in MAPJS and 'ledgerPaperSizeHtml("270㎜×190㎜' not in MAPJS
        and "rowPair(1)" not in MAPJS and "srcRows[0]" in MAPJS,
-       "토지대장·공유지연명부 (+.93-4) 정적 — 바탕체(Serif) 글꼴(고딕 var(--font-sans) 제거) · 개별공시지가 라벨 17% + 균등 8칸(10.375%) · 상단 띠/표 발급본 비율 · 소유자 대표 1행+`--- 이하 여백 ---` · 공유지연명부 상단 2줄 띠(6칸)·표 5칸(주소 | 등록번호·성명 분리) · 지분 `정부24 확인` · 고유번호 `2626010900-10098-0008` · 270㎜ 인쇄 사양 줄 0",
+       "토지대장·공유지연명부 (+.93-4·.95-1) 정적 — 정부24 발급본과 같은 고딕 계열 글꼴 · 개별공시지가 라벨 16.5% + 날짜·금액 7칸(9.9%) + 용도지역 등 14.2%% · 상단 띠/표 발급본 비율 · 소유자 대표 1행+`--- 이하 여백 ---` · 공유지연명부 상단 2줄 띠(6칸)·표 5칸(주소 | 등록번호·성명 분리) · 지분 `정부24 확인` · 고유번호 `2626010900-10098-0008` · 270㎜ 인쇄 사양 줄 0",
        {})
 
     # ── (S6) 5) 건축물대장 1·2쪽 정적 ──
@@ -2933,16 +2936,20 @@ def check_93(browser):
         zoneW: Math.round((s.querySelector('.ledger-land-zone-h') || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width),
         tableW: Math.round(s.querySelector('.ledger-land-price').getBoundingClientRect().width) };
     }""")
-    fok = all(t in ln.get("font", "") for t in ("Batang", "바탕", "Noto Serif KR", "serif")) and "Pretendard" not in ln.get("font", "")
-    ok(fok and "Batang" in ln.get("tdFont", "") and "Pretendard" not in ln.get("tdFont", ""),
-       "토지대장 (+.93-4-1) 글꼴 — 실제 정부24 발급본처럼 바탕체(명조·Serif) 계열 적용(CSS `ledger-land` 전체 · 예전처럼 고딕으로 떨어지지 않음)",
+    # [2027.01.02.8] .95 1번 — 실제 정부24 발급본 대조 결과 토지대장·공유지연명부는 고딕 계열(굴림·돋움·맑은 고딕)
+    fok = ("Gulim" in ln.get("font", "")) and ("돋움" in ln.get("font", "")) and ("Batang" not in ln.get("font", "")) and ("serif" in ln.get("font", ""))
+    ok(fok and ("Gulim" in ln.get("tdFont", "")) and ("Batang" not in ln.get("tdFont", "")),
+       "토지대장 (+.93-4-1·.95-1) 글꼴 — 정부24 발급본과 같은 고딕 계열(Gulim·돋움·맑은 고딕 · 바탕체 아님) 적용(CSS `ledger-land` 전체)",
        {"font": ln.get("font"), "tdFont": ln.get("tdFont")})
     ok(len(ln.get("dateLines", [])) >= 5 and all(n == 1 for n in ln.get("dateLines", [])) and all("년" in t and "월 01일" in t for t in ln.get("dateTexts", [])),
        "토지대장 (+.93-4-3) 개별공시지가 기준일 %d칸 모두 한 줄(`2026년 01월 01일`) — `2022년 0 / 1월 01일` 처럼 날짜가 쪼개지지 않음" % len(ln.get("dateLines", [])),
        {"dateLines": ln.get("dateLines"), "dateTexts": ln.get("dateTexts")})
-    ok(ln.get("gradeN") == 8 and ln.get("gradeCols") == 9 and ln.get("widthSpread", 99) <= 2 and abs(ln.get("zoneW", 0) - ln.get("dateW", [0])[0]) <= 2,
-       "토지대장 (+.93-4-3) 공시지가 격자 — 토지등급 8칸 = 날짜 칸과 같은 균등 너비(편차 %dpx) 안에서 `용도지역 등` 칸도 날짜 칸과 같은 너비(%dpx ≈ %dpx, 예전 18%%로 넓던 것 축소)" % (ln.get("widthSpread", -1), ln.get("zoneW", 0), ln.get("dateW", [0])[0] if ln.get("dateW") else 0),
-       {"gradeN": ln.get("gradeN"), "gradeCols": ln.get("gradeCols"), "w2": ln.get("w2"), "zoneW": ln.get("zoneW")})
+    # [2027.01.02.8] .95 1번 — 날짜·금액 7칸은 같은 너비(편차 ≤2px), `용도지역 등` 칸은 그보다 1.35배 이상 넓게(긴 용도지역 문구 대비)
+    dw = ln.get("dateW") or [0]
+    dspread = (max(dw) - min(dw)) if dw else 99
+    ok(ln.get("gradeN") == 8 and ln.get("gradeCols") == 9 and dspread <= 2 and ln.get("zoneW", 0) >= dw[0] * 1.35,
+       "토지대장 (+.93-4-3·.95-1) 공시지가 격자 — 날짜·금액 7칸 같은 너비(편차 %dpx · %dpx) · `용도지역 등` 칸은 더 넓게(%dpx, 날짜 칸의 %.2f배) — 긴 용도지역·다른 법령 문구를 담아도 값 행이 폭주하지 않게" % (dspread, dw[0], ln.get("zoneW", 0), ln.get("zoneW", 0) / max(1, dw[0])),
+       {"gradeN": ln.get("gradeN"), "gradeCols": ln.get("gradeCols"), "w2": ln.get("w2"), "zoneW": ln.get("zoneW"), "dateW": dw})
     ok(ln.get("dupDate") == 1 and ln.get("dupCause") == 1 and ln.get("yeobaek", 0) >= 1 and ln.get("mainRows") == 4,
        "토지대장 (+.93-4-4) 소유자 칸 — `1977년 11월 01일 / 소유권이전` 대표 1행만(중복 행 0) + `--- 이하 여백 ---` · 토지표시/소유자 4줄",
        {"dupDate": ln.get("dupDate"), "dupCause": ln.get("dupCause"), "yeobaek": ln.get("yeobaek"), "mainRows": ln.get("mainRows")})
@@ -3583,6 +3590,486 @@ def check_94(browser):
     ctx.close()
 
 
+def check_95(browser):
+    """[2027.01.02.8] .95 — 1) 토지대장·공유지연명부 고딕 글꼴 · 머리표-본표 선 맞춤 · 긴 용도지역에도 칸 높이 폭주 방지 ·
+    2) 건물 탭 `건물 기준시가(시가표준액 참고)` 현재값 + 연도별 추이(국세청 고시식 · 지자체 가감산 제외) ·
+    3) 매물 상세 전유부 선택 시 아래 `층 / 호실 선택` 중복 숨김 ·
+    4) 호실 드롭다운 폭 비율(층 좁게 · 호실 넓게) + 매물 상세 폼 글꼴 공통 변수 통일 ·
+    5) 호실 드롭다운·면적 힌트 `평` 또는 `㎡` 설정 단위 하나만 표시."""
+    import re as _re
+    from pathlib import Path as _Path
+    ROOT = _Path(__file__).resolve().parent.parent
+
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+
+    AP = _read("app.py"); MAPJS = _read("map.js"); MGRJS = _read("manager.js")
+    MAPCSS = _read("map.css"); MGRCSS = _read("manager.css")
+    IDX = _read("index.html"); MGRH = _read("manager.html"); ADMH = _read("admin.html")
+    DECK = _read("deck_ui.js"); LANDJS = _read("modules/land_terms.js"); LAWJS = _read("modules/law_texts.js"); EXT = _read("modules/exterior_roadview.js")
+    UFORM = _read("modules/unit_select_formatter.js"); STD = _read("bldg_std_price.py")
+
+    OWN5_95 = {"available": True, "pnu": "2626010900100930006", "source": "VWorld", "소유구분": "개인", "소유권변동일자": "2020-03-15",
+               "소유권변동원인": "공유물분할", "공유인수": "1", "공유인수합계": 5, "거주지구분": "읍면동내", "국가기관구분": "구분없음",
+               "지목": "대", "면적": "", "대장구분": "토지대장", "기준일": "2026-10-20", "is_public": False, "owner_class": "private", "owner_label": "개인 · 사유지", "row_count": 5,
+               "rows": [{"공유인일련번호": "00000%d" % i, "소유권변동일자": "2020-03-15", "소유권변동원인": "공유물분할", "기준일": "2026-10-20"} for i in range(1, 6)]}
+    SHARE4_95 = OWN5_95
+
+    # ── (S0) 버전 2027.01.02.8 · UPDATE_HISTORY .95(108개) ──
+    hist = _re.search(r'\{ ver: "(\d{4}\.\d{2}\.\d{2}\.\d+)", date: "([\d-]+)", title: "([^"]+)", items: \[(.*?)\] \}', MGRJS, _re.S)
+    items, hist_ok = [], False
+    if hist:
+        items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4))
+        hist_ok = True
+    all_hist = ""
+    m_all = _re.search(r"const UPDATE_HISTORY = \[(.*?)\n\];", MGRJS, _re.S)
+    if m_all:
+        all_hist = m_all.group(1)
+    bad_terms = ['--fs-', '건축HUB', 'VWorld', 'app.py', 'SWR', 'localStorage', 'Supabase', 'SQLite', 'JSON', 'CSS', 'px', '모듈', '커밋', 'OCR', 'PWA']
+    bad_hit = [b for b in bad_terms if b in all_hist]
+    ok('APP_VERSION = "2027.01.02.8"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.8"' in AP
+       and IDX.count("?v=2027.01.02.8") == 36 and MGRH.count("?v=2027.01.02.8") == 32 and ADMH.count("?v=2027.01.02.8") == 8
+       and ("?v=2027.01.02.7" not in IDX) and ("?v=2027.01.02.7" not in MGRH) and ("?v=2027.01.02.7" not in ADMH)
+       and "three.min.js?v=2027.01.02.8" in DECK and 'VERSION = "2027.01.02.8"' in LANDJS and 'VERSION: "2027.01.02.8"' in LAWJS and 'VERSION = "2027.01.02.8"' in EXT
+       and hist_ok and hist.group(1) == "2027.01.02.8" and hist.group(2) == "2027-01-02" and hist.group(3).startswith(".95 — ")
+       and len(items) == 5 and all(len(x) <= 150 for x in items) and bad_hit == []
+       and MGRJS.count('{ ver: "') == 108,
+       "버전 2027.01.02.8 일괄 갱신 (+.95-0) — APP_VERSION·CLASSIFIER_VERSION · ?v= index 36/manager 32/admin 8 · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .95(5항목 · 108개 · 쉬운 문구 · 150자 이하)",
+       {"bad": bad_hit, "n": len(items), "hist": hist.group(1) if hist else None})
+
+    # ── (S1) 1) 토지대장·공유지연명부 — 고딕 글꼴 · 머리표 stretch · 용도지역 칸 폭/글씨 ──
+    m_font = _re.search(r"#ledgerModal \.ledger-sheet\.ledger-land,\s*#ledgerModal \.ledger-sheet\.ledger-land \*\s*\{([^}]*)\}", MAPCSS, _re.S)
+    font_block = m_font.group(1) if m_font else ""
+    ok(font_block and '"Gulim"' in font_block and '"돋움"' in font_block and "sans-serif" in font_block and '"Batang"' not in font_block
+       and 'font-family: "Batang", "바탕", "Nanum Myeongjo", "Noto Serif KR", var(--font-sans), serif;' in MAPCSS
+       and ".ledger-sheet.ledger-bldg" in MAPCSS
+       and ".ledger-land-band { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.6fr) minmax(0, 0.98fr); align-items: stretch; }" in MAPCSS
+       and "#ledgerModal .ledger-land-band { grid-template-columns: minmax(0, 35.3fr) minmax(0, 28.9fr) minmax(0, 35.8fr); align-items: stretch; }" in MAPCSS
+       and "#ledgerModal .ledger-land-band > table.ledger-form { height: 100%; }" in MAPCSS
+       and "ledgerCols([16.5, 9.9, 9.9, 9.9, 9.9, 9.9, 9.9, 9.9, 14.2])" in MAPJS
+       and "#ledgerModal .ledger-land-price td.ledger-land-zone-v { font-size: calc(var(--fs-badge) - 1px); font-size: calc(var(--fs-badge) - 1px) !important;" in MAPCSS
+       and "#ledgerModal .ledger-land-price td.ledger-land-zone-v .ledger-cell-sub { font-size: 0.95em !important;" in MAPCSS
+       and "#ledgerModal .ledger-share-tbl tbody td { height: 22px; padding: 1px 3px; line-height: 1.22; }" in MAPCSS,
+       "토지대장·공유지연명부 글꼴·모양 (+.95-1) 정적 — .ledger-land 는 고딕(Gulim·돋움·맑은 고딕) 계열 !important, 건축물대장(.ledger-bldg)은 기존 바탕체 유지 · 머리표 띠 align-items:stretch+height:100% 로 본표 선에 딱 붙음 · 공시지가 표 라벨 16.5% + 7칸 9.9% + 용도지역 14.2% · 용도지역 칸 글씨 calc(--fs-badge − 1px)·줄간격 1.22·법령 줄 0.95em · 공유지연명부 행 24→22px",
+       {"font": font_block[:160]})
+
+    # ── (S2) 2) 건물 기준시가(시가표준액 참고) 모듈·연동 정적 ──
+    ok("import bldg_std_price" in AP and 'payload = _attach_bldg_std(payload)' in AP
+       and 'def _attach_bldg_std(payload):' in AP and 'payload["bldg_std"] = bldg_std_price.estimate(' in AP
+       and 'if "bldg_std" not in out:' in AP and '_attach_bldg_std(out)' in AP
+       and "if (data.bldg_std !== undefined) p.bldgStd = data.bldg_std || null;" in MAPJS
+       and "function renderBldgStdPriceHtml(p)" in MAPJS and 'bldgAccWrap(p, "stdprice", bldgStdAccTitle(p), renderBldgStdPriceHtml(p))' in MAPJS
+       and '국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)' in STD and '국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)' in MAPJS
+       and '국세청고시 제2026-40호' in STD and "STD_YEAR = 2027" in STD,
+       "건물 기준시가 (+.95-2) 정적 — 서버 bldg_std_price 단일 출처(응답 직전 _attach_bldg_std · 예전 SWR 캐시도 같은 계산) · map.js 가 bldg_std 를 받아 건물 탭 `stdprice` 아코디언(시가표준액 참고 · ? 툴팁 `국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)`)으로 그림")
+
+    # 모듈 실제 계산 — 98-8(상가)·합정동 52(정비공장)·아파트 + 연도별 기준액
+    byr = {}
+    m_b = _re.search(r"BASE_WON_BY_YEAR = \{(.*?)\}", STD, _re.S)
+    if m_b:
+        for k, v in _re.findall(r"(\d{4}): (\d+)", m_b.group(1)):
+            byr[int(k)] = int(v)
+    ok(byr == {2022: 780000, 2023: 820000, 2024: 830000, 2025: 850000, 2026: 860000, 2027: 890000}
+       and "TREND_YEARS = [2022, 2023, 2024, 2025, 2026, 2027]" in STD and 'GROUP_LIFE = {"Ⅰ": 50, "Ⅱ": 40, "Ⅲ": 30, "Ⅳ": 20}' in STD,
+       "건물신축가격기준액(+.95-2) 정적 — 실제 고시·보도자료로 확인된 연도별 기준액만 2022 780,000 · 2023 820,000 · 2024 830,000 · 2025 850,000 · 2026 860,000 · 2027 890,000원/㎡ · 내용연수 Ⅰ50 Ⅱ40 Ⅲ30 Ⅳ20년",
+       byr)
+    est98 = est52 = est_apt = None
+    try:
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location("bldg_std_price_chk", str(ROOT / "bldg_std_price.py"))
+        _mod = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_mod)
+        est98 = _mod.estimate({"main_purps": "제2종근린생활시설", "strct": "철근콘크리트구조", "tot_area": 493.24, "use_apr_day": "19861010"}, 3301000, "상업·업무")
+        est52 = _mod.estimate({"main_purps": "자동차관련시설", "etc_purps": "자동차관련시설-정비공장/사무실", "strct": "일반철골구조", "tot_area": 962.76, "use_apr_day": "20180529"}, 529100, "공장·창고")
+        est_apt = _mod.estimate({"main_purps": "공동주택", "strct": "철근콘크리트구조", "tot_area": 84.9, "use_apr_day": "20170228"}, 2654000, "아파트")
+        est_none = _mod.estimate(None, 0, "토지")
+        dep = [_mod.depreciation_rate("Ⅰ", 2026, 2027), _mod.depreciation_rate("Ⅱ", 2018, 2027), _mod.depreciation_rate("Ⅲ", 1997, 2027), _mod.depreciation_rate("Ⅳ", 2007, 2027)]
+    except Exception as _e:
+        dep = []
+    ok(bool(est98 and est98.get("applicable"))
+       and est98["current"]["per_m2"] == 275000 and est98["current"]["value"] == 135641000 and est98["current"]["rate"] == 0.262
+       and est98["factors"]["structure"]["index"] == 100 and est98["factors"]["use"]["index"] == 100 and est98["factors"]["location"]["index"] == 118
+       and [x["year"] for x in est98["series"]] == [2022, 2023, 2024, 2025, 2026, 2027]
+       and [x["base_won"] for x in est98["series"]] == [780000, 820000, 830000, 850000, 860000, 890000]
+       and est98["current"]["yoy_pct"] == -3.2
+       and bool(est52 and est52.get("applicable")) and est52["current"]["per_m2"] == 438000 and est52["current"]["value"] == 421688880
+       and est52["factors"]["structure"]["index"] == 95 and est52["factors"]["use"]["index"] == 67 and est52["factors"]["location"]["index"] == 97
+       and est52["factors"]["structure"]["group"] == "Ⅱ" and est52["factors"]["location"]["won_m2"] == 529100
+       and bool(est_apt) and est_apt.get("applicable") is False and est_apt.get("kind") == "common_house"
+       and est_none is None and dep == [0.982, 0.7975, 0.1, 0.1],
+       "건물 기준시가 (+.95-2) 계산 단위 검증 — 사직동 98-8(철근콘크리트 100 · 제2종근린생활시설 100 · 위치 118 · 1986년 신축 잔가율 0.262) ㎡당 275,000원 → 1억 3,564만원 · 합정동 52(일반철골 95 · 자동차관련시설(정비공장) 67 · 위치 97 · 2018년 잔가율 0.7975) ㎡당 438,000원 → 4억 2,168만원 · 아파트는 공동주택 공시가격 기준 `해당 없음` · 건물 없으면 null · 잔가율 표(Ⅰ 0.982 · Ⅱ 0.7975 · Ⅲ·Ⅳ 최종 0.10)",
+       {"e98": est98 and est98.get("current"), "e52": est52 and est52.get("current"), "dep": dep})
+
+    # ── (S3) 3) 전유부 선택 시 층/호실 선택 중복 숨김 ──
+    ok("if (floorSelWrap) floorSelWrap.style.display = (!tp.isLand && !isSale && hasFloorRows && !allowUnitHo) ? \"flex\" : \"none\";" in MGRJS
+       and "if (floorInpWrap) floorInpWrap.style.display = (!tp.isLand && !isSale && !hasFloorRows && !allowUnitHo) ? \"flex\" : \"none\";" in MGRJS,
+       "전유부 선택 시 층/호실 선택 중복 숨김 (+.95-3) 정적 — allowUnitHo(건축물대장 전유부 동·층·호실 선택) 일 때 floorSelectWrap·floorInputWrap 모두 숨김")
+
+    # ── (S4) 4) 드롭다운 폭 비율 + 매물 상세 폼 글꼴 공통 변수 ──
+    ok(".unit-select-grid { display: grid; grid-template-columns: minmax(90px, 110px) minmax(0, 1fr); gap: 8px; }" in MGRCSS
+       and ".unit-select-grid.multi { grid-template-columns: minmax(90px, 120px) minmax(80px, 100px) minmax(0, 1fr); }" in MGRCSS
+       and ".unit-select-grid { grid-template-columns: minmax(76px, 92px) minmax(0, 1fr); }" in MGRCSS
+       and ".unit-select-grid.multi .unit-dong-cell { grid-column: 1 / -1; }" in MGRCSS
+       and "#listingForm .field label { font-size: var(--fs-body); font-weight: 800;" in MGRCSS
+       and "#listingForm .field input, #listingForm .field select, #listingForm .field textarea { font-size: var(--fs-body);" in MGRCSS
+       and "#listingForm .field-hint { font-size: var(--fs-sub);" in MGRCSS
+       and "#listingForm .form-section-head { font-size: var(--fs-strong);" in MGRCSS,
+       "매물 상세 폭·글꼴 (+.95-4) 정적 — .unit-select-grid 층 minmax(90,110) + 호실 1fr / .multi 동 minmax(90,120)·층 minmax(80,100)·호실 1fr / 모바일(≤560) 동 전체 폭 + 층(76~92)·호실 1fr · #listingForm 라벨 --fs-body(굵게)·입력 --fs-body·힌트 --fs-sub·섹션 머리 --fs-strong")
+
+    # ── (S5) 5) 호실 드롭다운 · 면적 힌트 단위 하나만 ──
+    ok("function areaUnitIsPyeong()" in UFORM and "return areaUnitIsPyeong() ? pyeongText(n) : m2Text(n);" in UFORM
+       and 'pyeongText(n) + "(" + m2Text(n) + ")"' not in UFORM
+       and 'he.textContent = isPy ? `${fmtAreaNum(v)}평` : `${fmtAreaNum(v)}㎡`;' in MGRJS
+       and "평 · 약 ${fmtAreaNum(v * 3.305785)}㎡" not in MGRJS
+       and "areaUnitIsPyeong: areaUnitIsPyeong" in UFORM
+       and 'el.value = STATE.areaUnit === "sqm" ? Number((v * 3.305785).toFixed(2)) : Number((v / 3.305785).toFixed(2));' in MGRJS,
+       "면적 단위 하나만 (+.95-5) 정적 — unit_select_formatter.areaText 가 BibiShared.unitIsPyeong() 로 평 모드 `23.8평` / ㎡ 모드 `78.6㎡` 한 단위만 · manager.updateAreaHints 도 `74.1평` 또는 `244.9㎡` 한 단위만 · 단위 토글 때 입력칸 숫자도 환산(평↔㎡)")
+
+    # ══ 브라우저 실측 ═══════════════════════════════════════════════════════════
+    import inspect as _inspect
+    _src94 = _inspect.getsource(check_94)
+    FAKE_KAKAO_95 = _re.search(r'FAKE_KAKAO_94 = r"""(.*?)"""', _src94, _re.S).group(1)
+
+    def _ctx(width=1440, height=900):
+        c = browser.new_context(viewport={"width": width, "height": height}, locale="ko-KR")
+        if TOKEN:
+            c.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+        c.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_manager_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){} window.__rv94Pano={lat:35.196250,lng:129.064500};")
+        c.route("**/dapi.kakao.com/v2/maps/sdk.js**", lambda r: r.fulfill(status=200, content_type="application/javascript", body=FAKE_KAKAO_95, headers={"Access-Control-Allow-Origin": "*"}))
+
+        def _cfg(route):
+            try:
+                r = route.fetch(); j = r.json()
+            except Exception:
+                j = {"ok": True}
+            j["kakaoJsKey"] = "testjs"
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(j, ensure_ascii=False))
+        c.route("**/api/config**", _cfg)
+        return c
+
+    # ── (B1) 토지대장 98-8 · 93-6(라이브 캡처와 같은 값) — 글꼴·선 맞춤·칸 높이 ──
+    console, errs = [], []
+    ctx = _ctx(); page = ctx.new_page()
+    page.on("console", lambda m: (m.type == "error") and ("Failed to load resource" not in m.text) and console.append(m.text[:200]))
+    page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+    page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+    P98 = {"lat": 35.196113, "lng": 129.064294, "addr": "부산광역시 동래구 사직동 98-8", "pnu": "2626010900100980008"}
+
+    def _qp98(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "address": P98["addr"], "jibun": "98-8", "pnu": P98["pnu"], "polygons": [], "parcel_source": "vworld", "lat": P98["lat"], "lng": P98["lng"]}, ensure_ascii=False))
+    page.route("**/api/quick_parcel**", _qp98)
+    page.goto(BASE + "/map?addr=" + urllib.parse.quote(P98["addr"]), wait_until="domcontentloaded")
+    wait_lookup(page); page.wait_for_timeout(800)
+    page.evaluate("""() => { const p = appState.customParcel; p.lazyMode = false; p.tabPending = [];
+      p.landOwnership = %s;
+      appState.dtab = 'land'; document.querySelectorAll('.d-tab').forEach(b => b.classList.toggle('active', b.dataset.dtab === 'land')); renderSidebar(); openLedgerSummary('land'); }""" % json.dumps(OWN5_95, ensure_ascii=False))
+    page.wait_for_function("() => !!document.querySelector('#ledgerModalBody .ledger-sheet.ledger-land')", timeout=40000)
+    page.wait_for_timeout(600)
+    G95 = r"""() => {
+      const sh = document.getElementById('ledgerSheet'); const rr = el => { const b = el.getBoundingClientRect(); return { l: Math.round(b.left*10)/10, t: Math.round(b.top*10)/10, r: Math.round(b.right*10)/10, b: Math.round(b.bottom*10)/10 }; };
+      const zone = sh.querySelector('.ledger-land-zone-v'); const pr = sh.querySelector('.ledger-land-price-row');
+      const dates = [...sh.querySelectorAll('.ledger-jiga-date')], prices = [...sh.querySelectorAll('.ledger-jiga-price')];
+      return { font: getComputedStyle(sh).fontFamily, hl: rr(sh.querySelector('.ledger-land-head-l')), hr: rr(sh.querySelector('.ledger-land-head-r')),
+        main: rr(sh.querySelector('.ledger-land-main')), priceTbl: rr(sh.querySelector('.ledger-land-price')),
+        priceRowH: Math.round(pr.getBoundingClientRect().height*10)/10,
+        zoneText: zone.innerText.replace(/\s+/g,' ').trim(), zoneFont: getComputedStyle(zone).fontSize, zoneLH: getComputedStyle(zone).lineHeight,
+        zoneOver: [zone.scrollHeight - zone.clientHeight, zone.scrollWidth - zone.clientWidth],
+        dateOver: Math.max(0, ...dates.map(d => d.scrollWidth - d.clientWidth)), priceOver: Math.max(0, ...prices.map(d => d.scrollWidth - d.clientWidth)),
+        zoneW: Math.round(zone.getBoundingClientRect().width), priceRowCount: sh.querySelectorAll('.ledger-land-price-row').length }; }"""
+    g98 = page.evaluate(G95)
+    ok(g98["font"].strip().startswith("Gulim") and "Batang" not in g98["font"]
+       and abs(g98["hl"]["b"] - g98["main"]["t"]) <= 2.5 and abs(g98["hr"]["b"] - g98["main"]["t"]) <= 2.5
+       and abs(g98["hl"]["l"] - g98["main"]["l"]) <= 1 and abs(g98["hr"]["r"] - g98["main"]["r"]) <= 1
+       and abs(g98["hl"]["t"] - g98["hr"]["t"]) <= 1
+       and g98["priceRowH"] <= 70 and g98["dateOver"] <= 1 and g98["priceOver"] <= 1 and g98["zoneOver"][0] <= 1 and g98["zoneOver"][1] <= 1
+       and g98["zoneW"] >= 140,
+       "토지대장 98-8 (+.95-1) 실브라우저 — 글꼴이 고딕(Gulim·돋움)으로 렌더 · 머리표(좌·우) 밑단이 본표 윗선에 딱 붙음(틈 %.1fpx) · 좌우 바깥선 일치 · 공시지가 행 높이 %.1fpx(≥46, ≤70) · 날짜·금액·용도지역 칸 넘침 0 · 용도지역 칸 폭 %dpx" % (g98["hl"]["b"] - g98["main"]["t"], g98["priceRowH"], g98["zoneW"]),
+       g98)
+    # 93-6: 라이브 캡처와 같은 값(근린상업지역·방화지구 + 다른 법령 2건 · 공유 5명)
+    page.evaluate("() => closeLedgerModal()")
+    page.wait_for_timeout(250)
+    page.evaluate("""(o) => { const p = appState.customParcel;
+      p.pnu = '2626010900100930006'; p.jibun = '부산광역시 동래구 사직동 93-6'; p.jimok = '대'; p.landSqm = 1987.7; p.zone = '근린상업지역';
+      p.officialWon = 10480000; p.officialYm = '2026/01'; p.officialPrice = 1048;
+      p.trend = [1116, 1045, 1028, 1042, 1048]; p.trendLabels = ['2022','2023','2024','2025','2026'];
+      p.landOwnership = o;
+      LAND_PLAN.cache['2626010900100930006'] = { ok: true, zone: '근린상업지역', pnu: '2626010900100930006',
+        land_use_zones: ['근린상업지역(2014-02-26)', '방화지구(2014-02-26)'],
+        other_laws: ['가로구역별 최고높이 제한지역(기준높이 105m)<건축법>', '가로구역별 최고높이 제한지역(최고높이 145m)<건축법>'],
+        ez_items: [], ordinances: [], limits: {}, ordinance: {}, limits_status: 'ok', limits_message: '', buildable: null };
+      renderSidebar(); openLedgerSummary('land'); }""", SHARE4_95)
+    page.wait_for_function("() => !!document.querySelector('#ledgerModalBody .ledger-sheet.ledger-land')", timeout=40000)
+    page.wait_for_timeout(600)
+    g93 = page.evaluate("""() => { const sh = document.getElementById('ledgerSheet'); const zone = sh.querySelector('.ledger-land-zone-v'); const pr = sh.querySelector('.ledger-land-price-row');
+      const dates = [...sh.querySelectorAll('.ledger-jiga-date')];
+      return { priceRowH: Math.round(pr.getBoundingClientRect().height*10)/10, zoneText: zone.innerText.replace(/\\s+/g,' ').trim(),
+        zoneFont: getComputedStyle(zone).fontSize, zoneOver: [zone.scrollHeight - zone.clientHeight, zone.scrollWidth - zone.clientWidth],
+        dateOver: Math.max(0, ...dates.map(d => d.scrollWidth - d.clientWidth)), zoneW: Math.round(zone.getBoundingClientRect().width) }; }""")
+    ok(g93["priceRowH"] <= 96 and g93["zoneOver"][0] <= 1 and g93["zoneOver"][1] <= 1 and g93["dateOver"] <= 1
+       and "근린상업지역(2014-02-26)" in g93["zoneText"] and "방화지구(2014-02-26)" in g93["zoneText"]
+       and "다른 법령" in g93["zoneText"] and "최고높이 145m" in g93["zoneText"] and "기준높이 105m" in g93["zoneText"]
+       and g93["zoneFont"] == "10.5px" and g93["zoneW"] >= 140,
+       "토지대장 93-6 (+.95-1) 실브라우저 — 긴 용도지역(근린상업지역·방화지구)+다른 법령 2건이 들어와도 개별공시지가 행 높이 %.1fpx(기준선 46px 의 2배 이내 · 예전 라이브 ~260px) · 용도지역 칸 글씨 10.5px · 칸 넘침 0 · 전체 문구 그대로 보임" % g93["priceRowH"], g93)
+    # 공유지연명부 — 고딕·행 높이 22px·중복 0
+    page.wait_for_function("() => !!document.getElementById('ledgerShareSheet')", timeout=20000)
+    page.wait_for_timeout(400)
+    gs = page.evaluate("""() => { const s = document.getElementById('ledgerShareSheet'); const tb = s.querySelector('.ledger-share-tbl');
+      const rows = [...tb.querySelectorAll('tbody tr')]; const sn = rows.map(r => (r.children[0]||{}).innerText || '').filter(x => /^\\d{6}$/.test(x.trim()));
+      return { font: getComputedStyle(s).fontFamily, rowH: rows.slice(0, 4).map(r => Math.round(r.getBoundingClientRect().height*10)/10),
+        sn: sn, over: Math.max(0, ...rows.flatMap(r => [...r.children].map(td => td.scrollWidth - td.clientWidth))), txt: tb.innerText.replace(/\\s+/g,' ') }; }""")
+    ok(gs["font"].strip().startswith("Gulim") and len(gs["sn"]) == 5 and len(set(gs["sn"])) == 5
+       and all(20 <= h <= 26 for h in gs["rowH"]) and gs["over"] <= 1 and gs["txt"].count("2020년 03월 15일") >= 5 and "이하 여백" in gs["txt"],
+       "공유지연명부 (+.95-1) 실브라우저 — 고딕 글꼴 · 5명 순번 중복 0 · 각 행 높이 %s px(20~26 촘촘) · 칸 넘침 0 · 변동일자·이하 여백 유지" % gs["rowH"], gs)
+    ok(not console and not errs, "토지대장 실측 (+.95-1) JS 콘솔 오류 0 · 5xx 0", {"console": console[:3], "errs": errs[:3]})
+    ctx.close()
+
+    # ── (B2) 건물 탭 — 건물 기준시가(98-8 · 합정동 52 · 1041 아파트) + API bldg_std ──
+    try:
+        req = urllib.request.Request(BASE + "/api/lookup?q=" + urllib.parse.quote("부산광역시 동래구 사직동 98-8"), headers={"Cookie": "bibi_session=" + TOKEN} if TOKEN else {})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            api98 = json.loads(r.read().decode())
+    except Exception as e:
+        api98 = {"err": str(e)[:120]}
+    a98 = api98.get("bldg_std") if isinstance(api98, dict) else None
+    ok(bool(a98) and a98.get("applicable") is True and a98.get("year") == 2027 and a98["current"].get("value") == 135641000 and a98["current"].get("per_m2") == 275000
+       and [x["year"] for x in (a98.get("series") or [])] == [2022, 2023, 2024, 2025, 2026, 2027]
+       and a98.get("note") == "국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)",
+       "건물 기준시가 API (+.95-2) — /api/lookup 사직동 98-8 응답 bldg_std.applicable=True · 2027년 ㎡당 275,000원 · 1억 3,564만원 · 2022~2027 6개 연도 · 안내문 `국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)`",
+       {"bldg": a98 if a98 else api98})
+
+    console2, errs2 = [], []
+    ctx2 = _ctx(); page2 = ctx2.new_page()
+    page2.on("console", lambda m: (m.type == "error") and ("Failed to load resource" not in m.text) and console2.append(m.text[:200]))
+    page2.on("pageerror", lambda e: console2.append("PAGEERROR: " + str(e)[:200]))
+    page2.on("response", lambda r: (r.status >= 500) and errs2.append("%d %s" % (r.status, r.url[:120])))
+    PL = {"98-8": (35.196113, 129.064294), "합정동 52": (36.986332, 127.115016), "1041": (35.197809, 129.067471)}
+    cur_pt = {"name": "98-8", "lat": 35.196113, "lng": 129.064294, "addr": "부산광역시 동래구 사직동 98-8"}
+
+    def _qpb(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "address": cur_pt["addr"], "jibun": cur_pt["addr"].split()[-1], "pnu": "", "polygons": [], "parcel_source": "vworld", "lat": cur_pt["lat"], "lng": cur_pt["lng"]}, ensure_ascii=False))
+    page2.route("**/api/quick_parcel**", _qpb)
+    bres = {}
+    for nm, addr in (("98-8", "부산광역시 동래구 사직동 98-8"), ("합정동52", "경기도 평택시 합정동 52"), ("1041", "부산광역시 동래구 사직동 1041")):
+        cur_pt["name"] = nm; cur_pt["addr"] = addr
+        cur_pt["lat"], cur_pt["lng"] = (35.196113, 129.064294) if nm == "98-8" else ((36.986332, 127.115016) if nm == "합정동52" else (35.197809, 129.067471))
+        page2.goto(BASE + "/map?addr=" + urllib.parse.quote(addr), wait_until="domcontentloaded")
+        wait_lookup(page2); page2.wait_for_timeout(700)
+        page2.evaluate("""() => { try { if (appState.customParcel) { appState.customParcel.lazyMode = false; appState.customParcel.tabPending = []; } const el = document.querySelector('.d-tab[data-dtab="building"]'); if (el) el.click(); } catch (e) {} }""")
+        page2.wait_for_timeout(1300)
+        bres[nm] = page2.evaluate("""() => { const acc = document.getElementById('bldAcc_stdprice'); const card = document.getElementById('bldgStdCard');
+          const rows = card ? [...card.querySelectorAll('.bldg-std-row')] : [];
+          const tip = acc ? (acc.querySelector('.val-help-bubble') || {}).innerText || '' : '';
+          const grid = card && card.querySelector('.bldg-std-bars') ? getComputedStyle(card).display : '';
+          return { has: !!acc, title: acc ? acc.querySelector('summary').innerText.replace(/\\s+/g,' ').trim() : '', txt: card ? card.innerText.replace(/\\s+/g,' ').trim() : '',
+            years: rows.map(r => r.dataset.year), rows: rows.length, tip: tip.replace(/\\s+/g,' ').trim(),
+            onYear: rows.filter(r => r.classList.contains('on')).map(r => r.dataset.year),
+            fills: rows.map(r => r.querySelector('.bldg-std-fill').style.width),
+            over: card ? Math.max(0, ...[...card.querySelectorAll('*')].filter(e => e.clientWidth > 0).map(e => e.scrollWidth - e.clientWidth)) : 0 }; }""")
+        try:
+            page2.locator("#bldAcc_stdprice").scroll_into_view_if_needed(timeout=3000)
+        except Exception:
+            pass
+    b98, b52, b1041 = bres.get("98-8", {}), bres.get("합정동52", {}), bres.get("1041", {})
+    ok(b98.get("has") and "1억 3,564만원" in b98.get("txt", "") and "275,000원/㎡" in b98.get("txt", "") and "전년 대비 ▼ 3.2%" in b98.get("txt", "")
+       and b98.get("rows") == 6 and b98.get("years") == ["2022", "2023", "2024", "2025", "2026", "2027"] and b98.get("onYear") == ["2027"]
+       and "국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)" in b98.get("tip", "") and "국세청 고시 제2026-40호" in b98.get("tip", "")
+       and "구조 철근콘크리트조" in b98.get("txt", "") and "용도 제1·2종 근린생활시설" in b98.get("txt", "") and "위치지수 118" in b98.get("txt", "") and "잔가율 0.262" in b98.get("txt", "")
+       and b98.get("over", 9) <= 1,
+       "건물 기준시가 98-8 (+.95-2) 실페이지 — 건물 탭 `건물 기준시가` 아코디언 · 2027년 1억 3,564만원 · 275,000원/㎡ · 전년 대비 ▼ 3.2% · 2022~2027 6개 막대(2027 강조) · 구조·용도·위치지수·잔가율 표기 · ? 툴팁에 `국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)` · 가로 넘침 0",
+       b98)
+    ok(bool(b52.get("has")) and "4억 2,169만원" in b52.get("txt", "") and "438,000원/㎡" in b52.get("txt", "") and "전년 대비 ▲ 0.7%" in b52.get("txt", "")
+       and b52.get("rows") == 6 and "용도 자동차 관련시설" in b52.get("txt", "") and "구조 철골조" in b52.get("txt", "") and b52.get("over", 9) <= 1,
+       "건물 기준시가 합정동 52 (+.95-2) 실페이지 — 정비공장(자동차관련시설 67 · 일반철골 95 · 잔가율 0.7975) 2027년 4억 2,169만원 · 438,000원/㎡ · 전년 대비 ▲ 0.7% · 6개 연도",
+       b52)
+    ok(bool(b1041.get("has")) and "해당 없음" in b1041.get("title", "") and "공동주택 공시가격 기준" in b1041.get("txt", "") and b1041.get("rows") == 0,
+       "건물 기준시가 1041 아파트 (+.95-2) 실페이지 — 공동주택은 `해당 없음` 안내(공동주택 공시가격 기준 · 막대 0개)",
+       b1041)
+    ok(not console2 and not errs2, "건물 기준시가 (+.95-2) JS 콘솔 오류 0 · 5xx 0", {"console": console2[:4], "errs": errs2[:3]})
+    ctx2.close()
+
+    # ── (B3) 매물관리 매물 상세 — 김해시 내동 155-28 (연립/다세대 · 전세 · 전유부 8호) ──
+    def _api(method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        rq = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json", "Cookie": "bibi_session=" + TOKEN})
+        with urllib.request.urlopen(rq, timeout=30) as r:
+            return json.loads(r.read().decode())
+
+    KADDR = "경상남도 김해시 내동 155-28"; KPNU = "4825011400115520000"
+    try:
+        arr = _api("GET", "/api/manager/listings").get("listings") or []
+        lid = next((x["id"] for x in arr if x.get("title") == "T95 김해 내동 155-28 연립 전세"), None)
+        if not lid:
+            rr_ = _api("POST", "/api/manager/listings", {"title": "T95 김해 내동 155-28 연립 전세", "status": "가계약", "deal_type": "전세", "prop_type": "연립/다세대", "address": KADDR,
+                                                           "price_man": 4500, "floor": "3층", "total_floor": "4층", "area_exclusive_sqm": 65.8, "area_supply_sqm": 78.6, "area_land_sqm": 244.9})
+            lid = (rr_.get("listing") or rr_.get("item") or {}).get("id")
+    except Exception:
+        lid = None
+    ok(bool(lid), "매물관리 (+.95-3~5) 검증용 매물 준비 — 경상남도 김해시 내동 155-28 · 연립/다세대 · 전세", {"id": lid})
+    if lid:
+        def _rooms(dongs=("",), per=2):
+            out = []
+            for fl in (1, 2, 3, 4):
+                for d in dongs:
+                    for i in range(per):
+                        ho = f"{fl}{i+1:02d}" if not d else f"{d}{fl}{i+1:02d}"
+                        ex = 65.8 if i == 0 else 42.1
+                        sup = 78.6 if i == 0 else 51.2
+                        out.append({"dong": d, "floor": f"{fl}층", "ho": ho, "exclusive_m2": ex, "supply_m2": sup})
+            return out
+
+        def _lookup_payload(rooms, with_ep=True):
+            fl = [{"flrNoNm": f"{x}층", "area": 78.6 if x == 1 else 68.0, "mainPurpsCdNm": "다세대주택"} for x in (1, 2, 3, 4)]
+            p = {"ok": True,
+                 "place": {"name": "155-28", "address": "경남 김해시 내동 155-28", "lat": 35.234512, "lng": 128.889012, "pnu": KPNU, "maps_url": "", "naver_url": "", "source": "Kakao Map", "category": ""},
+                 "places": [],
+                 "land": {"pnu": KPNU, "loc": KADDR, "jimok": "대", "area": 244.9, "zone": "제2종일반주거지역", "official_won": 1530000, "official_ym": "2026/01", "trend": [890, 950, 1010, 1100, 1180, 1250, 1310], "trend_labels": ["2020", "2021", "2022", "2023", "2024", "2025", "2026"]},
+                 "land_ownership": None, "road_ownership": None,
+                 "building": {"plat_plc": KADDR + "번지", "new_plat_plc": "경상남도 김해시 금관대로1313번길 5 (내동)", "jibun_key": "155-28", "bld_nm": "", "main_purps": "다세대주택", "strct": "철근콘크리트구조",
+                              "plat_area": 244.9, "arch_area": 70.5, "tot_area": 268.5, "grnd_flr": 4, "ugrnd_flr": 0, "hhld_cnt": 8, "parking_cnt": 0, "use_apr_day": "19910424", "approval_year": 1991},
+                 "building_history": None, "building_source": "핀테이트 건축물대장", "building_source_note": "",
+                 "prop_kind": "연립·다세대", "prop_kind_basis": "건축물대장 주용도(다세대주택)",
+                 "exact_trades": [], "nearby_trades": [], "similar_trades": [], "trades_meta": {"years": 3}, "similar_meta": {}, "listings": [], "listing_meta": {},
+                 "valuation": {"ok": True, "est_total": 45200000, "method_label": "실거래 기반 추정", "badge": "추정시세"},
+                 "shop_house": None, "dong_data": None, "apt_commercial": None, "stores": [], "store_pnu": KPNU, "store_stdr_ym": "", "store_source": "",
+                 "floors": fl, "floor_pnu": KPNU, "floor_fetched": "2027-01-02", "floor_source": "국토교통부 건축HUB 건축물대장 층별현황",
+                 "floor_rent": None, "rent_market": None, "feasibility_excluded": None, "has_public_api_key": True, "polygons": [],
+                 "partial_blocked": False, "partial_sources": [], "classifier_version": "2027.01.02.8"}
+            if with_ep:
+                p["exclusive_parts"] = {"available": True, "room_count": len(rooms), "rooms": rooms}
+            else:
+                p["exclusive_parts"] = {"available": False, "rooms": []}
+            return p
+        state = {"payload": _lookup_payload(_rooms(("",), 2), True)}
+
+        console3, errs3 = [], []
+        ctx3 = _ctx(); page3 = ctx3.new_page()
+        page3.on("console", lambda m: (m.type == "error") and ("Failed to load resource" not in m.text) and console3.append(m.text[:200]))
+        page3.on("pageerror", lambda e: console3.append("PAGEERROR: " + str(e)[:200]))
+        page3.on("response", lambda r: (r.status >= 500) and errs3.append("%d %s" % (r.status, r.url[:120])))
+
+        def _qpk(route):
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "address": KADDR, "jibun": "155-28", "pnu": KPNU, "polygons": [], "parcel_source": "vworld", "lat": 35.234512, "lng": 128.889012}, ensure_ascii=False))
+        page3.route("**/api/quick_parcel**", _qpk)
+
+        def _lkk(route):
+            if "/api/lookup" in route.request.url:
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(state["payload"], ensure_ascii=False))
+            else:
+                route.continue_()
+        page3.route("**/api/lookup?**", _lkk)
+        def _ptab(route):
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "building_history": None, "building_source": "", "building_source_note": "", "exclusive_parts": {"available": False, "rooms": []}, "stores": [], "floors": []}, ensure_ascii=False))
+        page3.route("**/api/parcel_tab**", _ptab)
+        page3.goto(BASE + "/manager", wait_until="domcontentloaded")
+        page3.wait_for_timeout(2200)
+        page3.evaluate("(id) => openEditModal(id)", lid)
+        page3.wait_for_timeout(1300)
+        page3.fill("#fAddress", KADDR)
+        page3.click("#btnGeocode")
+        page3.wait_for_function("() => { const w = document.getElementById('unitHoSelectWrap'); return w && getComputedStyle(w).display !== 'none'; }", timeout=30000)
+        page3.wait_for_timeout(600)
+        MG = r"""() => { const g = id => { const e = document.getElementById(id); if (!e) return null; const c = getComputedStyle(e); const r = e.getBoundingClientRect(); return { d: c.display, w: Math.round(r.width), fs: c.fontSize, fw: c.fontWeight, over: e.scrollWidth - e.clientWidth }; };
+          const grid = document.getElementById('unitSelectGrid'); const ho = document.getElementById('fUnitHoSelect'); const fl = document.getElementById('fUnitFloorSelect');
+          const labels = [...document.querySelectorAll('#listingForm .field label')]; const hint = document.querySelector('#listingForm .field-hint');
+          const head = document.querySelector('#listingForm .form-section-head');
+          return { unitHo: g('unitHoSelectWrap'), floorSel: g('floorSelectWrap'), floorInp: g('floorInputWrap'),
+            cols: grid ? getComputedStyle(grid).gridTemplateColumns : '', flW: fl ? Math.round(fl.getBoundingClientRect().width) : 0, hoW: ho ? Math.round(ho.getBoundingClientRect().width) : 0,
+            hoOpts: ho ? [...ho.options].map(o => o.textContent) : [], flOpts: fl ? [...fl.options].map(o => o.textContent) : [],
+            hintLand: (document.getElementById('hintAreaLand') || {}).textContent, hintEx: (document.getElementById('hintAreaEx') || {}).textContent, hintSup: (document.getElementById('hintAreaSup') || {}).textContent,
+            vLand: (document.getElementById('fAreaLand') || {}).value, vEx: (document.getElementById('fAreaEx') || {}).value,
+            labelFs: labels.length ? getComputedStyle(labels[0]).fontSize : '', labelFw: labels.length ? getComputedStyle(labels[0]).fontWeight : '',
+            hintFs: hint ? getComputedStyle(hint).fontSize : '', headFs: head ? getComputedStyle(head).fontSize : '', inputFs: (() => { const e = document.getElementById('fAreaLand'); return e ? getComputedStyle(e).fontSize : ''; })(),
+            selFs: fl ? getComputedStyle(fl).fontSize : '' }; }"""
+        m0 = page3.evaluate(MG)
+        ok(m0["unitHo"] and m0["unitHo"]["d"] != "none" and m0["floorSel"] and m0["floorSel"]["d"] == "none" and m0["floorInp"] and m0["floorInp"]["d"] == "none",
+           "전유부 선택 시 층/호실 선택 숨김 (+.95-3) 실브라우저 — 김해 내동 155-28(연립/다세대·전세 · 8호 전유부) 조회 직후 `동·층·호실 선택(건축물대장 전유부)` 만 보이고 `층 / 호실 선택(동일 지번 복수 임대 물건)`·`해당 층 / 호실` 입력칸은 숨김(display none)",
+           {"unitHo": m0["unitHo"], "floorSel": m0["floorSel"], "floorInp": m0["floorInp"]})
+        # 층 선택 → 호실 옵션
+        idx1 = next((i for i, t in enumerate(m0["flOpts"]) if t.startswith("1층")), 1)
+        page3.select_option("#fUnitFloorSelect", index=idx1)
+        page3.wait_for_timeout(350)
+        page3.evaluate("() => { const h = document.getElementById('fUnitHoSelect'); if (h.options.length > 1) { h.value = h.options[1].value; h.dispatchEvent(new Event('change')); } }")
+        page3.wait_for_timeout(400)
+        m1 = page3.evaluate(MG)
+        ok(m1["hoOpts"] and any(x == "101호 · 공급 23.8평 / 전용 19.9평" for x in m1["hoOpts"]) and not any("㎡" in x or "(" in x for x in m1["hoOpts"] if "호 ·" in x)
+           and m1["hintLand"] == "74.1평" and m1["hintSup"] == "23.8평" and m1["hintEx"] == "19.9평"
+           and "㎡" not in m1["hintLand"] and "㎡" not in m1["hintEx"] and "㎡" not in m1["hintSup"],
+           "면적 단위 하나만 (+.95-5) 실브라우저(평) — 1층 선택 후 호실 옵션 `101호 · 공급 23.8평 / 전용 19.9평`(㎡·괄호 병기 0) · 입력칸 힌트 `74.1평`·`23.8평`·`19.9평`(약 ㎡ 병기 0)",
+           {"opts": m1["hoOpts"][:4], "hints": [m1["hintLand"], m1["hintSup"], m1["hintEx"]]})
+        ok(m1["flW"] >= 90 and m1["flW"] <= 110 and m1["hoW"] >= m1["flW"] * 2.5 and m1["flW"] + m1["hoW"] + 8 <= m1["unitHo"]["w"] + 2
+           and m1["labelFs"] == "14px" and m1["labelFw"] in ("700", "800") and m1["hintFs"] == "12px" and m1["headFs"] == "14.5px" and m1["inputFs"] == "14px" and m1["selFs"] == "14px",
+           "매물 상세 폭·글꼴 (+.95-4) 실브라우저 — 층 드롭다운 %dpx(90~110) : 호실 드롭다운 %dpx(층의 %.1f배 · 잘림 0) · 라벨 %s(%s) · 입력/드롭다운 %s · 힌트 %s · 섹션 머리 %s (전부 공통 --fs-* 변수)" % (m1["flW"], m1["hoW"], m1["hoW"] / max(1, m1["flW"]), m1["labelFs"], m1["labelFw"], m1["inputFs"], m1["hintFs"], m1["headFs"]),
+           {"cols": m1["cols"], "flW": m1["flW"], "hoW": m1["hoW"], "styles": [m1["labelFs"], m1["hintFs"], m1["headFs"], m1["inputFs"], m1["selFs"]]})
+        # ㎡ 모드 전환
+        page3.evaluate("() => document.getElementById('btnUnitToggle').click()")
+        page3.wait_for_timeout(500)
+        m2 = page3.evaluate(MG)
+        ok(any(x == "101호 · 공급 78.6㎡ / 전용 65.8㎡" for x in m2["hoOpts"]) and not any("평" in x for x in m2["hoOpts"] if "호 ·" in x)
+           and m2["hintLand"] == "244.9㎡" and m2["hintSup"] == "78.6㎡" and m2["hintEx"] == "65.8㎡" and "평" not in m2["hintLand"] + m2["hintEx"]
+           and abs(float(m2["vLand"]) - 244.89) < 0.05,
+           "면적 단위 하나만 (+.95-5) 실브라우저(㎡ 전환) — 단위를 ㎡ 로 바꾸면 호실 옵션 `101호 · 공급 78.6㎡ / 전용 65.8㎡` · 힌트 `244.9㎡`·`78.6㎡`·`65.8㎡` · 입력칸 숫자도 74.08→%s 로 환산" % m2["vLand"],
+           {"opts": m2["hoOpts"][:4], "hints": [m2["hintLand"], m2["hintSup"], m2["hintEx"]], "vLand": m2["vLand"]})
+        page3.evaluate("() => document.getElementById('btnUnitToggle').click()")
+        page3.wait_for_timeout(350)
+        # 전유부 없음 → 층/호실 선택 보임 (숨김 규칙이 정상 동작하는지 반대 확인)
+        state["payload"] = _lookup_payload([], with_ep=False)
+        page3.evaluate("() => { const f = document.getElementById('formModal'); }")
+        page3.evaluate("() => { document.getElementById('fUnitHoSelect').innerHTML = '<option value=\"\">호실을 선택하세요</option>'; }")
+        page3.evaluate("() => openEditModal(" + str(lid) + ")")
+        page3.wait_for_timeout(1200)
+        page3.fill("#fAddress", KADDR)
+        page3.click("#btnGeocode")
+        try:
+            page3.wait_for_function("() => (typeof _lastExclusiveRooms !== 'undefined') && _lastExclusiveRooms.length === 0", timeout=20000)
+        except Exception:
+            pass
+        page3.wait_for_timeout(900)
+        m3 = page3.evaluate(MG)
+        ok(m3["unitHo"] and m3["unitHo"]["d"] == "none" and m3["floorSel"] and m3["floorSel"]["d"] == "flex" and m3["floorInp"] and m3["floorInp"]["d"] == "none",
+           "층/호실 선택 유지 (+.95-3) 실브라우저 — 전유부가 없는 필지(같은 지번 복수 임대 물건)는 예전처럼 `층 / 호실 선택` 드롭다운이 보이고 전유부 선택은 숨김",
+           {"unitHo": m3["unitHo"], "floorSel": m3["floorSel"]})
+        ok(not console3 and not errs3, "매물 상세 (+.95-3~5) JS 콘솔 오류 0 · 5xx 0", {"console": console3[:4], "errs": errs3[:3]})
+        ctx3.close()
+
+        # ── (B4) 여러 동(3단) 드롭다운 — 1440 · 390 폭에서 안 잘림 ──
+        state["payload"] = _lookup_payload(_rooms(("101동", "102동"), 1), True)
+        for W, H, tag in ((1440, 900, "pc"), (390, 844, "mobile")):
+            console4, errs4 = [], []
+            ctx4 = _ctx(width=W, height=H); page4 = ctx4.new_page()
+            page4.on("pageerror", lambda e: errs4.append("PE:" + str(e)[:150]))
+            page4.route("**/api/quick_parcel**", _qpk)
+            page4.route("**/api/lookup?**", _lkk)
+            page4.route("**/api/parcel_tab**", _ptab)
+            page4.goto(BASE + "/manager", wait_until="domcontentloaded")
+            page4.wait_for_timeout(2000)
+            page4.evaluate("(id) => openEditModal(id)", lid)
+            page4.wait_for_timeout(1200)
+            page4.fill("#fAddress", KADDR)
+            page4.click("#btnGeocode")
+            try:
+                page4.wait_for_function("() => { const w = document.getElementById('unitHoSelectWrap'); return w && getComputedStyle(w).display !== 'none' && !document.getElementById('fUnitDongSelect').hidden; }", timeout=20000)
+            except Exception:
+                pass
+            page4.wait_for_timeout(500)
+            mm = page4.evaluate("""() => { const grid = document.getElementById('unitSelectGrid'); const d = document.getElementById('fUnitDongSelect'); const f = document.getElementById('fUnitFloorSelect'); const h = document.getElementById('fUnitHoSelect');
+              const gr = grid.getBoundingClientRect();
+              return { cls: grid.className, cols: getComputedStyle(grid).gridTemplateColumns, gridW: Math.round(gr.width),
+                dong: { w: Math.round(d.getBoundingClientRect().width), hidden: d.hidden, over: d.scrollWidth - d.clientWidth },
+                floor: { w: Math.round(f.getBoundingClientRect().width), over: f.scrollWidth - f.clientWidth }, ho: { w: Math.round(h.getBoundingClientRect().width), over: h.scrollWidth - h.clientWidth },
+                overSel: Math.max(d.scrollWidth - d.clientWidth, f.scrollWidth - f.clientWidth, h.scrollWidth - h.clientWidth) }; }""")
+            if tag == "pc":
+                ok(mm["cls"].find("multi") >= 0 and len(mm["cols"].split()) == 3 and mm["dong"]["w"] >= 90 and mm["dong"]["w"] <= 120
+                   and mm["floor"]["w"] >= 80 and mm["floor"]["w"] <= 100 and mm["ho"]["w"] > mm["floor"]["w"] * 2 and mm["overSel"] <= 1,
+                   "여러 동 드롭다운 폭 (+.95-4) PC 1440 — 3단(동 %dpx · 층 %dpx · 호실 %dpx) · 호실이 가장 넓고 넘침 0" % (mm["dong"]["w"], mm["floor"]["w"], mm["ho"]["w"]), mm)
+            else:
+                ok(mm["cls"].find("multi") >= 0 and mm["dong"]["w"] >= mm["gridW"] - 2 and mm["floor"]["w"] <= 95 and mm["ho"]["w"] > mm["floor"]["w"]
+                   and mm["overSel"] <= 1 and len(mm["cols"].split()) == 2,
+                   "여러 동 드롭다운 폭 (+.95-4) 폰 390 — 동은 한 줄 전체 폭(%dpx/%dpx) · 아래 줄은 층 %dpx + 호실 %dpx 로 잘리지 않게 · 넘침 0" % (mm["dong"]["w"], mm["gridW"], mm["floor"]["w"], mm["ho"]["w"]), mm)
+            ok(not errs4, "여러 동 드롭다운 (+.95-4) %s 페이지 오류 0" % tag, errs4[:3])
+            ctx4.close()
+    return
+
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
@@ -3636,6 +4123,10 @@ def main():
             check_94(browser)
         except Exception as e:
             ok(False, "(.94) 지도 클릭 축척 유지·다크 깜빡임·미니맵 자동 축소·건축물대장 보정·공유지연명부 정리·높이 칩 검증 실행", str(e)[:300])
+        try:
+            check_95(browser)
+        except Exception as e:
+            ok(False, "(.95) 토지대장 글꼴·건물 기준시가·전유부 선택 숨김·드롭다운 폭·면적 단위 하나만 검증 실행", str(e)[:300])
         browser.close()
     print("\n=== CROSSCHECK RESULT: %d PASS / %d FAIL ===" % (len(passes), len(fails)))
     if fails:

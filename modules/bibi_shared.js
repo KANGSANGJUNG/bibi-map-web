@@ -98,7 +98,11 @@
   }
   /* 면적 쌍 — 평 모드: "41.1평(136㎡)" · ㎡ 모드: "136㎡(41.1평)"
      [2026.12.31.16] .62 1번 — 괄호 안은 항상 «다른 단위»다. 예전에는 areaOne() 을 재사용해 평 모드에서
-     `39.1평(39.1평)` 처럼 같은 단위가 중복됐다. 두 표기가 같아지면 괄호를 붙이지 않는다(단일 표기). */
+     `39.1평(39.1평)` 처럼 같은 단위가 중복됐다. 두 표기가 같아지면 괄호를 붙이지 않는다(단일 표기).
+     [2027.01.02.8] .95 5번 호출부 점검 — areaPair/areaPairDot 은 사업성 분석·3D 요약(연면적·바닥면적 기준값)의
+     기준 면적을 평·㎡ 양 단위로 보여 주는 기존 설계를 그대로 둔다(사용자 요청은 매물관리 호실 드롭다운·면적 힌트의
+     `단위 설정 하나만` 표시였고, 이쪽은 설정 단위를 앞에 두고 다른 단위를 괄호/점으로 병기하는 의도된 표기다).
+     호실 드롭다운은 unit_select_formatter.js areaText → areaOne(단일 단위) 를 쓰고, 면적 힌트는 manager.js updateAreaHints 가 단일 단위다. */
   function areaPair(m2, digits) {
     var pyT = areaPyeong(m2, digits == null ? 1 : digits), smT = areaSqm(m2);
     var main = unitIsPyeong() ? pyT : smT, sub = unitIsPyeong() ? smT : pyT;

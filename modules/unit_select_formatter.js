@@ -10,9 +10,11 @@
  *       동   → `동을 선택하세요 (N개 동 · M호)`
  *       층   → `층을 선택하세요 (K개 층 · m호)`  (K·m 은 선택한 동 안의 층 수·호 수)
  *       호실 → `호실을 선택하세요 (n호)`
- *   · 호실 옵션: `101호 · 공급 33평(109㎡) / 전용 25평(84㎡)`
- *              (공급면적이 없으면 `101호 · 전용 25평(84㎡)`만)
+ *   · 호실 옵션: `101호 · 공급 23.8평 / 전용 19.9평`  (㎡ 설정이면 `101호 · 공급 78.6㎡ / 전용 65.9㎡`)
+ *              — [2027.01.02.8] .95 5번: 사용자가 고른 단위(평 또는 ㎡) 하나만 표시한다(평·㎡ 병기 제거).
+ *              (공급면적이 없으면 `101호 · 전용 19.9평` 만)
  *   · 평 환산은 BibiShared.PY(3.305785) 를 그대로 쓴다(단일 출처).
+ *   · 현재 단위 판정은 BibiShared.unitIsPyeong() 단일 출처(매물관리 STATE.areaUnit → localStorage bibi_area_unit_v1).
  * ═══════════════════════════════════════════════════════════════════════════ */
 (function (root) {
   "use strict";
@@ -37,11 +39,20 @@
     if (!(n > 0)) return "";
     return num1(n) + "㎡";
   }
-  /* 면적 하나를 `33평(109㎡)` 꼴로 */
+  /* [2027.01.02.8] .95 5번 — 지금 설정된 면적 단위가 평인지(㎡인지). BibiShared.unitIsPyeong() 단일 출처. */
+  function areaUnitIsPyeong() {
+    try {
+      if (root.BibiShared && typeof root.BibiShared.unitIsPyeong === "function") return !!root.BibiShared.unitIsPyeong();
+    } catch (eU1) {}
+    try { if (typeof STATE !== "undefined" && STATE && STATE.areaUnit) return STATE.areaUnit !== "sqm"; } catch (eU2) {}
+    try { var uv = root.localStorage && root.localStorage.getItem("bibi_area_unit_v1"); if (uv === "sqm") return false; } catch (eU3) {}
+    return true;
+  }
+  /* 면적 하나를 설정된 단위 하나로만: 평 모드 `23.8평` · ㎡ 모드 `78.6㎡` (평·㎡ 병기 금지) */
   function areaText(sqm) {
     var n = Number(sqm) || 0;
     if (!(n > 0)) return "";
-    return pyeongText(n) + "(" + m2Text(n) + ")";
+    return areaUnitIsPyeong() ? pyeongText(n) : m2Text(n);
   }
   function hoText(ho) {
     var s = String(ho == null ? "" : ho).trim();
@@ -201,7 +212,7 @@
 
   root.UnitSelectFormatter = {
     PY: PY, UNKNOWN_FLOOR: UNKNOWN_FLOOR,
-    num1: num1, pyeongText: pyeongText, m2Text: m2Text, areaText: areaText,
+    num1: num1, pyeongText: pyeongText, m2Text: m2Text, areaText: areaText, areaUnitIsPyeong: areaUnitIsPyeong,
     hoText: hoText, dongText: dongText,
     naturalCompare: naturalCompare, naturalSort: naturalSort,
     dongsOf: dongsOf, isMultiDong: isMultiDong, roomsInDong: roomsInDong,

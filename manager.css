@@ -213,6 +213,19 @@
   }
   .field textarea { min-height: 76px; resize: vertical; }
   .field-hint { font-size: var(--fs-head); color: var(--muted); }
+  /* [2027.01.02.8] .95 4번 — 매물 상세 폼(라벨·힌트·드롭다운·입력칸) 글자 크기·줄간격을 전 화면 공통 변수로 통일.
+     · 라벨 = 본문과 같은 --fs-body(굵게) 로 시원하게, 힌트·보조 = --fs-sub, 입력·드롭다운 값 = --fs-body
+     · 모든 크기는 common_modal.css :root 의 --fs-* 변수만 쓴다(고정 px 금지 · tests/font_size_audit.py). */
+  #listingForm .field label { font-size: var(--fs-body); font-weight: 800; line-height: 1.4; color: var(--muted); }
+  #listingForm .field input, #listingForm .field select, #listingForm .field textarea { font-size: var(--fs-body); line-height: 1.45; font-weight: 600; }
+  #listingForm .field-hint { font-size: var(--fs-sub); line-height: 1.5; font-weight: 500; }
+  #listingForm .form-section-head { font-size: var(--fs-strong); font-weight: 800; flex-wrap: wrap; row-gap: 2px; }
+  #listingForm .form-section-head > span:first-child { word-break: keep-all; }
+  #listingForm .form-section-sub { font-size: var(--fs-sub); font-weight: 600; }
+  /* 폰(≤560px) 에서는 섹션 제목이 줄바꿈으로 쪼개지지 않게 본문 크기로 한 단계 낮춘다 */
+  @media (max-width: 560px) {
+    #listingForm .form-section-head { font-size: var(--fs-body); }
+  }
   .addr-row { display: flex; gap: 6px; }
   .addr-row input { flex: 1; }
   .ad-tabs { display: flex; gap: 2px; margin-bottom: 10px; flex-wrap: nowrap; align-items: flex-end; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); }
@@ -1090,12 +1103,17 @@ html[data-theme="dark"] .bibi-tip-body .vh-k { color: #fde68a; }
 @media (max-width: 560px) { .owner-grid { grid-template-columns: 1fr; } }
 
 /* ══ [2026.12.31.9] .55 — 동·층·호실 3단 선택 · 매수(임차인) 정보 ══ */
-.unit-select-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.unit-select-grid.multi { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* [2027.01.02.8] .95 4번 — 층 칸과 호실 칸을 50:50 으로 두면 `101호 · 공급 23.8평 / 전용 19.9평` 처럼 긴 호실 옵션이 잘린다.
+   층은 좁게(90~110px 고정 범위) · 호실은 남는 폭 전부 → 호실 옵션이 한눈에 들어온다.
+   여러 동(3단)은 동 90~120px · 층 80~100px · 호실 나머지. */
+.unit-select-grid { display: grid; grid-template-columns: minmax(90px, 110px) minmax(0, 1fr); gap: 8px; }
+.unit-select-grid.multi { grid-template-columns: minmax(90px, 120px) minmax(80px, 100px) minmax(0, 1fr); }
 .unit-select-grid select { min-width: 0; width: 100%; }
 .unit-select-grid .unit-dong-cell[hidden] { display: none; }
+/* [2027.01.02.8] .95 4번 — 폰(≤560px): 여러 동이면 동은 한 줄 전체 폭 · 아래 줄은 층(좁게) + 호실(넓게) 로 잘리지 않게 배치 */
 @media (max-width: 560px) {
-  .unit-select-grid.multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .unit-select-grid { grid-template-columns: minmax(76px, 92px) minmax(0, 1fr); }
+  .unit-select-grid.multi { grid-template-columns: minmax(76px, 92px) minmax(0, 1fr); }
   .unit-select-grid.multi .unit-dong-cell { grid-column: 1 / -1; }
 }
 .buyer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
