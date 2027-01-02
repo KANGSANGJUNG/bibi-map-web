@@ -19,6 +19,9 @@
     --red: #f87171;
     --shadow: 0 12px 32px rgba(0,0,0,.42);
   }
+  /* [2027.01.02.7] .94 2번 — 테마 속성에 맞춰 브라우저 기본 스크롤바·입력칸 색도 즉시 전환(첫 화면 깜빡임 0) */
+  html[data-theme="dark"] { color-scheme: dark; }
+  html[data-theme="light"] { color-scheme: light; }
   html[data-theme="light"] {
     --bg: #f1f5f9;
     --panel: #ffffff;
@@ -419,7 +422,8 @@
   .rv-cone svg { display: block; width: 100%; height: 100%; }
   /* 등록창 로드뷰 미니맵(매물 빨간 핀 + 실시간 시야각 부채꼴) */
   .rv-mini-wrap { position: relative; }
-  .rv-mini { position: absolute; right: 10px; top: 10px; width: 148px; height: 148px; border-radius: 12px; overflow: hidden; border: 2px solid rgba(255,255,255,.92); box-shadow: 0 6px 18px rgba(2,6,23,.45); background: #e2e8f0; z-index: 5; }
+  /* [2027.01.02.7] .94 3번 — 미니맵이 로드뷰 +/−/나침반 컨트롤(오른쪽)을 가리지 않도록 왼쪽 위로 이동 */
+  .rv-mini { position: absolute; left: 10px; top: 10px; width: 148px; height: 148px; border-radius: 12px; overflow: hidden; border: 2px solid rgba(255,255,255,.92); box-shadow: 0 6px 18px rgba(2,6,23,.45); background: #e2e8f0; z-index: 5; }
   .rv-mini-cam { width: 14px; height: 14px; border-radius: 999px; background: #2563eb; border: 2px solid #fff; box-shadow: 0 0 0 3px rgba(37,99,235,.35); }
   .rv-mini-cone { width: 72px; height: 72px; display: block; pointer-events: none; transform-origin: 50% 50%; }
   .rv-mini-cone svg { display: block; width: 100%; height: 100%; }

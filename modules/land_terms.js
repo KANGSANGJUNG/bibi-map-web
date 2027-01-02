@@ -13,7 +13,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = "2027.01.02.6";
+  var VERSION = "2027.01.02.7";
 
   /* 주요 규제(참고 배너 대상) 키워드 — 개발제한·가축사육제한·군사·문화재·학교환경·토지거래허가 등 */
   var RESTRICT_RE = /개발제한|가축사육|군사|군작전|국방|문화재|문화유산|학교환경|교육환경|토지거래|상수원|자연공원|농업진흥|보전산지|보안림|산지보전|고도지구|방화지구|미관지구|풍치지구|시설보호|비행안전|가로구역별|특별보호|생태|경관|야생생물|환경보전|수도용지|하천|철도|전력|가스|유류|폐기물|장애물|위험물|습지|보호구역|제한구역|허가구역|정화구역|보존지구|보호지구|특별관리|재해|위험지구|취락지구|수산자원|공원|녹지지구|단지조성|택지개발|산업단지|유통단지|관광특구|경제자유/;
@@ -58,6 +58,23 @@
     { re: /토지거래계약\s*허가/, title: "토지거래계약허가구역", desc: "일정 면적 이상 토지를 거래할 때 허가가 필요한 구역이에요." },
     { re: /에너지\s*이용\s*효율/, title: "에너지이용 효율화구역", desc: "건물 에너지 사용을 줄이기 위한 계획을 함께 세워야 하는 구역이에요." }
   ];
+
+  /* [2027.01.02.7] .94 5번 — 가로구역별 최고높이 제한지역은 같은 이름이 두 줄(기준높이 105m · 최고높이 145m)로
+     내려올 수 있어, 칩 라벨과 툴팁에 어느 높이인지(`(기준 105m)` / `(최고 145m)`)를 함께 보여 구분되게 한다. */
+  var HEIGHT_RE = /^(가로구역별\s*최고높이\s*제한지역)\s*\(\s*(기준높이|최고높이)\s*([0-9]+(?:\.[0-9]+)?)\s*m\s*\)/;
+  function heightInfo(text) {
+    var m = HEIGHT_RE.exec(String(text == null ? "" : text));
+    if (!m) return null;
+    return { name: normalizeDup(m[1]), kind: (m[2].indexOf("기준") === 0 ? "기준" : "최고"), kindFull: m[2], m: m[3] };
+  }
+  /* 칩 표시용 이름 — 높이 구분이 있으면 `(기준 105m)` / `(최고 145m)` 로 짧게 붙인다 */
+  function displayLabel(text) {
+    var p = splitLaw(text);
+    var label = normalizeDup(p.label);
+    var hi = heightInfo(label);
+    if (!hi) return label;
+    return hi.name + " (" + hi.kind + " " + hi.m + "m)";
+  }
 
   var ROAD_RE = /^(광로|대로|중로|소로)\s*(\d)\s*류/;
   var ROAD_KIND = { "광로": "아주 큰길", "대로": "큰길", "중로": "중간 길", "소로": "작은 길" };
@@ -107,11 +124,19 @@
     var base = stripMarks(label) || label;
     var adj = isAdj(label), over = isOver(label);
     var title = base, desc = "";
+    var hi = heightInfo(label);
     var g = null;
-    for (var i = 0; i < GLOSSARY.length; i++) {
-      if (GLOSSARY[i].re.test(base) || GLOSSARY[i].re.test(label)) { g = GLOSSARY[i]; break; }
+    if (hi) {
+      title = hi.name + " (" + hi.kind + " " + hi.m + "m)";
+      desc = (hi.kind === "최고")
+        ? "가로구역에서 지을 수 있는 건물의 최고높이는 " + hi.m + "m예요. 이 높이를 넘겨 지을 수 없어요."
+        : "가로구역별 최고높이를 정할 때 기준이 되는 높이(기준높이)가 " + hi.m + "m인 곳이에요. 이 구역의 최고높이는 따로 고시된 값을 함께 확인하세요.";
+    } else {
+      for (var i = 0; i < GLOSSARY.length; i++) {
+        if (GLOSSARY[i].re.test(base) || GLOSSARY[i].re.test(label)) { g = GLOSSARY[i]; break; }
+      }
+      if (g) { title = g.title || base; desc = g.desc; }
     }
-    if (g) { title = g.title || base; desc = g.desc; }
     var mr = ROAD_RE.exec(base);
     if (!g && mr) {
       var series = mr[1], kind = ROAD_KIND[series] || "도로";
@@ -160,7 +185,7 @@
     VERSION: VERSION,
     GLOSSARY: GLOSSARY,
     splitLaw: splitLaw, normalizeDup: normalizeDup, isOver: isOver, isAdj: isAdj, isRestricted: isRestricted,
-    shortName: shortName, describe: describe, verdict: verdict
+    shortName: shortName, heightInfo: heightInfo, displayLabel: displayLabel, describe: describe, verdict: verdict
   };
   root.LandTerms = LandTerms;
   if (root.BibiShared) root.BibiShared.LandTerms = LandTerms;

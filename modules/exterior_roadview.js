@@ -41,7 +41,7 @@
   "use strict";
   if (root.ExteriorRoadview) return;
 
-  var VERSION = "2027.01.02.6";
+  var VERSION = "2027.01.02.7";
   var DEFAULT_EMPTY_TEXT = "이 위치 주변 로드뷰가 없어요";
   var SEARCH_RADIUS_M = 120;      // ④ 필지 중심점 폴백 탐색 반경
   var CANDIDATE_RADIUS_M = 90;    // ①~③ 정문·도로 기준점 주변 탐색 반경
@@ -51,6 +51,11 @@
   var AIM_SETTLE_MS = 320;        // init 직후 기본 pan 덮어쓰기에 밀리지 않게 한 번 더 고정
   var DEFAULT_TILT = 0;
   var DEFAULT_ZOOM = 0;
+  /* [2027.01.02.7] .94 3번 — 미니맵 자동 맞춤(setBounds): 매물 핀과 로드뷰 카메라를 모두 담고 가장자리 여백을 둔다.
+     너무 가까울 때는 과확대(레벨 1~2)를 막고, 너무 멀어도 이보다 더 축소하지 않는다. */
+  var MINI_FIT_PAD_PX = 14;
+  var MINI_MIN_LEVEL = 3;
+  var MINI_MAX_LEVEL = 6;
 
   function isNum(v) {
     return v !== null && v !== undefined && v !== "" && isFinite(Number(v));
@@ -191,6 +196,33 @@
       miniEl.appendChild(lbl);
       var ctl = {
         map: map, pin: pin, cam: cam, camEl: camEl, cone: cone, coneEl: coneEl, el: miniEl, alive: true,
+        camPos: null, fitKey: "",
+        /* [2027.01.02.7] .94 3번 — 빨간 매물 핀 + 로드뷰 카메라 중 한쪽이 미니맵 밖으로 나가던 문제:
+           둘을 모두 포함하는 경계로 setBounds(여백 14px)하고, 너무 가까우면 레벨 3까지당기고
+           너무 멀면 레벨 6 아래로는 더 축소하지 않는다. 카메라가 움직였을 때만 다시 맞춘다. */
+        fit: function () {
+          try {
+            if (!ctl.alive || !ctl.map || !ctl.camPos) return;
+            var p = ctl.camPos;
+            var cLat = Number(typeof p.getLat === "function" ? p.getLat() : p.lat);
+            var cLng = Number(typeof p.getLng === "function" ? p.getLng() : p.lng);
+            if (!isFinite(cLat) || !isFinite(cLng)) return;
+            var fk = cLat.toFixed(5) + "," + cLng.toFixed(5) + "," + tLat.toFixed(5) + "," + tLng.toFixed(5);
+            if (fk === ctl.fitKey) return;
+            ctl.fitKey = fk;
+            if (typeof kakao.maps.LatLngBounds !== "function" || typeof ctl.map.setBounds !== "function") return;
+            var b = new kakao.maps.LatLngBounds(
+              new kakao.maps.LatLng(Math.min(tLat, cLat), Math.min(tLng, cLng)),
+              new kakao.maps.LatLng(Math.max(tLat, cLat), Math.max(tLng, cLng))
+            );
+            try { ctl.map.setBounds(b, MINI_FIT_PAD_PX, MINI_FIT_PAD_PX, MINI_FIT_PAD_PX, MINI_FIT_PAD_PX); } catch (e1) {}
+            var lv = Number(typeof ctl.map.getLevel === "function" ? ctl.map.getLevel() : 0);
+            if (lv) {
+              if (lv < MINI_MIN_LEVEL) { try { ctl.map.setLevel(MINI_MIN_LEVEL); } catch (e2) {} }
+              else if (lv > MINI_MAX_LEVEL) { try { ctl.map.setLevel(MINI_MAX_LEVEL); } catch (e3) {} }
+            }
+          } catch (e) {}
+        },
         update: function (rv, vp) {
           try {
             if (!ctl.alive || !rv || !ctl.map) return;
@@ -198,16 +230,18 @@
             if (!p) return;
             var v = vp || ((typeof rv.getViewpoint === "function") ? rv.getViewpoint() : null);
             var pan = (v && v.pan !== undefined && v.pan !== null) ? Number(v.pan) : 0;
+            ctl.camPos = p;
             ctl.cam.setPosition(p); ctl.cam.setMap(ctl.map);
             ctl.cone.setPosition(p); ctl.cone.setMap(ctl.map);
             if (ctl.coneEl) ctl.coneEl.style.transform = "rotate(" + pan + "deg)";
+            ctl.fit();
           } catch (e) {}
         },
         hideCamera: function () {
           try { ctl.cam.setMap(null); ctl.cone.setMap(null); } catch (e) {}
         },
         relayout: function () {
-          try { if (ctl.map) ctl.map.relayout(); } catch (e) {}
+          try { if (ctl.map) { ctl.map.relayout(); ctl.fitKey = ""; ctl.fit(); } } catch (e) {}
         },
         destroy: function () {
           ctl.alive = false;

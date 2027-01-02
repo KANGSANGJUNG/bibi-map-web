@@ -4927,6 +4927,9 @@ function lpMarkBadge(text) {
   let label = (mLaw ? raw.slice(0, mLaw.index).trim() : raw);
   /* [2027.01.01.19] .85 5번 — `광로3류(폭 40m~50m)(접합) 접합`처럼 (접합)/(저촉)이 두 번 찍히던 버그 제거(1회만 표기) */
   label = (lt && lt.normalizeDup) ? lt.normalizeDup(label) : label.replace(/(\(\s*접합\s*\)\s*){2,}/g, "(접합)").replace(/(\(\s*저촉\s*\)\s*){2,}/g, "(저촉)");
+  /* [2027.01.02.7] .94 5번 — 가로구역별 최고높이 제한지역이 기준높이·최고높이 두 칩으로 나뉠 때 이름 옆에 `(기준 105m)` / `(최고 145m)` 처럼
+     높이를 함께 적어 한눈에 구분되게 한다(LandTerms.displayLabel 단일 정의). */
+  const dispLabel = (lt && typeof lt.displayLabel === "function") ? lt.displayLabel(raw) : label;
   /* [2027.01.01.19] .85 5번 — (접합)의 파란 강조(adj) 제거 → 기본/중립색 · (저촉)만 경고색(over) 유지 */
   const cls = /\(\s*저촉\s*\)/.test(label) ? " over" : "";
   /* [2027.01.01.19] .85 5번 — 칩에 마우스 올리면(모바일 탭) 쉬운 한국어 용어 설명 툴팁(공용 ? 풍선 재사용)
@@ -4934,9 +4937,9 @@ function lpMarkBadge(text) {
   if (lt && typeof lt.describe === "function" && typeof helpTipHtml === "function") {
     const d = lt.describe(raw, law);
     const rows = (d.lines || []).map(x => `<span class="vh-row">${escapeHtml(x)}</span>`).join("");
-    return `<span class="val-help lp-term-help"><button type="button" class="lp-badge lp-term-btn val-help-btn${cls}" aria-label="${escapeHtml(d.title)} 설명 보기" aria-expanded="false">${escapeHtml(label)}${law ? `<small>${escapeHtml(law)}</small>` : ""}</button><span class="val-help-bubble"><span class="vh-title">${escapeHtml(d.title)}</span>${rows}</span></span>`;
+    return `<span class="val-help lp-term-help"><button type="button" class="lp-badge lp-term-btn val-help-btn${cls}" aria-label="${escapeHtml(d.title)} 설명 보기" aria-expanded="false">${escapeHtml(dispLabel)}${law ? `<small>${escapeHtml(law)}</small>` : ""}</button><span class="val-help-bubble"><span class="vh-title">${escapeHtml(d.title)}</span>${rows}</span></span>`;
   }
-  return `<span class="lp-badge${cls}">${escapeHtml(label)}${law ? `<small>${escapeHtml(law)}</small>` : ""}</span>`;
+  return `<span class="lp-badge${cls}">${escapeHtml(dispLabel)}${law ? `<small>${escapeHtml(law)}</small>` : ""}</span>`;
 }
 
 function renderLedgerCompare(p, lim) {
@@ -5504,12 +5507,46 @@ function ledgerLandJigaTableHtml(p, z) {
   </table>`;
 }
 
+/* [2027.01.02.7] .94 5번 — VWorld 토지소유정보 rows 는 같은 공유인일련번호(공유자)의 변동 이력을 여러 줄로 내려줄 수 있다
+   (사직동 93-6 — 4명 공유인데 변동 이력까지 8줄). 공유지연명부는 공유자(순번)마다 가장 최근 변동 1줄만 적는 서식이라
+   공유인일련번호별로 최신(소유권변동일자 → 기준일) 1줄만 남긴다. 서버(_vworld_land_ownership)와 같은 규칙을 캐시된 예전 응답에도 적용한다. */
+function landOwnRowNewer(a, ia, b, ib) {
+  const da = String((a && a["소유권변동일자"]) || "").replace(/\D/g, "");
+  const db = String((b && b["소유권변동일자"]) || "").replace(/\D/g, "");
+  if (da !== db) return da > db;
+  const ba = String((a && a["기준일"]) || "").replace(/\D/g, "");
+  const bb = String((b && b["기준일"]) || "").replace(/\D/g, "");
+  if (ba !== bb) return ba > bb;
+  return ia > ib;
+}
+function landOwnShareRows(o) {
+  const raw = (o && Array.isArray(o.rows)) ? o.rows.filter(r => r && typeof r === "object") : [];
+  const out = [], idxBySn = {};
+  raw.forEach((r, i) => {
+    const sn = String(r["공유인일련번호"] || "").trim();
+    if (!sn) { out.push({ row: r, i: i }); return; }
+    if (!(sn in idxBySn)) { idxBySn[sn] = out.length; out.push({ row: r, i: i }); return; }
+    const slot = idxBySn[sn];
+    if (landOwnRowNewer(r, i, out[slot].row, out[slot].i)) out[slot] = { row: r, i: i };
+  });
+  return out.map(x => x.row);
+}
+function landOwnShareCount(o) {
+  const raw = (o && Array.isArray(o.rows)) ? o.rows.filter(r => r && typeof r === "object") : [];
+  const uniq = landOwnShareRows(o);
+  const declared = Number((o && (o["공유인수합계"] || o["공유인수"])) || 0) || 0;
+  const rc = Number((o && o.row_count) || 0) || 0;
+  /* 전체 rows 가 내려온 응답에서 중복이 줄었으면 정리된 공유자 수를 쓴다(예전 캐시 응답 보정) */
+  if (raw.length && uniq.length < raw.length && (!rc || rc <= raw.length)) return uniq.length;
+  return Math.max(declared, uniq.length);
+}
+
 /* [2027.01.02.4] .91 3번 — 토지대장 [별지 제65호서식] 공유지연명부 (공유 필지일 때 같은 A4 가로 공식 격자로 추가) */
 function ledgerLandShareInfo(p) {
   const o = (p && p.landOwnership) || null;
   if (!o || !o.available) return null;
-  const rows = Array.isArray(o.rows) ? o.rows.filter(r => r && typeof r === "object") : [];
-  const n = Number(o["공유인수합계"] || o["공유인수"] || 0) || rows.length;
+  const rows = landOwnShareRows(o);
+  const n = landOwnShareCount(o);
   if (!(n > 1) && rows.length <= 1) return null;
   return { rows: rows, count: Math.max(n, rows.length) };
 }
@@ -5709,8 +5746,11 @@ function ledgerFloorCellsHtml(f) {
   /* [2027.01.02.6] .93 5번 — 공식 발급본 `건축물 현황` 용도 칸처럼 전체 용도명(`제2종근린생활시설(일반음식점)`).
      건축HUB 층별개요 etcPurps 에 전체 용도명이 있으면 그대로 쓰고, 없으면 주용도(use)로 폴백한다. */
   const useTxt = r.etc && r.use && r.etc.indexOf(r.use) >= 0 ? r.etc : (r.use ? (r.etc ? `${r.use} (${r.etc})` : r.use) : (r.etc || "-"));
+  /* [2027.01.02.7] .94 4번 — 용도 칸은 `(사무소)` 같은 괄호가 `(사 / 무소)`로 쪼개지지 않도록
+     괄호 앞에만 줄바꿈 기회(wbr)를 두고 keep-all(CSS .ledger-floor-use)로 자연스럽게 줄을 바꾼다. */
+  const useHtml = escapeHtml(ledgerClip(useTxt || "-", 30)).replace(/\(/g, "<wbr>(");
   return `<td class="c">${escapeHtml(ledgerFloorGubun(f))}</td><td class="c ledger-nowrap">${escapeHtml(r.label || "-")}</td>` +
-    `<td>${escapeHtml(ledgerClip(r.strct || "-", 14))}</td><td>${escapeHtml(ledgerClip(useTxt || "-", 30))}</td>` +
+    `<td>${escapeHtml(ledgerClip(r.strct || "-", 14))}</td><td class="ledger-floor-use">${useHtml}</td>` +
     `<td class="num">${r.area > 0 ? escapeHtml(ledgerNum(r.area)) : "-"}</td>`;
 }
 
@@ -5903,7 +5943,7 @@ function ledgerBldPage1Html(p, ctx) {
     <!-- [2027.01.02.6] .93 5번 — 공식 발급본(별지 제1호서식 1쪽) 칸 폭 비율 1:1(120칸 격자) · 값 칸은 한 줄(nowrap) -->
     <table class="ledger-form ledger-bld-head">${ledgerColsN(120)}
       <tbody>
-        ${ledgerFormRow([["th", 5, "건물ID"], ["td", 31, ctx.bldgId ? `<span class="ledger-mono">${escapeHtml(ctx.bldgId)}</span>` : none], ["th", 6, "고유번호"], ["td", 30, `<span class="ledger-mono">${ctx.pnu ? escapeHtml(ctx.pnu) : none}</span>`], ["th", 4, "명칭"], ["td", 20, nameVal], ["th", 13, "호수/가구수/세대수"], ["td", 11, hhldVal]])}
+        ${ledgerFormRow([["th", 5, "건물ID"], ["td", 30, ctx.bldgId ? `<span class="ledger-mono">${escapeHtml(ctx.bldgId)}</span>` : none], ["th", 7, "고유번호"], ["td", 30, `<span class="ledger-mono">${ctx.pnu ? escapeHtml(ctx.pnu) : none}</span>`, "ledger-bld-valueno"], ["th", 4, "명칭"], ["td", 20, nameVal], ["th", 13, "호수/가구수/세대수"], ["td", 11, hhldVal]])}
         ${ledgerFormRow([["th", 7, "대지위치"], ["td", 41, escapeHtml(ctx.platPlc)], ["th", 4, "지번"], ["td", 20, `<span class="ledger-nowrap">${escapeHtml(ctx.jibunNo)}</span>`], ["th", 7, "도로명주소"], ["td", 41, roadVal]])}
         ${ledgerFormRow([["th", 10, "※대지면적"], ["td", 12, ledgerAreaVal(ctx.plat)], ["th", 5, "연면적"], ["td", 21, ledgerAreaVal(ctx.tot)], ["th", 5, "※지역"], ["td", 19, regionVal], ["th", 5, "※지구"], ["td", 19, districtVal], ["th", 5, "※구역"], ["td", 19, gugukVal]])}
         ${ledgerFormRow([["th", 10, "건축면적"], ["td", 12, ledgerAreaVal(ctx.arch)], ["th", 14, "용적률 산정용 연면적"], ["td", 12, ledgerAreaVal(ctx.vlRatArea)], ["th", 5, "주구조"], ["td", 19, strctVal], ["th", 5, "주용도"], ["td", 19, mainVal], ["th", 5, "층수"], ["td", 19, `<span class="ledger-nowrap">${floorVal}</span>`]])}
@@ -6494,7 +6534,7 @@ function renderLandOwnershipCard(p) {
   const ownerKind = String(o["소유구분"] || "").trim() || "확인 안 됨";
   const cls = o.owner_class === "public" ? "public" : (o.owner_class === "private" ? "private" : (o.owner_class === "corporate" ? "corporate" : "other"));
   const badge = o.is_public === true ? "국·공유지" : (o.is_public === false ? "사유지" : "구분 확인 필요");
-  const cn = Number(o["공유인수합계"] || o["공유인수"] || 0);
+  const cn = landOwnShareCount(o);
   const cnText = cn > 1 ? `${cn}명 공유` : "단독 소유";
   const chgDate = o["소유권변동일자"] || "-";
   const chgCause = o["소유권변동원인"] || "-";
@@ -7708,8 +7748,11 @@ function applyQuickPreviewData(d) {
   // 새 좌표로 지도를 옮기기 전에 이전 필지의 모든 핀·반경 원을 먼저 지운다
   clearPreviousParcelOverlaysForPreview();
   const ll = new kakao.maps.LatLng(la, lo);
-  kakaoState.map.setCenter(ll);
-  kakaoState.map.setLevel(1);
+  /* [2027.01.02.7] .94 1번 — 지도 클릭 조회는 지도가 이미 보고 있는 자리 그대로 둔다(중심·축척 변경 금지) */
+  if (!lookupKeepZoomHeld()) {
+    kakaoState.map.setCenter(ll);
+    kakaoState.map.setLevel(1);
+  }
   if (Array.isArray(d.polygons) && d.polygons.length) {
     drawRawKakaoPolygons(d.polygons, true);
     if (d.pnu) kakaoState.polygonKey = d.pnu;
@@ -7781,6 +7824,12 @@ async function readLookupSse(res, onEvent) {
 
 let _activeLookupAbort = null;
 let _lastLookedUpKey = "";
+/* [2027.01.02.7] .94 1번 — 지도에서 필지를 직접 클릭해 조회(map_click)할 때는 사용자가 보던 지도 축척(확대 레벨)을 그대로 유지한다.
+   검색창 조회·자동완성·초기 진입일 때만 반경 500m 원에 맞춰 자동으로 맞춘다.
+   조회가 끝나 renderAll 이 끝날 때까지 유지되고 finally 에서 원래대로 돌린다. */
+let _lookupKeepZoom = null;
+let _lookupKeepZoomSeq = 0;
+function lookupKeepZoomHeld() { return !!_lookupKeepZoom; }
 /* [2026.12.29.12] [추정시세] 탭 안 조회 중 알약 경과 초 — 조회 시작 시각 기준으로 0.1초마다 갱신 */
 let _lookupStartedAt = 0;
 let _lookupTickTimer = 0;
@@ -7859,6 +7908,18 @@ function notifyLookupDone(ok, jibun, q) {
   try { window.dispatchEvent(new CustomEvent("bibi:lookup-done", { detail: { q: q || "", ok: ok !== false, jibun: jibun || "" } })); } catch (e) {}
 }
 async function runAddressLookup(q, showCandidates = true, hint = null, forceRefresh = false) {
+  /* [2027.01.02.7] .94 1번 — 지도 클릭(hint.source === "map_click") 조회는 축척 유지 컨텍스트를 켜고 끝나면 반드시 끈다 */
+  const keepZoom = !!(hint && hint.source === "map_click");
+  const keepCtx = keepZoom ? { seq: ++_lookupKeepZoomSeq } : null;
+  _lookupKeepZoom = keepCtx;
+  try {
+    return await _runAddressLookup(q, showCandidates, hint, forceRefresh);
+  } finally {
+    if (_lookupKeepZoom === keepCtx) _lookupKeepZoom = null;
+  }
+}
+
+async function _runAddressLookup(q, showCandidates = true, hint = null, forceRefresh = false) {
   const qKey = _normAddrKey(q);
   if (!forceRefresh && qKey && _lastLookedUpKey && qKey === _lastLookedUpKey) {
     /* [2026.12.29.11] 같은 지번 재조회(이미 로드된 필지)도 [추정시세] 탭으로 자동 전환 */
@@ -11654,7 +11715,8 @@ function setupKakaoMap() {
       if (!addr) return;
       const inp = document.getElementById("searchInput");
       if (inp) inp.value = addr;
-      runAddressLookup(addr, false, { lat: clickLat, lng: clickLng });
+      /* [2027.01.02.7] .94 1번 — 지도에서 직접 누른 필지는 보던 축척 그대로(줌 변경 금지) */
+      runAddressLookup(addr, false, { lat: clickLat, lng: clickLng, source: "map_click" });
     });
   });
 
@@ -11923,13 +11985,23 @@ function syncKakaoParcel(p, forceCenter, resetZoom) {
   const key = `${p.id || ""}:${Number(p.lat).toFixed(6)}:${Number(p.lng).toFixed(6)}`;
   const changed = kakaoState.lastParcelKey !== key;
   if (changed || forceCenter) {
-    // 검색 및 필지 선택 시 최대 확대(레벨 1)로 선명하게 보여 준다.
-    const targetLevel = 1;
-    if (resetZoom || changed || forceCenter) {
-      try { map.setLevel(targetLevel, { anchor: pos }); } catch (e) { map.setLevel(targetLevel); }
+    /* [2027.01.02.7] .94 1번 — 지도 클릭으로 조회한 필지는 사용자가 보던 축척(줌 레벨)을 그대로 유지한다.
+       폴리곤이 화면 밖으로 벗어날 때만 최소한의 panTo 만 하고, 확대/축소는 하지 않는다. */
+    if (lookupKeepZoomHeld()) {
+      try {
+        const view = map.getBounds();
+        if (!(view && typeof view.contain === "function" && view.contain(pos))) map.panTo(pos);
+      } catch (e) {}
+      kakaoState.lastParcelKey = key;
+    } else {
+      // 검색 및 필지 선택 시 최대 확대(레벨 1)로 선명하게 보여 준다.
+      const targetLevel = 1;
+      if (resetZoom || changed || forceCenter) {
+        try { map.setLevel(targetLevel, { anchor: pos }); } catch (e) { map.setLevel(targetLevel); }
+      }
+      map.setCenter(pos);
+      kakaoState.lastParcelKey = key;
     }
-    map.setCenter(pos);
-    kakaoState.lastParcelKey = key;
   }
   renderKakaoActivePin(p);
   loadAndDrawKakaoPolygon(typeof p.pnu === "string" ? p.pnu.trim() : "");
@@ -12173,7 +12245,8 @@ function renderKakaoSimilarPins(p, items) {
     bounds.extend(pos);
     hasAny = true;
   });
-  if (hasAny && !_keepMaxZoomOnce) {
+  /* [2027.01.02.7] .94 1번 — 지도 클릭 조회 중에는 비교사례·거래 핀을 그려도 축척를 바꾸지 않는다(보던 배율 유지) */
+  if (hasAny && !_keepMaxZoomOnce && !lookupKeepZoomHeld()) {
     try { map.setBounds(bounds, 60, 60, 60, 60); } catch (e) {}
   }
   _keepMaxZoomOnce = false;
@@ -12299,7 +12372,8 @@ function renderKakaoDealPins(p, items, opts) {
     bounds.extend(pos);
     hasAny = true;
   });
-  if (hasAny && !_keepMaxZoomOnce) {
+  /* [2027.01.02.7] .94 1번 — 지도 클릭 조회 중에는 비교사례·거래 핀을 그려도 축척를 바꾸지 않는다(보던 배율 유지) */
+  if (hasAny && !_keepMaxZoomOnce && !lookupKeepZoomHeld()) {
     try { map.setBounds(bounds, 60, 60, 60, 60); } catch (e) {}
   }
   _keepMaxZoomOnce = false;
@@ -12462,7 +12536,8 @@ function syncKakaoRadiusCircle(radiusM, p) {
   const btxt = document.getElementById("mapRadiusBadgeText");
   if (btxt) btxt.textContent = `반경 ${fmtRadiusM(r)}`;
   if (badge) badge.hidden = false;
-  drawKakaoRadiusCircleOverlay();
+  /* [2027.01.02.7] .94 1번 — 지도 클릭 조회에서는 반경 원을 그리되 반경 500m에 맞춰 축척을 바꾸지 않는다 */
+  drawKakaoRadiusCircleOverlay(!lookupKeepZoomHeld());
 }
 
 function refreshKakaoRadiusCircleTheme() {
@@ -12489,6 +12564,8 @@ function kakaoFitPolygonGentle(polys) {
   // 필지가 이미 화면 안에 들어오면 지도를 움직이지 않는다. 화면 밖으로 넘칠 때만 부드럽게 panTo(필요하면 살짝 zoom-out).
   const map = kakaoState.map;
   if (!map || !Array.isArray(polys) || !polys.length) return;
+  /* [2027.01.02.7] .94 1번 — 지도에서 직접 누른 필지는 그 자리에 이미 보이고 있으므로 축척를 건드리지 않는다(줌 축소 금지) */
+  if (lookupKeepZoomHeld()) return;
   let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
   polys.forEach(rings => {
     const outer = Array.isArray(rings) ? rings[0] : null;

@@ -63,6 +63,10 @@
   --shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
 }
 
+/* [2027.01.02.7] .94 2번 — 테마 속성에 맞춰 브라우저 기본 스크롤바·입력칸 색도 즉시 전환(첫 화면 깜빡임 0) */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
 /* PC 전용 라이트/다크 전환 버튼 (폰은 시스템 설정 그대로 따름) */
 .theme-toggle-btn {
   display: none;
@@ -3746,6 +3750,11 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 #ledgerModal .ledger-sheet.ledger-bldg table.ledger-form th { padding-left: 3px; padding-right: 3px; }
 /* ※급수설비(저수조) 머리글은 칸이 좰아 발급본도 2줄(`수량 및 총 용량` / `(개 / ㎥)`) — 이 표만 줄바꿈 허용 */
 #ledgerModal .ledger-sheet.ledger-bldg table.ledger-form.ledger-water-tbl thead th { white-space: normal; }
+/* [2027.01.02.7] .94 4번 — 건축물대장 1쪽 ① 고유번호 칸: 값(모노스페이스)이 칸 오른쪽 경계선에 닿지 않게 여유를 둔다
+   ② 용도 칸: `제2종근린생활시설(사무소)`의 괄호 부분이 `(사 / 무소)`처럼 쪼개지지 않도록 keep-all + 괄호 앞 wbr 줄바꿈 */
+#ledgerModal .ledger-sheet.ledger-bldg table.ledger-form td.ledger-bld-valueno { padding-right: 8px; white-space: nowrap; }
+#ledgerModal .ledger-sheet.ledger-bldg table.ledger-form td.ledger-bld-valueno .ledger-mono { letter-spacing: 0; }
+#ledgerModal .ledger-sheet.ledger-bldg table.ledger-form td.ledger-floor-use { word-break: keep-all; overflow-wrap: normal; }
 /* 5-2) 1쪽 [건축물 현황 | 소유자 현황] 비율 — 발급본(336 : 387) */
 #ledgerModal .ledger-bld-split { grid-template-columns: minmax(0, 336fr) minmax(0, 387fr); }
 /* 5-3) ※주차장 — 각 칸 `대` / `㎡` 배치(값 없으면 자리표시) */
@@ -4023,7 +4032,8 @@ html[data-theme="dark"] .bibi-tip-body .vh-k { color: #fde68a; }
 .bld-roadview-msg { font-size: var(--fs-head); color: var(--ink-muted); margin-top: 5px; min-height: 16px; }
 /* [2027.01.02.4] .91 2번 — 공용 미니맵(modules/exterior_roadview.js attachMinimap) : 매물관리 manager.css 와 같은 클래스
    · 매물분석 `건물` 탭 사이드바 폭에서도 가리지 않게 위치·크기를 살짝 작게 잡는다(오른쪽 위, 로드뷰 상단 모서리 안) */
-.rv-mini { position: absolute; right: 8px; top: 8px; width: 118px; height: 118px; border-radius: 11px; overflow: hidden; border: 2px solid rgba(255,255,255,.92); box-shadow: 0 6px 18px rgba(2,6,23,.45); background: #e2e8f0; z-index: 5; }
+/* [2027.01.02.7] .94 3번 — 미니맵 위치를 로드뷰 +/−/나침반 컨트롤(오른쪽)을 가리지 않도록 왼쪽 위로 이동 */
+.rv-mini { position: absolute; left: 8px; top: 8px; width: 118px; height: 118px; border-radius: 11px; overflow: hidden; border: 2px solid rgba(255,255,255,.92); box-shadow: 0 6px 18px rgba(2,6,23,.45); background: #e2e8f0; z-index: 5; }
 .rv-mini-cam { width: 14px; height: 14px; border-radius: 999px; background: #2563eb; border: 2px solid #fff; box-shadow: 0 0 0 3px rgba(37,99,235,.35); }
 .rv-mini-cone { width: 72px; height: 72px; display: block; pointer-events: none; transform-origin: 50% 50%; }
 .rv-mini-cone svg { display: block; width: 100%; height: 100%; }

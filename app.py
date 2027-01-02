@@ -2548,10 +2548,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.02.6"
+APP_VERSION = "2027.01.02.7"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.02.6"
+CLASSIFIER_VERSION = "2027.01.02.7"
 
 
 @app.get("/healthz")
@@ -16985,6 +16985,31 @@ def _landown_fmt_date(raw):
     return s
 
 
+def _landown_latest_rows(rows):
+    """[2027.01.02.7] .94 5번 — 같은 공유인일련번호(공유자)의 변동 이력이 여러 줄로 내려오면
+    가장 최근 변동(소유권변동일자 → 기준일) 1줄만 남긴다(공유지연명부 = 공유자별 최신 1행).
+    공유인일련번호가 빈 줄은 서로 다른 소유자일 수 있어 그대로 둔다."""
+    out, idx = [], {}
+    for i, r in enumerate(rows or []):
+        sn = str((r or {}).get("공유인일련번호") or "").strip()
+        if not sn:
+            out.append(r)
+            continue
+        if sn not in idx:
+            idx[sn] = len(out)
+            out.append(r)
+            continue
+        slot = idx[sn]
+        cur = out[slot]
+        da = re.sub(r"\D", "", str(r.get("소유권변동일자") or ""))
+        db = re.sub(r"\D", "", str(cur.get("소유권변동일자") or ""))
+        ka = (da, re.sub(r"\D", "", str(r.get("기준일") or "")))
+        kb = (db, re.sub(r"\D", "", str(cur.get("기준일") or "")))
+        if ka >= kb:
+            out[slot] = r
+    return out
+
+
 def _landown_classify(owner_kind):
     """소유구분 문자열 → 공공(국·공유지) / 개인 / 법인 / 기타 판별."""
     s = str(owner_kind or "").replace(" ", "")
@@ -17010,7 +17035,7 @@ def _vworld_land_ownership(pnu, host_url="", jimok=""):
     if len(pnu) != 19 or not pnu.isdigit():
         out["reason"] = "no_pnu"
         return out
-    key = f"landown:v2:{pnu}"  # [2026.12.28.1] 공유인수 합계 보정으로 캐시 키 버전업(v1 → v2)
+    key = f"landown:v3:{pnu}"  # [2027.01.02.7] .94 5번 — 공유자별 최신 1행 정리(중복 변동 이력 제거)로 캐시 키 버전업(v2 → v3)
     hit = _cache_read(key, LAND_OWNERSHIP_TTL_SEC)
     if isinstance(hit, dict) and hit.get("available"):
         return hit
@@ -17074,6 +17099,7 @@ def _vworld_land_ownership(pnu, host_url="", jimok=""):
                 "대장구분": str(f.get("regstrSeCodeNm") or "").strip(),
                 "기준일": _landown_fmt_date(f.get("lastUpdtDt")),
             })
+        rows = _landown_latest_rows(rows)
         first = rows[0]
         owner_kind = first["소유구분"]
         cls = _landown_classify(owner_kind)

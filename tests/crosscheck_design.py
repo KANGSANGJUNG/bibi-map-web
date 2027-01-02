@@ -30,6 +30,10 @@
               외관 로드뷰 헤더 문구 삭제(`카카오 실시간 · 캡처·저장 없음` 0건) · 토지대장 보기 즉시 로딩(ledgerLandSeq) ·
               토지대장·공유지연명부 정부24 발급본 대조(바탕체·균등 8칸·중복 행 0·주소/등록번호·성명 2칸 분리·행 잘림 0) ·
               건축물대장 1·2쪽 줄바꿈 0건 · ※주차장 `대 / ㎡` 배치
+  (+.94-1~5) 지도 클릭 조회는 보던 축척 유지(검색창 조회만 500m 자동 맞춤) · 첫 화면 다크모드 깜빡임 제거(CSS 전 테마 선적용) ·
+              외관 로드뷰 미니맵 핀+카메라 setBounds 자동 축소·레벨 3~6 클램프·왼쪽 위(+/- 버튼 안 가림) ·
+              건축물대장 1쪽 고유번호 칸 여유·용도 괄호 자연 줄바꿈 · 공유지연명부 순번별 최신 1행 ·
+              가로구역별 최고높이 칩 `(기준 105m)`/`(최고 145m)` 구분
 를 자동으로 검사한다.
 
 실행(로컬 서버 또는 라이브):
@@ -708,8 +712,8 @@ def check_industrial(browser):
     hd = p84.get("head") or ""
     ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
        label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
-    ok(p84["ltV"] == "2027.01.02.6" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
-       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.6 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
+    ok(p84["ltV"] == "2027.01.02.7" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.7 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
        {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
     ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
        and p84["tabList"] == ["A동", "B동"] and all(p84["rep"].values()),
@@ -1617,14 +1621,14 @@ def check_89(browser):
       const bad=['--fs-','건축HUB','VWorld','app.py','SWR','localStorage','341.0평','반경 83m','Supabase','SQLite','JSON','CSS','px','모듈','커밋','OCR','PWA'];
       return { n:H.length, v0:H[0]&&H[0].ver, d0:H[0]&&H[0].date, t0:H[0]&&H[0].title, last:H[H.length-1]&&H[H.length-1].ver,
         bad:bad.filter(b=>all.includes(b)), maxLen:Math.max(...H.flatMap(e=>e.items.map(x=>x.length))) }; }""")
-    ok(hist["v0"] == "2027.01.02.6" and hist["d0"] == "2027-01-02" and ".93" in hist["t0"] and hist["n"] == 106 and hist["last"] == "2026.12.21.1"
+    ok(hist["v0"] == "2027.01.02.7" and hist["d0"] == "2027-01-02" and ".94" in hist["t0"] and hist["n"] == 107 and hist["last"] == "2026.12.21.1"
        and hist["bad"] == [] and hist["maxLen"] <= 150,
-       "매물관리 설정 (+.89-5) 업데이트 이력 — .93 최상단(2027.01.02.6) · 106개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
+       "매물관리 설정 (+.89-5) 업데이트 이력 — .94 최상단(2027.01.02.7) · 107개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
     page4.click("#btnSettings"); page4.wait_for_timeout(700)
     page4.click('.modal-tab[data-stab="updates"]'); page4.wait_for_timeout(1100)
     hui = page4.evaluate("""() => { const m=document.getElementById('settingsModal'); const t=(m?m.innerText:'').replace(/\\s+/g,' ');
-      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.93 —') && t.includes('2027.01.02.6') }; }""")
-    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .93 표시", hui)
+      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.94 —') && t.includes('2027.01.02.7') }; }""")
+    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .94 표시", hui)
     page4.click('#settingsModal [data-close="settingsModal"]'); page4.wait_for_timeout(400)
     # (6) 거래계약서 — 상가 월세(상가건물 표준) · 아파트 월세(주택 표준) · 매매(기존 시행령 제22조)
     page4.evaluate("() => document.documentElement.setAttribute('data-theme','dark')"); page4.wait_for_timeout(300)
@@ -1895,18 +1899,18 @@ def check_91(browser):
     IDX = _read("index.html"); MGRH = _read("manager.html"); ADMH = _read("admin.html"); DECK = _read("deck_ui.js")
     LANDJS = _read("modules/land_terms.js"); LAWJS = _read("modules/law_texts.js")
 
-    # ── (0) 버전 2027.01.02.6 · 업데이트 이력 .93 ──
+    # ── (0) 버전 2027.01.02.7 · 업데이트 이력 .94 ──
     hist = _re.search(r'const UPDATE_HISTORY = \[\s*\{\s*ver:\s*"([^"]+)",\s*date:\s*"([^"]+)",\s*title:\s*"([^"]+)",\s*items:\s*\[(.*?)\]\s*\}', MGRJS, _re.S)
     items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
     entry_txt = " ".join(items)
     bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
-    ok('APP_VERSION = "2027.01.02.6"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.6"' in AP
-       and all(("?v=2027.01.02.5" not in x) and ("?v=2027.01.02.6" in x) for x in (IDX, MGRH, ADMH))
-       and "three.min.js?v=2027.01.02.6" in DECK and 'VERSION = "2027.01.02.6"' in LANDJS and 'VERSION: "2027.01.02.6"' in LAWJS
-       and hist and hist.group(1) == "2027.01.02.6" and hist.group(3).startswith(".93 — ") and len(items) >= 3
+    ok('APP_VERSION = "2027.01.02.7"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.7"' in AP
+       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.7" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.7" in DECK and 'VERSION = "2027.01.02.7"' in LANDJS and 'VERSION: "2027.01.02.7"' in LAWJS
+       and hist and hist.group(1) == "2027.01.02.7" and hist.group(3).startswith(".94 — ") and len(items) >= 3
        and not bad_dev and all(len(x) <= 150 for x in items)
-       and MGRJS.count('{ ver: "') == 106,
-       "버전 2027.01.02.6 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .93(106개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       and MGRJS.count('{ ver: "') == 107,
+       "버전 2027.01.02.7 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .94(107개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
        {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
 
     # ── (1) 지상층수 누락 수정 — 정적 + 브라우저 ──
@@ -2153,7 +2157,7 @@ def check_91(browser):
     ok(mrv["sec"] == "block" and mrv["mini"] and mrv["mini"]["disp"] == "block" and "rv-mini" in mrv["mini"]["cls"] and mrv["mini"]["pos"] == "absolute"
        and mrv["mini"]["w"] == 148 and mrv["mini"]["h"] == 148 and mrv["mini"]["inBox"] and mrv["mini"]["pin"] >= 1
        and mrv["mini"]["label"] == "매물 핀 · 시야각" and mrv["ctrl"],
-       "매물관리 매물 상세 외관 로드뷰 (+.91-2) 공용 미니맵 148×148 로드뷰 상자 안 오른쪽 위 · 매물 핀 + 라벨 · STATE._rvMini(공용 헬퍼) 연결", mrv)
+       "매물관리 매물 상세 외관 로드뷰 (+.91-2) 공용 미니맵 148×148 로드뷰 상자 안 왼쪽 위(.94에서 +/− 버튼과 겹치지 않게 이동) · 매물 핀 + 라벨 · STATE._rvMini(공용 헬퍼) 연결", mrv)
 
     # 확인·설명서 열기 → 경량 공적자료(legal_parcel_prefill) 호출 · /api/lookup 미호출
     req_before = len(reqs4)
@@ -2273,19 +2277,19 @@ def check_92(browser):
     IDX = _read("index.html"); MGRH = _read("manager.html"); ADMH = _read("admin.html"); DECK = _read("deck_ui.js")
     LANDJS = _read("modules/land_terms.js"); LAWJS = _read("modules/law_texts.js")
 
-    # ── (0) 버전 2027.01.02.6 · 업데이트 이력 .93 · 모듈화 ──
+    # ── (0) 버전 2027.01.02.7 · 업데이트 이력 .94 · 모듈화 ──
     hist = _re.search(r'const UPDATE_HISTORY = \[\s*\{\s*ver:\s*"([^"]+)",\s*date:\s*"([^"]+)",\s*title:\s*"([^"]+)",\s*items:\s*\[(.*?)\]\s*\}', MGRJS, _re.S)
     items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
     entry_txt = " ".join(items)
     bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
-    ok('APP_VERSION = "2027.01.02.6"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.6"' in AP
-       and all(("?v=2027.01.02.5" not in x) and ("?v=2027.01.02.6" in x) for x in (IDX, MGRH, ADMH))
-       and "three.min.js?v=2027.01.02.6" in DECK and 'VERSION = "2027.01.02.6"' in LANDJS and 'VERSION: "2027.01.02.6"' in LAWJS
-       and 'VERSION = "2027.01.02.6"' in EXT
-       and hist and hist.group(1) == "2027.01.02.6" and hist.group(3).startswith(".93 — ") and len(items) >= 3
+    ok('APP_VERSION = "2027.01.02.7"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.7"' in AP
+       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.7" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.7" in DECK and 'VERSION = "2027.01.02.7"' in LANDJS and 'VERSION: "2027.01.02.7"' in LAWJS
+       and 'VERSION = "2027.01.02.7"' in EXT
+       and hist and hist.group(1) == "2027.01.02.7" and hist.group(3).startswith(".94 — ") and len(items) >= 3
        and not bad_dev and all(len(x) <= 150 for x in items)
-       and MGRJS.count('{ ver: "') == 106,
-       "버전 2027.01.02.6 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .93(106개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       and MGRJS.count('{ ver: "') == 107,
+       "버전 2027.01.02.7 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .94(107개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
        {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
 
     # ── (1) 단일 모듈 정적 확인 — init 기준 자동 회전 · 사용자 드래그 잠금 · 정문/도로명 우선 탐색 ──
@@ -2443,7 +2447,7 @@ def check_92(browser):
     }""")
     ok(a0["bn"] == 0 and a0["be"] == 90 and a0["bs"] == 180 and a0["bw"] == 270
        and a0["dSame"] == 0 and 110 <= a0["dRef"] <= 113 and a0["max"] == 180 and a0["sr"] == 120 and a0["cr"] == 90
-       and a0["dv"] == {"tilt": 0, "zoom": 0} and a0["ver"] == "2027.01.02.6"
+       and a0["dv"] == {"tilt": 0, "zoom": 0} and a0["ver"] == "2027.01.02.7"
        and len(a0["cands"]) == 2 and a0["cands"][0]["via"] == "front" and a0["cands"][1]["via"] == "big"
        and a0["cands"][1]["label"] == "대로" and all(x["d"] <= 180 for x in a0["cands"]) and not errs,
        "외관 로드뷰 방향 (+.92-1) bearingDeg 4방위(북 0°·동 90°·남 180°·서 270°) · distanceM · roadCandidates(frontLat 우선 → candidates 순 · 180m 넘는 후보 제외 · 중복 제거)",
@@ -3068,6 +3072,517 @@ def check_93(browser):
     ctx.close()
 
 
+def check_94(browser):
+    """[2027.01.02.7] .94 — 1) 지도 클릭 조회는 보던 축척(줌 레벨) 유지(검색창 조회만 500m 자동 맞춤) ·
+    2) 매물분석·매물관리 첫 화면 다크모드 깜빡임(FOUC) 제거 — CSS 로드 전 테마 선적용 ·
+    3) 외관 로드뷰 미니맵 — 핀+카메라 setBounds 자동 축소 · 축척 상한 · +/−버튼과 겹치지 않게 왼쪽 위 ·
+    4) 건축물대장 1쪽 고유번호 칸 여유 + 용도 괄호 자연 줄바꿈(wbr+keep-all) ·
+    5) 공유지연명부 동일 순번 최신 1행 정리 · 가로구역별 최고높이 칩 (기준 105m)/(최고 145m) 구분."""
+    import re as _re
+    from pathlib import Path as _Path
+    ROOT = _Path(__file__).resolve().parent.parent
+
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+
+    AP = _read("app.py"); MAPJS = _read("map.js"); MGRJS = _read("manager.js"); EXT = _read("modules/exterior_roadview.js")
+    MAPCSS = _read("map.css"); MGRCSS = _read("manager.css"); LANDJS = _read("modules/land_terms.js")
+    IDX = _read("index.html"); MGRH = _read("manager.html")
+
+    # ── (S1) 1) 지도 클릭 조회 축척 유지 — 정적 ──
+    ok("let _lookupKeepZoom = null;" in MAPJS and "function lookupKeepZoomHeld()" in MAPJS
+       and 'source: "map_click"' in MAPJS and 'hint.source === "map_click"' in MAPJS
+       and 'async function _runAddressLookup(' in MAPJS and "_lookupKeepZoom = keepCtx;" in MAPJS
+       and "if (_lookupKeepZoom === keepCtx) _lookupKeepZoom = null;" in MAPJS
+       and "if (!lookupKeepZoomHeld()) {" in MAPJS and "if (lookupKeepZoomHeld()) {" in MAPJS
+       and "if (lookupKeepZoomHeld()) return;" in MAPJS
+       and "drawKakaoRadiusCircleOverlay(!lookupKeepZoomHeld())" in MAPJS,
+       "지도 클릭 축척 유지 (+.94-1) 정적 — 클릭 리스너가 `source: \"map_click\"` 힌트로 조회하고, 그동안 applyQuickPreviewData·syncKakaoParcel·kakaoFitPolygonGentle·반경 원 맞춤이 줌을 바꾸지 않는다(폴리곤이 화면 밖일 때만 panTo)",
+       {})
+
+    # ── (S2) 2) 다크모드 깜빡임 제거 — CSS 로드 전 인라인 테마 선적용 ──
+    def _pre_theme(h):
+        css_at = h.find('rel="stylesheet"')
+        sc = h.find('bibi_theme_v1')
+        return {"css": css_at, "script": sc, "before": 0 <= sc < css_at if css_at >= 0 else False,
+                "set": 'setAttribute("data-theme", t)' in h, "media": "prefers-color-scheme: dark" in h}
+    pt_idx = _pre_theme(IDX); pt_mgr = _pre_theme(MGRH)
+    ok(pt_idx["before"] and pt_mgr["before"] and pt_idx["set"] and pt_mgr["set"] and pt_idx["media"] and pt_mgr["media"]
+       and ":root[data-theme=\"light\"] { color-scheme: light; }" in MAPCSS and ":root[data-theme=\"dark\"] { color-scheme: dark; }" in MAPCSS
+       and 'html[data-theme="dark"] { color-scheme: dark; }' in MGRCSS and 'html[data-theme="light"] { color-scheme: light; }' in MGRCSS,
+       "첫 화면 다크모드 깜빡임 (+.94-2) 정적 — index.html·manager.html 이 첫 CSS <link> 보다 먼저 인라인 스크립트로 localStorage.bibi_theme_v1 → html[data-theme] 즉시 적용 · color-scheme 도 테마 속성에 맞춤",
+       {"idx": pt_idx, "mgr": pt_mgr})
+
+    # ── (S3) 3) 미니맵 setBounds 자동 축소 · 위치 왼쪽 위 ──
+    ok("MINI_FIT_PAD_PX = 14" in EXT and "MINI_MIN_LEVEL = 3" in EXT and "MINI_MAX_LEVEL = 6" in EXT
+       and "new kakao.maps.LatLngBounds(" in EXT and "ctl.map.setBounds(b, MINI_FIT_PAD_PX, MINI_FIT_PAD_PX, MINI_FIT_PAD_PX, MINI_FIT_PAD_PX)" in EXT
+       and "if (fk === ctl.fitKey) return;" in EXT and "ctl.fit();" in EXT and "ctl.camPos = p;" in EXT
+       and ".rv-mini { position: absolute; left: 8px; top: 8px; width: 118px;" in MAPCSS
+       and ".rv-mini { position: absolute; right:" not in MAPCSS
+       and ".rv-mini { position: absolute; left: 10px; top: 10px; width: 148px;" in MGRCSS
+       and ".rv-mini { position: absolute; right:" not in MGRCSS,
+       "외관 로드뷰 미니맵 (+.94-3) 정적 — 빨간 핀+로드뷰 카메라를 모두 담는 LatLngBounds 를 여백 14px 로 setBounds(레벨 3~6 클램프 · 카메라 이동 때만 재맞춤) · 미니맵을 왼쪽 위로 옮겨 right 쪽 로드뷰 +/−·나침반 컨트롤을 가리지 않음",
+       {})
+
+    # ── (S4) 4) 건축물대장 1쪽 고유번호·용도 미세 보정 ──
+    ok('["th", 7, "고유번호"]' in MAPJS and '"ledger-bld-valueno"' in MAPJS and 'class="ledger-floor-use"' in MAPJS
+       and '.replace(/\\(/g, "<wbr>(")' in MAPJS
+       and "td.ledger-bld-valueno { padding-right: 8px; white-space: nowrap; }" in MAPCSS
+       and "td.ledger-floor-use { word-break: keep-all; overflow-wrap: normal; }" in MAPCSS
+       and "td.ledger-bld-valueno .ledger-mono { letter-spacing: 0; }" in MAPCSS,
+       "건축물대장 1쪽 미세 보정 (+.94-4) 정적 — 고유번호 라벨 칸 6→7칸(건물ID 값 31→30칸) · 값 칸 오른쪽 여백 8px·nowrap·자간 0 · 용도 칸은 괄호 앞 wbr + keep-all 로 `(사무소)` 가 쪼개지지 않게",
+       {})
+
+    # ── (S5) 5) 공유지연명부 중복 정리(서버·클라이언트) · 토지이용계획 높이 칩 구분 ──
+    m_fn = _re.search(r"def _landown_latest_rows\(rows\):.*?\n    return out\n", AP, _re.S)
+    srv_got = None
+    if m_fn:
+        ns = {"re": _re}
+        exec(m_fn.group(0), ns)
+        ser = ["000004", "000005", "000006", "000007"]
+        test_rows = []
+        for sn in ser:
+            test_rows.append({"공유인일련번호": sn, "소유권변동일자": "2015-06-01", "소유권변동원인": "소유권이전", "기준일": "2015-06-01"})
+            test_rows.append({"공유인일련번호": sn, "소유권변동일자": "2020-03-15", "소유권변동원인": "공유물분할", "기준일": "2026-10-20"})
+        test_rows.reverse()  # 최신·과거 순서가 섞여도 최신 1행만
+        srv_got = ns["_landown_latest_rows"](test_rows)
+    ok(m_fn is not None and "landown:v3:" in AP and "rows = _landown_latest_rows(rows)" in AP
+       and srv_got is not None and len(srv_got) == 4
+       and sorted(x["공유인일련번호"] for x in srv_got) == ["000004", "000005", "000006", "000007"]
+       and all(x["소유권변동일자"] == "2020-03-15" and x["소유권변동원인"] == "공유물분할" for x in srv_got)
+       and "function landOwnShareRows(o)" in MAPJS and "function landOwnShareCount(o)" in MAPJS
+       and "const rows = landOwnShareRows(o);" in MAPJS and "const cn = landOwnShareCount(o);" in MAPJS,
+       "공유지연명부 중복 정리 (+.94-5) 서버·클라이언트 — 같은 공유인일련번호의 변동 이력(8행) 중 최신 변동 1행씩만 남겨 4명으로 정리(app.py `_landown_latest_rows` · 캐시 v2→v3 · 예전 캐시 응답도 map.js `landOwnShareRows` 가 같은 규칙으로 보정)",
+       {"srv": srv_got})
+
+    ok("function heightInfo(text)" in LANDJS and "function displayLabel(text)" in LANDJS
+       and 'return hi.name + " (" + hi.kind + " " + hi.m + "m)";' in LANDJS
+       and 'kind: (m[2].indexOf("기준") === 0 ? "기준" : "최고")' in LANDJS
+       and 'typeof lt.displayLabel === "function") ? lt.displayLabel(raw) : label' in MAPJS
+       and 'title = hi.name + " (" + hi.kind + " " + hi.m + "m)";' in LANDJS,
+       "토지이용계획 높이 칩 (+.94-5) 정적 — LandTerms.heightInfo/displayLabel 단일 정의로 `(기준 105m)` / `(최고 145m)` 라벨·툴팁 제목·설명을 서로 다르게",
+       {})
+
+    # ══ 브라우저 실측 ══════════════════════════════════════════════════════
+    FAKE_KAKAO_94 = r"""
+(function () {
+  if (window.__kakao94) return; window.__kakao94 = 1;
+  window.__sbCalls = []; window.__sbLevelSeq = [];
+  function LL(a, b) { this.a = Number(a); this.b = Number(b); }
+  LL.prototype.getLat = function () { return this.a; }; LL.prototype.getLng = function () { return this.b; };
+  function Bounds(sw, ne) { this.sw = sw; this.ne = ne; }
+  Bounds.prototype.extend = function (ll) { this.sw = this.sw || new LL(ll.a, ll.b); this.ne = new LL(ll.a, ll.b); return this; };
+  Bounds.prototype.contain = function (x) { if (x && x.a !== undefined) return x.a >= this.sw.a && x.a <= this.ne.a && x.b >= this.sw.b && x.b <= this.ne.b;
+    return !!(x && x.sw && x.ne && x.sw.a >= this.sw.a && x.ne.a <= this.ne.a && x.sw.b >= this.sw.b && x.ne.b <= this.ne.b); };
+  Bounds.prototype.getSouthWest = function () { return this.sw; }; Bounds.prototype.getNorthEast = function () { return this.ne; };
+  function spanM(b) {
+    var la = Math.abs(b.ne.a - b.sw.a) * 110540;
+    var lo = Math.abs(b.ne.b - b.sw.b) * 111320 * Math.cos(((b.sw.a + b.ne.a) / 2) * Math.PI / 180);
+    return Math.max(la, lo);
+  }
+  function levelForSpan(m) { return m <= 25 ? 1 : (m <= 60 ? 2 : (m <= 130 ? 3 : (m <= 1500 ? 4 : (m <= 3000 ? 5 : 6)))); }
+  function KMap(el, opts) {
+    opts = opts || {}; this.el = el; this.center = opts.center || new LL(35.196, 129.064); this.level = Number(opts.level || 3);
+    this.overlays = []; this._ls = {};
+    this.host = document.createElement('div'); this.host.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;';
+    el.innerHTML = ''; if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; el.appendChild(this.host); window.__kakaoMap = this;
+  }
+  KMap.prototype._size = function () { var w = this.el.clientWidth || 0, h = this.el.clientHeight || 0; return { w: w || 600, h: h || 300 }; };
+  KMap.prototype.getLevel = function () { return this.level; };
+  KMap.prototype.setLevel = function (l) { this.level = Number(l); this.redraw(); };
+  KMap.prototype.getCenter = function () { return this.center; };
+  KMap.prototype.setCenter = function (c) { this.center = c; this.redraw(); };
+  KMap.prototype.panTo = function (c) { this.center = c; this.redraw(); };
+  KMap.prototype.setBounds = function (b, p1, p2) {
+    var pad = typeof p1 === 'number' ? p1 : 0;
+    window.__sbCalls.push({ sw: b.sw && [b.sw.a, b.sw.b], ne: b.ne && [b.ne.a, b.ne.b], pad: pad, levelBefore: this.level });
+    var lv = levelForSpan(spanM(b) + (b.ne.a === b.sw.a && b.ne.b === b.sw.b ? 0 : 0));
+    this.level = lv; window.__sbLevelSeq.push(lv);
+    if (b.sw && b.ne) this.center = new LL((b.sw.a + b.ne.a) / 2, (b.sw.b + b.ne.b) / 2);
+    this.redraw();
+  };
+  KMap.prototype.getBounds = function () { var s = this._size(); return new Bounds(new LL(this.center.a - 0.002, this.center.b - 0.002), new LL(this.center.a + 0.002, this.center.b + 0.002)); };
+  KMap.prototype.getProjection = function () { var s = this; return { containerPointFromCoords: function () { return { x: 10, y: 10 }; }, coordsFromContainerPoint: function () { return s.center; } }; };
+  KMap.prototype.redraw = function () {};
+  KMap.prototype.relayout = function () {}; KMap.prototype.addOverlayMapTypeId = function () {}; KMap.prototype.removeOverlayMapTypeId = function () {};
+  KMap.prototype.setMapTypeId = function () {}; KMap.prototype.getNode = function () { return this.el; };
+  function CO(o) { this.o = o || {}; this.pos = this.o.position || null; this.wrap = document.createElement('div'); this.wrap.style.position = 'absolute';
+    if (this.o.content && this.o.content.nodeType) this.wrap.appendChild(this.o.content); else if (typeof this.o.content === 'string') this.wrap.innerHTML = this.o.content; }
+  CO.prototype.setContent = function (c) { if (c && c.nodeType) this.wrap.appendChild(c); };
+  CO.prototype.setPosition = function (p) { this.pos = p; this.__draw(); };
+  CO.prototype.getPosition = function () { return this.pos; };
+  CO.prototype.setZIndex = function () {}; CO.prototype.setMap = function (m) { this.map = m || null; if (m && m.host && this.wrap.parentNode !== m.host) m.host.appendChild(this.wrap); };
+  CO.prototype.__draw = function () {};
+  function Noop() {} ['setMap', 'setOptions', 'setRadius', 'setPosition', 'setPath', 'setVisible', 'setZIndex', 'setContent', 'relayout'].forEach(function (k) { Noop.prototype[k] = function () {}; });
+  Noop.prototype.getBounds = function () { return new Bounds(new LL(35.19, 129.06), new LL(35.20, 129.07)); };
+  function FRV(el) { this.el = el; this.pos = null; this.vp = { pan: 0, tilt: 0, zoom: 0 }; this._ls = {}; window.__rv94 = this; }
+  FRV.prototype.getPosition = function () { return this.pos; };
+  FRV.prototype.getViewpoint = function () { return this.vp; };
+  FRV.prototype.setViewpoint = function (v) { this.vp = Object.assign({}, this.vp, v); fire(this, 'viewpoint_changed'); };
+  FRV.prototype.setPanoId = function (id, pos) { var self = this; this.pos = pos; setTimeout(function () {
+      self.pos = new LL(window.__rv94Pano.lat, window.__rv94Pano.lng); fire(self, 'position_changed'); fire(self, 'init'); }, 30); };
+  FRV.prototype.relayout = function () {};
+  function FRC() {}
+  FRC.prototype.getNearestPanoId = function (p, r, cb) { setTimeout(function () { cb('pano94'); }, 5); };
+  window.kakao = window.kakao || {}; var K = window.kakao.maps = window.kakao.maps || {};
+  K.LatLng = LL; K.LatLngBounds = Bounds; K.Map = KMap; K.CustomOverlay = CO; K.Marker = Noop; K.Polygon = Noop; K.Circle = Noop;
+  K.InfoWindow = Noop; K.Roadview = FRV; K.RoadviewClient = FRC;
+  K.MapTypeId = { ROADMAP: 1, ROADVIEW: 2, HYBRID: 3, SKYVIEW: 4 };
+  function fire(o, e, ev) { (o._ls[e] || []).forEach(function (f) { try { f(ev); } catch (err) {} }); }
+  window.__fire = fire;
+  K.event = { addListener: function (o, e, cb) { (o._ls = o._ls || {})[e] = ((o._ls || {})[e] || []).concat([cb]); }, removeListener: function () {}, trigger: function (o, e, ev) { fire(o, e, ev); } };
+  K.services = { Status: { OK: 'OK', ZERO_RESULT: 'ZERO_RESULT', ERROR: 'ERROR' }, Geocoder: function () {} };
+  K.services.Geocoder.prototype.addressSearch = function (a, cb) { cb([], 'ZERO_RESULT'); };
+  K.load = function (cb) { try { cb(); } catch (e) {} };
+})();
+"""
+
+    def _ctx(width=1440, height=900, kakao=True, theme=None, color_scheme=None):
+        kw = {"viewport": {"width": width, "height": height}, "locale": "ko-KR"}
+        if color_scheme:
+            kw["color_scheme"] = color_scheme
+        c = browser.new_context(**kw)
+        if TOKEN:
+            c.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+        init = "try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_manager_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));"
+        if theme:
+            init += "localStorage.setItem('bibi_theme_v1',%s);" % json.dumps(theme)
+        init += "}catch(e){}"
+        c.add_init_script(init)
+        if kakao:
+            c.route("**/dapi.kakao.com/v2/maps/sdk.js**", lambda r: r.fulfill(status=200, content_type="application/javascript", body=FAKE_KAKAO_94, headers={"Access-Control-Allow-Origin": "*"}))
+            def _cfg(route):
+                try:
+                    r = route.fetch(); j = r.json()
+                except Exception:
+                    j = {"ok": True}
+                j["kakaoJsKey"] = "testjs"
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(j, ensure_ascii=False))
+            c.route("**/api/config**", _cfg)
+        return c
+
+    # ── (B1) 1) 지도 클릭 → 조회 → 축척 유지 · 검색창 조회는 반경 500m 자동 맞춤 ──
+    console, errs = [], []
+    ctx = _ctx(); page = ctx.new_page()
+    page.on("console", lambda m: (m.type == "error") and ("Failed to load resource" not in m.text) and console.append(m.text[:200]))
+    page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+    page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+    PTS = {"1041": {"lat": 35.197809, "lng": 129.067471, "addr": "부산광역시 동래구 사직동 1041", "pnu": "2626010900101041000"},
+           "98-8": {"lat": 35.196113, "lng": 129.064294, "addr": "부산광역시 동래구 사직동 98-8", "pnu": "2626010900100980008"}}
+    def _qp(route):
+        u = urllib.parse.unquote(route.request.url)
+        if "lat=" in u:
+            pt = PTS["1041"] if "35.1978" in u or "35.1977" in u else PTS["98-8"]
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "address": pt["addr"], "jibun": pt["addr"].split()[-1], "pnu": pt["pnu"], "polygons": [], "parcel_source": "vworld"}, ensure_ascii=False))
+        else:
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "address": "", "jibun": "", "pnu": "", "polygons": []}, ensure_ascii=False))
+    page.route("**/api/quick_parcel**", _qp)
+    page.goto(BASE + "/map?addr=" + urllib.parse.quote(PTS["98-8"]["addr"]), wait_until="domcontentloaded")
+    wait_lookup(page); page.wait_for_timeout(700)
+    st0 = page.evaluate("""() => ({ active: !!(kakaoState.active && kakaoState.map), lv: kakaoState.map ? kakaoState.map.getLevel() : -1,
+      zoom: (document.getElementById('zoomText') || {}).innerText || '', sb: (window.__sbCalls || []).length })""")
+    # 확대 19(레벨 1)로 두고 옆 필지(1041)를 지도에서 직접 클릭
+    page.evaluate("""() => { kakaoState.map.setLevel(1); updateZoomLabel(); window.__sbCalls.length = 0; window.__sbLevelSeq.length = 0; }""")
+    before = page.evaluate("() => ({ lv: kakaoState.map.getLevel(), zoom: (document.getElementById('zoomText') || {}).innerText || '' })")
+    page.evaluate("""() => { __fire(kakaoState.map, 'click', { latLng: new kakao.maps.LatLng(35.197809, 129.067471) }); }""")
+    try:
+        page.wait_for_function("() => (appState.customParcel || {}).jibun && String(appState.customParcel.jibun).indexOf('1041') >= 0 && document.querySelector('#searchForm button[type=submit]').textContent.trim() !== '조회 중'", timeout=60000)
+    except Exception as e:
+        pass
+    page.wait_for_timeout(600)
+    c1 = page.evaluate("""() => ({ jibun: (appState.customParcel || {}).jibun || '', lv: kakaoState.map.getLevel(),
+      zoom: (document.getElementById('zoomText') || {}).innerText || '', sb: (window.__sbCalls || []).length,
+      hold: (typeof lookupKeepZoomHeld === 'function') ? lookupKeepZoomHeld() : null })""")
+    ok(st0["active"] and before["lv"] == 1 and before["zoom"] == "확대 19"
+       and "1041" in c1["jibun"] and c1["lv"] == 1 and c1["zoom"] == "확대 19" and c1["sb"] == 0 and c1["hold"] is False,
+       "지도 클릭 축척 유지 (+.94-1) 실브라우저 — 확대 19(레벨 1)에서 지도 클릭으로 옆 필지(사직동 1041) 조회: 선택은 1041 로 바뀌고 축척은 `확대 19` 그대로 · 반경 500m 원 맞춤(setBounds) 0회 · 클릭 조회가 끝나면 축척 유지 상태 해제",
+       {"st0": st0, "before": before, "c1": c1, "console": console[:3]})
+    # 연속 클릭: 98-8 을 지도에서 클릭 → 여전히 확대 19 · 정확히 98-8 선택
+    page.evaluate("""() => { window.__sbCalls.length = 0; __fire(kakaoState.map, 'click', { latLng: new kakao.maps.LatLng(35.196113, 129.064294) }); }""")
+    try:
+        page.wait_for_function("() => (appState.customParcel || {}).jibun && String(appState.customParcel.jibun).indexOf('98-8') >= 0 && document.querySelector('#searchForm button[type=submit]').textContent.trim() !== '조회 중'", timeout=60000)
+    except Exception as e:
+        pass
+    page.wait_for_timeout(600)
+    c2 = page.evaluate("""() => ({ jibun: (appState.customParcel || {}).jibun || '', lv: kakaoState.map.getLevel(),
+      zoom: (document.getElementById('zoomText') || {}).innerText || '', sb: (window.__sbCalls || []).length })""")
+    ok("98-8" in c2["jibun"] and c2["lv"] == 1 and c2["zoom"] == "확대 19" and c2["sb"] == 0,
+       "지도 클릭 축척 유지 (+.94-1) 연속 클릭 — 확대 19 에서 이어서 사직동 98-8 을 클릭해도 축척 `확대 19` 유지 · 정확히 98-8 선택 · setBounds 0회",
+       c2)
+    # 검색창 조회(지도 클릭 아님)는 예전처럼 반경 500m 원에 맞춤 — 1041 검색
+    page.evaluate("""() => { const inp = document.getElementById('searchInput'); inp.value = '부산광역시 동래구 사직동 1041'; document.getElementById('searchForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }""")
+    try:
+        page.wait_for_function("() => (appState.customParcel || {}).jibun && String(appState.customParcel.jibun).indexOf('1041') >= 0 && document.querySelector('#searchForm button[type=submit]').textContent.trim() !== '조회 중'", timeout=60000)
+    except Exception as e:
+        pass
+    page.wait_for_timeout(700)
+    c3 = page.evaluate("""() => { updateZoomLabel(); return { jibun: (appState.customParcel || {}).jibun || '', lv: kakaoState.map.getLevel(),
+      zoom: (document.getElementById('zoomText') || {}).innerText || '', sb: (window.__sbCalls || []).length }; }""")
+    ok("1041" in c3["jibun"] and c3["sb"] >= 1 and c3["lv"] >= 3 and c3["zoom"] == "확대 %d" % (20 - c3["lv"]),
+       "검색창 조회는 반경 500m 자동 맞춤 유지 (+.94-1) — 지도 클릭이 아닌 검색창 조회(사직동 1041)는 예전처럼 반경 500m 원에 맞춰 setBounds %d회로 확대 19 → %s 로 맞춘다" % (c3["sb"], c3["zoom"]),
+       c3)
+    ok(not console and not errs, "지도 클릭 축척 검증 (+.94-1) JS 콘솔 오류 0 · 5xx 0", {"console": console[:3], "errs": errs[:3]})
+    ctx.close()
+
+    # ── (B2) 2) 다크모드 깜빡임 — CSS 가 오기 전에 html[data-theme] 이 이미 정해져 있다 ──
+    def _fouc(url, saved, os_scheme, want):
+        c = _ctx(kakao=False, theme=saved, color_scheme=os_scheme)
+        def _slow(route):
+            time.sleep(0.6)
+            try: route.continue_()
+            except Exception: pass
+        c.route("**/*.css*", _slow)
+        pg = c.new_page()
+        pg.goto(url, wait_until="commit")
+        early = None
+        for _ in range(12):
+            try:
+                v = pg.evaluate("() => ({ t: document.documentElement.getAttribute('data-theme'), css: [...document.styleSheets].length })")
+                if v and v.get("t"):
+                    early = v; break
+            except Exception:
+                pass
+            pg.wait_for_timeout(50)
+        pg.wait_for_timeout(900)
+        late = pg.evaluate("() => ({ t: document.documentElement.getAttribute('data-theme'), cs: getComputedStyle(document.documentElement).colorScheme })")
+        c.close()
+        return early, late
+    e_idx, l_idx = _fouc(BASE + "/map", "light", "dark", "light")
+    e_mgr, l_mgr = _fouc(BASE + "/manager", "light", "dark", "light")
+    e_idx2, l_idx2 = _fouc(BASE + "/map", "", "dark", "dark")
+    ok(e_idx and e_idx["t"] == "light" and e_idx["css"] == 0 and l_idx["t"] == "light" and "light" in l_idx["cs"]
+       and e_mgr and e_mgr["t"] == "light" and e_mgr["css"] == 0 and l_mgr["t"] == "light" and "light" in l_mgr["cs"]
+       and e_idx2 and e_idx2["t"] == "dark" and e_idx2["css"] == 0,
+       "다크모드 깜빡임 제거 (+.94-2) 실브라우저 — CSS 가 로드되기 전(stylesheets 0)에 이미 저장 테마(light)가 html[data-theme] 에 적용(OS 가 dark 여도) · 기본값(저장 없음+OS dark)은 dark · 화면 color-scheme 도 light 로 맞춰짐",
+       {"idx": e_idx, "mgr": e_mgr, "default_dark": e_idx2, "late": l_idx})
+
+    # ── (B3) 3) 미니맵 — 핀+카메라 setBounds 자동 축소 · 축척 클램프 · 왼쪽 위 위치 ──
+    SHIM94_MINI = r"""() => {
+      const K = kakao.maps;
+      window.__miniLog = [];
+      const origSB = K.Map.prototype.setBounds;
+      K.Map.prototype.setBounds = function (b, p1) { window.__miniLog.push({ sw: [b.sw.a, b.sw.b], ne: [b.ne.a, b.ne.b], pad: p1, lvBefore: this.level }); return origSB.apply(this, arguments); };
+      function FRV(el) { el.__rv = this; this.el = el; this.pos = null; this.vp = { pan: 0, tilt: 0, zoom: 0 }; this._ls = {}; window.__rv94 = this; }
+      FRV.prototype.getPosition = function () { return this.pos; };
+      FRV.prototype.getViewpoint = function () { return this.vp; };
+      FRV.prototype.setViewpoint = function (v) { this.vp = Object.assign({}, this.vp, v); this._fire('viewpoint_changed'); };
+      FRV.prototype.setPanoId = function (id, pos) { const self = this, c = window.__rvCfg || {};
+        this.pos = pos; setTimeout(function () { self.pos = new K.LatLng(c.lat, c.lng); self._fire('position_changed'); self._fire('init');
+          if (c.move) setTimeout(function () { self.pos = new K.LatLng(c.move.lat, c.move.lng); self._fire('position_changed'); }, 120); }, 20); };
+      FRV.prototype.relayout = function () {};
+      FRV.prototype._fire = function (e) { ((this._ls || {})[e] || []).forEach(f => { try { f(); } catch (err) {} }); };
+      function FRC() {}
+      FRC.prototype.getNearestPanoId = function (p, r, cb) { setTimeout(function () { cb('pano94'); }, 5); };
+      K.Roadview = FRV; K.RoadviewClient = FRC;
+      K.event = { addListener: function (o, e, cb) { (o._ls = o._ls || {})[e] = ((o._ls || {})[e] || []).concat([cb]); }, removeListener: function () {}, trigger: function () {} };
+      window.__miniOne = function (tLat, tLng, cam) {
+        window.__rvCfg = cam; window.__miniLog = [];
+        const box = document.createElement('div'); box.style.cssText = 'width:300px;height:200px;position:relative;'; document.body.appendChild(box);
+        const mini = document.createElement('div'); mini.style.cssText = 'width:118px;height:118px;position:absolute;left:8px;top:8px;'; document.body.appendChild(mini);
+        const msg = document.createElement('div'); document.body.appendChild(msg);
+        window.__res = ExteriorRoadview.mount(box, msg, tLat, tLng, { targetLat: tLat, targetLng: tLng, minimapEl: mini });
+        window.__mm = window.__res.minimap;
+      };
+    }"""
+    c = _ctx(kakao=False)
+    pg = c.new_page()
+    errs2 = []
+    pg.on("pageerror", lambda e: errs2.append(str(e)[:200]))
+    pg.set_content("<!doctype html><html><body></body></html>")
+    pg.add_script_tag(content=EXT)
+    pg.add_script_tag(content=FAKE_KAKAO_94)
+    pg.evaluate(SHIM94_MINI)
+    # ① 멀리 잡힌 로드뷰(1041 정문 카메라) — 핀+카메라 모두 담아 setBounds, 레벨 3~6
+    pg.evaluate("() => __miniOne(35.197809, 129.067471, { lat: 35.197200, lng: 129.066300 })")
+    pg.wait_for_timeout(500)
+    m1 = pg.evaluate("""() => ({ log: window.__miniLog, lv: window.__mm.map.getLevel(),
+      cam: window.__mm.cam.getPosition() ? [window.__mm.cam.getPosition().getLat(), window.__mm.cam.getPosition().getLng()] : null })""")
+    lg = m1["log"][-1] if m1["log"] else {}
+    contains = bool(lg) and lg["sw"][0] <= 35.197200 and lg["ne"][0] >= 35.197809 and lg["sw"][1] <= 129.066300 and lg["ne"][1] >= 129.067471
+    # 같은 파노라마에서 시야각만 바뀌면 다시 맞추지 않는다
+    n_before = len(m1["log"])
+    pg.evaluate("() => { __rv94.setViewpoint({ pan: 123, tilt: 0, zoom: 0 }); }")
+    pg.wait_for_timeout(120)
+    n_after = pg.evaluate("() => window.__miniLog.length")
+    ok(len(m1["log"]) >= 1 and contains and lg["pad"] == 14 and 3 <= m1["lv"] <= 6 and n_after == n_before,
+       "미니맵 자동 축소 (+.94-3) 먼 카메라 — 매물 핀(35.197809,129.067471)과 로드뷰 카메라(35.197200,129.066300)를 모두 담는 경계로 setBounds(여백 14px, 레벨 %d) · 같은 파노라마에서 시야각만 돌릴 땐 다시 맞추지 않음" % m1["lv"],
+       m1)
+    # ② 카메라가 매물 바로 위(같은 좌표) — 너무 확대되지 않게 레벨 3 유지
+    pg.evaluate("() => __miniOne(35.196113, 129.064294, { lat: 35.196113, lng: 129.064294 })")
+    pg.wait_for_timeout(450)
+    m2 = pg.evaluate("() => ({ log: window.__miniLog, lv: window.__mm.map.getLevel() })")
+    ok(len(m2["log"]) >= 1 and m2["lv"] == 3,
+       "미니맵 축척 하한 (+.94-3) 카메라가 매물과 같은 자리면 setBounds 가 레벨 1을 골라도 최소 레벨 3(=기본 보기)으로 유지(과확대 방지)", m2)
+    # ③ 다른 파노라마로 이동(position_changed) → 새 카메라를 담아 다시 setBounds
+    pg.evaluate("() => __miniOne(35.197809, 129.067471, { lat: 35.197200, lng: 129.066300, move: { lat: 35.197350, lng: 129.066500 } })")
+    pg.wait_for_timeout(600)
+    m3 = pg.evaluate("() => ({ log: window.__miniLog, lv: window.__mm.map.getLevel(), cam: [window.__mm.cam.getPosition().getLat(), window.__mm.cam.getPosition().getLng()] })")
+    lg3 = m3["log"][-1] if m3["log"] else {}
+    ok(len(m3["log"]) >= 2 and lg3["sw"][0] <= 35.197350 and lg3["ne"][0] >= 35.197809 and lg3["sw"][1] <= 129.066500 and lg3["ne"][1] >= 129.067471
+       and abs(m3["cam"][0] - 35.197350) < 1e-6,
+       "미니맵 자동 축소 (+.94-3) 파노라마 이동 — 사용자가 다른 파노라마로 옮기면 새 카메라 위치를 담아 다시 setBounds(로그 %d회) · 카메라 마커도 새 위치" % len(m3["log"]),
+       {"log": m3["log"], "lv": m3["lv"], "cam": m3["cam"]})
+    # ④ 아주 먼 카메라(약 4km) — 최대 축소 레벨 6 상한
+    pg.evaluate("() => __miniOne(35.197809, 129.067471, { lat: 35.240000, lng: 129.067471 })")
+    pg.wait_for_timeout(450)
+    m4 = pg.evaluate("() => ({ lv: window.__mm.map.getLevel(), n: window.__miniLog.length })")
+    ok(m4["n"] >= 1 and m4["lv"] == 6, "미니맵 축척 상한 (+.94-3) 아주 먼 카메라(약 4.7km)는 레벨 6 보다 더 축소하지 않는다", m4)
+    ok(not errs2, "미니맵 단위 검증 (+.94-3) 페이지 오류 0", errs2[:3])
+    c.close()
+
+    # ── (B4) 3·4·5) 실제 /map 페이지: 미니맵 왼쪽 위 위치 · 건축물대장 1쪽 · 공유지연명부 정리 · 높이 칩 ──
+    console, errs = [], []
+    ctx = _ctx(); page = ctx.new_page()
+    page.on("console", lambda m: (m.type == "error") and ("Failed to load resource" not in m.text) and console.append(m.text[:200]))
+    page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+    page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+    page.route("**/api/quick_parcel**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "address": "", "jibun": "", "pnu": "", "polygons": []})))
+    page.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 98-8"), wait_until="domcontentloaded")
+    wait_lookup(page); page.wait_for_timeout(700)
+
+    # 미니맵 위치 — 건물 탭 외관 로드뷰: 왼쪽 위(로드뷰 +/−·나침반 컨트롤은 오른쪽)
+    page.evaluate("""() => { __rv94Pano = { lat: 35.196250, lng: 129.064500 }; window.__sbCalls.length = 0; const el=document.querySelector('.d-tab[data-dtab="building"]'); if (el) el.click(); }""")
+    page.wait_for_selector("#bldRoadviewMini .rv-mini-pin", timeout=15000)
+    page.wait_for_timeout(700)
+    pos = page.evaluate("""() => { const mini = document.getElementById('bldRoadviewMini'); const box = document.querySelector('.bld-roadview-box'); const mr = mini.getBoundingClientRect(), br = box.getBoundingClientRect();
+      const cs = getComputedStyle(mini);
+      const sb = (window.__sbCalls || []).filter(x => x.pad === 14);
+      const last = sb[sb.length - 1] || null;
+      return { l: Math.round(mr.left - br.left), t: Math.round(mr.top - br.top), r: Math.round(br.right - mr.right), w: Math.round(mr.width), h: Math.round(mr.height),
+        cssLeft: cs.left, sb14: sb.length, bounds: last && { sw: last.sw, ne: last.ne } }; }""")
+    bd9 = pos.get("bounds") or {}
+    ok(pos["l"] == 8 and pos["t"] == 8 and pos["r"] >= 100 and pos["w"] == 118 and pos["h"] == 118 and pos["cssLeft"] == "8px"
+       and pos.get("sb14", 0) >= 1 and bd9 and bd9["sw"][0] <= 35.196113 and bd9["ne"][0] >= 35.196250 and bd9["sw"][1] <= 129.064294 and bd9["ne"][1] >= 129.064500,
+       "미니맵 위치·자동 축소 (+.94-3) 실페이지 — 건물 탭 외관 로드뷰의 미니맵이 로드뷰 상자 왼쪽 위(8,8)에 붙어 오른쪽 +/−·나침반 컨트롤 영역(오른쪽 끝 기준 여유 %dpx)을 가리지 않고, 매물 핀(35.196113,129.064294)과 로드뷰 카메라(35.196250,129.064500)를 함께 담는 setBounds(여백 14px)를 %d회 부른다" % (pos["r"], pos.get("sb14", 0)), pos)
+
+    # 건축물대장 1쪽 — 고유번호 칸 여유 · 용도 괄호 자연 줄바꿈
+    page.evaluate("() => { const b=document.getElementById('btnBldgLedgerSummary'); if (b) b.click(); }")
+    page.wait_for_function("() => { const b=document.getElementById('ledgerModalBody'); return !!(b && b.querySelector('#ledgerSourceNote')); }", timeout=40000)
+    page.wait_for_timeout(400)
+    bd = page.evaluate(r"""() => {
+      const sh = document.querySelector('#ledgerModalBody .ledger-sheet.ledger-bldg');
+      const vno = sh.querySelector('td.ledger-bld-valueno');
+      const mono = vno ? vno.querySelector('.ledger-mono') : null;
+      const rr = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+      const vnoInfo = vno && mono ? (() => { const tr = rr(mono), td = vno.getBoundingClientRect(); const cs = getComputedStyle(vno);
+        return { text: mono.innerText.trim(), gapR: Math.round((td.right - tr.right) * 10) / 10, gapL: Math.round((tr.left - td.left) * 10) / 10,
+          padR: cs.paddingRight, ws: cs.whiteSpace, over: vno.scrollWidth - vno.clientWidth }; })() : null;
+      const labelTh = [...sh.querySelectorAll('table.ledger-bld-head th')].find(th => th.innerText.replace(/\s+/g, '') === '고유번호');
+      const labelInfo = labelTh ? (() => { const tr = rr(labelTh), th = labelTh.getBoundingClientRect(); return { w: Math.round(th.width), textW: Math.round(tr.width), gapL: Math.round((tr.left - th.left) * 10) / 10, gapR: Math.round((th.right - tr.right) * 10) / 10 }; })() : null;
+      const uses = [...sh.querySelectorAll('td.ledger-floor-use')].map(td => {
+        const tdR = td.getBoundingClientRect(), cs = getComputedStyle(td);
+        const nodes = [...td.childNodes].filter(n => n.nodeType === 3).map(n => { const r = document.createRange(); r.selectNodeContents(n); const b = r.getBoundingClientRect();
+          return { t: n.textContent, top: Math.round(b.top), left: Math.round(b.left), right: Math.round(b.right), w: Math.round(b.width) }; });
+        const wr = rr(td);
+        return { txt: td.innerText.replace(/\s+/g, ' ').trim(), wb: cs.wordBreak, owa: cs.overflowWrap, nodes: nodes, lines: Math.round(wr.height / parseFloat(cs.lineHeight) + 0.05),
+          over: td.scrollWidth - td.clientWidth, cellL: Math.round(tdR.left), cellR: Math.round(tdR.right) };
+      });
+      return { vnoInfo, labelInfo, uses,
+        floorTxt: [...sh.querySelectorAll('.ledger-floor-tbl tbody tr')].slice(0, 4).map(tr => tr.innerText.replace(/\s+/g, ' ').trim()) };
+    }""")
+    v = bd.get("vnoInfo") or {}
+    lb = bd.get("labelInfo") or {}
+    u2 = bd["uses"][2] if len(bd.get("uses", [])) > 2 else None
+    u_ok = bool(u2) and u2["wb"] == "keep-all" and u2["owa"] == "normal" and u2["over"] <= 0
+    if u_ok:
+        nn = u2["nodes"]
+        # 괄호 부분이 한 덩어리(첫 노드=제2종근린생활시설, 둘째 노드=(사무소))로 줄바꿈되고 각 노드가 칸 안에 들어온다
+        u_ok = (len(nn) == 2 and nn[0]["t"].endswith("제2종근린생활시설") and nn[1]["t"] == "(사무소)"
+                and nn[1]["top"] > nn[0]["top"] and nn[0]["right"] <= u2["cellR"] - 1 and nn[1]["right"] <= u2["cellR"] - 1
+                and nn[0]["left"] >= u2["cellL"] and nn[1]["left"] >= u2["cellL"])
+    ok(v.get("text") == "2626010900100980008" and v.get("padR") == "8px" and v.get("ws") == "nowrap" and v.get("over") == 0
+       and v.get("gapR", -1) >= 4 and lb.get("w", 0) >= 60 and lb.get("gapL", -1) >= 2 and lb.get("gapR", -1) >= 2
+       and bd.get("floorTxt", [None, None, None, None])[2] == "주1 2층 철근콘크리트구조 제2종근린생활시설(사무소) 134.08"
+       and all(u["over"] <= 0 for u in bd.get("uses", [])),
+       "건축물대장 1쪽 (+.94-4) 실페이지 — 고유번호 2626010900100980008 값이 칸 오른쪽에서 %.1fpx 여유(패딩 8px·nowrap) · 고유번호 라벨 칸 %dpx(좌우 여유 %.1f/%.1fpx) · 용도 칸 `제2종근린생활시설(사무소)` 는 wbr 에서만 줄이 바뀌어 `(사무소)` 가 한 덩어리로 둘째 줄에 놓이고 칸 넘침 0" % (v.get("gapR", -1), lb.get("w", 0), lb.get("gapL", -1), lb.get("gapR", -1)),
+       {"vno": v, "label": lb, "use2": u2})
+
+    # 공유지연명부 — 같은 공유자 변동 이력 8행 → 최신 1행씩 4명으로 정리
+    page.evaluate("() => closeLedgerModal()")
+    page.wait_for_timeout(200)
+    page.evaluate("""() => { const p = appState.customParcel; p.lazyMode = false; p.tabPending = []; p._tabLoaded = { land: true, building: true }; p._tabLoading = {};
+      if (!LAND_PLAN.cache[p.pnu]) LAND_PLAN.cache[p.pnu] = { ok: true, zone: p.zone || '준주거지역', pnu: p.pnu, land_use_zones: [], other_laws: [], ez_items: [], ordinances: [], limits: {}, ordinance: {}, limits_status: 'ok', limits_message: '', buildable: null }; }""")
+    OWN8 = {"available": True, "pnu": "2626010900100930006", "source": "VWorld", "소유구분": "개인", "소유권변동일자": "2020-03-15",
+            "소유권변동원인": "공유물분할", "공유인수": "1", "공유인수합계": 8, "거주지구분": "읍면동내", "국가기관구분": "구분없음",
+            "지목": "대", "면적": "", "대장구분": "토지대장", "기준일": "2026-10-20", "is_public": False, "owner_class": "private",
+            "owner_label": "개인 · 사유지", "row_count": 8,
+            "rows": [{"공유인일련번호": "000004", "소유권변동일자": "2015-06-01", "소유권변동원인": "소유권이전", "기준일": "2015-06-01"},
+                     {"공유인일련번호": "000005", "소유권변동일자": "2016-06-01", "소유권변동원인": "소유권이전", "기준일": "2016-06-01"},
+                     {"공유인일련번호": "000006", "소유권변동일자": "2017-06-01", "소유권변동원인": "소유권이전", "기준일": "2017-06-01"},
+                     {"공유인일련번호": "000007", "소유권변동일자": "2018-06-01", "소유권변동원인": "소유권이전", "기준일": "2018-06-01"},
+                     {"공유인일련번호": "000004", "소유권변동일자": "2020-03-15", "소유권변동원인": "공유물분할", "기준일": "2026-10-20"},
+                     {"공유인일련번호": "000005", "소유권변동일자": "2020-03-15", "소유권변동원인": "공유물분할", "기준일": "2026-10-20"},
+                     {"공유인일련번호": "000006", "소유권변동일자": "2020-03-15", "소유권변동원인": "공유물분할", "기준일": "2026-10-20"},
+                     {"공유인일련번호": "000007", "소유권변동일자": "2020-03-15", "소유권변동원인": "공유물분할", "기준일": "2026-10-20"}]}
+    share = page.evaluate(r"""(o) => {
+      const rows = landOwnShareRows(o); const cnt = landOwnShareCount(o);
+      appState.customParcel.landOwnership = o;
+      openLedgerSummary('land');
+      return { n: rows.length, sn: rows.map(r => r['공유인일련번호']), dates: rows.map(r => r['소유권변동일자']), cnt: cnt };
+    }""", OWN8)
+    page.wait_for_function("() => { const b=document.getElementById('ledgerModalBody'); return !!(b && b.querySelector('#ledgerShareSheet')); }", timeout=30000)
+    page.wait_for_timeout(400)
+    sh = page.evaluate(r"""() => {
+      const s = document.getElementById('ledgerShareSheet'); if (!s) return {};
+      const trs = [...s.querySelectorAll('.ledger-share-tbl tbody tr')];
+      const sn = trs.map(tr => (tr.children[0] ? tr.children[0].innerText.trim() : ''));
+      const snList = sn.filter(x => /^\d{6}$/.test(x));
+      const txt = s.innerText.replace(/\s+/g, ' ');
+      const dates = txt.match(/2020년 03월 15일/g) || [];
+      const old = txt.match(/2015년 06월 01일|2016년 06월 01일|2017년 06월 01일|2018년 06월 01일/g) || [];
+      const ownerCard = (document.getElementById('landOwnCard') || {}).innerText || '';
+      appState.dtab = 'land';
+      document.querySelectorAll('.d-tab').forEach(b => b.classList.toggle('active', b.dataset.dtab === 'land'));
+      renderSidebar();
+      const ownerCard2 = (document.getElementById('landOwnCard') || {}).innerText || '';
+      return { snList: snList, dates2020: dates.length, oldDates: old.length, yeobaek: txt.includes('--- 이하 여백 ---'),
+        ownerTxt: ownerCard2.replace(/\s+/g, ' ').trim().slice(0, 160), clipped: [...s.querySelectorAll('.ledger-share-tbl td')].filter(td => td.scrollHeight > td.clientHeight + 1 || td.scrollWidth > td.clientWidth + 1).length };
+    }""")
+    ok(share["n"] == 4 and share["sn"] == ["000004", "000005", "000006", "000007"] and share["cnt"] == 4
+       and all(d == "2020-03-15" for d in share["dates"])
+       and sh.get("snList") == ["000004", "000005", "000006", "000007"] and sh.get("dates2020") == 4 and sh.get("oldDates") == 0
+       and sh.get("yeobaek") and sh.get("clipped") == 0 and "4명 공유" in sh.get("ownerTxt", ""),
+       "공유지연명부 중복 정리 (+.94-5) 실페이지 — 같은 순번의 2015~2018년 옛 변동 행은 빠지고 순번 000004~000007 이 최신(2020년 03월 15일 · 공유물분할) 1행씩만 남는다 · `--- 이하 여백 ---` · 소유 정보 카드는 8명 → 4명 공유",
+       {"share": share, "sh": sh})
+    page.evaluate("() => closeLedgerModal()")
+
+    # 토지이용계획 — 가로구역별 최고높이 제한지역 칩 2개 구분 표시 (EUM 실데이터 문구 모양 그대로)
+    chips = page.evaluate(r"""() => {
+      const p = appState.customParcel;
+      LAND_PLAN.cache['2626010900100930006'] = { ok: true, zone: '근린상업지역', pnu: '2626010900100930006',
+        land_use_zones: ['근린상업지역(2014-02-26)', '방화지구(2014-02-26)', '광로3류(폭 40m~50m)(접합)'],
+        other_laws: ['가로구역별 최고높이 제한지역(기준높이 105m)<건축법>', '가로구역별 최고높이 제한지역(최고높이 145m)<건축법>'],
+        ez_items: [], ordinances: [], limits: {}, ordinance: {}, limits_status: 'ok', limits_message: '', buildable: null };
+      p.pnu = '2626010900100930006'; p.zone = '근린상업지역'; p.lazyMode = false; p.tabPending = []; p._tabLoaded = { land: true }; p._tabLoading = {};
+      appState.dtab = 'land';
+      document.querySelectorAll('.d-tab').forEach(b => b.classList.toggle('active', b.dataset.dtab === 'land'));
+      renderSidebar();
+      const badges = [...document.querySelectorAll('#landMarksCard .lp-badge')].map(b => b.innerText.replace(/\s+/g, ' ').trim());
+      const bubbles = [...document.querySelectorAll('#landMarksCard .lp-term-help')].map(w => ({ title: ((w.querySelector('.vh-title') || {}).innerText || '').trim(),
+        rows: [...w.querySelectorAll('.vh-row')].map(r => r.innerText.trim()) }));
+      const lt = window.LandTerms;
+      const d1 = lt.describe('가로구역별 최고높이 제한지역(기준높이 105m)<건축법>', '건축법');
+      const d2 = lt.describe('가로구역별 최고높이 제한지역(최고높이 145m)<건축법>', '건축법');
+      return { badges, bubbles, verdict: (document.getElementById('landPlanVerdict') || {}).innerText || '',
+        lab1: lt.displayLabel('가로구역별 최고높이 제한지역(기준높이 105m)<건축법>'),
+        lab2: lt.displayLabel('가로구역별 최고높이 제한지역(최고높이 145m)<건축법>'),
+        other: lt.displayLabel('광로3류(폭 40m~50m)(접합)'), d1: d1, d2: d2 };
+    }""")
+    bubs = chips.get("bubbles", [])
+    t_hi = [b for b in bubs if "가로구역별" in (b.get("title") or "")]
+    ok("가로구역별 최고높이 제한지역 (기준 105m)" in " ".join(chips.get("badges", []))
+       and "가로구역별 최고높이 제한지역 (최고 145m)" in " ".join(chips.get("badges", []))
+       and chips.get("lab1") == "가로구역별 최고높이 제한지역 (기준 105m)" and chips.get("lab2") == "가로구역별 최고높이 제한지역 (최고 145m)"
+       and chips.get("other") == "광로3류(폭 40m~50m)(접합)"
+       and len(t_hi) == 2 and t_hi[0]["title"] != t_hi[1]["title"]
+       and any("105m" in (b["title"] + " " + " ".join(b["rows"])) for b in t_hi) and any("145m" in (b["title"] + " " + " ".join(b["rows"])) for b in t_hi)
+       and "가로구역별 최고높이 제한지역 등" in chips.get("verdict", ""),
+       "토지이용계획 높이 칩 (+.94-5) 실페이지 — `가로구역별 최고높이 제한지역` 두 칩이 `(기준 105m)` / `(최고 145m)` 로 이름 옆에 높이를 함께 보여 구분되고, 툴팁 제목·설명도 각각 105m·145m 로 다르다(다른 칩 표기는 그대로)",
+       {"badges": chips.get("badges"), "titles": [b.get("title") for b in t_hi], "lab": [chips.get("lab1"), chips.get("lab2")], "other": chips.get("other")})
+    ok(not console and not errs, "지도·대장·토지이용계획 검증 (+.94) JS 콘솔 오류 0 · 5xx 0", {"console": console[:3], "errs": errs[:3]})
+    ctx.close()
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
@@ -3117,6 +3632,10 @@ def main():
             check_93(browser)
         except Exception as e:
             ok(False, "(.93) 지도 클릭 필지 판정·헤더 문구·토지대장 즉시 로딩·대장 서식·건축물대장 줄바꿈 검증 실행", str(e)[:300])
+        try:
+            check_94(browser)
+        except Exception as e:
+            ok(False, "(.94) 지도 클릭 축척 유지·다크 깜빡임·미니맵 자동 축소·건축물대장 보정·공유지연명부 정리·높이 칩 검증 실행", str(e)[:300])
         browser.close()
     print("\n=== CROSSCHECK RESULT: %d PASS / %d FAIL ===" % (len(passes), len(fails)))
     if fails:
