@@ -2290,7 +2290,7 @@ function fmtValYm(ym) {
   return s;
 }
 
-function renderValuationSplit(use) {
+function renderValuationSplit(use, p) {
   const sp = use && use.split;
   if (!sp || !sp.ok) return "";
   /* [2026.12.31.3] .49 — 6번: 나대지(pure_land)도 건물 있을 때와 같은 구조(.val-split-bar·.val-split-grid·하단 근거 줄)로 통일 —
@@ -2306,12 +2306,20 @@ function renderValuationSplit(use) {
   const unitCostRef = isPyeongUnit()
     ? `${Number(sp.bld_unit_man_py || 635).toLocaleString()}만원/평`
     : `${Number(sp.bld_unit_won_m2 || 1920997).toLocaleString()}원/㎡`;
-  const modeLabel = isPureLand ? "나대지 · 토지 100%" : (sp.mode === "summation" ? "적산법 (독립 합산)" : (sp.bld_floor_applied ? "원가법 감가 역산 · 공시지가 최소 보정" : "원가법 감가 역산"));
+  /* [2027.01.02.10] .97 13번 — 적산법(독립 합산) 문구 삭제(표 안 금액과 중복) */
+  const modeLabel = isPureLand ? "나대지 · 토지 100%" : (sp.mode === "summation" ? "" : (sp.bld_floor_applied ? "원가법 감가 역산 · 공시지가 최소 보정" : "원가법 감가 역산"));
   const landCompLine = sp.mode === "summation"
     ? `· 토지: 공시지가 합계 약 ${escapeHtml(fmtEokShort(sp.jiga_total))} × 순수 토지 배수 ${Number(sp.land_jiga_ratio || 0).toFixed(2)}배 (비교사례 ${Number(sp.land_comp_count || 0)}건 건물가 제외 중앙값 · 범위 ${Number(sp.land_ratio_low || 0).toFixed(2)}~${Number(sp.land_ratio_high || 0).toFixed(2)}배)<br>`
     : `· 공시지가 합계(참고): 약 ${escapeHtml(fmtEokShort(sp.jiga_total))}<br>`;
   const bldAmtTxt = isPureLand ? "0원" : `약 ${escapeHtml(fmtEokShort(sp.bld_est))}`;
-  const bldSubTxt = isPureLand ? "건물 없음" : `${escapeHtml(bldUnitTxt)} · 잔가 ${Number(sp.bld_remain_pct || 0).toFixed(1)}%`;
+  /* [2027.01.02.10] .97 11·12번 — 대지면적(설정 단위 토글 연동 · 연면적 제외) · 건물 기준시가 배수 병기(기준시가 적용될 때만) */
+  const landSqmForTxt = Number((p && p.landSqm) || 0);
+  const landAreaTxt = (!isPureLand && landSqmForTxt > 0) ? `대지면적 ${fmtArea(landSqmForTxt)}` : (isPureLand && landSqmForTxt > 0 ? `대지면적 ${fmtArea(landSqmForTxt)}` : "");
+  const stdObj = (p && p.bldgStd && p.bldgStd.applicable) ? p.bldgStd : null;
+  const stdValWon = stdObj ? Number((stdObj.current || {}).value || 0) : 0;
+  const stdRatio = (stdObj && stdValWon > 0 && Number(sp.bld_est) > 0) ? (Number(sp.bld_est) / stdValWon) : 0;
+  const bldStdTxt = (stdObj && stdValWon > 0) ? `기준시가 ${(stdValWon / 1e8).toFixed(1)}억${stdRatio > 0 ? ` (${stdRatio.toFixed(2)}배)` : ""}` : "";
+  const bldSubTxt = isPureLand ? "건물 없음" : `${escapeHtml(bldUnitTxt)} · 잔가 ${Number(sp.bld_remain_pct || 0).toFixed(1)}%${bldStdTxt ? " · " + escapeHtml(bldStdTxt) : ""}`;
   const pureLandFoot = isPureLand
     ? `<div class="val-split-sub" style="margin-top:5px;">${escapeHtml(sp.note || "나대지(토지) 물건으로 총 추정시세 전체가 토지 추정치입니다.")}${Number(sp.jiga_total) > 0 ? ` · 공시지가 합계(참고) 약 ${escapeHtml(fmtEokShort(sp.jiga_total))}` : ""}</div>`
     : "";
@@ -2329,7 +2337,7 @@ function renderValuationSplit(use) {
         <div class="val-split-item">
           <div class="val-split-lbl"><span><span class="val-split-dot" style="background:var(--accent);"></span>토지 추정</span><span>${landPct.toFixed(1)}%</span></div>
           <div class="val-split-amt">약 ${escapeHtml(fmtEokShort(sp.land_est))}</div>
-          <div class="val-split-sub">${escapeHtml(landUnitTxt)}${escapeHtml(jigaRatioTxt)}</div>
+          <div class="val-split-sub">${landAreaTxt ? escapeHtml(landAreaTxt) + " · " : ""}${escapeHtml(landUnitTxt)}${escapeHtml(jigaRatioTxt)}</div>
         </div>
         <div class="val-split-item">
           <div class="val-split-lbl"><span><span class="val-split-dot" style="background:var(--amber);"></span>건물 추정</span><span>${bldPct.toFixed(1)}%</span></div>
@@ -2599,7 +2607,7 @@ function renderValuationHero(p) {
         <span class="val-hero-amount">약 ${escapeHtml(fmtEokShort(use.est_total))}</span>
       </div>
       <div class="val-hero-sub">${escapeHtml(areaTxt)}${isUnitHouse ? ` <span class="val-basis-area">(${escapeHtml(basisAreaTxt)} · 1세대 기준)</span>` : ""}${isJiga && Number(use.comp_radius_m) > 500 ? ` <span class="val-basis-area val-radius-note">· 반경 ${escapeHtml(fmtRadiusM(use.comp_radius_m))} 기준</span>` : ""}</div>
-      ${renderValuationSplit(use)}
+      ${renderValuationSplit(use, p)}
     </div>`;
 }
 
@@ -3264,15 +3272,10 @@ function bldgStdShort(won) {
   return `${Math.round(n / 1e4).toLocaleString()}만`;
 }
 function bldgStdTipHtml(p) {
-  const s = (p && p.bldgStd) || {};
-  const rows = [`<span class="vh-title">건물 기준시가 · 시가표준액 참고 안내</span>`,
-    `<span class="vh-row">· ${escapeHtml(s.note || "국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)")}</span>`];
-  if (s.applicable) {
-    rows.push(`<span class="vh-row">· 계산식: ${escapeHtml(s.formula || "연면적 × (건물신축가격기준액 × 구조지수 × 용도지수 × 위치지수 × 경과연수별 잔가율)")}</span>`);
-    rows.push(`<span class="vh-row">· 근거: ${escapeHtml(s.cite || "")} (${escapeHtml(String(s.year || ""))}년 시행)</span>`);
-  }
-  if (s.disclaimer) rows.push(`<span class="vh-row">· ${escapeHtml(s.disclaimer)}</span>`);
-  return rows.join("");
+  /* [2027.01.02.10] .97 14번 — 건물 기준시가 ? 툴팁: 국세청·지방세법·고시번호 나열 없이 쉬운 말 2줄 */
+  return `<span class="vh-title">건물 기준시가 안내</span>` +
+    `<span class="vh-row">· 재산세·취득세 등 지방세의 기준이 되는 건물 가격(참고값)이에요.</span>` +
+    `<span class="vh-row">· 면적·구조·용도·위치·연식을 반영하며, 실제 매매 시세와는 다를 수 있어요.</span>`;
 }
 function bldgStdAccTitle(p) {
   const s = p && p.bldgStd;
@@ -3326,19 +3329,10 @@ function renderBldgStdPriceHtml(p) {
   if (!s.applicable) {
     return `<div id="bldgStdCard" class="bldg-std-card"><div class="lp-note" id="bldgStdNaNote" style="margin-top:0;">${escapeHtml(s.reason || "건물 기준시가 산정 대상이 아닙니다.")}</div></div>`;
   }
-  const cur = s.current || {};
-  const f = s.factors || {};
-  const facRows = [];
-  if (f.structure) facRows.push(`구조 ${escapeHtml(f.structure.label || f.structure.text || "-")} <small>지수 ${escapeHtml(String(f.structure.index))}</small>`);
-  if (f.use) facRows.push(`용도 ${escapeHtml(f.use.label || f.use.text || "-")} <small>지수 ${escapeHtml(String(f.use.index))}</small>`);
-  if (f.location) facRows.push(`위치지수 ${escapeHtml(String(f.location.index))} <small>개별공시지가 ${escapeHtml(fmtUnitPrice(f.location.won_m2))}</small>`);
-  if (cur.rate !== undefined) facRows.push(`잔가율 ${escapeHtml(String(cur.rate))} <small>${escapeHtml(String(s.build_year || ""))}년 신축 · 경과 ${Math.max(0, Number(s.year || 0) - Number(s.build_year || 0))}년</small>`);
-  if (s.cite) facRows.push(`고시번호 ${escapeHtml(String(s.cite))}`);
   const chartHtml = window.PriceTrendChart ? window.PriceTrendChart.render(bldgStdTrendData(p), bldgStdChartOpts(p)) : "";
+  /* [2027.01.02.10] .97 14번 — 차트 아래 회색 4줄(산출 근거 목록) 전부 삭제 — 토지 공시지가 추이처럼 차트만 */
   return `<div id="bldgStdCard" class="bldg-std-card" data-std-year="${escapeHtml(String(s.year || ""))}">` +
     `<div id="bldgStdChart">${chartHtml}</div>` +
-    `<div class="lp-note bldg-std-factors" id="bldgStdFactors">연면적 ${escapeHtml(fmtArea(s.area_sqm))} · ${facRows.join(" · ")}</div>` +
-    `<div class="lp-note bldg-std-note" id="bldgStdNote">${escapeHtml(s.note || "국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)")}</div>` +
     `</div>`;
 }
 

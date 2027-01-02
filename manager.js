@@ -3604,7 +3604,9 @@ function buildAdContent(it, tab) {
   ].join("\n");
 
   const dongTag = (it.address || "").split(/\s+/).filter(Boolean).slice(1, 3).map(x => "#" + x.replace(/[^가-힣a-zA-Z0-9]/g, "")).join(" ");
-  const tags = `${dongTag} #${it.prop_type.replace(/[^가-힣a-zA-Z0-9]/g, "")} #${it.deal_type} #비비부동산 #매물분석`.trim();
+  /* [2027.01.02.10] .97 7번 — 고정 사무소 해시태그 제거: 로그인·설정된 사무소명 사용, 비어 있으면 중립 표기 `#중개사무소` */
+  const officeTag = String(s.office_name || "").replace(/[^가-힣a-zA-Z0-9]/g, "");
+  const tags = `${dongTag} #${it.prop_type.replace(/[^가-힣a-zA-Z0-9]/g, "")} #${it.deal_type} #${officeTag || "중개사무소"} #매물분석`.trim();
 
   if (tab === "youtube") {
     return [
@@ -3625,7 +3627,7 @@ function buildAdContent(it, tab) {
       it.features ? it.features : `현장 답사 및 실거래 비교 분석은 아래 연락처로 문의 주세요.`,
       ``,
       `[엔딩 CTA]`,
-      `"더 자세한 시세·주변 실거래 분석은 ${s.office_name || "비비 부동산"}(${s.office_phone || ""})으로 편하게 연락 주세요!"`,
+      `"더 자세한 시세·주변 실거래 분석은 ${s.office_name || "중개사무소"}(${s.office_phone || ""})으로 편하게 연락 주세요!"`,
       ``,
       officeBlock,
       ``,
@@ -3640,7 +3642,7 @@ function buildAdContent(it, tab) {
       `📍 ${it.address}`,
       isLand ? `📐 대지 ${landStr || "확인 중"}` : `📐 전용 ${exStr}${flStr !== "확인 중" ? ` · ${flStr}` : ""}`,
       it.features ? `\n✨ ${it.features}` : "",
-      `\n📞 문의: ${s.office_name || "비비 부동산"} ${s.office_phone || ""}`,
+      `\n📞 문의: ${s.office_name || "중개사무소"} ${s.office_phone || ""}`,
       `등록번호: ${s.reg_no || "미입력"}`,
       `\n${tags}`,
     ].filter(Boolean).join("\n");
@@ -3649,7 +3651,7 @@ function buildAdContent(it, tab) {
   return [
     `[제목] ${it.title} (${priceStr})`,
     ``,
-    `안녕하세요, ${s.office_name || "비비 부동산"}입니다.`,
+    `안녕하세요, ${s.office_name || "중개사무소"}입니다.`,
     `오늘은 ${it.address}에 위치한 ${it.prop_type} ${it.deal_type} 매물을 소개해 드립니다.`,
     ``,
     `■ 매물 기본 정보 (공인중개사법 표시·광고 기준)`,
@@ -3718,6 +3720,16 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2027.01.02.10", date: "2027-01-02", title: ".97 — 사업성 리포트 새 디자인 · 주인 호가 입력 편하게 · 시세·건물 탭 정리 · 3안 층수 맞춤", items: [
+    "사업성 분석 리포트를 A4 세로 제안서 디자인으로 새로 만들었습니다. 고른 목적만 골라 담고, 표지에는 예상 완공가치와 예상 수익률을 크게 보여 줍니다.",
+    "리포트 표지에는 임대 보유 수익률(세전·만실 기준)과 처분 시 손실, 원금 회수 기간을 솔직하게 적고, 주인 호가가 추정시세보다 높으면 협상을 권합니다.",
+    "매수인으로 주인 호가를 넣으면 주인 호가와 추정시세로 각각 매수했을 때를 나란히 비교한 표와 1억 낮출 때마다 줄어드는 비용을 보여 줍니다.",
+    "리포트 표지와 서명이 지금 로그인한 중개사무소 이름·대표자·연락처로 자동으로 바뀝니다. 매물 홍보 문구의 해시태그도 내 사무소 이름으로 나갑니다.",
+    "01 입지에 물건 외관 로드뷰 사진을 넣고, 길게 늘어놓던 지역지구·행위제한 목록과 외부 사이트 이름은 뺐습니다.",
+    "사업성 1단계 주인 호가 입력칸이 매수인일 때만 나오고, 숫자에 쉼표와 '= 10억원' 한글 금액, +1천만·+1억 버튼으로 편하게 넣을 수 있습니다.",
+    "2단계 위에 있던 조건부 법규 개수와 '자세히 보기'를 없앴고, 3개 안의 탭 제목과 표의 층수가 서로 다르게 보이던 문제를 고쳤습니다.",
+    "시세 탭에는 대지면적과 건물 기준시가 배수를 나란히 보여 주고, 건물 기준시가 차트 아래 어려운 설명은 쉬운 말 도움말로 옮겼습니다.",
+  ] },
   { ver: "2027.01.02.9", date: "2027-01-02", title: ".96 — 공시지가·기준시가 단위 하나만 · 연도 겹침 수정 · 기준시가 차트 통일 · 주인 호가 1단계 이동", items: [
     "토지 공시지가 추이와 건물 기준시가에서 평과 ㎡를 함께 보여 주던 것을 설정한 단위 하나만 보여 주도록 바꿨습니다. 대지·연면적과 위치지수 공시지가 단가도 같은 단위로 맞춥니다.",
     "공시지가 추이 차트 아래 연도 글씨가 서로 겹치던 문제를 고쳤습니다. 연도가 많아도 읽기 좋게 몇 해 간격으로만 보여 주고, 마우스를 올린 해의 글씨는 이웃과 겹치지 않게 정리합니다.",

@@ -3497,9 +3497,6 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 
 /* ══ [2027.01.02.9] .96 3번 — 건물 기준시가 카드: 토지 공시지가 추이와 같은 공용 PriceTrendChart(2칸 카드 + 영역·꺾은선 차트) 재사용 ══ */
 .bldg-std-card .pt-chart { margin-top: 2px; }
-.bldg-std-factors { margin-top: 6px; line-height: 1.55; }
-.bldg-std-factors small { font-size: var(--fs-badge); color: var(--ink-muted); font-weight: 600; }
-.bldg-std-note { margin-top: 3px; }
 .bldg-std-badge { margin-left: 2px; }
 
 /* [2026.12.28.4] 탭별 지연 로딩 스켈레톤 — 아직 안 불러온 탭을 처음 열 때 표시 */

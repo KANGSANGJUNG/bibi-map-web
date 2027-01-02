@@ -215,7 +215,8 @@ def check_parcel(browser, label, addr, target, tabs):
             out.repVerdictMatch = (repVerdict === (data.verdict || ''));
             out.repRowMissing = [];
             data.rows.forEach(x => { [x.disposeBig, x.holdBig].forEach(t => { if (t && h.indexOf(t.replace(/&/g, '&amp;').replace(/</g, '&lt;')) < 0) out.repRowMissing.push(t); }); });
-            out.repTable = /deck-b-table compact deck-cmp-overview/.test(h);
+            /* [.97] 새 리포트 엔진 — 종합 대안 비교 표는 .deck-cmp-overview 안 `tb compact` 표 */
+            out.repTable = (h.indexOf('deck-cmp-overview') >= 0) && /class="tb compact"/.test(h);
           } else {
             out.repVerdictMatch = true; out.repRowMissing = []; out.repTable = true;
           }
@@ -426,7 +427,8 @@ def check_parcel(browser, label, addr, target, tabs):
       const zi = document.getElementById('deckZoneFloorLimit'); const zb = document.getElementById('deckZoneFloorItem');
       out.dom = zi ? { text: zi.innerText.trim(), basis: (document.getElementById('deckZoneFloorBasis')||{}).innerText||'', has: true, title: zb?zb.getAttribute('title'):'' } : {has:false};
       try { const pp = S.purpose || 'rebuild'; const sl = DeckUI.buildSlides(pp, (S.inputs&&S.inputs[pp])||{}, {purposes:S.purposes}); const h=(sl&&sl.html)||'';
-        out.rep = { hasCap: h.indexOf('reportZoneFloorCap') >= 0, hasBadge: out.info ? h.indexOf(out.info.badge.replace(/&/g,'&amp;').replace(/</g,'&lt;')) >= 0 : false, zoneCapTxt: (out.info&&out.info.hasLimit) ? (h.indexOf('법정 층수 상한: '+out.info.maxFloors+'층 이하')>=0) : (h.indexOf('법정 층수 상한 없음')>=0) };
+        /* [.97] 새 리포트 엔진 — 01 입지 `층수 상한` 타일이 zoneFloorInfo.badge(법정 층수 상한: N층 이하 …)를 그대로 싣는다 */
+        out.rep = { hasCap: h.indexOf('층수 상한') >= 0, hasBadge: out.info ? h.indexOf(out.info.badge.replace(/&/g,'&amp;').replace(/</g,'&lt;')) >= 0 : false, zoneCapTxt: (out.info&&out.info.hasLimit) ? (h.indexOf('법정 층수 상한: '+out.info.maxFloors+'층 이하')>=0) : (h.indexOf('법정 층수 상한 없음')>=0) };
       } catch(e) { out.rep = {err:String(e)}; }
       const D2 = JSON.parse(JSON.stringify(D)); D2.propKind='상업·업무'; D2.jimok='대'; D2.bld = Object.assign({}, D2.bld, {exists:true, totArea:900, approval:'20180529', mainPurps:'근린생활시설'});
       const ai = C.buildingAgeInfo(D2);
@@ -714,8 +716,8 @@ def check_industrial(browser):
     hd = p84.get("head") or ""
     ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
        label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
-    ok(p84["ltV"] == "2027.01.02.9" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
-       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.9 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
+    ok(p84["ltV"] == "2027.01.02.10" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.10 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
        {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
     ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
        and p84["tabList"] == ["A동", "B동"] and all(p84["rep"].values()),
@@ -1623,14 +1625,14 @@ def check_89(browser):
       const bad=['--fs-','건축HUB','VWorld','app.py','SWR','localStorage','341.0평','반경 83m','Supabase','SQLite','JSON','CSS','px','모듈','커밋','OCR','PWA'];
       return { n:H.length, v0:H[0]&&H[0].ver, d0:H[0]&&H[0].date, t0:H[0]&&H[0].title, last:H[H.length-1]&&H[H.length-1].ver,
         bad:bad.filter(b=>all.includes(b)), maxLen:Math.max(...H.flatMap(e=>e.items.map(x=>x.length))) }; }""")
-    ok(hist["v0"] == "2027.01.02.9" and hist["d0"] == "2027-01-02" and ".96" in hist["t0"] and hist["n"] == 109 and hist["last"] == "2026.12.21.1"
+    ok(hist["v0"] == "2027.01.02.10" and hist["d0"] == "2027-01-02" and ".97" in hist["t0"] and hist["n"] == 110 and hist["last"] == "2026.12.21.1"
        and hist["bad"] == [] and hist["maxLen"] <= 150,
-       "매물관리 설정 (+.89-5) 업데이트 이력 — .96 최상단(2027.01.02.9) · 109개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
+       "매물관리 설정 (+.89-5 · .97) 업데이트 이력 — .97 최상단(2027.01.02.10) · 110개 · 개발 용어 0건 · 문장 150자 이하", hist)
     page4.click("#btnSettings"); page4.wait_for_timeout(700)
     page4.click('.modal-tab[data-stab="updates"]'); page4.wait_for_timeout(1100)
     hui = page4.evaluate("""() => { const m=document.getElementById('settingsModal'); const t=(m?m.innerText:'').replace(/\\s+/g,' ');
-      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.96 —') && t.includes('2027.01.02.9') }; }""")
-    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .96 표시", hui)
+      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.97 —') && t.includes('2027.01.02.10') }; }""")
+    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .97 표시", hui)
     page4.click('#settingsModal [data-close="settingsModal"]'); page4.wait_for_timeout(400)
     # (6) 거래계약서 — 상가 월세(상가건물 표준) · 아파트 월세(주택 표준) · 매매(기존 시행령 제22조)
     page4.evaluate("() => document.documentElement.setAttribute('data-theme','dark')"); page4.wait_for_timeout(300)
@@ -1906,13 +1908,13 @@ def check_91(browser):
     items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
     entry_txt = " ".join(items)
     bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
-    ok('APP_VERSION = "2027.01.02.9"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.9"' in AP
-       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.9" in x) for x in (IDX, MGRH, ADMH))
-       and "three.min.js?v=2027.01.02.9" in DECK and 'VERSION = "2027.01.02.9"' in LANDJS and 'VERSION: "2027.01.02.9"' in LAWJS
-       and hist and hist.group(1) == "2027.01.02.9" and hist.group(3).startswith(".96 — ") and len(items) >= 3
+    ok('APP_VERSION = "2027.01.02.10"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.10"' in AP
+       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.10" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.10" in DECK and 'VERSION = "2027.01.02.10"' in LANDJS and 'VERSION: "2027.01.02.10"' in LAWJS
+       and hist and hist.group(1) == "2027.01.02.10" and hist.group(3).startswith(".97 — ") and len(items) >= 3
        and not bad_dev and all(len(x) <= 150 for x in items)
-       and MGRJS.count('{ ver: "') == 109,
-       "버전 2027.01.02.9 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .96(109개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       and MGRJS.count('{ ver: "') == 110,
+       "버전 2027.01.02.10 일괄 갱신 (.97) — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .97(110개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
        {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
 
     # ── (1) 지상층수 누락 수정 — 정적 + 브라우저 ──
@@ -2284,14 +2286,14 @@ def check_92(browser):
     items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
     entry_txt = " ".join(items)
     bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
-    ok('APP_VERSION = "2027.01.02.9"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.9"' in AP
-       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.9" in x) for x in (IDX, MGRH, ADMH))
-       and "three.min.js?v=2027.01.02.9" in DECK and 'VERSION = "2027.01.02.9"' in LANDJS and 'VERSION: "2027.01.02.9"' in LAWJS
-       and 'VERSION = "2027.01.02.9"' in EXT
-       and hist and hist.group(1) == "2027.01.02.9" and hist.group(3).startswith(".96 — ") and len(items) >= 3
+    ok('APP_VERSION = "2027.01.02.10"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.10"' in AP
+       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.10" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.10" in DECK and 'VERSION = "2027.01.02.10"' in LANDJS and 'VERSION: "2027.01.02.10"' in LAWJS
+       and 'VERSION = "2027.01.02.10"' in EXT
+       and hist and hist.group(1) == "2027.01.02.10" and hist.group(3).startswith(".97 — ") and len(items) >= 3
        and not bad_dev and all(len(x) <= 150 for x in items)
-       and MGRJS.count('{ ver: "') == 109,
-       "버전 2027.01.02.9 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .96(109개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       and MGRJS.count('{ ver: "') == 110,
+       "버전 2027.01.02.10 일괄 갱신 (.97) — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .97(110개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
        {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
 
     # ── (1) 단일 모듈 정적 확인 — init 기준 자동 회전 · 사용자 드래그 잠금 · 정문/도로명 우선 탐색 ──
@@ -2449,7 +2451,7 @@ def check_92(browser):
     }""")
     ok(a0["bn"] == 0 and a0["be"] == 90 and a0["bs"] == 180 and a0["bw"] == 270
        and a0["dSame"] == 0 and 110 <= a0["dRef"] <= 113 and a0["max"] == 180 and a0["sr"] == 120 and a0["cr"] == 90
-       and a0["dv"] == {"tilt": 0, "zoom": 0} and a0["ver"] == "2027.01.02.9"
+       and a0["dv"] == {"tilt": 0, "zoom": 0} and a0["ver"] == "2027.01.02.10"
        and len(a0["cands"]) == 2 and a0["cands"][0]["via"] == "front" and a0["cands"][1]["via"] == "big"
        and a0["cands"][1]["label"] == "대로" and all(x["d"] <= 180 for x in a0["cands"]) and not errs,
        "외관 로드뷰 방향 (+.92-1) bearingDeg 4방위(북 0°·동 90°·남 180°·서 270°) · distanceM · roadCandidates(frontLat 우선 → candidates 순 · 180m 넘는 후보 제외 · 중복 제거)",
@@ -3627,14 +3629,14 @@ def check_95(browser):
         all_hist = m_all.group(1)
     bad_terms = ['--fs-', '건축HUB', 'VWorld', 'app.py', 'SWR', 'localStorage', 'Supabase', 'SQLite', 'JSON', 'CSS', 'px', '모듈', '커밋', 'OCR', 'PWA']
     bad_hit = [b for b in bad_terms if b in all_hist]
-    ok('APP_VERSION = "2027.01.02.9"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.9"' in AP
-       and IDX.count("?v=2027.01.02.9") == 36 and MGRH.count("?v=2027.01.02.9") == 32 and ADMH.count("?v=2027.01.02.9") == 8
-       and ("?v=2027.01.02.8" not in IDX) and ("?v=2027.01.02.8" not in MGRH) and ("?v=2027.01.02.8" not in ADMH)
-       and "three.min.js?v=2027.01.02.9" in DECK and 'VERSION = "2027.01.02.9"' in LANDJS and 'VERSION: "2027.01.02.9"' in LAWJS and 'VERSION = "2027.01.02.9"' in EXT
-       and hist_ok and hist.group(1) == "2027.01.02.9" and hist.group(2) == "2027-01-02" and hist.group(3).startswith(".96 — ")
-       and len(items) == 4 and all(len(x) <= 150 for x in items) and bad_hit == []
-       and MGRJS.count('{ ver: "') == 109,
-       "버전 2027.01.02.9 일괄 갱신 (+.95-0) — APP_VERSION·CLASSIFIER_VERSION · ?v= index 36/manager 32/admin 8 · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .96(4항목 · 109개 · 쉬운 문구 · 150자 이하)",
+    ok('APP_VERSION = "2027.01.02.10"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.10"' in AP
+       and IDX.count("?v=2027.01.02.10") == 37 and MGRH.count("?v=2027.01.02.10") == 32 and ADMH.count("?v=2027.01.02.10") == 8
+       and ("?v=2027.01.02.9" not in IDX) and ("?v=2027.01.02.9" not in MGRH) and ("?v=2027.01.02.9" not in ADMH)
+       and "three.min.js?v=2027.01.02.10" in DECK and 'VERSION = "2027.01.02.10"' in LANDJS and 'VERSION: "2027.01.02.10"' in LAWJS and 'VERSION = "2027.01.02.10"' in EXT
+       and hist_ok and hist.group(1) == "2027.01.02.10" and hist.group(2) == "2027-01-02" and hist.group(3).startswith(".97 — ")
+       and len(items) == 8 and all(len(x) <= 150 for x in items) and bad_hit == []
+       and MGRJS.count('{ ver: "') == 110,
+       "버전 2027.01.02.10 일괄 갱신 (.97) — APP_VERSION·CLASSIFIER_VERSION · ?v= index 37(report_template 신규 포함)/manager 32/admin 8 · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .97(8항목 · 110개 · 쉬운 문구 · 150자 이하)",
        {"bad": bad_hit, "n": len(items), "hist": hist.group(1) if hist else None})
 
     # ── (S1) 1) 토지대장·공유지연명부 — 고딕 글꼴 · 머리표 stretch · 용도지역 칸 폭/글씨 ──
@@ -3659,8 +3661,9 @@ def check_95(browser):
        and 'if "bldg_std" not in out:' in AP and '_attach_bldg_std(out)' in AP
        and "if (data.bldg_std !== undefined) p.bldgStd = data.bldg_std || null;" in MAPJS
        and "function renderBldgStdPriceHtml(p)" in MAPJS and 'bldgAccWrap(p, "stdprice", bldgStdAccTitle(p), renderBldgStdPriceHtml(p))' in MAPJS
-       and '국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)' in STD and '국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)' in MAPJS
-       and '국세청고시 제2026-40호' in STD and "STD_YEAR = 2027" in STD,
+       and '국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)' in STD
+       and '국세청 기준시가 고시식 산출 참고값' not in MAPJS and "bldgStdNote" not in MAPJS and "bldgStdFactors" not in MAPJS
+       and "건물 기준시가 안내" in MAPJS and '국세청고시 제2026-40호' in STD and "STD_YEAR = 2027" in STD,
        "건물 기준시가 (+.95-2) 정적 — 서버 bldg_std_price 단일 출처(응답 직전 _attach_bldg_std · 예전 SWR 캐시도 같은 계산) · map.js 가 bldg_std 를 받아 건물 탭 `stdprice` 아코디언(시가표준액 참고 · ? 툴팁 `국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)`)으로 그림")
 
     # 모듈 실제 계산 — 98-8(상가)·합정동 52(정비공장)·아파트 + 연도별 기준액
@@ -3874,14 +3877,14 @@ def check_95(browser):
     ok(b98.get("has") and "최근 기준시가 (평당)" in b98.get("txt", "") and "909,091원/평" in b98.get("txt", "") and "1억 3,564만원" in b98.get("txt", "") and "전년 대비 ▼ 3.2%" in b98.get("txt", "")
        and "건물 기준시가 총액" in b98.get("txt", "") and "연면적 149.2평 × 기준시가" in b98.get("txt", "") and "2027년 기준" in b98.get("txt", "") and "㎡" not in b98.get("txt", "")
        and b98.get("hits") == 6 and b98.get("labelsVisible") == 6 and b98.get("xOverlap") == 0 and b98.get("hasChartTitle")
-       and "국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)" in b98.get("tip", "") and "국세청 고시 제2026-40호" in b98.get("tip", "")
-       and "구조 철근콘크리트조" in b98.get("txt", "") and "용도 제1·2종 근린생활시설" in b98.get("txt", "") and "위치지수 118" in b98.get("txt", "") and "잔가율 0.262" in b98.get("txt", "")
-       and "고시번호 국세청 고시 제2026-40호" in b98.get("txt", "") and b98.get("over", 9) <= 1,
-       "건물 기준시가 98-8 (+.95-2·.96-3) 실페이지 — 건물 탭 `건물 기준시가` 아코디언 · 최근 기준시가(평당) 909,091원/평 · 총액 1억 3,564만원 · 전년 대비 ▼ 3.2% · 연도별 영역·꺾은선 차트 6개 연도('22~'27) 겹침 0 · 평 모드에 ㎡ 0 · 구조·용도·위치지수·잔가율·고시번호 표기 · ? 툴팁에 안내·근거 · 가로 넘침 0",
+       and "건물 기준시가 안내" in b98.get("tip", "") and "재산세·취득세 등 지방세의 기준이 되는 건물 가격(참고값)이에요." in b98.get("tip", "") and "면적·구조·용도·위치·연식을 반영하며, 실제 매매 시세와는 다를 수 있어요." in b98.get("tip", "")
+       and all(w not in (b98.get("txt", "") + " " + b98.get("tip", "")) for w in ("국세청", "지방세법", "고시 제2026-40호", "잔가율", "위치지수", "구조 철근콘크리트조", "용도 제1·2종 근린생활시설"))
+       and b98.get("over", 9) <= 1,
+       "건물 기준시가 98-8 (+.95-2·.96-3) 실페이지(.97 14번 — 차트 아래 4줄 회색 글자 삭제) — 건물 탭 `건물 기준시가` 아코디언 · 최근 기준시가(평당) 909,091원/평 · 총액 1억 3,564만원 · 전년 대비 ▼ 3.2% · 연도별 영역·꺾은선 차트 6개 연도('22~'27) 겹침 0 · 평 모드에 ㎡ 0 · 구조·위치지수·잔가율·고시번호 0건 · ? 툴팁은 쉬운 말 2줄 · 가로 넘침 0",
        b98)
     ok(bool(b52.get("has")) and "4억 2,169만원" in b52.get("txt", "") and "1,447,934원/평" in b52.get("txt", "") and "전년 대비 ▲ 0.7%" in b52.get("txt", "")
        and b52.get("hits") == 6 and b52.get("labelsVisible") == 6 and b52.get("xOverlap") == 0 and "㎡" not in b52.get("txt", "")
-       and "용도 자동차 관련시설" in b52.get("txt", "") and "구조 철골조" in b52.get("txt", "") and b52.get("over", 9) <= 1,
+       and all(w not in b52.get("txt", "") for w in ("잔가율", "위치지수", "고시번호", "용도 자동차", "구조 철골조")) and b52.get("over", 9) <= 1,
        "건물 기준시가 합정동 52 (+.95-2·.96-3) 실페이지 — 정비공장(자동차관련시설 67 · 일반철골 95 · 잔가율 0.7975) 2027년 4억 2,169만원 · 1,447,934원/평 · 전년 대비 ▲ 0.7% · 6개 연도 차트",
        b52)
     ok(bool(b1041.get("has")) and "해당 없음" in b1041.get("title", "") and "공동주택 공시가격 기준" in b1041.get("txt", "") and b1041.get("hits") == 0,
@@ -4123,16 +4126,18 @@ def check_96(browser):
        and 'dataAttr: "bpt"' in MAPJS and 'cardIdPrefix: "bldgStd"' in MAPJS
        and 'mainValueId: "bldgStdPerM2"' in MAPJS and 'totalValueId: "bldgStdValue"' in MAPJS
        and "bindBldgAccEvents(p);\n    bindBldgStdChart(p);" in MAPJS
-       and "개별공시지가 ${escapeHtml(fmtUnitPrice(f.location.won_m2))}" in MAPJS
-       and "if (s.cite) facRows.push(`고시번호 ${escapeHtml(String(s.cite))}`);" in MAPJS
+       and "f.location" not in MAPJS.split("function renderBldgStdPriceHtml(p)")[1].split("function syncExternalMapLinks")[0]
+       and "facRows" not in MAPJS and "bldgStdFactors" not in MAPJS and "bldgStdNote" not in MAPJS
        and ".bldg-std-row" not in MAPCSS and ".bldg-std-bars" not in MAPCSS and ".bldg-std-head" not in MAPCSS
-       and ".bldg-std-factors small" in MAPCSS and ".bldg-std-note" in MAPCSS,
-       "건물 기준시가 공용 차트 전환 (+.96-3) 정적 — map.js renderBldgStdPriceHtml 이 PriceTrendChart 를 옵션으로 재사용(2022~2027 series→만원/㎡ 추이) · 위치지수 공시지가도 fmtUnitPrice 설정 단위 · 산출 근거에 고시번호 포함 · 예전 막대(.bldg-std-row/.bldg-std-bars) CSS 정리 · ID(bldgStdCard·bldgStdValue·bldgStdFactors·bldgStdNote) 유지")
+       and ".bldg-std-factors" not in MAPCSS and ".bldg-std-note" not in MAPCSS
+       and "건물 기준시가 안내" in MAPJS,
+       "건물 기준시가 공용 차트 전환 (+.96-3 · .97 14번) 정적 — map.js renderBldgStdPriceHtml 이 PriceTrendChart 를 옵션으로 재사용(2022~2027 series→만원/㎡ 추이) · 위치지수 공시지가도 fmtUnitPrice 설정 단위 · .97: 차트 아래 산출 근거 4줄(#bldgStdFactors·#bldgStdNote·facRows) 삭제 · 예전 막대 CSS 정리 · ID(bldgStdCard·bldgStdValue) 유지")
 
     # ── (S2) 4번 — 1단계 주인 호가 이동 정적 ──
     ok("function askManOf(inputs)" in DECKJS and "function askOverrides(inputs, key, askMan)" in DECKJS
        and "function askRowHtml(extraCls)" in DECKJS
-       and "var askDockHtml = (S.step === 1 && S.tab !== 'vault') ? '<div class=\"deck-ask-dock no-print\" id=\"deckAskDock\">' + askRowHtml('deck-ask-step1') + '</div>' : '';" in DECKJS
+       and "var askDockHtml = (S.step === 1 && S.tab !== 'vault' && askVisibleForTarget()) ? '<div class=\"deck-ask-dock no-print\" id=\"deckAskDock\">' + askRowHtml('deck-ask-step1') + '</div>' : '';" in DECKJS
+       and "function askVisibleForTarget()" in DECKJS
        and "deckAskCompact" not in DECKJS and ".deck-ask-mini" not in DECKCSS
        and "if (S.step === 1) { markDraftEdited(); return; }" in DECKJS
        and "var askMan = askManOf(inputs);\n    var landAskApplied = !!(includeLand && askMan > 0);\n    if (landAskApplied) landEst = askMan;" in DECKJS
@@ -4252,9 +4257,9 @@ def check_96(browser):
        and bp.get("chartTitle") == "연도별 건물 기준시가 추이" and len(bp.get("cards", [])) == 2
        and "최근 기준시가 (평당)" in bp.get("cards", [""])[0] and "건물 기준시가 총액" in bp.get("cards", ["", ""])[1]
        and bp.get("sub") == ["2027년 기준", "연면적 149.2평 × 기준시가"]
-       and "㎡" not in bp.get("txt", "") and "고시번호 국세청 고시 제2026-40호" in bp.get("txt", "")
-       and bp.get("over", 9) <= 1,
-       "건물 기준시가 (+.96-1·3) PC 1440 평 모드 — 토지 공시지가와 같은 2칸 카드(최근 기준시가 평당 909,091원/평 · 총액 1억 3,564만원 · 전년 대비 ▼ 3.2%%) + 연도별 영역·꺾은선 차트 6개 연도('22~'27) 겹침 0 · 연면적 149.2평 × 기준시가 · 고시번호 표기 · ㎡ 병기 0건 · 가로 넘침 %.1f" % (bp.get("over", 0)),
+       and "㎡" not in bp.get("txt", "") and all(w not in bp.get("txt", "") for w in ("국세청", "잔가율", "위치지수", "고시번호", "연면적 149.2평 × 기준시가\n지수"))
+       and "건물 기준시가 안내" not in bp.get("txt", "") and bp.get("over", 9) <= 1,
+       "건물 기준시가 (+.96-1·3 · .97 14번) PC 1440 평 모드 — 토지 공시지가와 같은 2칸 카드(최근 기준시가 평당 909,091원/평 · 총액 1억 3,564만원 · 전년 대비 ▼ 3.2%%) + 연도별 영역·꺾은선 차트 6개 연도('22~'27) 겹침 0 · 연면적 149.2평 × 기준시가 · 차트 아래 4줄(국세청·잔가율·위치지수·고시번호) 0건 · ㎡ 병기 0건 · 가로 넘침 %.1f" % (bp.get("over", 0)),
        bp)
     # 건물 차트 호버
     bhov = page.evaluate("""() => { const host = document.getElementById('bldgStdCard'); const h = host.querySelector('[data-bpt-idx="0"]');
@@ -4270,8 +4275,8 @@ def check_96(browser):
     b_open_after = page.evaluate("() => { const d = document.getElementById('bldAcc_stdprice'); return !!(d && d.open); }")
     ok(b_open_after and bs.get("main") == "275,000원/㎡" and bs.get("sub") == ["2027년 기준", "연면적 493.24㎡ × 기준시가"]
        and "평" not in bs.get("txt", "") and bs.get("overlaps") == [] and bs.get("count") == 6
-       and "개별공시지가 3,301,000원/㎡" in bs.get("txt", ""),
-       "건물 기준시가 (+.96-1) PC 1440 ㎡ 전환 — 토글 즉시 열린 카드 재렌더(아코디언 열림 유지) · 275,000원/㎡ · 연면적 493.24㎡ × 기준시가 · 위치지수 공시지가 3,301,000원/㎡ · 평 병기 0건",
+       and "개별공시지가" not in bs.get("txt", "") and "국세청" not in bs.get("txt", ""),
+       "건물 기준시가 (+.96-1 · .97 14번) PC 1440 ㎡ 전환 — 토글 즉시 열린 카드 재렌더(아코디언 열림 유지) · 275,000원/㎡ · 연면적 493.24㎡ × 기준시가 · 차트만(위치지수·공시지가·국세청 문구 0) · 평 병기 0건",
        bs)
     ok(not console and not errs, "단위·겹침·기준시가 차트 (+.96-1~3) JS 콘솔 오류 0 · 5xx 0", {"console": console[:3], "errs": errs[:3]})
     ctx.close()
@@ -4367,11 +4372,11 @@ def check_96(browser):
     rep = pageD.evaluate("""() => { const S = DeckUI.state(); const slides = document.getElementById('deckSlides');
       const t = slides ? slides.innerText.replace(/\\s+/g, ' ') : '';
       return { step: S.step, ask: S.askMan, dupInputs: document.querySelectorAll('#deckRoot #deckAskInput, #deckRoot #deckAskCompact').length,
-        sub: (document.getElementById('deckPreviewSub') || {}).innerText || '', hasLandAsk: t.indexOf('토지가 (주인 호가)') >= 0,
+        sub: (document.getElementById('deckPreviewSub') || {}).innerText || '', hasLandAsk: t.indexOf('토지 매입가 (주인 호가)') >= 0,
         hasAsk12: t.indexOf('12억원') >= 0, hasTotal: t.indexOf('29억 5,872만원') >= 0, hasAskText: t.indexOf('주인 호가') >= 0 }; }""")
     ok(rep.get("step") == 3 and rep.get("ask") == 120000 and rep.get("dupInputs") == 0
        and "주인 호가 12억원" in rep.get("sub", "") and rep.get("hasLandAsk") and rep.get("hasAsk12") and rep.get("hasTotal") and rep.get("hasAskText"),
-       "주인 호가 3단계 리포트 반영 (+.96-4) — 3단계에 중복 입력칸 0개 · 미리보기 머리 `주인 호가 12억원` · 리포트에 `토지가 (주인 호가)`·총사업비 29억 5,872만원 반영",
+       "주인 호가 3단계 리포트 반영 (+.96-4 · .97 리포트 v2) — 3단계에 중복 입력칸 0개 · 미리보기 머리 `주인 호가 12억원` · 리포트 표지 KPI `토지 매입가 (주인 호가)`·총사업비 29억 5,872만원 반영",
        rep)
     ok(not consoleD and not errsD, "주인 호가 (+.96-4) JS 콘솔 오류 0 · 5xx 0", {"console": consoleD[:4], "errs": errsD[:3]})
     # 검증용 임시저장 정리 — 다음 확인 때 1단계 호가가 남아 있지 않게 서버·로컬 기본값으로 되돌린다
@@ -4383,6 +4388,318 @@ def check_96(browser):
         pass
     pageD.evaluate("(pnu) => { try { localStorage.removeItem('bibi_deck_draft_v1:' + pnu); } catch (e) {} }", P98["pnu"])
     ctxD.close()
+
+
+def check_97(browser):
+    """[2027.01.02.10] .97 — 16건 + #17 정직 판정 + #18 매입가 비교 + #19 사무소명 중복 제거.
+      A) 리디자인 PDF 엔진(ReportTemplate A4 세로) — 표지·KPI·금지어 0·요약문 삭제·입력값/대상자 삭제·완공가치 KPI·로드뷰·지역지구 삭제·사무소 연동·동적 조립
+      B) 1단계 주인 호가 UI(쉼표·한글 금액·+1천만/+1억·짧은 라벨+?·매수인 전용) · 2단계 조건부 토글 삭제 · 3안 층수 단일 출처
+      C) 시세 탭 대지면적·기준시가 배수·적산법 문구 삭제 · 건물 기준시가 하단 4줄 삭제 + 쉬운 말 ? 툴팁
+      D) #17 정직 판정 · #18 매입가 비교표+협상 한 줄 · #19 사무소명 2번만(표지 헤더·서명) · 서명에 필지 지역 섞임 0
+      E) 매도 정산 단독(압축) · 매수인 호가 없음(#18 생략) 조립"""
+    import json as _json
+    from pathlib import Path as _Path
+    ROOT = _Path(__file__).resolve().parent.parent
+
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+    DECK = _read("deck_ui.js"); DECKCSS = _read("deck_ui.css"); MAPJS = _read("map.js"); MGR = _read("manager.js")
+    IDX = _read("index.html"); RTJ = _read("modules/report_template.js")
+    FORB = ["비비맵", "핀테이트", "콘마켓", "부동산플래닛", "토지이음", "지역지구", "행위제한"]
+
+    def _fmtman(v):
+        n = int(round(abs(float(v)))); sign = "-" if v < 0 else ""
+        eok, man = divmod(n, 10000)
+        parts = []
+        if eok: parts.append(f"{eok:,}억")
+        if man or not parts: parts.append(f"{man:,}만")
+        return sign + " ".join(parts) + "원"
+
+    # ── A. 정적 ─────────────────────────────────────────────────────────────
+    ok('VERSION = "2027.01.02.10"' in RTJ and "root.ReportTemplate" in RTJ and "function render(M)" in RTJ and "function coverPage" in RTJ and "function sectionPage" in RTJ,
+       "(.97-1) 공용 리포트 엔진 modules/report_template.js — ReportTemplate.render(표지 + 목적별 섹션 동적 조립) · VERSION 2027.01.02.10")
+    ok(IDX.index("/modules/report_template.js") < IDX.index("/deck_ui.js") and "function buildReportModel(purpose, inputs, opts)" in DECK
+       and "global.ReportTemplate.render(M)" in DECK and "function rptAskCompare(ctx, inputs, r)" in DECK and "function rptHonestVerdict(ctx, purpose, r)" in DECK
+       and "reportMultiDongBlocks(D).forEach" in DECK and "function reportMultiDongBlocks(D)" in DECK and "function rptSecAskCompare(ctx, ac)" in DECK,
+       "(.97-2) deck_ui.js — buildReportModel(선택 목적만 섹션 자동 조립 · 안 고른 목적은 섹션 없음) → ReportTemplate.render · #17 정직 판정 · #18 매입가 비교 · 다동 리포트")
+    ok(all(w not in RTJ for w in FORB) and ".rpt-page" in DECKCSS and ".rpt-page .phead" in DECKCSS and "@page" not in DECKCSS
+       and "size: A4 portrait" in DECK,
+       "(.97-3) 엔진 소스 금지어 0건 · .rpt-page A4 세로 스타일(deck_ui.css 범위 한정) · 인쇄 @page A4 portrait")
+    ok("#비비부동산" not in MGR and '|| "비비 부동산"' not in MGR and 'officeTag || "중개사무소"' in MGR and "#${officeTag || \"중개사무소\"} #매물분석" in MGR,
+       "(.97-4) manager.js 고정 사무소명 정리 — #비비부동산 0건 · `비비 부동산` 폴백 0건 · 사무소명 없으면 #중개사무소")
+    ok("적산법 (독립 합산)" not in MAPJS and 'id="bldgStdFactors"' not in MAPJS and 'id="bldgStdNote"' not in MAPJS
+       and "건물 기준시가 안내" in MAPJS and "재산세·취득세 등 지방세의 기준이 되는 건물 가격(참고값)이에요." in MAPJS
+       and "면적·구조·용도·위치·연식을 반영하며, 실제 매매 시세와는 다를 수 있어요." in MAPJS and "국세청 고시 제" not in MAPJS,
+       "(.97-5) map.js — `적산법 (독립 합산)` 삭제 · 건물 기준시가 차트 아래 #bldgStdFactors/#bldgStdNote 삭제 · ? 툴팁 쉬운 말 2줄(국세청·지방세법·고시번호 0)")
+    ok("function askVisibleForTarget()" in DECK and 'data-deck-ask-add="1000">+1천만' in DECK and 'data-deck-ask-add="10000">+1억' in DECK
+       and "deckAskKor" in DECK and "function applyAskManValue(v, opts)" in DECK
+       and 'if (key === "askMan") return { title: "주인 호가(선택)", html: "비우면 추정시세 기준, 입력하면 사업비·대출·수익률·리포트에 반영" };' in DECK
+       and "askVisibleForTarget()) ? '<div class=\"deck-ask-dock no-print\" id=\"deckAskDock\">'" in DECK,
+       "(.97-6) 1단계 주인 호가 — 자동 쉼표 · #deckAskKor(= 10억원) · +1천만/+1억 버튼 · 짧은 라벨+? 툴팁 1줄 · 매수인일 때만 노출")
+    ok("deckCaseCondNote" not in DECK and 'condToggleHtml("caseCond"' not in DECK and "return flTab + '층 · ' + areaLabel('연면적', gfaTab);" in DECK,
+       "(.97-7) 2단계 상단 `⚠ 조건부 N개 · 자세히 보기` 토글 삭제 · 3안 탭 제목/상세 표/종합 비교 층수 단일 출처(calcRebuildCaseWithAsk)")
+    ok("const modeLabel = isPureLand ? \"나대지 · 토지 100%\" : (sp.mode === \"summation\" ? \"\"" in MAPJS
+       and "const landAreaTxt = (!isPureLand && landSqmForTxt > 0)" in MAPJS and "const bldStdTxt = (stdObj && stdValWon > 0)" in MAPJS
+       and "기준시가 ${(stdValWon / 1e8).toFixed(1)}억" in MAPJS,
+       "(.97-8) map.js 시세 탭 — 적산법 문구 삭제 · 대지면적(설정 단위) 표시 · 건물 기준시가 ○.○억 (○.○배) 병기")
+    ok("리포트 결론" not in RTJ and "임대 보유는 <b>세전 연" in DECK and "원금 회수 기간을 함께 확인하세요." in DECK
+       and "추정시세 수준 협상을 권장합니다." in DECK and "매입가를 1억 낮출 때마다 총사업비(이자 포함) 약 <b>" in DECK
+       and "세전 · 만실 기준 — 공실·관리·세금·취득세·중개보수 반영 시 실제 수익률은 더 낮아질 수 있어요." in DECK,
+       "(.97-9) #17 정직 판정 문장 자동 조립 · 세전·만실 표기+주의 1줄 · #18 협상 한 줄(두 지점 기울기)")
+
+    # ── B. 브라우저 실측 ───────────────────────────────────────────────────
+    OFFICE = "사직탑부동산공인중개사사무소"
+
+    def _ctx():
+        c = browser.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
+        if TOKEN:
+            c.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+        c.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+        c.route("**/api/manager/settings**", lambda r: r.fulfill(status=200, content_type="application/json", body=_json.dumps(
+            {"ok": True, "settings": {"office_name": OFFICE, "broker_name": "강상중", "reg_no": "26260-2026-00001",
+                                      "office_addr": "부산광역시 동래구 사직로 13", "office_phone": "010-5512-7394"}}, ensure_ascii=False)))
+        return c
+
+    def _watch(page, console, errs):
+        page.on("console", lambda m: (m.type == "error") and console.append(m.text[:200]))
+        page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+        page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+
+    def _del_draft(pnu):
+        try:
+            import urllib.request as _u
+            rq = _u.Request(BASE + "/api/deck_draft?pnu=" + pnu, method="DELETE", headers={"Cookie": "bibi_session=" + TOKEN})
+            with _u.urlopen(rq, timeout=30) as r: r.read()
+        except Exception:
+            pass
+
+    def _to_step2(page, addr, target, ask=None, uncheck=()):
+        page.goto(BASE + "/map?addr=" + urllib.parse.quote(addr), wait_until="domcontentloaded")
+        wait_lookup(page)
+        page.wait_for_timeout(600)
+        page.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"land\"]'); if (el) el.click(); }")
+        page.wait_for_timeout(500)
+        page.click("#btnFeasibility"); page.wait_for_timeout(700)
+        page.click("#deckTargets [data-deck-target='%s']" % target); page.wait_for_timeout(500)
+        if target == "buyer":
+            page.wait_for_selector("#deckAskInput", timeout=6000)
+            page.fill("#deckAskInput", ask or ""); page.wait_for_timeout(250)
+        for k in uncheck:
+            page.evaluate("(k) => { const b=document.querySelector('#deckPurposeGrid [data-deck-purpose=\"'+k+'\"]'); if (b) b.click(); }", k)
+            page.wait_for_timeout(200)
+        page.click("#btnDeckStart")
+        for _ in range(90):
+            st = page.evaluate("() => { const S=DeckUI.state(); return {step:S.step, cases:(S.cases||[]).length}; }")
+            if st.get("step") == 2 and st.get("cases"): break
+            page.wait_for_timeout(400)
+        page.wait_for_timeout(800)
+
+    def _report(page):
+        page.click("[data-deck-report]")
+        for _ in range(130):
+            stt = page.evaluate("() => { const S=DeckUI.state(); return {step:S.step, ready:!!(S.preview&&S.preview.ready), err:(S.preview||{}).err||''}; }")
+            if stt.get("step") == 3 and (stt.get("ready") or stt.get("err")): break
+            page.wait_for_timeout(500)
+        page.wait_for_timeout(1100)
+        return page.evaluate("""() => {
+          const S = DeckUI.state(); const root = document.getElementById('deckSlides');
+          const txt = root ? root.innerText.replace(/\\s+/g, ' ') : '';
+          const forb = ['비비맵','비비부동산','비비 부동산','핀테이트','콘마켓','부동산플래닛','토지이음','지역지구','지역·지구','행위제한','입력값 데이터','입력값','대상자'];
+          const fc = {}; forb.forEach(w => { fc[w] = txt.split(w).length - 1; });
+          const pages = [...root.querySelectorAll('.rpt-page')];
+          const over = [...root.querySelectorAll('.rpt-page')].map(pg => { const pad = pg.querySelector(':scope > .pad') || pg.querySelector(':scope > .p1body'); return pad ? (pad.scrollHeight - pad.clientHeight) : 0; });
+          const cover = pages.find(p => p.getAttribute('data-rpt-cover'));
+          const feet = [...root.querySelectorAll('.rpt-page .foot')].map(f => f.innerText.replace(/\\s+/g,' ').trim());
+          const condPanel = cover ? [...cover.querySelectorAll('.panel')].find(p => p.innerText.indexOf('기본 분석 조건') >= 0) : null;
+          const brand = cover ? cover.querySelector('.brand .t1') : null;
+          return { step: S.step, ready: S.preview.ready, err: S.preview.err, pages: S.preview.pages, overflow: S.preview.overflow || [], over,
+            nPages: pages.length, secs: pages.map(p => p.getAttribute('data-rpt-sec')), forb: fc, txt: txt, html: root.innerHTML,
+            coverTxt: cover ? cover.innerText.replace(/\\s+/g, ' ') : '', condTxt: condPanel ? condPanel.innerText.replace(/\\s+/g, ' ') : '',
+            brand: brand ? brand.innerText.trim() : '',
+            conclusion: (document.getElementById('rptConclusion') || {}).innerText || '',
+            honest: !!document.querySelector('#deckSlides .verdict[data-verdict="honest"] [data-rpt-honest]'),
+            negoci: (document.getElementById('rptNegotiation') || {}).innerText || '',
+            cmpRows: [...root.querySelectorAll('table.cmp3 tbody tr')].map(tr => tr.innerText.replace(/\\s+/g, ' ').trim()),
+            feet, sig: (document.getElementById('rptSignature') || {}).innerText || '',
+            rvSlot: !!root.querySelector('[data-rpt-roadview="slot"]'), rvCap: (root.querySelector('[data-rpt-rv-cap]') || {}).innerText || '',
+            rvState: root.querySelector('[data-rpt-roadview="slot"]') ? root.querySelector('[data-rpt-roadview="slot"]').dataset.rvState : null,
+            sub: (document.getElementById('deckPreviewSub') || {}).innerText || '' };
+        }""")
+
+    # ══ (1) 용이동 662-8 · 매수인 + 주인 호가 10억 ══
+    console1, errs1 = [], []
+    ctx1 = _ctx(); page1 = ctx1.new_page(); _watch(page1, console1, errs1)
+    page1.goto(BASE + "/map?addr=" + urllib.parse.quote("경기도 평택시 용이동 662-8"), wait_until="domcontentloaded")
+    wait_lookup(page1); page1.wait_for_timeout(600)
+    page1.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"land\"]'); if (el) el.click(); }"); page1.wait_for_timeout(500)
+    page1.click("#btnFeasibility"); page1.wait_for_timeout(700)
+    page1.click("#deckTargets [data-deck-target='buyer']"); page1.wait_for_timeout(500)
+    a1 = page1.evaluate("""() => { const S=DeckUI.state(); const dock=document.getElementById('deckAskDock');
+      return { target:S.target, dock:!!dock, txt: dock?dock.innerText.replace(/\\s+/g,' '):'', label:(document.querySelector('.deck-ask-label')||{}).innerText||'',
+               tip: !!document.querySelector('.deck-ask-head [data-deck-tip="askMan"]'), btns:[...document.querySelectorAll('[data-deck-ask-add]')].map(x=>x.innerText) }; }""")
+    ok(a1["target"] == "buyer" and a1["dock"] and a1["label"] == "🏷️ 주인 호가(선택)" and a1["btns"] == ["+1천만", "+1억"] and a1["tip"]
+       and "비우면" not in a1["txt"] and "만원 ·" not in a1["txt"] and "2·3단계" not in a1["txt"],
+       "(.97-9b) 1단계 주인 호가(매수인) — 짧은 라벨 `🏷️ 주인 호가(선택)` + ? 툴팁 · 긴 설명 문구 0 · +1천만/+1억 버튼", a1)
+    page1.fill("#deckAskInput", "100000"); page1.wait_for_timeout(200)
+    a2 = page1.evaluate("() => ({ val: document.getElementById('deckAskInput').value, kor: document.getElementById('deckAskKor').innerText, ask: DeckUI.state().askMan })")
+    page1.click("[data-deck-ask-add='1000']"); page1.wait_for_timeout(200)
+    a3 = page1.evaluate("() => ({ val: document.getElementById('deckAskInput').value, kor: document.getElementById('deckAskKor').innerText, ask: DeckUI.state().askMan })")
+    page1.click("[data-deck-ask-add='10000']"); page1.wait_for_timeout(200)
+    a4 = page1.evaluate("() => ({ val: document.getElementById('deckAskInput').value, kor: document.getElementById('deckAskKor').innerText, ask: DeckUI.state().askMan })")
+    page1.fill("#deckAskInput", ""); page1.wait_for_timeout(150)
+    page1.click("[data-deck-ask-add='1000']"); page1.wait_for_timeout(200)
+    a5 = page1.evaluate("() => ({ val: document.getElementById('deckAskInput').value, kor: document.getElementById('deckAskKor').innerText, ask: DeckUI.state().askMan })")
+    ok(a2["val"] == "100,000" and a2["kor"] == "= 10억원" and a2["ask"] == 100000
+       and a3["val"] == "101,000" and a3["kor"] == "= 10억 1,000만원" and a4["val"] == "111,000" and a4["kor"] == "= 11억 1,000만원"
+       and a5["val"] == "1,000" and a5["kor"] == "= 1,000만원" and a5["ask"] == 1000,
+       "(.97-10) 주인 호가 입력 — 자동 쉼표 100,000 · 바로 옆 `= 10억원` · +1천만/+1억 즉시 합산 · 빈칸에서 버튼 클릭 시 0에서 시작(1,000)", (a2, a3, a4, a5))
+    page1.click("#deckTargets [data-deck-target='owner']"); page1.wait_for_timeout(500)
+    a6 = page1.evaluate("() => ({ dock: !!document.getElementById('deckAskDock'), ask: DeckUI.state().askMan })")
+    page1.click("#deckTargets [data-deck-target='buyer']"); page1.wait_for_timeout(500)
+    a7 = page1.evaluate("() => ({ dock: !!document.getElementById('deckAskDock') })")
+    ok(a6["dock"] is False and a6["ask"] is None and a7["dock"] is True,
+       "(.97-11) 주인 호가 입력은 매수인 전용 — 주인 선택 시 숨김(+입력값 비움) · 매수인 복귀 시 다시 노출", (a6, a7))
+    page1.fill("#deckAskInput", "100000"); page1.wait_for_timeout(250)
+    page1.click("#btnDeckStart")
+    for _ in range(90):
+        st1 = page1.evaluate("() => { const S=DeckUI.state(); return {step:S.step, cases:(S.cases||[]).length}; }")
+        if st1.get("step") == 2 and st1.get("cases"): break
+        page1.wait_for_timeout(400)
+    page1.wait_for_timeout(900)
+    s2 = page1.evaluate("""() => { const S=DeckUI.state();
+      const tabs=[...document.querySelectorAll('#deckCaseTabs .deck-case-tab')].map(b=>b.innerText.replace(/\\s+/g,' ').trim());
+      const each=(S.cases||[]).map(c=>{ let rr=null; try{ rr=calcTabR(); }catch(e){}
+        function calcTabR(){ const base=S.inputs.rebuild; const ins={}; Object.keys(base).forEach(k=>ins[k]=base[k]); ins.caseKey=c.key; ins.floors=c.floors; ins.floorHeightM=c.floorHeightM; ins.demolitionMan=c.demolitionMan; ins.constructionMan=c.constructionMan; ins.months=c.periodMonths; ins.saleValueMan=c.saleValueMan; ins.monthlyRentMan=c.monthlyRentMan; ins.depositMan=c.depositMan; ins.floorUses=null; ins._touched={}; ins._askMan=(S.askMan>0)?S.askMan:0; ins._target=S.target; return DeckCalc.calcRebuild(ins,S.D,S.cases); }
+        return { key:c.key, fl: rr?rr.floors:c.floors, gfa: rr?rr.gfaM2:c.gfaM2 }; });
+      return { tabs, each, condNote: !!document.getElementById('deckCaseCondNote'), hasDetail: document.body.innerText.indexOf('자세히 보기') >= 0 }; }""")
+    ok(s2["condNote"] is False and s2["hasDetail"] is False,
+       "(.97-12) 2단계 상단 `⚠ 조건부 N개 · 자세히 보기` 토글 삭제(2단계 본문에 자세히 보기 0건)", s2)
+    tab_ok = True
+    for i, e in enumerate(s2["each"]):
+        t = s2["tabs"][i] if i < len(s2["tabs"]) else ""
+        if (str(e["fl"]) + "층") not in t: tab_ok = False
+    ok(tab_ok and s2["tabs"],
+       "(.97-13) 3안 탭 제목 = 상세 표·종합 비교와 같은 계산값(calcRebuildCaseWithAsk) 층수 — 불일치 0건", s2)
+
+    rep1 = _report(page1)
+    bad1 = {k: v for k, v in rep1["forb"].items() if v}
+    ok(rep1["ready"] and rep1["pages"] == 6 and rep1["nPages"] == 6 and not rep1["overflow"] and not rep1["err"],
+       "(.97-14) 용이동 662-8(매수인·호가 10억) 리포트 — 표지+5섹션=6쪽 · 넘침 0 · 오류 0", {"pages": rep1["pages"], "overflow": rep1["overflow"], "over": rep1["over"], "err": rep1["err"]})
+    ok(not bad1,
+       "(.97-15) 리포트 금지어 0건 — 비비맵·비비부동산·비비 부동산·핀테이트·콘마켓·부동산플래닛·토지이음·지역지구·행위제한·입력값 데이터·대상자", bad1)
+    ok("처분보다" not in rep1["coverTxt"] and "예상 완공가치" in rep1["coverTxt"] and "예상 완공가치 (매각 기준)" in rep1["coverTxt"]
+       and "대상자" not in rep1["condTxt"] and "입력값" not in rep1["condTxt"] and "주인 호가" in rep1["condTxt"]
+       and "기본 분석 조건" in rep1["condTxt"],
+       "(.97-16) 표지 — 상단 2줄 요약 문장 삭제 · KPI 3번째 `예상 완공가치` · 기본 분석 조건에서 대상자·입력값 데이터 삭제(주인 호가 적용은 매수인 호가 입력 시만)", rep1["condTxt"][:260])
+    concl = rep1["conclusion"]
+    ok("임대 보유는 세전 연" in concl and "(만실·비용 차감 전)" in concl and "처분 시 약" in concl and "원 손실" in concl
+       and "만회 약" in concl and "원금 회수 기간을 함께 확인하세요" in concl
+       and "주인 호가 10억원" in concl and "추정시세 6억 629만원" in concl and "높습니다" in concl and "추정시세 수준 협상을 권장합니다" in concl,
+       "(.97-17) #17 표지 결론 — '임대 보유는 세전 연 X.X%(만실·비용 차감 전)지만, 처분 시 약 Y억 손실(만회 약 N년) — 원금 회수 기간을 함께 확인하세요' + '주인 호가 > 추정시세(+C억, +D%) · 추정시세 수준 협상 권장'", concl)
+    ok(rep1["honest"] and "세전 · 만실 기준" in rep1["txt"] and "공실·관리·세금·취득세·중개보수" in rep1["txt"],
+       "(.97-18) #17 수지 섹션 판정 배너(정직 판정) · `세전 · 만실 기준` 표기 · 공실·관리·세금·취득세·중개보수 주의 1줄")
+    rows = rep1["cmpRows"]
+    neg = rep1["negoci"]
+    ok(len(rows) >= 3 and "주인 호가 매수" in rows[0] and "추정시세 매수" in rows[1] and "차이" in rows[2]
+       and "매입가를 1억 낮출 때마다 총사업비(이자 포함) 약" in neg and "절감" in neg and "보유 수익률 약" in neg and "%p" in neg,
+       "(.97-19) #18 매입가 비교 — 3행 표(주인 호가 매수 · 추정시세 매수 · 차이) + 협상 한 줄(1억 낮출 때마다 총사업비 절감·수익률 %p 개선)", (rows, neg))
+    rE = page1.evaluate("""() => { const S=DeckUI.state(); const base=S.inputs.rebuild; const ins={}; Object.keys(base).forEach(k=>ins[k]=base[k]);
+      ins._touched={}; ins._target='buyer'; ins._askMan=0; const r=DeckCalc.calcRebuild(ins,S.D,S.cases);
+      const rA=DeckCalc.calcRebuild(S.inputs.rebuild,S.D,S.cases);
+      return { estTotal: S.D.estTotalMan, totEst: r.totalProjectCostMan, totAsk: rA.totalProjectCostMan, saleEst: r.saleValueMan, saleAsk: rA.saleValueMan }; }""")
+    ok(_fmtman(rE["totEst"]) in rows[1] and _fmtman(rE["totAsk"]) in rows[0] and _fmtman(rE["totAsk"]) not in rows[1],
+       "(.97-20) #18 두 행이 같은 calcRebuild 를 호가(askMan)·추정시세(estTotalMan)로 각각 호출한 값 — 추정시세 매수 총사업비 %s · 호가 매수 %s" % (_fmtman(rE["totEst"]), _fmtman(rE["totAsk"])), (rows, rE))
+    ok(rep1["brand"] == OFFICE and rep1["txt"].count(OFFICE) == 2
+       and all(OFFICE not in f for f in rep1["feet"])
+       and OFFICE in rep1["sig"] and "대표 공인중개사 강상중" in rep1["sig"] and "☎ 010-5512-7394" in rep1["sig"] and "부산광역시 동래구 사직로 13" in rep1["sig"]
+       and "평택" not in rep1["sig"],
+       "(.97-21) #19 사무소명 — 표지 헤더 1번 + 마지막 쪽 서명 1번 = 총 2번 · 모든 페이지 푸터에 사무소명 0 · 서명은 로그인 사무소 정보(대표·연락처·소재지)만, 필지 지역(평택) 섞임 0", {"brand": rep1["brand"], "cnt": rep1["txt"].count(OFFICE), "sig": rep1["sig"], "feet": rep1["feet"][:2]})
+    ok(rep1["rvSlot"] and "카카오 로드뷰" in rep1["rvCap"] and rep1["rvState"] in ("loading", "ok", "none"),
+       "(.97-22) 01 입지 — 물건 외관 로드뷰 슬롯(ExteriorRoadview 정문·큰길 방향 우선 탐색) + 캡션 · 상태 %s" % rep1["rvState"], rep1["rvCap"])
+    ok("A4 세로 210×297mm" in rep1["sub"] and "6장" in rep1["sub"],
+       "(.97-23) 리포트 미리보기 머리 — `A4 세로 210×297mm · 총 6장 · 자동 조립(넘침 0)`", rep1["sub"])
+    ok("지역·지구" not in rep1["txt"] and "지역지구" not in rep1["txt"] and "행위제한" not in rep1["txt"] and "지적도" not in rep1["txt"],
+       "(.97-24) 01 입지 — 지역지구·행위제한 항목(지적도/칩/가능·조건부·불가 카운트 박스) 삭제")
+    ok(not console1 and not errs1, "(.97-25) 용이동 리포트 JS 콘솔 오류 0 · 5xx 0", {"console": console1[:4], "errs": errs1[:3]})
+    ctx1.close()
+    _del_draft("4122012400106620008"); _del_draft("2626010900100980008")
+
+    # ══ (2) 사직동 98-8 — 시세 탭(대지면적·기준시가 배수·적산법 삭제) · 건물 탭 기준시가 툴팁 · 주인 리포트 ══
+    console2, errs2 = [], []
+    ctx2 = _ctx(); page2 = ctx2.new_page(); _watch(page2, console2, errs2)
+    page2.goto(BASE + "/map?addr=" + urllib.parse.quote("부산광역시 동래구 사직동 98-8"), wait_until="domcontentloaded")
+    wait_lookup(page2); page2.wait_for_timeout(1000)
+    v1 = page2.evaluate("""() => { const b=document.querySelector('.val-split-box'); return { txt: b?b.innerText.replace(/\\s+/g,' ').trim():'', hasJuk: document.body.innerText.indexOf('적산법 (독립 합산)') >= 0 }; }""")
+    page2.click("#btnUnitToggle"); page2.wait_for_timeout(500)
+    v2 = page2.evaluate("() => { const b=document.querySelector('.val-split-box'); return { unit:(appState.unit||''), txt: b?b.innerText.replace(/\\s+/g,' ').trim():'' }; }")
+    page2.click("#btnUnitToggle"); page2.wait_for_timeout(400)
+    ok("대지면적 68.5평" in v1["txt"] and "연면적" not in v1["txt"] and not v1["hasJuk"] and "적산법" not in v1["txt"]
+       and "기준시가 " in v1["txt"] and "배)" in v1["txt"] and "공시지가 1.91배" in v1["txt"]
+       and "대지면적 226.5㎡" in v2["txt"],
+       "(.97-26) 시세 탭(사직동 98-8) — 대지면적만(평 68.5평 ↔ ㎡ 226.5㎡ 토글 연동 · 연면적 없음) · 건물 추정에 `기준시가 ○.○억 (○.○배)` 병기 · 적산법 문구 0건", v1["txt"][:220])
+    page2.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"building\"]'); if (el) el.click(); }"); page2.wait_for_timeout(2600)
+    b1 = page2.evaluate("""() => { const card=document.getElementById('bldgStdCard'); const head=document.querySelector('.bldg-std-badge');
+      const accHead = head ? head.closest('.deck-acc-head, .deck-acc, [data-deck-acc], h4, .deck-3d-head') : null;
+      const bubble = (accHead && accHead.querySelector('.val-help-bubble')) || document.querySelector('#bldgStdCard .val-help-bubble');
+      const bt = document.querySelector('.val-help-btn[aria-label="건물 기준시가 산정 기준 보기"]');
+      const host = bt ? bt.closest('.val-help') : null;
+      return { has: !!card, txt: card?card.innerText.replace(/\\s+/g,' '):'', factors: !!document.getElementById('bldgStdFactors'), note: !!document.getElementById('bldgStdNote'),
+               tip: host ? host.querySelector('.val-help-bubble').innerText.replace(/\\s+/g,' ') : '' }; }""")
+    ok(b1["has"] and b1["factors"] is False and b1["note"] is False and "고시번호" not in b1["txt"] and "국세청 고시" not in b1["txt"] and "잔가율" not in b1["txt"]
+       and "건물 기준시가 안내" in b1["tip"] and "재산세·취득세 등 지방세의 기준이 되는 건물 가격(참고값)이에요." in b1["tip"] and "면적·구조·용도·위치·연식을 반영하며, 실제 매매 시세와는 다를 수 있어요." in b1["tip"]
+       and "국세청" not in b1["tip"] and "지방세법" not in b1["tip"] and "고시 제" not in b1["tip"],
+       "(.97-27) 건물 탭 기준시가(사직동 98-8) — 차트 아래 4줄(#bldgStdFactors·#bldgStdNote) 전부 삭제 · ? 툴팁은 쉬운 말 2줄(국세청·지방세법·고시번호 0)", {"txt": b1["txt"][:160], "tip": b1["tip"]})
+    page2.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"land\"]'); if (el) el.click(); }"); page2.wait_for_timeout(500)
+    page2.click("#btnFeasibility"); page2.wait_for_timeout(800)
+    d_owner = page2.evaluate("() => { const S=DeckUI.state(); return { t:S.target, dock: !!document.getElementById('deckAskDock') }; }")
+    page2.click("#deckTargets [data-deck-target='owner']"); page2.wait_for_timeout(600)
+    d_owner2 = page2.evaluate("() => ({ t:DeckUI.state().target, dock: !!document.getElementById('deckAskDock'), purposes:(DeckUI.state().purposes||[]).slice() })")
+    ok(d_owner2["t"] == "owner" and d_owner2["dock"] is False and "rebuild" in d_owner2["purposes"] and "remodel" in d_owner2["purposes"],
+       "(.97-28) 주인 선택 시 주인 호가 입력 숨김 · 주인의 철거·신축·리모델링 목적은 그대로 유지", d_owner2)
+    page2.click("#btnDeckStart")
+    for _ in range(90):
+        st2 = page2.evaluate("() => { const S=DeckUI.state(); return {step:S.step, cases:(S.cases||[]).length}; }")
+        if st2.get("step") == 2 and st2.get("cases"): break
+        page2.wait_for_timeout(400)
+    page2.wait_for_timeout(900)
+    rep2 = _report(page2)
+    bad2 = {k: v for k, v in rep2["forb"].items() if v}
+    secs2 = rep2["secs"]
+    n2 = rep2["nPages"]
+    ok(rep2["ready"] and n2 == rep2["pages"] and n2 >= 8 and not rep2["overflow"] and not bad2,
+       "(.97-29) 사직동 98-8(주인 · 철거·신축 + 리모델링 + 매도 정산) 리포트 — %d쪽(표지 + 입지 + 다동(있으면) + 신축 설계·수지 + 리모델링 + 매도 정산 + 종합 비교 + 유의사항) · 넘침 0 · 금지어 0 · *주인 호가 입력 숨김 상태" % n2,
+       {"pages": n2, "secs": secs2, "overflow": rep2["overflow"], "over": rep2["over"], "bad": bad2})
+    ok("최적 설계안" in rep2["txt"] and "수지 분석" in rep2["txt"] and "리모델링 설계안" in rep2["txt"] and "매도 정산" in rep2["txt"] and "종합 대안 비교" in rep2["txt"] and "주요 유의사항" in rep2["txt"]
+       and "reportComprehensiveVerdict" in rep2["html"],
+       "(.97-30) 목적별 섹션 자동 조립 — 최적 설계안 · 수지 분석 · 리모델링 설계안 · 매도 정산 · 종합 대안 비교 · 유의사항", secs2)
+    ok(OFFICE in rep2["sig"] and rep2["txt"].count(OFFICE) == 2 and all(OFFICE not in f for f in rep2["feet"]),
+       "(.97-31) #19 사무소명 중복 제거 — 표지 헤더 + 서명 = 2번 · 푸터 0번", {"cnt": rep2["txt"].count(OFFICE), "sig": rep2["sig"]})
+    ok(not console2 and not errs2, "(.97-32) 사직동 리포트 JS 콘솔 오류 0 · 5xx 0", {"console": console2[:4], "errs": errs2[:3]})
+    ctx2.close()
+    _del_draft("4122012400106620008"); _del_draft("2626010900100980008")
+
+    # ══ (3) 매도 정산 단독 → 압축(빈 페이지·신축 블록 없음) ══
+    console3, errs3 = [], []
+    ctx3 = _ctx(); page3 = ctx3.new_page(); _watch(page3, console3, errs3)
+    _to_step2(page3, "부산광역시 동래구 사직동 98-8", "owner", None, ("rebuild", "remodel"))
+    rep3 = _report(page3)
+    ok(rep3["ready"] and rep3["nPages"] == 4 and not rep3["overflow"]
+       and "매도 정산" in rep3["txt"] and "3D 조감도" not in rep3["txt"] and "최적 설계안" not in rep3["txt"] and "신축비" not in rep3["txt"] and "리모델링 설계안" not in rep3["txt"],
+       "(.97-33) 매도 정산만 선택(사직동 98-8 주인) — 표지+입지+매도 정산+유의사항=4쪽 압축 · 신축 설계안·3D·신축비 블록 0 · 빈 페이지 0", {"pages": rep3["nPages"], "over": rep3["overflow"], "secs": rep3["secs"]})
+    ok(not console3 and not errs3, "(.97-34) 매도 정산 단독 리포트 JS 콘솔 오류 0 · 5xx 0", {"console": console3[:4]})
+    ctx3.close()
+    _del_draft("4122012400106620008"); _del_draft("2626010900100980008")
+
+    # ══ (4) 매수인 · 주인 호가 미입력 → #18 블록 통째 생략 ══
+    console4, errs4 = [], []
+    ctx4 = _ctx(); page4 = ctx4.new_page(); _watch(page4, console4, errs4)
+    _to_step2(page4, "경기도 평택시 용이동 662-8", "buyer")
+    rep4 = _report(page4)
+    ok(rep4["ready"] and rep4["nPages"] == 5 and not rep4["overflow"] and "매입가 협상" not in rep4["txt"] and not rep4["negoci"]
+       and "주인 호가" not in rep4["condTxt"] and "주인 호가 적용" not in rep4["coverTxt"] and "예상 완공가치" in rep4["coverTxt"],
+       "(.97-35) 매수인 · 주인 호가 없음(용이동 662-8) — 5쪽(표지+입지+설계+수지+유의사항) · #18 매입가 비교 블록 통째 생략(공란 0) · 조건에 주인 호가 행 없음", {"pages": rep4["nPages"], "over": rep4["overflow"], "cond": rep4["condTxt"][:160]})
+    ok(not console4 and not errs4, "(.97-36) 호가 미입력 리포트 JS 콘솔 오류 0 · 5xx 0", {"console": console4[:4]})
+    ctx4.close()
 
 
 def main():
@@ -4446,6 +4763,10 @@ def main():
             check_96(browser)
         except Exception as e:
             ok(False, "(.96) 단위 통일·연도 겹침·건물 기준시가 차트·1단계 주인 호가 검증 실행", str(e)[:300])
+        try:
+            check_97(browser)
+        except Exception as e:
+            ok(False, "(.97) 리포트 엔진 v2·호가 UI·시세·건물·정직 판정·매입가 비교 검증 실행", str(e)[:300])
         browser.close()
     print("\n=== CROSSCHECK RESULT: %d PASS / %d FAIL ===" % (len(passes), len(fails)))
     if fails:
