@@ -2798,7 +2798,8 @@ def check_93(browser):
        and "ledger-pk-ph" in MAPJS and "ledger-pk-exempt" in MAPJS and "parkNote" not in MAPJS
        and "ledger-bld-foot-row" in MAPJS
        and "ledger-bld-split { grid-template-columns: minmax(0, 336fr) minmax(0, 387fr); }" in MAPCSS
-       and "#ledgerModal .ledger-sheet.ledger-bldg table.ledger-form th { white-space: nowrap; }" in MAPCSS,
+       and "#ledgerModal .ledger-sheet.ledger-bldg table.ledger-form th, #ledgerModal .ledger-sheet.ledger-bldg table.ledger-form td.ledger-rh { white-space: nowrap; }" in MAPCSS
+       and "ledgerCols([27, 73])" in MAPJS and "ledgerCols([42, 58])" in MAPJS,
        "건축물대장 (+.93-5) 정적 — 1·2쪽 머리글 nowrap · 1쪽 120칸 격자(발급본 비율) · 건축물 현황 용도는 전체 용도명(etcPurps) · 건축물 현황|소유자 현황 336:387 · ※주차장 자주식·기계식·전기차 × 옥내·옥외·인근·면제 `대/㎡` 배치(요약 줄 삭제) · 1쪽 하단 각주+297㎜",
        {})
 

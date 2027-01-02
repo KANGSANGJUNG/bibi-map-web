@@ -5903,12 +5903,12 @@ function ledgerBldPage1Html(p, ctx) {
     <!-- [2027.01.02.6] .93 5번 — 공식 발급본(별지 제1호서식 1쪽) 칸 폭 비율 1:1(120칸 격자) · 값 칸은 한 줄(nowrap) -->
     <table class="ledger-form ledger-bld-head">${ledgerColsN(120)}
       <tbody>
-        ${ledgerFormRow([["th", 5, "건물ID"], ["td", 31, ctx.bldgId ? `<span class="ledger-mono">${escapeHtml(ctx.bldgId)}</span>` : none], ["th", 6, "고유번호"], ["td", 30, `<span class="ledger-mono">${ctx.pnu ? escapeHtml(ctx.pnu) : none}</span>`], ["th", 4, "명칭"], ["td", 20, nameVal], ["th", 12, "호수/가구수/세대수"], ["td", 12, hhldVal]])}
+        ${ledgerFormRow([["th", 5, "건물ID"], ["td", 31, ctx.bldgId ? `<span class="ledger-mono">${escapeHtml(ctx.bldgId)}</span>` : none], ["th", 6, "고유번호"], ["td", 30, `<span class="ledger-mono">${ctx.pnu ? escapeHtml(ctx.pnu) : none}</span>`], ["th", 4, "명칭"], ["td", 20, nameVal], ["th", 13, "호수/가구수/세대수"], ["td", 11, hhldVal]])}
         ${ledgerFormRow([["th", 7, "대지위치"], ["td", 41, escapeHtml(ctx.platPlc)], ["th", 4, "지번"], ["td", 20, `<span class="ledger-nowrap">${escapeHtml(ctx.jibunNo)}</span>`], ["th", 7, "도로명주소"], ["td", 41, roadVal]])}
         ${ledgerFormRow([["th", 10, "※대지면적"], ["td", 12, ledgerAreaVal(ctx.plat)], ["th", 5, "연면적"], ["td", 21, ledgerAreaVal(ctx.tot)], ["th", 5, "※지역"], ["td", 19, regionVal], ["th", 5, "※지구"], ["td", 19, districtVal], ["th", 5, "※구역"], ["td", 19, gugukVal]])}
         ${ledgerFormRow([["th", 10, "건축면적"], ["td", 12, ledgerAreaVal(ctx.arch)], ["th", 14, "용적률 산정용 연면적"], ["td", 12, ledgerAreaVal(ctx.vlRatArea)], ["th", 5, "주구조"], ["td", 19, strctVal], ["th", 5, "주용도"], ["td", 19, mainVal], ["th", 5, "층수"], ["td", 19, `<span class="ledger-nowrap">${floorVal}</span>`]])}
         ${ledgerFormRow([["th", 10, "※건폐율"], ["td", 10, ledgerPctVal(ctx.bcr)], ["th", 10, "※용적률"], ["td", 14, ledgerPctVal(ctx.far)], ["th", 5, "높이"], ["td", 15, ledgerTypedVal(ctx.heit, "m")], ["th", 5, "지붕"], ["td", 17, ctx.roofTxt ? escapeHtml(ctx.roofTxt) : none], ["th", 10, "부속건축물"], ["td", 24, ctx.atchTxt ? `<span class="ledger-nowrap">${escapeHtml(ctx.atchTxt)}</span>` : none]])}
-        ${ledgerFormRow([["th", 11, "※조경면적"], ["td", 11, none], ["th", 13, "※공개 공지·공간 면적"], ["td", 13, none], ["th", 12, "※건축선 후퇴면적"], ["td", 12, none], ["th", 14, "※건축선 후퇴거리"], ["td", 34, none]])}
+        ${ledgerFormRow([["th", 11, "※조경면적"], ["td", 11, none], ["th", 15, "※공개 공지·공간 면적"], ["td", 13, none], ["th", 12, "※건축선 후퇴면적"], ["td", 12, none], ["th", 14, "※건축선 후퇴거리"], ["td", 32, none]])}
       </tbody>
     </table>
     ${bottom}
@@ -5970,9 +5970,9 @@ function ledgerBldPage2Html(p, ctx) {
     <!-- [2027.01.02.6] .93 5번 — 공식 발급본 열 비율(120칸) · 머리글 한 줄(nowrap) -->
     <table class="ledger-form ledger-bld-head ledger-p2-head">${ledgerColsN(120)}
       <tbody>
-        ${ledgerFormRow([["th", 7, "대지위치"], ["td", 45, escapeHtml(ctx.platPlc)], ["th", 5, "명칭"], ["td", 23, nameVal], ["th", 12, "호수/가구수/세대수"], ["td", 28, hhldVal]])}
+        ${ledgerFormRow([["th", 7, "대지위치"], ["td", 45, escapeHtml(ctx.platPlc)], ["th", 5, "명칭"], ["td", 23, nameVal], ["th", 13, "호수/가구수/세대수"], ["td", 27, hhldVal]])}
         ${ledgerFormRow([["th", 4, "지번"], ["td", 11, `<span class="ledger-nowrap">${escapeHtml(ctx.jibunNo)}</span>`], ["th", 11, "지번 관련 주소"], ["td", 33, none], ["th", 8, "도로명주소"], ["td", 53, roadVal]])}
-        ${ledgerFormRow([["td", 66, "&nbsp;"], ["th", 13, "도로명주소 관련 주소"], ["td", 41, "&nbsp;"]])}
+        ${ledgerFormRow([["td", 65, "&nbsp;"], ["th", 14, "도로명주소 관련 주소"], ["td", 41, "&nbsp;"]])}
       </tbody>
     </table>
 
@@ -6006,7 +6006,7 @@ function ledgerBldPage2Html(p, ctx) {
               <tr><td class="ledger-rh">용량</td><td>${none}</td></tr>
             </tbody>
           </table>
-          <table class="ledger-form ledger-water-tbl">${ledgerCols([32, 68])}
+          <table class="ledger-form ledger-water-tbl">${ledgerCols([27, 73])}
             <thead>
               <tr><th colspan="2" class="ledger-block-head">※급수설비(저수조)</th></tr>
               <tr><th>구분</th><th>수량 및 총 용량<br>(개 / ㎥)</th></tr>
@@ -6018,7 +6018,7 @@ function ledgerBldPage2Html(p, ctx) {
           </table>
         </div>
       </div>
-      <table class="ledger-form ledger-permit-tbl">${ledgerCols([36, 64])}
+      <table class="ledger-form ledger-permit-tbl">${ledgerCols([42, 58])}
         <thead><tr><th colspan="2" class="ledger-block-head">인허가 시기</th></tr></thead>
         <tbody>
           <tr><td class="ledger-rh">허가일</td><td class="ledger-nowrap">${pmsCell}</td></tr>

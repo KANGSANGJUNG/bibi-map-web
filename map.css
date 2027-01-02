@@ -3664,7 +3664,7 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 #ledgerModal .ledger-bld-p2-mid table.ledger-form + table.ledger-form { margin-top: -2px; }
 #ledgerModal .ledger-bld-p2-mid + table.ledger-form { margin-top: -2px; }
 #ledgerModal .ledger-p2-elev { display: flex; flex-direction: column; min-width: 0; }
-#ledgerModal .ledger-p2-util { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); align-items: stretch; }
+#ledgerModal .ledger-p2-util { display: grid; grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr); align-items: stretch; }
 #ledgerModal .ledger-p2-util > table + table { margin-left: -1.5px; }
 #ledgerModal .ledger-p2-elev table.ledger-form { margin: 0; }
 #ledgerModal .ledger-p2-elev > table + div { margin-top: -1.5px; }
@@ -3741,7 +3741,9 @@ details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 #ledgerModal .ledger-share-tbl tbody td.ledger-nowrap { white-space: nowrap; }
 #ledgerModal .ledger-share + .ledger-mini-note, #ledgerModal #ledgerSharePrivacyNote { margin-top: 3px; }
 /* 5-1) 건축물대장 1·2쪽 — 머리글 한 줄(nowrap) · 값 칸 한 줄 */
-#ledgerModal .ledger-sheet.ledger-bldg table.ledger-form th { white-space: nowrap; }
+#ledgerModal .ledger-sheet.ledger-bldg table.ledger-form th, #ledgerModal .ledger-sheet.ledger-bldg table.ledger-form td.ledger-rh { white-space: nowrap; }
+/* [2027.01.02.6] .93 5번 — 윈도우 바탕체(Batang)에서 머리글이 칸 밖으로 몇 px 넘치던 것: 머리글 좌우 여백 4px→3px(+2px 여유), 칸 배분은 발급본 비율 안에서 호수/공개공지/도로명주소 관련 주소/인허가 라벨에 맞춰 조정 */
+#ledgerModal .ledger-sheet.ledger-bldg table.ledger-form th { padding-left: 3px; padding-right: 3px; }
 /* ※급수설비(저수조) 머리글은 칸이 좰아 발급본도 2줄(`수량 및 총 용량` / `(개 / ㎥)`) — 이 표만 줄바꿈 허용 */
 #ledgerModal .ledger-sheet.ledger-bldg table.ledger-form.ledger-water-tbl thead th { white-space: normal; }
 /* 5-2) 1쪽 [건축물 현황 | 소유자 현황] 비율 — 발급본(336 : 387) */
