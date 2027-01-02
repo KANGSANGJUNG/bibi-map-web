@@ -3772,6 +3772,17 @@ function clearParcelTabCaches(pnu, q) {
    매물관리 `매물 상세`의 카카오 실시간 로드뷰 컴포넌트(modules/exterior_roadview.js)를 그대로 재사용,
    사이드바 폭에 맞춰 보여 준다. 건물 탭을 열 때만 클라이언트에서 띄우므로 /api/lookup 첫 조회 속도에는 영향이 없다. */
 const BLD_RV = { key: "", wrap: null, rv: null, mini: null };
+/* [2027.01.02.5] .92 2번 — 외관 로드뷰 정문·큰길 우선 탐색에 넘길 도로명주소(주출입구 기준점).
+   건축물대장 도로명주소(new_plat_plc) → 도로명 형태의 p.road 순. " · 건물명"·"(동)" 꼬리는 떼고
+   도로명(로·길 + 번호) 형태일 때만 돌려준다(지번은 중심점 탐색과 같아 쓰지 않는다). */
+function parcelRoadAddr(p) {
+  const list = [p && p.roadAddr, p && p.building && p.building.new_plat_plc, p && p.road];
+  for (const raw of list) {
+    const s = String(raw || "").split("·")[0].trim().replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (/(로|길)\s*\d/.test(s)) return s;
+  }
+  return "";
+}
 function bldExteriorRoadviewHtml(p) {
   const lat = Number(p && p.lat), lng = Number(p && p.lng);
   const ok = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
@@ -3807,9 +3818,12 @@ function mountBldExteriorRoadview(p) {
   setTimeout(() => {
     if (BLD_RV.wrap !== wrap) return;
     if (!window.ExteriorRoadview) { if (msg) msg.textContent = "카카오 지도를 불러온 뒤 로드뷰를 볼 수 있어요."; return; }
+    /* [2027.01.02.5] .92 2번 — 도로명주소(주출입구 기준점)를 넘겨 정문·큰길 쪽 로드뷰를 먼저 찾는다 */
     const res = ExteriorRoadview.mount(box, msg, lat, lng, {
       targetLat: lat, targetLng: lng,
       minimapEl: miniEl, minimapLabel: "매물 핀 · 시야각",
+      roadAddr: parcelRoadAddr(p),
+      roadHint: String((p && p.roadCond) || ""),
     });
     if (res && res.rv) BLD_RV.rv = res.rv;
     if (res && res.minimap) BLD_RV.mini = res.minimap;
@@ -7904,6 +7918,8 @@ async function runAddressLookup(q, showCandidates = true, hint = null, forceRefr
       custom.road = (b && b.new_plat_plc)
         ? `${b.new_plat_plc}${b.bld_nm ? " · " + b.bld_nm : ""}`
         : `${pl.address} (${pl.source})`;
+      /* [2027.01.02.5] .92 2번 — 도로명주소 원문(외관 로드뷰 정문 기준점). 첫 조회 응답에 이미 있는 건축물대장 도로명주소를 그대로 쓴다 */
+      custom.roadAddr = (b && b.new_plat_plc) ? String(b.new_plat_plc).trim() : "";
       custom.lat = pl.lat;
       custom.lng = pl.lng;
       custom.naverUrl = pl.naver_url || custom.naverUrl;

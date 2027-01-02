@@ -704,8 +704,8 @@ def check_industrial(browser):
     hd = p84.get("head") or ""
     ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
        label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
-    ok(p84["ltV"] == "2027.01.02.4" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
-       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.4 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
+    ok(p84["ltV"] == "2027.01.02.5" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.5 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
        {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
     ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
        and p84["tabList"] == ["A동", "B동"] and all(p84["rep"].values()),
@@ -1613,14 +1613,14 @@ def check_89(browser):
       const bad=['--fs-','건축HUB','VWorld','app.py','SWR','localStorage','341.0평','반경 83m','Supabase','SQLite','JSON','CSS','px','모듈','커밋','OCR','PWA'];
       return { n:H.length, v0:H[0]&&H[0].ver, d0:H[0]&&H[0].date, t0:H[0]&&H[0].title, last:H[H.length-1]&&H[H.length-1].ver,
         bad:bad.filter(b=>all.includes(b)), maxLen:Math.max(...H.flatMap(e=>e.items.map(x=>x.length))) }; }""")
-    ok(hist["v0"] == "2027.01.02.4" and hist["d0"] == "2027-01-02" and ".91" in hist["t0"] and hist["n"] == 104 and hist["last"] == "2026.12.21.1"
+    ok(hist["v0"] == "2027.01.02.5" and hist["d0"] == "2027-01-02" and ".92" in hist["t0"] and hist["n"] == 105 and hist["last"] == "2026.12.21.1"
        and hist["bad"] == [] and hist["maxLen"] <= 150,
-       "매물관리 설정 (+.89-5) 업데이트 이력 — .91 최상단(2027.01.02.4) · 104개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
+       "매물관리 설정 (+.89-5) 업데이트 이력 — .92 최상단(2027.01.02.5) · 105개 유지 · 개발 용어 0건 · 문장 150자 이하", hist)
     page4.click("#btnSettings"); page4.wait_for_timeout(700)
     page4.click('.modal-tab[data-stab="updates"]'); page4.wait_for_timeout(1100)
     hui = page4.evaluate("""() => { const m=document.getElementById('settingsModal'); const t=(m?m.innerText:'').replace(/\\s+/g,' ');
-      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.91 —') && t.includes('2027.01.02.4') }; }""")
-    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .91 표시", hui)
+      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.92 —') && t.includes('2027.01.02.5') }; }""")
+    ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .92 표시", hui)
     page4.click('#settingsModal [data-close="settingsModal"]'); page4.wait_for_timeout(400)
     # (6) 거래계약서 — 상가 월세(상가건물 표준) · 아파트 월세(주택 표준) · 매매(기존 시행령 제22조)
     page4.evaluate("() => document.documentElement.setAttribute('data-theme','dark')"); page4.wait_for_timeout(300)
@@ -1891,18 +1891,18 @@ def check_91(browser):
     IDX = _read("index.html"); MGRH = _read("manager.html"); ADMH = _read("admin.html"); DECK = _read("deck_ui.js")
     LANDJS = _read("modules/land_terms.js"); LAWJS = _read("modules/law_texts.js")
 
-    # ── (0) 버전 2027.01.02.4 · 업데이트 이력 .91 ──
+    # ── (0) 버전 2027.01.02.5 · 업데이트 이력 .92 ──
     hist = _re.search(r'const UPDATE_HISTORY = \[\s*\{\s*ver:\s*"([^"]+)",\s*date:\s*"([^"]+)",\s*title:\s*"([^"]+)",\s*items:\s*\[(.*?)\]\s*\}', MGRJS, _re.S)
     items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
     entry_txt = " ".join(items)
     bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
-    ok('APP_VERSION = "2027.01.02.4"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.4"' in AP
-       and all(("?v=2027.01.02.3" not in x) and ("?v=2027.01.02.4" in x) for x in (IDX, MGRH, ADMH))
-       and "three.min.js?v=2027.01.02.4" in DECK and 'VERSION = "2027.01.02.4"' in LANDJS and 'VERSION: "2027.01.02.4"' in LAWJS
-       and hist and hist.group(1) == "2027.01.02.4" and hist.group(3).startswith(".91 — ") and len(items) >= 5
+    ok('APP_VERSION = "2027.01.02.5"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.5"' in AP
+       and all(("?v=2027.01.02.4" not in x) and ("?v=2027.01.02.5" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.5" in DECK and 'VERSION = "2027.01.02.5"' in LANDJS and 'VERSION: "2027.01.02.5"' in LAWJS
+       and hist and hist.group(1) == "2027.01.02.5" and hist.group(3).startswith(".92 — ") and len(items) >= 3
        and not bad_dev and all(len(x) <= 150 for x in items)
-       and MGRJS.count('{ ver: "') == 104,
-       "버전 2027.01.02.4 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .91(104개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       and MGRJS.count('{ ver: "') == 105,
+       "버전 2027.01.02.5 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .92(105개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
        {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
 
     # ── (1) 지상층수 누락 수정 — 정적 + 브라우저 ──
@@ -2253,6 +2253,473 @@ def check_91(browser):
     ctx.close()
 
 
+def check_92(browser):
+    """[2027.01.02.5] .92 — 1) 외관 로드뷰 방향(카카오 Roadview `init` 기준 자동 회전 ·
+    init 전 기본 pan 덮어쓰기 방어 · 사용자 드래그 후 재회전 금지 · position_changed 미니맵 동기화) ·
+    2) 정문·큰길 우선 탐색(frontLat/frontLng → candidates → 도로명주소 Geocoder → 중심점 120m 폴백 · 180m 거리 상한) ·
+    버전 · 이력 .92."""
+    import re as _re, math
+    from pathlib import Path as _Path
+    ROOT = _Path(__file__).resolve().parent.parent
+
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+
+    AP = _read("app.py"); MAPJS = _read("map.js"); MGRJS = _read("manager.js"); EXT = _read("modules/exterior_roadview.js")
+    IDX = _read("index.html"); MGRH = _read("manager.html"); ADMH = _read("admin.html"); DECK = _read("deck_ui.js")
+    LANDJS = _read("modules/land_terms.js"); LAWJS = _read("modules/law_texts.js")
+
+    # ── (0) 버전 2027.01.02.5 · 업데이트 이력 .92 · 모듈화 ──
+    hist = _re.search(r'const UPDATE_HISTORY = \[\s*\{\s*ver:\s*"([^"]+)",\s*date:\s*"([^"]+)",\s*title:\s*"([^"]+)",\s*items:\s*\[(.*?)\]\s*\}', MGRJS, _re.S)
+    items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
+    entry_txt = " ".join(items)
+    bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
+    ok('APP_VERSION = "2027.01.02.5"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.5"' in AP
+       and all(("?v=2027.01.02.4" not in x) and ("?v=2027.01.02.5" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.5" in DECK and 'VERSION = "2027.01.02.5"' in LANDJS and 'VERSION: "2027.01.02.5"' in LAWJS
+       and 'VERSION = "2027.01.02.5"' in EXT
+       and hist and hist.group(1) == "2027.01.02.5" and hist.group(3).startswith(".92 — ") and len(items) >= 3
+       and not bad_dev and all(len(x) <= 150 for x in items)
+       and MGRJS.count('{ ver: "') == 105,
+       "버전 2027.01.02.5 일괄 갱신 — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .92(105개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
+
+    # ── (1) 단일 모듈 정적 확인 — init 기준 자동 회전 · 사용자 드래그 잠금 · 정문/도로명 우선 탐색 ──
+    ok('addListener(rv, "init", onInit)' in EXT
+       and "rv.setViewpoint({ pan: bearing, tilt: DEFAULT_TILT, zoom: DEFAULT_ZOOM })" in EXT
+       and "function onViewpointChanged() { emitViewpoint(); }" in EXT
+       and "function onInit()" in EXT and "settleAim()" in EXT and "st.aimed = false" in EXT
+       and 'addListener(rv, "position_changed", onPositionChanged)' in EXT
+       and "markUserTurn" in EXT and "st.userTurned" in EXT
+       and 'box.addEventListener(evt, markUserTurn' in EXT
+       and "if (!st.alive || !aimTarget || st.userTurned) return false;" in EXT,
+       "외관 로드뷰 방향 (+.92-1) 카카오 Roadview `init` 이벤트 단일 기준 자동 회전 — init 전 viewpoint_changed 로는 회전하지 않음 · init 직후 한 번 더 고정(settleAim) · 사용자가 직접 드래그(mousedown/touchstart/pointerdown/wheel) 뒤 재회전 금지 · position_changed 미니맵 동기화",
+       {"init": 'addListener(rv, "init", onInit)' in EXT, "vpOnly": "function onViewpointChanged() { emitViewpoint(); }" in EXT, "turn": "markUserTurn" in EXT})
+
+    ok("function roadCandidates(lat, lng, opts)" in EXT and "opts.frontLat" in EXT and "opts.frontLng" in EXT
+       and "Array.isArray(opts.candidates)" in EXT and "MAX_ROAD_DIST_M = 180" in EXT
+       and "SEARCH_RADIUS_M = 120" in EXT and "CANDIDATE_RADIUS_M = 90" in EXT and "GEOCODE_WAIT_MS = 800" in EXT
+       and "function geocodeRoadAddr(kakao, roadAddr, cb)" in EXT and "kakao.maps.services" in EXT and "addressSearch" in EXT
+       and "opts.roadAddr" in EXT and "opts.roadHint" in EXT
+       and "distanceM(cLat, cLng, a, o) > MAX_ROAD_DIST_M" in EXT
+       and "function tryCandidates(list, idx)" in EXT and "function useGeo()" in EXT and "function searchCenter()" in EXT
+       and "fetch(" not in EXT and "XMLHttpRequest" not in EXT,
+       "정문·큰길 우선 탐색 (+.92-2) modules/exterior_roadview.js 단일 경로 — frontLat/frontLng → candidates → 도로명주소 Geocoder(addressSearch) → 중심점 120m 폴백 · 기준점 반경 90m · 대상 필지 180m 거리 상한 · 서버 호출 0(fetch 없음)",
+       {"has": "function roadCandidates(lat, lng, opts)" in EXT, "fetch": "fetch(" in EXT})
+
+    ok("function parcelRoadAddr(p)" in MAPJS and "roadAddr: parcelRoadAddr(p)" in MAPJS
+       and "custom.roadAddr = (b && b.new_plat_plc)" in MAPJS and "roadHint: String((p && p.roadCond) || \"\")" in MAPJS
+       and "targetLat: lat, targetLng: lng" in MAPJS and "geocodeRoadAddr(" in EXT and "roadAddr: opts.roadAddr" in MGRJS
+       and "function listingRoadAddr(it)" in MGRJS and "roadAddr: listingRoadAddr(it)" in MGRJS
+       and "libraries=services&autoload=false" in MGRJS,
+       "정문·큰길 우선 탐색 연결 (+.92-2) 매물분석 건물 탭(map.js parcelRoadAddr ← 건축물대장 도로명주소 new_plat_plc → mount.roadAddr) · 매물관리 매물 상세(manager.js listingRoadAddr ← 매물 도로명주소) · 매물관리 지도 SDK libraries=services · aimTarget 은 건물·필지 중심 그대로",
+       {"map": "function parcelRoadAddr(p)" in MAPJS, "mgr": "function listingRoadAddr(it)" in MGRJS})
+
+    # ── (1·2) 가짜 카카오 SDK — init 이벤트·기본 pan 덮어쓰기·사용자 드래그·도로명주소 Geocoder 재현 ──
+    SHIM92 = r"""() => {
+      const R = window.__RV = window.__RV || {};
+      R.reset = function (cfg) { R.cfg = cfg || {}; R.nearest = []; R.resolved = []; R.panos = []; R.setVps = []; R.geo = []; R.events = []; R.initT = null; R.rv = null; R.panoPos = null; };
+      R.reset({});
+      function LL(a, b) { this.a = a; this.b = b; }
+      LL.prototype.getLat = function () { return this.a; }; LL.prototype.getLng = function () { return this.b; };
+      function KMap(el, o) { this.el = el; this.center = (o && o.center) || new LL(0, 0); this.level = 3; el.style.position = 'relative';
+        this.host = document.createElement('div'); this.host.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;'; el.appendChild(this.host); }
+      KMap.prototype.relayout = function () {}; KMap.prototype.setCenter = function (c) { this.center = c; }; KMap.prototype.getCenter = function () { return this.center; };
+      KMap.prototype.setLevel = function (l) { this.level = l; }; KMap.prototype.getLevel = function () { return this.level; };
+      KMap.prototype.addOverlayMapTypeId = function () {}; KMap.prototype.removeOverlayMapTypeId = function () {}; KMap.prototype.setMapTypeId = function () {};
+      KMap.prototype.getBounds = function () { return { extend: function () { return this; } }; }; KMap.prototype.panTo = function () { return this; };
+      KMap.prototype.getNode = function () { return this.el; };
+      KMap.prototype.getProjection = function () { return { containerPointFromCoords: function () { return { x: 10, y: 10 }; }, coordsFromContainerPoint: function () { return new LL(0, 0); } }; };
+      function CO(o) { this.o = o || {}; this.pos = this.o.position || null; this.el = document.createElement('div');
+        if (this.o.content && this.o.content.nodeType) this.el.appendChild(this.o.content); else if (typeof this.o.content === 'string') this.el.innerHTML = this.o.content; }
+      CO.prototype.setMap = function (m) { if (this.map && this.el.parentNode === this.map.host) this.map.host.removeChild(this.el); this.map = m || null; if (m && m.host) m.host.appendChild(this.el); };
+      CO.prototype.setPosition = function (p) { this.pos = p; }; CO.prototype.getPosition = function () { return this.pos; }; CO.prototype.setZIndex = function () {};
+      CO.prototype.setContent = function (c) { if (c && c.nodeType) this.el.appendChild(c); };
+      window.kakao = { maps: {} };
+      const K = window.kakao.maps;
+      K.LatLng = LL; K.Map = KMap; K.CustomOverlay = CO;
+      K.event = { addListener: function (o, e, cb) { (o._ls = o._ls || {}); (o._ls[e] = o._ls[e] || []).push(cb); }, removeListener: function () {}, trigger: function () {} };
+      function fire(o, e) { ((o._ls || {})[e] || []).forEach(function (f) { try { f(o); } catch (err) { (window.__rvErr = window.__rvErr || []).push(String(err)); } }); }
+      R.fire = fire;
+      function FRV(el) { this.el = el; this.pos = null; this.vp = { pan: 0, tilt: 0, zoom: 0 }; this._ls = {}; R.rv = this; }
+      FRV.prototype.getPosition = function () { return this.pos; };
+      FRV.prototype.getViewpoint = function () { return this.vp; };
+      FRV.prototype.setViewpoint = function (v) {
+        this.vp = Object.assign({}, this.vp, v);
+        R.setVps.push({ pan: v.pan, tilt: v.tilt, zoom: v.zoom, t: Date.now(), beforeInit: R.initT == null });
+        fire(this, 'viewpoint_changed');
+      };
+      FRV.prototype.setPanoId = function (id, pos) {
+        const self = this; const c = R.cfg;
+        this.panoId = id; this.pos = pos;   /* 아직 실제 파노라마 좌표가 아닌 임시 좌표 — 예전 버그가 났던 조건 */
+        R.panos.push({ id: id, lat: pos ? pos.getLat() : null, lng: pos ? pos.getLng() : null, t: Date.now() });
+        setTimeout(function () {   /* 카카오 기본 pan 으로 아직 로딩 중인 화면 덮어쓰기 */
+          self.vp = { pan: 180, tilt: 0, zoom: 0 }; R.events.push({ ev: 'pre-init-default', pan: 180, t: Date.now(), setVps: R.setVps.length });
+          fire(self, 'viewpoint_changed');
+        }, 10);
+        setTimeout(function () {   /* 실제 파노라마 좌표 확정 → position_changed → init */
+          const pp = c.pano || { lat: 35.1972, lng: 129.0663 };
+          self.pos = new LL(pp.lat, pp.lng); R.initT = Date.now(); R.panoPos = pp;
+          R.events.push({ ev: 'position_changed', t: Date.now() });
+          fire(self, 'position_changed');
+          if (!c.noInit) { R.events.push({ ev: 'init', t: Date.now() }); fire(self, 'init'); }
+          if (!c.noOverwrite) setTimeout(function () {  /* init 직후 카카오 기본 pan 이 다시 덮어쓰는 상황 */
+            self.vp = { pan: 0, tilt: 0, zoom: 0 }; R.events.push({ ev: 'post-init-overwrite', pan: 0, t: Date.now() });
+            fire(self, 'viewpoint_changed');
+          }, 60);
+        }, c.initDelay == null ? 80 : c.initDelay);
+        if (c.userDragDelay != null) setTimeout(function () {   /* 사용자가 직접 드래그해 돌림 */
+          try { self.el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); } catch (e) {}
+          self.vp = { pan: c.userPan == null ? 200 : c.userPan, tilt: 0, zoom: 0 };
+          R.events.push({ ev: 'user-drag', pan: self.vp.pan, t: Date.now(), setVps: R.setVps.length });
+          fire(self, 'viewpoint_changed');
+        }, (c.initDelay == null ? 80 : c.initDelay) + c.userDragDelay);
+        if (c.movePanoDelay != null) setTimeout(function () {  /* 사용자가 다른 파노라마로 이동 */
+          self.pos = new LL(c.movePano.lat, c.movePano.lng);
+          R.events.push({ ev: 'user-move-pano', t: Date.now() });
+          fire(self, 'position_changed');
+          self.vp = { pan: c.movePan == null ? 90 : c.movePan, tilt: 0, zoom: 0 };
+          fire(self, 'viewpoint_changed');
+        }, (c.initDelay == null ? 80 : c.initDelay) + c.movePanoDelay);
+      };
+      FRV.prototype.relayout = function () {};
+      function FRC() {}
+      FRC.prototype.getNearestPanoId = function (p, radius, cb) {
+        const rec = { lat: p && p.getLat ? p.getLat() : p.a, lng: p && p.getLng ? p.getLng() : p.b, radius: radius, t: Date.now() };
+        R.nearest.push(rec);
+        setTimeout(function () {
+          const pid = (typeof R.resolve === 'function') ? R.resolve(rec.lat, rec.lng, radius) : null;
+          R.resolved.push({ lat: rec.lat, lng: rec.lng, radius: radius, pid: pid || null });
+          try { cb(pid || null); } catch (e) { (window.__rvErr = window.__rvErr || []).push(String(e)); }
+        }, 8);
+      };
+      K.Roadview = FRV; K.RoadviewClient = FRC;
+      K.MapTypeId = { ROADMAP: 1, ROADVIEW: 2, HYBRID: 3, SKYVIEW: 4 };
+      K.load = function (cb) { try { cb(); } catch (e) {} };
+      K.services = { Status: { OK: 'OK', ZERO_RESULT: 'ZERO_RESULT', ERROR: 'ERROR' }, Geocoder: function () {} };
+      K.services.Geocoder.prototype.addressSearch = function (addr, cb) {
+        R.geo.push({ addr: addr, t: Date.now() });
+        if (R.cfg.geoNoCb) return;
+        setTimeout(function () {
+          const g = R.cfg.geoResult;
+          if (g) cb([{ x: String(g.lng), y: String(g.lat), address_name: addr }], 'OK');
+          else cb([], 'ZERO_RESULT');
+        }, R.cfg.geoDelay == null ? 20 : R.cfg.geoDelay);
+      };
+      window.__RV_DIST = function (a, b, c, d) { const toR = function (x) { return x * Math.PI / 180; }; const R0 = 6371000; const p1 = toR(a), p2 = toR(c); const dp = toR(c - a), dl = toR(d - b);
+        const x = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2); return 2 * R0 * Math.asin(Math.min(1, Math.sqrt(x))); };
+    }"""
+
+    # ── 모듈 직접 검증(가짜 SDK, 실제 브라우저 JS 엔진) ──
+    def _blank_page():
+        ctx = browser.new_context(viewport={"width": 900, "height": 700}, locale="ko-KR")
+        pg = ctx.new_page()
+        errs = []
+        pg.on("pageerror", lambda e: errs.append("PAGEERROR: " + str(e)[:200]))
+        pg.set_content("<!doctype html><html><body></body></html>")
+        pg.add_script_tag(content=EXT)
+        pg.evaluate(SHIM92)
+        return ctx, pg, errs
+
+    # (A0) 4방위 bearingDeg · distanceM · roadCandidates 우선순위와 180m 상한
+    ctx, pg, errs = _blank_page()
+    a0 = pg.evaluate("""() => {
+      const E = ExteriorRoadview; const c = { lat: 35.197809, lng: 129.067471 };
+      return {
+        bn: E.bearingDeg(35.1978, 129.0674, 35.2078, 129.0674), be: E.bearingDeg(35.1978, 129.0674, 35.1978, 129.0774),
+        bs: E.bearingDeg(35.1978, 129.0674, 35.1878, 129.0674), bw: E.bearingDeg(35.1978, 129.0674, 35.1978, 129.0574),
+        dSame: Math.round(E.distanceM(c.lat, c.lng, c.lat, c.lng)), dRef: Math.round(E.distanceM(c.lat, c.lng, c.lat + 0.001, c.lng)),
+        max: E.MAX_ROAD_DIST_M, sr: E.SEARCH_RADIUS_M, cr: E.CANDIDATE_RADIUS_M, dv: E.DEFAULT_VIEWPOINT, ver: E.VERSION,
+        empty: E.DEFAULT_EMPTY_TEXT,
+        cands: E.roadCandidates(c.lat, c.lng, {
+          frontLat: c.lat + 0.0004, frontLng: c.lng + 0.0003,
+          candidates: [{ lat: c.lat - 0.002, lng: c.lng - 0.002 }, { lat: c.lat + 0.0004, lng: c.lng + 0.0003 }, { lat: c.lat + 0.0006, lng: c.lng - 0.0004, via: 'big', label: '대로' }, { lat: c.lat + 0.01, lng: c.lng }]
+        }).map(x => ({ via: x.via, label: x.label, d: x.dist, lat: x.lat, lng: x.lng }))
+      };
+    }""")
+    ok(a0["bn"] == 0 and a0["be"] == 90 and a0["bs"] == 180 and a0["bw"] == 270
+       and a0["dSame"] == 0 and 110 <= a0["dRef"] <= 113 and a0["max"] == 180 and a0["sr"] == 120 and a0["cr"] == 90
+       and a0["dv"] == {"tilt": 0, "zoom": 0} and a0["ver"] == "2027.01.02.5"
+       and len(a0["cands"]) == 2 and a0["cands"][0]["via"] == "front" and a0["cands"][1]["via"] == "big"
+       and a0["cands"][1]["label"] == "대로" and all(x["d"] <= 180 for x in a0["cands"]) and not errs,
+       "외관 로드뷰 방향 (+.92-1) bearingDeg 4방위(북 0°·동 90°·남 180°·서 270°) · distanceM · roadCandidates(frontLat 우선 → candidates 순 · 180m 넘는 후보 제외 · 중복 제거)",
+       {"a0": a0, "errs": errs[:3]})
+    ctx.close()
+
+    # (A1) 정문(frontLat) 우선 → init 뒤 자동 회전 · init 전 회전 0 · 기본 pan 덮어쓰기 뒤 한 번 더 고정
+    ctx, pg, errs = _blank_page()
+    pg.evaluate("""() => {
+      const R = window.__RV;
+      R.reset({ pano: { lat: 35.197200, lng: 129.066300 }, geoResult: { lat: 35.197300, lng: 129.066200 }, initDelay: 90, geoDelay: 15 });
+      R.resolve = function (lat, lng) {
+        if (__RV_DIST(lat, lng, 35.197500, 129.066000) < 30) return 'panoFront';
+        if (__RV_DIST(lat, lng, 35.197809, 129.067471) < 30) return 'panoCenter';
+        if (__RV_DIST(lat, lng, 35.197300, 129.066200) < 30) return 'panoGeo';
+        return null;
+      };
+      const box = document.createElement('div'); box.id = 't92box'; box.style.cssText = 'width:300px;height:200px;position:relative;'; document.body.appendChild(box);
+      const mini = document.createElement('div'); mini.id = 't92mini'; mini.style.cssText = 'width:118px;height:118px;position:absolute;right:0;top:0;'; document.body.appendChild(mini);
+      const msg = document.createElement('div'); document.body.appendChild(msg);
+      window.__res = ExteriorRoadview.mount(box, msg, 35.197809, 129.067471, {
+        targetLat: 35.197809, targetLng: 129.067471, roadAddr: '부산광역시 동래구 아시아드대로146번길 1',
+        frontLat: 35.197500, frontLng: 129.066000, candidates: [{ lat: 35.197700, lng: 129.066800 }], roadHint: '아시아드대로146번길',
+        minimapEl: mini,
+        onPano: function (id, rv, info) { window.__pano = { id: id, via: info && info.via, hint: info && info.roadHint, addr: info && info.roadAddr }; }
+      });
+      window.__mini = mini;
+    }""")
+    pg.wait_for_timeout(1100)
+    a1 = pg.evaluate("""() => {
+      const R = window.__RV; const rv = R.rv; const m = window.__res.minimap;
+      return { nearest: R.nearest.map(x => ({ lat: x.lat, lng: x.lng, radius: x.radius })), panos: R.panos, setVps: R.setVps, events: R.events,
+        pano: window.__pano, vp: rv ? rv.vp : null, geo: R.geo.map(g => g.addr),
+        expect: ExteriorRoadview.bearingDeg(35.197200, 129.066300, 35.197809, 129.067471),
+        cam: m && m.cam.getPosition() ? { lat: m.cam.getPosition().getLat(), lng: m.cam.getPosition().getLng() } : null,
+        cone: m ? m.coneEl.style.transform : '', errs: window.__rvErr || [] };
+    }""")
+    sv = a1["setVps"]
+    ok(a1["pano"] and a1["pano"]["via"] == "front" and a1["pano"]["id"] == "panoFront"
+       and len(a1["nearest"]) == 1 and abs(a1["nearest"][0]["lat"] - 35.1975) < 1e-6 and abs(a1["nearest"][0]["lng"] - 129.066) < 1e-6 and a1["nearest"][0]["radius"] == 90
+       and a1["geo"] == ["부산광역시 동래구 아시아드대로146번길 1"] and a1["pano"]["hint"] == "아시아드대로146번길"
+       and len(sv) >= 2 and all(x["beforeInit"] is False for x in sv) and all(x["tilt"] == 0 and x["zoom"] == 0 for x in sv)
+       and all(abs(x["pan"] - a1["expect"]) < 0.3 for x in sv)
+       and abs(a1["vp"]["pan"] - a1["expect"]) < 0.3 and a1["vp"]["tilt"] == 0 and a1["vp"]["zoom"] == 0
+       and any(e["ev"] == "post-init-overwrite" for e in a1["events"])
+       and a1["cam"] and abs(a1["cam"]["lat"] - 35.1972) < 1e-6 and abs(a1["cam"]["lng"] - 129.0663) < 1e-6
+       and a1["cone"] == "rotate(%sdeg)" % a1["vp"]["pan"] and not a1["errs"] and not errs,
+       "외관 로드뷰 방향 (+.92-1) 주출입구(frontLat) 우선 탐색 · init 전 viewpoint_changed(기본 pan 180°)엔 회전 0 · init 뒤 실제 파노라마 좌표 기준 방위각 %.1f°(tilt 0·zoom 0) · 기본 pan(0°) 덮어쓰기 뒤 한 번 더 고정 · 미니맵 카메라·부채꼴 동기화" % a1["expect"],
+       {"pano": a1["pano"], "nearest": a1["nearest"], "setVps": sv, "vp": a1["vp"], "expect": a1["expect"], "geo": a1["geo"], "errs": a1["errs"]})
+    ctx.close()
+
+    # (A2) 사용자 드래그 뒤 재회전 금지 · 다른 파노라마 이동(position_changed) 시 미니맵 카메라·부채꼴 동기화
+    ctx, pg, errs = _blank_page()
+    pg.evaluate("""() => {
+      const R = window.__RV;
+      R.reset({ pano: { lat: 35.197200, lng: 129.066300 }, initDelay: 70, userDragDelay: 30, userPan: 200,
+        movePanoDelay: 650, movePano: { lat: 35.197350, lng: 129.066500 }, movePan: 135 });
+      R.resolve = function (lat, lng) {
+        if (__RV_DIST(lat, lng, 35.197500, 129.066000) < 30) return 'panoFront';
+        return null;
+      };
+      const box = document.createElement('div'); box.style.cssText = 'width:300px;height:200px;position:relative;'; document.body.appendChild(box);
+      const mini = document.createElement('div'); mini.style.cssText = 'width:118px;height:118px;position:absolute;right:0;top:0;'; document.body.appendChild(mini);
+      const msg = document.createElement('div'); document.body.appendChild(msg);
+      window.__res = ExteriorRoadview.mount(box, msg, 35.197809, 129.067471, {
+        targetLat: 35.197809, targetLng: 129.067471, frontLat: 35.197500, frontLng: 129.066000, minimapEl: mini
+      });
+    }""")
+    pg.wait_for_timeout(1600)
+    a2 = pg.evaluate("""() => {
+      const R = window.__RV; const rv = R.rv; const m = window.__res.minimap;
+      return { setVps: R.setVps, events: R.events.map(e => e.ev), vp: rv ? rv.vp : null,
+        expect: ExteriorRoadview.bearingDeg(35.197200, 129.066300, 35.197809, 129.067471),
+        cam: m && m.cam.getPosition() ? { lat: m.cam.getPosition().getLat(), lng: m.cam.getPosition().getLng() } : null,
+        cone: m ? m.coneEl.style.transform : '', errs: window.__rvErr || [] };
+    }""")
+    ok(len(a2["setVps"]) == 1 and abs(a2["setVps"][0]["pan"] - a2["expect"]) < 0.3 and a2["setVps"][0]["beforeInit"] is False
+       and "user-drag" in a2["events"] and "user-move-pano" in a2["events"]
+       and a2["vp"]["pan"] == 135 and a2["cam"] and abs(a2["cam"]["lat"] - 35.19735) < 1e-6 and abs(a2["cam"]["lng"] - 129.0665) < 1e-6
+       and a2["cone"] == "rotate(135deg)" and not a2["errs"] and not errs,
+       "외관 로드뷰 방향 (+.92-1) 사용자가 init 직후 직접 드래그(200°)하면 다시 돌리지 않음(setViewpoint 1회뿐) · 다른 파노라마로 이동(position_changed)하면 미니맵 카메라가 새 위치로 이동하고 부채꼴이 135°로 회전",
+       {"setVps": a2["setVps"], "events": a2["events"], "vp": a2["vp"], "cam": a2["cam"], "cone": a2["cone"], "expect": a2["expect"]})
+
+    # (A3) 도로명주소 Geocoder 경로(반경 90) · 180m 밖 좌표는 버리고 중심점 폴백(반경 120) · Geocoder 무응답 800ms 폴백
+    for label, cfg_js, want_via, want_id, want_radius, want_delay in (
+        ("roadaddr", "{ geoResult: { lat: 35.197300, lng: 129.066200 }, geoDelay: 15, initDelay: 70 }", "roadaddr", "panoGeo", 90, False),
+        ("guard", "{ geoResult: { lat: 35.203000, lng: 129.067471 }, geoDelay: 15, initDelay: 70 }", "center", "panoCenter", 120, False),
+        ("geocoder-no-answer", "{ geoResult: { lat: 35.197300, lng: 129.066200 }, geoNoCb: true, initDelay: 70 }", "center", "panoCenter", 120, True),
+    ):
+        ctx, pg, errs = _blank_page()
+        pg.evaluate("""(cfgJs) => {
+          const R = window.__RV; const cfg = eval('(' + cfgJs + ')');
+          cfg.pano = { lat: 35.197350, lng: 129.066400 };
+          R.reset(cfg);
+          R.resolve = function (lat, lng) {
+            if (__RV_DIST(lat, lng, 35.197300, 129.066200) < 30) return 'panoGeo';
+            if (__RV_DIST(lat, lng, 35.197809, 129.067471) < 30) return 'panoCenter';
+            return null;
+          };
+          const box = document.createElement('div'); box.style.cssText = 'width:300px;height:200px;position:relative;'; document.body.appendChild(box);
+          const msg = document.createElement('div'); document.body.appendChild(msg);
+          window.__t0 = Date.now();
+          window.__pano = null;
+          ExteriorRoadview.mount(box, msg, 35.197809, 129.067471, {
+            targetLat: 35.197809, targetLng: 129.067471, roadAddr: '부산광역시 동래구 아시아드대로146번길 1',
+            onPano: function (id, rv, info) { window.__pano = { id: id, via: info && info.via, t: Date.now() - window.__t0 }; }
+          });
+        }""", cfg_js)
+        pg.wait_for_timeout(1400)
+        r3 = pg.evaluate("""() => { const R = window.__RV; return { nearest: R.nearest.map(x => ({ lat: x.lat, lng: x.lng, radius: x.radius, dt: x.t - window.__t0 })),
+          pano: window.__pano, setVps: R.setVps, vp: R.rv ? R.rv.vp : null, geo: R.geo.length, errs: window.__rvErr || [] }; }""")
+        n0 = r3["nearest"][0] if r3["nearest"] else {}
+        exp_bearing = pg.evaluate("() => ExteriorRoadview.bearingDeg(35.197350, 129.066400, 35.197809, 129.067471)")
+        if label == "roadaddr":
+            cond = (r3["pano"] and r3["pano"]["via"] == want_via and r3["pano"]["id"] == want_id and len(r3["nearest"]) == 1
+                    and abs(n0["lat"] - 35.1973) < 1e-6 and abs(n0["lng"] - 129.0662) < 1e-6 and n0["radius"] == want_radius
+                    and r3["setVps"] and all(x["beforeInit"] is False for x in r3["setVps"]) and abs(r3["vp"]["pan"] - exp_bearing) < 0.3)
+        elif label == "guard":
+            cond = (r3["pano"] and r3["pano"]["via"] == want_via and r3["pano"]["id"] == want_id and len(r3["nearest"]) == 1
+                    and abs(n0["lat"] - 35.197809) < 1e-6 and abs(n0["lng"] - 129.067471) < 1e-6 and n0["radius"] == want_radius)
+        else:
+            cond = (r3["pano"] and r3["pano"]["via"] == want_via and r3["pano"]["id"] == want_id and len(r3["nearest"]) == 1
+                    and n0["radius"] == want_radius and n0["dt"] >= 750 and n0["dt"] <= 1200)
+        ok(cond and not r3["errs"] and not errs,
+           {"roadaddr": "정문·큰길 우선 탐색 (+.92-2) 도로명주소 Geocoder 좌표(반경 90m)에서 로드뷰 탐색 · onPano.via=roadaddr · init 뒤 방위각 고정",
+            "guard": "정문·큰길 우선 탐색 (+.92-2) 도로명주소 좌표가 대상 필지에서 180m를 넘으면 버리고 필지 중심점 120m 폴백",
+            "geocoder-no-answer": "정문·큰길 우선 탐색 (+.92-2) 도로명주소 좌표 변환이 %dms 안에 응답 없으면 필지 중심점 120m 폴백(첫 조회 지연 없음)" % 800}[label],
+           {"label": label, "r3": {"nearest": r3["nearest"], "pano": r3["pano"], "len": len(r3["nearest"]), "vp": r3["vp"]}, "exp": exp_bearing})
+        ctx.close()
+
+    # ── UI 연결 — 매물분석 `건물` 탭(사직동 1041 · 사직동 98-8) · 매물관리 `매물 상세` ──
+    import urllib.request
+
+    def _ctx(width=1440, height=900):
+        c = browser.new_context(viewport={"width": width, "height": height}, locale="ko-KR")
+        if TOKEN:
+            c.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+        c.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_manager_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));}catch(e){}")
+        return c
+
+    def _ui_case(browser, addr, want_road_addr_query, geo_pt, pano_pt, center_pt, want_via_pano, click_js, wait_ms, read_extra_js=""):
+        ctx = _ctx(); page = ctx.new_page()
+        console, errs = [], []
+        page.on("console", lambda m: (m.type == "error") and console.append(m.text[:200]))
+        page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+        page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+        page.goto(BASE + "/map?addr=" + urllib.parse.quote(addr), wait_until="domcontentloaded")
+        wait_lookup(page); page.wait_for_timeout(700)
+        page.evaluate(SHIM92)
+        page.evaluate("""(cfg) => {
+          const R = window.__RV;
+          R.reset({ pano: cfg.pano, geoResult: cfg.geo, geoDelay: 20, initDelay: 90 });
+          R.resolve = function (lat, lng) {
+            if (__RV_DIST(lat, lng, cfg.geo.lat, cfg.geo.lng) < 30) return cfg.viaPano;
+            if (__RV_DIST(lat, lng, cfg.center.lat, cfg.center.lng) < 30) return 'panoCenter';
+            return null;
+          };
+          window.__rvT0 = Date.now();
+        }""", {"pano": pano_pt, "geo": geo_pt, "center": center_pt, "viaPano": want_via_pano})
+        page.evaluate(click_js)
+        page.wait_for_timeout(wait_ms)
+        res = page.evaluate("""(extra) => {
+          const R = window.__RV; const rv = R.rv; const p = appState.customParcel || {};
+          const mini = document.querySelector('.rv-mini');
+          const out = { nearest: R.nearest.map(x => ({ lat: x.lat, lng: x.lng, radius: x.radius })), panos: R.panos,
+            setVps: R.setVps, geo: R.geo.map(g => g.addr), vp: rv ? rv.vp : null, roadAddr: p.roadAddr || '',
+            mini: mini ? { w: Math.round(mini.getBoundingClientRect().width), h: Math.round(mini.getBoundingClientRect().height),
+              cone: (mini.querySelector('.rv-mini-cone') || { style: {} }).style.transform || '', pin: mini.querySelectorAll('.rv-mini-pin').length } : null,
+            errs: window.__rvErr || [] };
+          if (extra) out.extra = eval(extra)(R, rv, p);
+          return out;
+        }""", read_extra_js or "")
+        ctx.close()
+        return res, console, errs
+
+    for aa, geo_pt, pano_pt in (
+        ("부산광역시 동래구 사직동 1041", {"lat": 35.197400, "lng": 129.066200}, {"lat": 35.197450, "lng": 129.066500}),
+        ("부산광역시 동래구 사직동 98-8", {"lat": 35.196300, "lng": 129.064600}, {"lat": 35.196250, "lng": 129.064500}),
+    ):
+        center_pt = {"lat": 35.197809, "lng": 129.067471} if "1041" in aa else {"lat": 35.196113, "lng": 129.064294}
+        want_addr = "부산광역시 동래구 아시아드대로146번길 1" if "1041" in aa else "부산광역시 동래구 사직로 13"
+        res, console, errs = _ui_case(browser, aa, want_addr, geo_pt, pano_pt, center_pt, "panoRoad",
+                                      "() => { const el=document.querySelector('.d-tab[data-dtab=\\\"building\\\"]'); if (el) el.click(); }", 1700)
+        sv = res["setVps"] or []
+        exp = None
+        try:
+            # 실제 파노라마 좌표 → 대상(필지 중심) 방위각
+            def _bearing(lat1, lng1, lat2, lng2):
+                p1, p2 = math.radians(lat1), math.radians(lat2); dl = math.radians(lng2 - lng1)
+                y = math.sin(dl) * math.cos(p2); x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+                return round(((math.degrees(math.atan2(y, x)) + 360) % 360) * 10) / 10
+            exp = _bearing(pano_pt["lat"], pano_pt["lng"], center_pt["lat"], center_pt["lng"])
+        except Exception:
+            pass
+        n0 = res["nearest"][0] if res["nearest"] else {}
+        ok(want_addr in res["geo"] and len(res["nearest"]) == 1 and abs(n0.get("lat", 0) - geo_pt["lat"]) < 1e-6 and abs(n0.get("lng", 0) - geo_pt["lng"]) < 1e-6
+           and n0.get("radius") == 90 and res["panos"] and res["panos"][0]["id"] == "panoRoad"
+           and len(sv) >= 2 and all(x["beforeInit"] is False for x in sv) and all(x["tilt"] == 0 and x["zoom"] == 0 for x in sv)
+           and all(abs(x["pan"] - exp) < 0.3 for x in sv) and res["vp"] and abs(res["vp"]["pan"] - exp) < 0.3
+           and res["mini"] and res["mini"]["w"] == 118 and res["mini"]["h"] == 118 and res["mini"]["pin"] >= 1
+           and res["mini"]["cone"] == "rotate(%sdeg)" % res["vp"]["pan"]
+           and want_addr == res["roadAddr"].replace(" (사직동)", "")
+           and not res["errs"] and not console and not errs,
+           "매물분석 건물 탭 외관 로드뷰 (%s · +.92-1·2) 도로명주소 `%s` → Geocoder 좌표(반경 90m)에서 로드뷰 탐색(중심점 아님) · init 뒤 실제 파노라마 좌표 기준 방위각 %.1f°(tilt 0·zoom 0) · 미니맵 118×118 부채꼴 회전 · 기본 pan 덮어쓰기 뒤 재고정" % (aa, want_addr, exp or -1),
+           {"res": {"nearest": res["nearest"], "geo": res["geo"], "panos": len(res["panos"]), "setVps": sv, "vp": res["vp"], "mini": res["mini"], "roadAddr": res["roadAddr"], "errs": res["errs"]}, "exp": exp, "console": console[:3], "errs": errs[:3]})
+
+    # 매물관리 매물 상세 — 도로명주소가 있는 매물
+    def api(method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(BASE + path, data=data, method=method,
+                                     headers={"Content-Type": "application/json", "Cookie": "bibi_session=" + TOKEN})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode())
+
+    lid = None
+    try:
+        arr = api("GET", "/api/manager/listings").get("listings") or []
+        found = [x for x in arr if x.get("title") == "T92 도로명 매물 사직동 98-8"]
+        if found:
+            lid = found[0]["id"]
+        else:
+            r = api("POST", "/api/manager/listings", {
+                "title": "T92 도로명 매물 사직동 98-8", "status": "광고중", "deal_type": "월세", "prop_type": "상가",
+                "address": "부산광역시 동래구 사직동 98-8", "road_address": "부산광역시 동래구 사직로 13",
+                "lat": 35.196113, "lng": 129.064294, "price_man": 5000, "rent_man": 200,
+                "floor": "1층", "total_floor": "4층", "area_exclusive_sqm": 132.5, "area_supply_sqm": 132.5, "area_land_sqm": 226.5,
+            })
+            lid = (r.get("listing") or r.get("item") or {}).get("id")
+    except Exception as e:
+        lid = None
+    ok(bool(lid), "매물관리 검증용 매물 준비 (+.92-2) 도로명주소가 있는 매물(T92 도로명 매물 사직동 98-8)", {"lid": lid})
+
+    if lid:
+        ctx = _ctx(); page = ctx.new_page()
+        console, errs = [], []
+        page.on("console", lambda m: (m.type == "error") and console.append(m.text[:200]))
+        page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+        page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+        page.goto(BASE + "/manager", wait_until="domcontentloaded")
+        page.wait_for_timeout(2600)
+        page.evaluate(SHIM92)
+        geo_pt = {"lat": 35.196300, "lng": 129.064600}; pano_pt = {"lat": 35.196250, "lng": 129.064500}
+        page.evaluate("""(cfg) => {
+          const R = window.__RV;
+          R.reset({ pano: cfg.pano, geoResult: cfg.geo, geoDelay: 20, initDelay: 90 });
+          R.resolve = function (lat, lng) {
+            if (__RV_DIST(lat, lng, cfg.geo.lat, cfg.geo.lng) < 30) return 'panoMgrRoad';
+            if (__RV_DIST(lat, lng, 35.196113, 129.064294) < 30) return 'panoMgrCenter';
+            return null;
+          };
+          window.__mgr = {};
+        }""", {"pano": pano_pt, "geo": geo_pt})
+        page.evaluate("(id) => openEditModal(id)", lid)
+        page.wait_for_timeout(1900)
+        mres = page.evaluate("""() => { const R = window.__RV; const rv = R.rv; const mini = document.getElementById('listingRoadviewMini');
+          const mr = mini ? mini.getBoundingClientRect() : null;
+          return { nearest: R.nearest.map(x => ({ lat: x.lat, lng: x.lng, radius: x.radius })), panos: R.panos, setVps: R.setVps,
+            geo: R.geo.map(g => g.addr), vp: rv ? rv.vp : null,
+            mini: mini ? { w: Math.round(mr.width), h: Math.round(mr.height), pin: mini.querySelectorAll('.rv-mini-pin').length,
+              cone: (mini.querySelector('.rv-mini-cone') || { style: {} }).style.transform || '' } : null,
+            ctrl: !!(typeof STATE !== 'undefined' && STATE._rvMini), errs: window.__rvErr || [] }; }""")
+        def _bearing(lat1, lng1, lat2, lng2):
+            p1, p2 = math.radians(lat1), math.radians(lat2); dl = math.radians(lng2 - lng1)
+            y = math.sin(dl) * math.cos(p2); x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+            return round(((math.degrees(math.atan2(y, x)) + 360) % 360) * 10) / 10
+        exp = _bearing(pano_pt["lat"], pano_pt["lng"], 35.196113, 129.064294)
+        sv = mres["setVps"] or []
+        n0 = mres["nearest"][0] if mres["nearest"] else {}
+        ok("부산광역시 동래구 사직로 13" in mres["geo"] and len(mres["nearest"]) == 1
+           and abs(n0.get("lat", 0) - geo_pt["lat"]) < 1e-6 and abs(n0.get("lng", 0) - geo_pt["lng"]) < 1e-6 and n0.get("radius") == 90
+           and mres["panos"] and mres["panos"][0]["id"] == "panoMgrRoad"
+           and len(sv) >= 2 and all(x["beforeInit"] is False for x in sv) and all(x["tilt"] == 0 and x["zoom"] == 0 for x in sv)
+           and all(abs(x["pan"] - exp) < 0.3 for x in sv) and mres["vp"] and abs(mres["vp"]["pan"] - exp) < 0.3
+           and mres["mini"] and mres["mini"]["w"] == 148 and mres["mini"]["h"] == 148 and mres["mini"]["pin"] >= 1 and mres["ctrl"]
+           and mres["mini"]["cone"] == "rotate(%sdeg)" % mres["vp"]["pan"] and not mres["errs"] and not console and not errs,
+           "매물관리 매물 상세 외관 로드뷰 (사직동 98-8 · +.92-1·2) 매물 도로명주소 `부산광역시 동래구 사직로 13` → Geocoder 좌표(반경 90m)에서 로드뷰 탐색 · init 뒤 방위각 %.1f°(tilt 0·zoom 0) · 미니맵 148×148 카메라·부채꼴 동기화" % exp,
+           {"mres": {"nearest": mres["nearest"], "geo": mres["geo"], "panos": len(mres["panos"]), "setVps": sv, "vp": mres["vp"], "mini": mres["mini"], "errs": mres["errs"]}, "exp": exp, "console": console[:3], "errs": errs[:3]})
+        ctx.close()
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
@@ -2294,6 +2761,10 @@ def main():
             check_91(browser)
         except Exception as e:
             ok(False, "(.91) 지상층수·외관 로드뷰 미니맵·공식 서식·자체 주소검색·경량 공적자료 검증 실행", str(e)[:300])
+        try:
+            check_92(browser)
+        except Exception as e:
+            ok(False, "(.92) 외관 로드뷰 방향(init 기준)·정문/도로명주소 우선 탐색 검증 실행", str(e)[:300])
         browser.close()
     print("\n=== CROSSCHECK RESULT: %d PASS / %d FAIL ===" % (len(passes), len(fails)))
     if fails:

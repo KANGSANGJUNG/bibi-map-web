@@ -1317,7 +1317,8 @@ async function initKakaoMap() {
       return;
     }
     const s = document.createElement("script");
-    s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(cfg.kakaoJsKey)}&autoload=false`;
+    /* [2027.01.02.5] .92 2번 — `libraries=services` 를 더해 외관 로드뷰가 도로명주소를 주출입구 기준점으로 쓴다(Geocoder) */
+    s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(cfg.kakaoJsKey)}&libraries=services&autoload=false`;
     s.onload = () => {
       kakao.maps.load(() => {
         const list = filteredListings();
@@ -1423,6 +1424,17 @@ function relayoutManagerRoadview() {
   try { if (STATE._rvMini && typeof STATE._rvMini.relayout === "function") STATE._rvMini.relayout(); } catch (e) {}
 }
 
+/* [2027.01.02.5] .92 2번 — 매물 상세 외관 로드뷰의 도로명주소(주출입구 기준점).
+   매물의 도로명주소가 도로명(로·길 + 번호) 형태일 때만 넘긴다(지번은 필지 중심점 탐색과 같아 생략). */
+function listingRoadAddr(it) {
+  const list = [it && it.road_address, it && it.address];
+  for (const raw of list) {
+    const s = String(raw || "").split("·")[0].trim().replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (/(로|길)\s*\d/.test(s)) return s;
+  }
+  return "";
+}
+
 function renderRoadviewInto(box, msgEl, lat, lng, opts) {
   opts = opts || {};
   if (!box) return;
@@ -1436,6 +1448,8 @@ function renderRoadviewInto(box, msgEl, lat, lng, opts) {
     targetLat: opts.targetLat, targetLng: opts.targetLng,
     minimapEl: opts.minimapEl || null,
     minimapLabel: opts.minimapLabel || "매물 핀 · 시야각",
+    roadAddr: opts.roadAddr || "",
+    roadHint: opts.roadHint || "",
     onViewpoint: (vp) => {
       try { if (vp && vp.pan !== undefined && vp.pan !== null) rotateManagerRoadviewCone(vp.pan); } catch (e) {}
     },
@@ -1467,7 +1481,7 @@ function renderListingRoadview(it, locked) {
   const miniEl = document.getElementById("listingRoadviewMini");
   // 등록창 로드뷰: 도로(로드뷰 위치) → 매물 좌표 방위각으로 처음부터 매물을 바라보게 자동 회전 + 미니맵(매물 핀·시야각 부채꼴)
   if (msg) msg.textContent = "매물 정면 로드뷰를 불러오는 중…";
-  setTimeout(() => renderRoadviewInto(box, msg, lat, lng, { targetLat: lat, targetLng: lng, minimapEl: miniEl, minimapLabel: "매물 핀 · 시야각" }), 80);
+  setTimeout(() => renderRoadviewInto(box, msg, lat, lng, { targetLat: lat, targetLng: lng, minimapEl: miniEl, minimapLabel: "매물 핀 · 시야각", roadAddr: listingRoadAddr(it) }), 80);
 }
 
 function toggleManagerRoadview(force, silent) {
@@ -3703,6 +3717,11 @@ function saveOfficeMeta(meta) {
   try { localStorage.setItem(_officeMetaKey(), JSON.stringify(meta || {})); } catch (e) {}
 }
 const UPDATE_HISTORY = [
+  { ver: "2027.01.02.5", date: "2027-01-02", title: ".92 — 외관 로드뷰 방향 바로잡기 · 건물 정문·큰길 쪽에서 먼저 찾기", items: [
+    "매물분석 건물 탭과 매물관리 매물 상세의 외관 로드뷰가 반대 방향이나 다른 건물을 보여 주던 문제를 고쳤습니다. 이제 로드뷰가 완전히 자리 잡은 뒤 실제 도로 위치에서 매물 쪽을 정확히 바라봅니다.",
+    "아파트 단지처럼 넓은 땅은 한가운데가 아니라 도로명주소가 가리키는 주출입구·큰길 쪽에서 로드뷰를 먼저 찾습니다. 그곳에 로드뷰가 없으면 예전처럼 가장 가까운 곳에서 찾습니다.",
+    "로드뷰를 직접 드래그해서 둘러본 뒤에는 화면이 멋대로 다시 돌아가지 않습니다. 로드뷰에서 다른 위치로 옮겨 다녀도 미니맵의 카메라와 파란 시야각 부채꼴이 함께 따라갑니다.",
+  ] },
   { ver: "2027.01.02.4", date: "2027-01-02", title: ".91 — 건축물대장 층수 바로잡기 · 외관 로드뷰 방향 미니맵 · 공식 서식 모양 정리 · 주소 검색 창 · 확인·설명서 빨라진 열기", items: [
     "아파트 단지 건축물대장 요약의 규모·층수가 '지상 0층'으로 나오던 문제를 고쳤습니다. 이제 같은 단지 동들의 표제부를 함께 살펴 실제 최고층과 지하 층수를 보여 줍니다.",
     "매물분석 건물 탭의 외관 로드뷰 오른쪽 위에 매물 위치 미니맵을 추가했습니다. 매물 핀과 지금 바라보는 방향·범위를 나타내는 파란 부채꼴이 로드뷰를 돌리면 실시간으로 함께 움직입니다.",
