@@ -2550,10 +2550,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.02.10"
+APP_VERSION = "2027.01.02.11"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.02.10"
+CLASSIFIER_VERSION = "2027.01.02.11"
 
 
 @app.get("/healthz")
@@ -10858,6 +10858,28 @@ def compute_land_rent_yield(zone, lat, lng, buildable):
     n = 0
     basis = ""
     market = ""
+    # [2027.01.02.11] .98 1번 — 상가 임대료는 건물 탭과 같은 단일 함수 compute_floor_rent(직방 700m 상가 호가
+    # 층별 분리 중앙값 · 연식 가중치 없음)를 그대로 재사용한다. 주거지역의 상가주택(상가 층)도 같은 행을 쓴다.
+    floor_rent = None
+    fr = None
+    apply_floor_unit = False
+    try:
+        fr = compute_floor_rent(lat, lng, "상업·업무", floors=None, building=None)
+    except Exception:
+        fr = None
+    fr_rows_ok = []
+    if fr and fr.get("available"):
+        fr_rows = fr.get("rows") or []
+        floor_rent = {
+            "available": True,
+            "mode": fr.get("mode") or "",
+            "source": fr.get("source") or "직방 상가·점포 임대 호가",
+            "basisTime": fr.get("basisTime") or "",
+            "radius": fr.get("radius") or 700,
+            "sampleN": int(fr.get("sampleN") or 0),
+            "rows": fr_rows,
+        }
+        fr_rows_ok = [r for r in fr_rows if r and int(r.get("sampleN") or 0) > 0 and float(r.get("rentPerPyeong") or 0) > 0]
     if is_res:
         market = "주거(전월세 실거래)"
         for rad in (500, 1000, 1500):
@@ -10877,24 +10899,18 @@ def compute_land_rent_yield(zone, lat, lng, buildable):
                     unit_dep_man_py = round(_pct(sorted(deps), 0.5), 1)
                     basis = f"국토부 전·월세 실거래(핀테이트) 반경 {rad}m · 월세 {n}건"
                 break
+        if (n <= 0 or unit_rent_man_py is None) and fr_rows_ok:
+            market = "상가(직방 임대 호가)"
+            apply_floor_unit = True
     else:
         market = "상가(직방 임대 호가)"
-        raw = _zigbang_store_listings(lat, lng, 700) or []
-        rentals = [it for it in _dedupe_rental_items(raw) if _is_rental_store_item(it)]
-        rents, deps = [], []
-        for it in rentals:
-            area = float(it.get("size_m2") or 0)
-            py = area / PY_SQM
-            if py <= 0:
-                continue
-            if float(it.get("월세금액") or 0) > 0 or float(it.get("보증금액") or 0) > 0:
-                rents.append(float(it.get("월세금액") or 0) / py)
-                deps.append(float(it.get("보증금액") or 0) / py)
-        n = len(rents)
-        if rents:
-            unit_rent_man_py = round(_pct(sorted(rents), 0.5), 1)
-            unit_dep_man_py = round(_pct(sorted(deps), 0.5), 1)
-            basis = f"직방 인근 상가 임대 호가 반경 700m · {n}건"
+        apply_floor_unit = True
+    if apply_floor_unit and fr_rows_ok:
+        tw = sum(int(r.get("sampleN") or 0) for r in fr_rows_ok) or 1
+        unit_rent_man_py = round(sum(float(r.get("rentPerPyeong") or 0) * int(r.get("sampleN") or 0) for r in fr_rows_ok) / tw, 1)
+        unit_dep_man_py = round(sum(float(r.get("depositPerPyeong") or 0) * int(r.get("sampleN") or 0) for r in fr_rows_ok) / tw, 1)
+        n = int((fr or {}).get("sampleN") or tw)
+        basis = f"직방 인근 상가 임대 호가 반경 {(fr or {}).get('radius') or 700}m · 층별 분리 중앙값(1층·2층·3층 이상·지하) · {n}건"
     if n <= 0 or unit_rent_man_py is None:
         return {
             "available": False, "market": market,
@@ -10909,6 +10925,8 @@ def compute_land_rent_yield(zone, lat, lng, buildable):
         "sampleN": n,
         "unit_rent_man_py": unit_rent_man_py,
         "unit_deposit_man_py": unit_dep_man_py,
+        # [2027.01.02.11] .98 1번 — 층별 분리 중앙값 원본 행(compute_floor_rent 그대로) — 신축 사업성 분석의 층별 상가 임대료 단일 출처
+        "floor_rent": floor_rent,
         "gfa_pyeong": round(gfa_py, 1),
         "est_monthly_man": monthly_man,
         "est_annual_man": annual_man,
@@ -10916,6 +10934,7 @@ def compute_land_rent_yield(zone, lat, lng, buildable):
         "yield_pct": (round(annual_man * 100.0 / cost_mid, 2) if cost_mid > 0 else None),
         "note": (
             "신축 최대 연면적 × 주변 월세 중앙값으로 계산한 참고치입니다. "
+            "상가 임대료는 건물 탭과 같은 직방 상가 호가의 층별 분리 중앙값(연식 가중치 없음)을 층별 면적에 적용합니다. "
             "수익률은 예상 건축비(범위 중간값) 대비 단순 임대수익률이며 토지비·공실·관리비·대출이자·세금은 반영하지 않았습니다."
         ),
     }

@@ -716,8 +716,8 @@ def check_industrial(browser):
     hd = p84.get("head") or ""
     ok(hd and "리모델링 가정치 설정" in hd and "기본값" in hd and "가치 상승률" not in hd and "월세 인상률" not in hd and "참고 가정치" not in hd,
        label + " (+.84-4) 리모델링 가정치 설정 헤더 — 제목·기본값 배지까지만, 잔여 글자 0", hd)
-    ok(p84["ltV"] == "2027.01.02.10" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
-       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.10 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
+    ok(p84["ltV"] == "2027.01.02.11" and bool(p84["ltEff"]) and p84["zfEff"] == p84["ltEff"] and "350㎡당 1대" in (p84["imBasis"] or "") and "대통령령 제36623호" in (p84["imBasis"] or "") and "제9호" in (p84["imNote"] or ""),
+       label + " (+.84-5·.85) 법령 문구 단일 출처 modules/law_texts.js — LawTexts v2027.01.02.11 · ZoneFloorRules·IndustrialMode 가 같은 시행일·근거 사용 · 세금 조문 URL 매핑 추가",
        {"ltV": p84["ltV"], "ltEff": p84["ltEff"], "zfEff": p84["zfEff"], "imBasis": p84["imBasis"]})
     ok(p84["dongN"] == 2 and p84["multi"] is True and p84["tot"] == 1089.86 and p84["arch"] == 448.02 and p84["demo"] == 16348
        and p84["tabList"] == ["A동", "B동"] and all(p84["rep"].values()),
@@ -1625,13 +1625,13 @@ def check_89(browser):
       const bad=['--fs-','건축HUB','VWorld','app.py','SWR','localStorage','341.0평','반경 83m','Supabase','SQLite','JSON','CSS','px','모듈','커밋','OCR','PWA'];
       return { n:H.length, v0:H[0]&&H[0].ver, d0:H[0]&&H[0].date, t0:H[0]&&H[0].title, last:H[H.length-1]&&H[H.length-1].ver,
         bad:bad.filter(b=>all.includes(b)), maxLen:Math.max(...H.flatMap(e=>e.items.map(x=>x.length))) }; }""")
-    ok(hist["v0"] == "2027.01.02.10" and hist["d0"] == "2027-01-02" and ".97" in hist["t0"] and hist["n"] == 110 and hist["last"] == "2026.12.21.1"
+    ok(hist["v0"] == "2027.01.02.11" and hist["d0"] == "2027-01-02" and ".98" in hist["t0"] and hist["n"] == 111 and hist["last"] == "2026.12.21.1"
        and hist["bad"] == [] and hist["maxLen"] <= 150,
-       "매물관리 설정 (+.89-5 · .97) 업데이트 이력 — .97 최상단(2027.01.02.10) · 110개 · 개발 용어 0건 · 문장 150자 이하", hist)
+       "매물관리 설정 (+.89-5 · .98) 업데이트 이력 — .98 최상단(2027.01.02.11) · 111개 · 개발 용어 0건 · 문장 150자 이하", hist)
     page4.click("#btnSettings"); page4.wait_for_timeout(700)
     page4.click('.modal-tab[data-stab="updates"]'); page4.wait_for_timeout(1100)
     hui = page4.evaluate("""() => { const m=document.getElementById('settingsModal'); const t=(m?m.innerText:'').replace(/\\s+/g,' ');
-      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.97 —') && t.includes('2027.01.02.10') }; }""")
+      return { shown: !!m && m.getClientRects().length>0, has89: t.includes('.97 —') && t.includes('2027.01.02.11') }; }""")
     ok(hui["shown"] and hui["has89"], "매물관리 설정 → 업데이트 이력 화면에 .97 표시", hui)
     page4.click('#settingsModal [data-close="settingsModal"]'); page4.wait_for_timeout(400)
     # (6) 거래계약서 — 상가 월세(상가건물 표준) · 아파트 월세(주택 표준) · 매매(기존 시행령 제22조)
@@ -1908,13 +1908,13 @@ def check_91(browser):
     items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
     entry_txt = " ".join(items)
     bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
-    ok('APP_VERSION = "2027.01.02.10"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.10"' in AP
-       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.10" in x) for x in (IDX, MGRH, ADMH))
-       and "three.min.js?v=2027.01.02.10" in DECK and 'VERSION = "2027.01.02.10"' in LANDJS and 'VERSION: "2027.01.02.10"' in LAWJS
-       and hist and hist.group(1) == "2027.01.02.10" and hist.group(3).startswith(".97 — ") and len(items) >= 3
+    ok('APP_VERSION = "2027.01.02.11"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.11"' in AP
+       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.11" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.11" in DECK and 'VERSION = "2027.01.02.11"' in LANDJS and 'VERSION: "2027.01.02.11"' in LAWJS
+       and hist and hist.group(1) == "2027.01.02.11" and hist.group(3).startswith(".98 — ") and len(items) >= 3
        and not bad_dev and all(len(x) <= 150 for x in items)
-       and MGRJS.count('{ ver: "') == 110,
-       "버전 2027.01.02.10 일괄 갱신 (.97) — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .97(110개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       and MGRJS.count('{ ver: "') == 111,
+       "버전 2027.01.02.11 일괄 갱신 (.98) — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts VERSION · UPDATE_HISTORY 최상단 .98(111개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
        {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
 
     # ── (1) 지상층수 누락 수정 — 정적 + 브라우저 ──
@@ -2286,14 +2286,14 @@ def check_92(browser):
     items = _re.findall(r'"((?:[^"\\]|\\.)*)"', hist.group(4)) if hist else []
     entry_txt = " ".join(items)
     bad_dev = [w for w in ("API", "/api/", "HTTP", "JSON", "SQL", "SWR", "모듈", "커밋", "배포", "DOM", "fetch", "1041", "98-8", "93-8", "합정동") if w in entry_txt]
-    ok('APP_VERSION = "2027.01.02.10"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.10"' in AP
-       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.10" in x) for x in (IDX, MGRH, ADMH))
-       and "three.min.js?v=2027.01.02.10" in DECK and 'VERSION = "2027.01.02.10"' in LANDJS and 'VERSION: "2027.01.02.10"' in LAWJS
-       and 'VERSION = "2027.01.02.10"' in EXT
-       and hist and hist.group(1) == "2027.01.02.10" and hist.group(3).startswith(".97 — ") and len(items) >= 3
+    ok('APP_VERSION = "2027.01.02.11"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.11"' in AP
+       and all(("?v=2027.01.02.6" not in x) and ("?v=2027.01.02.11" in x) for x in (IDX, MGRH, ADMH))
+       and "three.min.js?v=2027.01.02.11" in DECK and 'VERSION = "2027.01.02.11"' in LANDJS and 'VERSION: "2027.01.02.11"' in LAWJS
+       and 'VERSION = "2027.01.02.11"' in EXT
+       and hist and hist.group(1) == "2027.01.02.11" and hist.group(3).startswith(".98 — ") and len(items) >= 3
        and not bad_dev and all(len(x) <= 150 for x in items)
-       and MGRJS.count('{ ver: "') == 110,
-       "버전 2027.01.02.10 일괄 갱신 (.97) — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .97(110개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
+       and MGRJS.count('{ ver: "') == 111,
+       "버전 2027.01.02.11 일괄 갱신 (.98) — APP_VERSION·CLASSIFIER_VERSION · ?v= index/manager/admin · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .98(111개 · 쉬운 문구 %d개 · 개발 용어 0 · 150자 이하)" % len(items),
        {"hist": (hist.group(1), hist.group(3), len(items)) if hist else None, "bad": bad_dev})
 
     # ── (1) 단일 모듈 정적 확인 — init 기준 자동 회전 · 사용자 드래그 잠금 · 정문/도로명 우선 탐색 ──
@@ -2451,7 +2451,7 @@ def check_92(browser):
     }""")
     ok(a0["bn"] == 0 and a0["be"] == 90 and a0["bs"] == 180 and a0["bw"] == 270
        and a0["dSame"] == 0 and 110 <= a0["dRef"] <= 113 and a0["max"] == 180 and a0["sr"] == 120 and a0["cr"] == 90
-       and a0["dv"] == {"tilt": 0, "zoom": 0} and a0["ver"] == "2027.01.02.10"
+       and a0["dv"] == {"tilt": 0, "zoom": 0} and a0["ver"] == "2027.01.02.11"
        and len(a0["cands"]) == 2 and a0["cands"][0]["via"] == "front" and a0["cands"][1]["via"] == "big"
        and a0["cands"][1]["label"] == "대로" and all(x["d"] <= 180 for x in a0["cands"]) and not errs,
        "외관 로드뷰 방향 (+.92-1) bearingDeg 4방위(북 0°·동 90°·남 180°·서 270°) · distanceM · roadCandidates(frontLat 우선 → candidates 순 · 180m 넘는 후보 제외 · 중복 제거)",
@@ -3629,14 +3629,14 @@ def check_95(browser):
         all_hist = m_all.group(1)
     bad_terms = ['--fs-', '건축HUB', 'VWorld', 'app.py', 'SWR', 'localStorage', 'Supabase', 'SQLite', 'JSON', 'CSS', 'px', '모듈', '커밋', 'OCR', 'PWA']
     bad_hit = [b for b in bad_terms if b in all_hist]
-    ok('APP_VERSION = "2027.01.02.10"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.10"' in AP
-       and IDX.count("?v=2027.01.02.10") == 37 and MGRH.count("?v=2027.01.02.10") == 32 and ADMH.count("?v=2027.01.02.10") == 8
-       and ("?v=2027.01.02.9" not in IDX) and ("?v=2027.01.02.9" not in MGRH) and ("?v=2027.01.02.9" not in ADMH)
-       and "three.min.js?v=2027.01.02.10" in DECK and 'VERSION = "2027.01.02.10"' in LANDJS and 'VERSION: "2027.01.02.10"' in LAWJS and 'VERSION = "2027.01.02.10"' in EXT
-       and hist_ok and hist.group(1) == "2027.01.02.10" and hist.group(2) == "2027-01-02" and hist.group(3).startswith(".97 — ")
-       and len(items) == 8 and all(len(x) <= 150 for x in items) and bad_hit == []
-       and MGRJS.count('{ ver: "') == 110,
-       "버전 2027.01.02.10 일괄 갱신 (.97) — APP_VERSION·CLASSIFIER_VERSION · ?v= index 37(report_template 신규 포함)/manager 32/admin 8 · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .97(8항목 · 110개 · 쉬운 문구 · 150자 이하)",
+    ok('APP_VERSION = "2027.01.02.11"' in AP and 'CLASSIFIER_VERSION = "2027.01.02.11"' in AP
+       and IDX.count("?v=2027.01.02.11") == 40 and MGRH.count("?v=2027.01.02.11") == 32 and ADMH.count("?v=2027.01.02.11") == 8
+       and ("?v=2027.01.02.10" not in IDX) and ("?v=2027.01.02.10" not in MGRH) and ("?v=2027.01.02.10" not in ADMH)
+       and "three.min.js?v=2027.01.02.11" in DECK and 'VERSION = "2027.01.02.11"' in LANDJS and 'VERSION: "2027.01.02.11"' in LAWJS and 'VERSION = "2027.01.02.11"' in EXT
+       and hist_ok and hist.group(1) == "2027.01.02.11" and hist.group(2) == "2027-01-02" and hist.group(3).startswith(".98 — ")
+       and len(items) == 6 and all(len(x) <= 150 for x in items) and bad_hit == []
+       and MGRJS.count('{ ver: "') == 111,
+       "버전 2027.01.02.11 일괄 갱신 (.98) — APP_VERSION·CLASSIFIER_VERSION · ?v= index 40(신규 모듈 3 포함)/manager 32/admin 8 · three.min.js · land_terms·law_texts·exterior_roadview VERSION · UPDATE_HISTORY 최상단 .98(6항목 · 111개 · 쉬운 문구 · 150자 이하)",
        {"bad": bad_hit, "n": len(items), "hist": hist.group(1) if hist else None})
 
     # ── (S1) 1) 토지대장·공유지연명부 — 고딕 글꼴 · 머리표 stretch · 용도지역 칸 폭/글씨 ──
@@ -4359,10 +4359,10 @@ def check_96(browser):
        and ap.get("landLoan") == 84000
        and ap.get("total") == 295872 and ap.get("total", 0) < base.get("total", 0)
        and ap.get("equity") == 131077 and ap.get("equity", 0) < base.get("equity", 0)
-       and ap.get("profit") == -74841 and ap.get("profit", 0) > base.get("profit", 0)
+       and ap.get("profit") == -68822 and ap.get("profit", 0) > base.get("profit", 0)
        and ap.get("roe", -999) > base.get("roe", -999)
        and "주인 호가" in ap.get("outTxt", ""),
-       "주인 호가 1단계 입력 → 2단계 반영 (+.96-4) — 12억원 입력 후 토지가 120,000만원(호가 적용) · 토지대출 84,000만원(120,000×70%%) · 총사업비 31억 9,550만원→29억 5,872만원 · 자기자본 139,008→131,077만원 · 개발이익 -9억 8,519→-7억 4,841만원 · ROE %.1f%%→%.1f%% · 화면 문구 `주인 호가`" % (base.get("roe", 0), ap.get("roe", 0)),
+       "주인 호가 1단계 입력 → 2단계 반영 (+.96-4) — 12억원 입력 후 토지가 120,000만원(호가 적용) · 토지대출 84,000만원(120,000×70%%) · 총사업비 31억 9,550만원→29억 5,872만원 · 자기자본 139,008→131,077만원 · 개발이익 -9억 2,500→-6억 8,822만원(.98 상가 임대료 단일 출처 반영) · ROE %.1f%%→%.1f%% · 화면 문구 `주인 호가`" % (base.get("roe", 0), ap.get("roe", 0)),
        {"base": base, "ap": ap, "fill": fillSt})
     pageD.click("[data-deck-report]")
     for _ in range(90):
@@ -4391,7 +4391,7 @@ def check_96(browser):
 
 
 def check_97(browser):
-    """[2027.01.02.10] .97 — 16건 + #17 정직 판정 + #18 매입가 비교 + #19 사무소명 중복 제거.
+    """[2027.01.02.11] .97 — 16건 + #17 정직 판정 + #18 매입가 비교 + #19 사무소명 중복 제거.
       A) 리디자인 PDF 엔진(ReportTemplate A4 세로) — 표지·KPI·금지어 0·요약문 삭제·입력값/대상자 삭제·완공가치 KPI·로드뷰·지역지구 삭제·사무소 연동·동적 조립
       B) 1단계 주인 호가 UI(쉼표·한글 금액·+1천만/+1억·짧은 라벨+?·매수인 전용) · 2단계 조건부 토글 삭제 · 3안 층수 단일 출처
       C) 시세 탭 대지면적·기준시가 배수·적산법 문구 삭제 · 건물 기준시가 하단 4줄 삭제 + 쉬운 말 ? 툴팁
@@ -4416,8 +4416,8 @@ def check_97(browser):
         return sign + " ".join(parts) + "원"
 
     # ── A. 정적 ─────────────────────────────────────────────────────────────
-    ok('VERSION = "2027.01.02.10"' in RTJ and "root.ReportTemplate" in RTJ and "function render(M)" in RTJ and "function coverPage" in RTJ and "function sectionPage" in RTJ,
-       "(.97-1) 공용 리포트 엔진 modules/report_template.js — ReportTemplate.render(표지 + 목적별 섹션 동적 조립) · VERSION 2027.01.02.10")
+    ok('VERSION = "2027.01.02.11"' in RTJ and "root.ReportTemplate" in RTJ and "function render(M)" in RTJ and "function coverPage" in RTJ and "function sectionPage" in RTJ,
+       "(.97-1) 공용 리포트 엔진 modules/report_template.js — ReportTemplate.render(표지 + 목적별 섹션 동적 조립) · VERSION 2027.01.02.11")
     ok(IDX.index("/modules/report_template.js") < IDX.index("/deck_ui.js") and "function buildReportModel(purpose, inputs, opts)" in DECK
        and "global.ReportTemplate.render(M)" in DECK and "function rptAskCompare(ctx, inputs, r)" in DECK and "function rptHonestVerdict(ctx, purpose, r)" in DECK
        and "reportMultiDongBlocks(D).forEach" in DECK and "function reportMultiDongBlocks(D)" in DECK and "function rptSecAskCompare(ctx, ac)" in DECK,
@@ -4775,3 +4775,217 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def check_98(browser):
+    """[2027.01.02.11] .98 — (1) 신축 사업성 분석 상가 임대료 = 건물 탭 compute_floor_rent 단일 출처(연식 가중치 없음)
+      (2) 3D 배지 3종 파란 직사각형 이중 배경 제거(선택 하이라이트 차단)
+      (3) 3D 일조 뷰어 · 층별 평면(SVG) · 안 비교 · 1인칭 실내 둘러보기 (MR.K 스타일)"""
+    import json as _json
+    from pathlib import Path as _Path
+    ROOT = _Path(__file__).resolve().parent.parent
+
+    def _read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+    AP = _read("app.py"); DECK = _read("deck_ui.js"); DECKCSS = _read("deck_ui.css"); IDX = _read("index.html")
+    SUN = _read("modules/sun_study_3d.js"); FP = _read("modules/floorplan_svg.js"); IW = _read("modules/interior_walk.js")
+
+    # ── A. 정적 ─────────────────────────────────────────────────────────────
+    ok('fr = compute_floor_rent(lat, lng, "상업·업무", floors=None, building=None)' in AP
+       and 'floor_rent = {' in AP and '"floor_rent": floor_rent' in AP
+       and AP.count("def compute_floor_rent(") == 1,
+       "(.98-1) app.py compute_land_rent_yield — 건물 탭과 같은 단일 함수 compute_floor_rent 재사용(주거지역 상가주택 포함) · 중복 호가 집계 없음")
+    _ly = AP[AP.index("def compute_land_rent_yield"):AP.index("def compute_land_rent_yield") + 6000]
+    ok("_zigbang_store_listings(" not in _ly and "is_res" in _ly and "fr_rows_ok" in _ly,
+       "(.98-2) compute_land_rent_yield 안에 직방 호가 직접 집계(_zigbang_store_listings) 잔존 0건 · 주거지역도 floor_rent 행을 함께 내려줌")
+    ok("function floorRentRatePlan(D, uses, areasM2, rentFactor)" in DECK
+       and "var fr = (D && D.floorRent && D.floorRent.available) ? D.floorRent : null;" in DECK and "byG[floorRentGroupOf(i + 1)]" in DECK
+       and "function rebuildRentBasisText(" in DECK and "연식 가중치 없음" in DECK
+       and "global.DeckCalc = " in DECK and "floorRentRatePlan: floorRentRatePlan" in DECK,
+       "(.98-3) deck_ui.js floorRentRatePlan 단일 출처 — 상가 층은 compute_floor_rent 층별 중앙값(만원/평)×면적, 표본 없는 층은 기존 가중치 폴백 · 기준 문구에 '연식 가중치 없음'")
+    ok("if (plan.usedSample)" in DECK and 'mode: usedSample ? "floor_rent" : "fallback"' in DECK,
+       "(.98-4) deck_ui.js — 상가 층 표본 사용 여부(usedSample · mode floor_rent/fallback) 로 기준 문구 분기")
+    ok(".deck-3d-overlay, .deck-3d-hint { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }" in DECKCSS
+       and "box-shadow: 0 1px 4px rgba(15, 23, 42, .08); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }" in DECKCSS
+       and ".deck-3d-chip::selection, .deck-3d-chip *::selection { background: transparent; color: inherit; }" in DECKCSS,
+       "(.98-5) deck_ui.css 3D 배지 3종 — 길게 눌러도 글자가 선택되지 않게 user-select:none + 선택 색 투명(파란 직사각형 이중 배경 제거)")
+    ok(IDX.index("/modules/floorplan_svg.js") < IDX.index("/deck_ui.js") and IDX.index("/modules/interior_walk.js") < IDX.index("/deck_ui.js")
+       and IDX.index("/modules/sun_study_3d.js") < IDX.index("/deck_ui.js")
+       and "/modules/floorplan_svg.js?v=2027.01.02.11" in IDX and "/modules/interior_walk.js?v=2027.01.02.11" in IDX and "/modules/sun_study_3d.js?v=2027.01.02.11" in IDX
+       and 'VERSION = "2027.01.02.11"' in SUN and 'VERSION = "2027.01.02.11"' in FP and 'VERSION = "2027.01.02.11"' in IW,
+       "(.98-6) index.html — 신규 모듈 3개(floorplan_svg · interior_walk · sun_study_3d) deck_ui.js 보다 먼저 ?v=2027.01.02.11 로드 · VERSION 일치")
+    ok("function sunTimes(lat, lng, declDeg)" in SUN and "135 - lng" in SUN and "declForDate" in SUN
+       and "23.44" in SUN and "sunPos(lat, lng, declDeg, hour)" in SUN and "new THREE.DirectionalLight" in SUN and "PCFSoftShadowMap" in SUN,
+       "(.98-7) sun_study_3d.js — 실제 위·경도 기반 태양 고도·방위각(표준경선 135°E 남중 보정 · 적위 ±23.44/0/날짜) + DirectionalLight 실시간 그림자")
+    ok("setFloorFilter" in SUN and "setView: function (preset)" in SUN and "setSunMode" in SUN and "setCustomDate" in SUN and "setPlay" in SUN
+       and "setOverlay: function (name, on)" in SUN and 'name === "heat"' in SUN and "rayBlockedByPrism" in SUN and "rebuildNorthGuide" in SUN and "rebuildShadows" in SUN,
+       "(.98-8) sun_study_3d.js — 층 필터 · 시점 프리셋 · 햇빛 기준(동지/춘·추분/하지/달 고르기/끔) · 하루 재생 · 오버레이(해 길/땅에 해 드는 시간/시각별 그림자/북쪽으로 띄우는 거리)")
+    ok("TEMPLATE_ROOMS" in FP and "안방" in FP and "욕실" in FP and "거실·주방" in FP and "function templateFor(exclM2)" in FP
+       and "function drawPilotis" in FP and "근린생활시설" in FP and "function normalizeWalls(raw)" in FP and "function renderSvg(lay, opts)" in FP,
+       "(.98-9) floorplan_svg.js — 파라메트릭 2D SVG(면적대 템플릿 원룸/투룸/쓰리룸 · 가구 윤곽 · 창문 · 필로티 주차칸 · 상가 근린생활시설 · 벽 정리)")
+    ok("WALL_H = 2.7" in IW and "DOOR_H = 2.1" in IW and "EYE_H = 1.6" in IW
+       and "밖으로 나가기" in IW and "onExit" in IW and "pointermove" in IW and "ArrowLeft" in IW and 'data-iw-key' in IW,
+       "(.98-10) interior_walk.js — 같은 평면도 벽 좌표(벽 2.7m · 문 2.1m · 창 0.9~2.1m) + 카메라 눈높이 1.6m · 드래그/터치/방향키/버튼 · 밖으로 나가기")
+    ok("방 배치는 넓이와 쓰임을 가늠하는 그림이며 설계도가 아닙니다. 호수 옆 넓이는 벽 두께까지 포함합니다" in DECK
+       and "실내 둘러보기" in DECK and "하루 재생" in DECK and "겉모습" in DECK and "하얀 모형" in DECK and "층별 평면" in DECK and "안 비교" in DECK
+       and "북쪽으로 띄우는 거리" in DECK and "땅에 해 드는 시간" in DECK and "시각별 그림자" in DECK and "해 길" in DECK and "달 고르기" in DECK
+       and ('data-ss-view="eye">눈높이' in DECK),
+       "(.98-11) deck_ui.js sunStudyHtml — 탭 3D/층별 평면/안 비교 · 겉모습(하얀 모형) · 하단 프리셋 · 햇빛/하루 재생/슬라이더 · 오버레이 4종 · 실내 둘러보기 · 안내 문구 정확 일치")
+    _badfs = [x for x in (SUN + FP + IW) if "font-size:" in x and "px" in x]
+    ok(not _badfs and "font-size: calc(var(--fs-badge)" in DECKCSS and "font-size: calc(var(--fs-sub)" in DECKCSS,
+       "(.98-12) 신규 모듈 인라인 font-size px 0건 · SVG 글자 크기는 --fs-* 토큰 × viewBox 비율(calc) 로만")
+
+    # ── B. 브라우저 실측 ───────────────────────────────────────────────────
+    def _ctx(w=1440, h=900):
+        c = browser.new_context(viewport={"width": w, "height": h}, locale="ko-KR")
+        if TOKEN:
+            c.add_cookies([{"name": "bibi_session", "value": TOKEN, "domain": urllib.parse.urlparse(BASE).hostname, "path": "/", "httpOnly": True}])
+        c.add_init_script("try{localStorage.setItem('bibi_tour_done_map_v1','1');localStorage.setItem('bibi_tour_done_modal_v1',JSON.stringify({form:'1',disc:'1',contract:'1',tax:'1',feas:'1',settings:'1',report:'1'}));Object.keys(localStorage).forEach(k=>{if(String(k).indexOf('bibi_deck_draft')===0)localStorage.removeItem(k);});}catch(e){}")
+        return c
+
+    def _del_draft(pnu):
+        try:
+            import urllib.request as _u
+            rq = _u.Request(BASE + "/api/deck_draft?pnu=" + pnu, method="DELETE", headers={"Cookie": "bibi_session=" + TOKEN})
+            with _u.urlopen(rq, timeout=30) as r: r.read()
+        except Exception:
+            pass
+
+    _PNU98 = {"부산광역시 동래구 사직동 98-8": "2626010900100980008", "경기도 평택시 용이동 662-8": "4122012400106620008"}
+
+    def _to_step2(page, addr, target):
+        _del_draft(_PNU98.get(addr, ""))
+        page.goto(BASE + "/map?addr=" + urllib.parse.quote(addr), wait_until="domcontentloaded")
+        wait_lookup(page)
+        page.wait_for_function("() => window.DeckCalc && DeckCalc.ordinancesReady && DeckCalc.ordinancesReady()", timeout=25000)
+        page.wait_for_timeout(600)
+        page.evaluate("() => { const el=document.querySelector('.d-tab[data-dtab=\"land\"]'); if (el) el.click(); }")
+        page.wait_for_timeout(500)
+        page.click("#btnFeasibility"); page.wait_for_timeout(700)
+        page.click("#deckTargets [data-deck-target='%s']" % target); page.wait_for_timeout(600)
+        page.click("#btnDeckStart")
+        for _ in range(90):
+            st = page.evaluate("() => { const S=DeckUI.state(); return {step:S.step, cases:(S.cases||[]).length}; }")
+            if st.get("step") == 2 and st.get("cases"): break
+            page.wait_for_timeout(400)
+        page.wait_for_timeout(900)
+        page.wait_for_function("() => { const S=DeckUI.state(); return !!(S.sunStudy && document.querySelector('#ssStage canvas')); }", timeout=30000)
+        page.wait_for_timeout(1200)
+
+    c = _ctx(); page = c.new_page(); console = []; errs = []
+    page.on("console", lambda m: (m.type == "error") and console.append(m.text[:200]))
+    page.on("pageerror", lambda e: console.append("PAGEERROR: " + str(e)[:200]))
+    page.on("response", lambda r: (r.status >= 500) and errs.append("%d %s" % (r.status, r.url[:120])))
+    _to_step2(page, "부산광역시 동래구 사직동 98-8", "owner")
+    base = page.evaluate("""() => {
+      const tabs=[...document.querySelectorAll('#deckSsBox [data-ss-tab]')].map(b=>b.innerText.trim());
+      const app=[...document.querySelectorAll('#ssAppearance option')].map(o=>o.innerText.trim());
+      const ff=[...document.querySelectorAll('#ssFloorFilter .deck-ss-fbtn')].map(b=>b.innerText.trim());
+      const views=[...document.querySelectorAll('#ssViewPresets [data-ss-view]')].map(b=>b.innerText.trim());
+      const sun=[...document.querySelectorAll('#ssSunModes [data-ss-sun]')].map(b=>b.innerText.trim());
+      const ov=[...document.querySelectorAll('[data-ss-overlay]')].map(b=>b.innerText.trim());
+      const S=DeckUI.state(); return { tabs, app, ff, views, sun, ov, fl:(S.inputs.rebuild&&S.inputs.rebuild.floors)||1, info:(document.getElementById('ssSunInfo')||{}).innerText||'', hour:(document.getElementById('ssHourRead')||{}).innerText||'', play:(document.getElementById('ssPlayBtn')||{}).innerText||'' };
+    }""")
+    _flo = int(base["fl"] or 1)
+    _expff = ["전체"] + [str(i) + "층" for i in range(_flo, 0, -1)]
+    ok(base["tabs"] == ["3D", "층별 평면", "안 비교"] and "하얀 모형" in base["app"] and base["ff"] == _expff
+       and base["views"] == ["기본", "눈높이", "조감도", "뒷면", "윗면"] and base["sun"] == ["햇빛 끔", "동지", "춘·추분", "하지"]
+       and base["ov"] == ["해 길", "땅에 해 드는 시간", "시각별 그림자", "북쪽으로 띄우는 거리"],
+       "(.98-13) [사직동 98-8 · 2단계 · 3D 탭] 탭 3개 · 겉모습(하얀 모형) · 층 필터 전체/%d층..1층 · 프리셋 5개 · 햇빛 기준 4개 · 오버레이 4개" % _flo, base)
+    ok("동지" in base["info"] and "해 뜸" in base["info"] and "해 짐" in base["info"] and "지금 해 높이" in base["info"] and base["hour"] == "낮 12시",
+       "(.98-14) [사업성 분석 · 2단계 · 3D 탭] 정보줄 `동지 · 해 뜸 … · 해 짐 … · 지금 해 높이 …도` · 시간 라벨 낮 12시", base)
+    si = page.evaluate("() => { const i=DeckUI.state().sunStudy.getSunInfo(); return {r:i.riseLabel,s:i.setLabel,n:i.noonLabel,e:i.elevationDeg,lat:i.modeLabel}; }")
+    ok(("오전" in si["r"]) and ("오후" in si["s"]) and 25 <= si["e"] <= 35,
+       "(.98-15) [사직동 98-8 · 동지] 부산 위경도(35.19, 129.06) 기준 해 뜸 오전 7시대 · 해 짐 오후 5시대 · 남중 고도 ≈ 31도", si)
+    modes = {}
+    for m, key in (("equinox", "춘·추분"), ("summer", "하지"), ("off", "햇빛 끔"), ("winter", "동지")):
+        page.click("#ssSunModes [data-ss-sun='%s']" % m); page.wait_for_timeout(350)
+        modes[m] = page.evaluate("() => document.getElementById('ssSunInfo').innerText")
+    page.click("#ssSunModes [data-ss-sun='summer']"); page.wait_for_timeout(300)
+    page.fill("#ssDate", "2027-06-21"); page.dispatch_event("#ssDate", "change"); page.wait_for_timeout(400)
+    modes["custom"] = page.evaluate("() => document.getElementById('ssSunInfo').innerText")
+    ok("춘·추분" in modes["equinox"] and "하지" in modes["summer"] and "햇빛 끔" in modes["off"] and "동지" in modes["winter"] and "6월 21일" in modes["custom"],
+       "(.98-16) 햇빛 기준 전환 — 춘·추분/하지/햇빛 끔/동지 + 달 고르기(2027-06-21) 정보줄 반영", modes)
+    page.click("#ssSunModes [data-ss-sun='winter']"); page.wait_for_timeout(300)
+    page.evaluate("() => { const sl=document.getElementById('ssHour'); sl.value='9'; sl.dispatchEvent(new Event('input',{bubbles:true})); }")
+    page.wait_for_timeout(350)
+    h9 = page.evaluate("() => ({rd:document.getElementById('ssHourRead').innerText, info:document.getElementById('ssSunInfo').innerText})")
+    page.click("#ssPlayBtn"); page.wait_for_timeout(700)
+    playing = page.evaluate("() => ({t:document.getElementById('ssPlayBtn').innerText, h:+document.getElementById('ssHour').value})")
+    page.wait_for_timeout(700)
+    playing2 = page.evaluate("() => +document.getElementById('ssHour').value")
+    page.click("#ssPlayBtn"); page.wait_for_timeout(300)
+    stopped = page.evaluate("() => document.getElementById('ssPlayBtn').innerText")
+    ok(h9["rd"] == "오전 9시" and playing["t"] != "하루 재생" and abs(playing2 - playing["h"]) > 0.05 and stopped == "하루 재생",
+       "(.98-17) 하루 재생 — 시간 슬라이더(오전 9시) · 재생 중 시간이 흐름 · 다시 누르면 멈춤", {"h9": h9["rd"], "playing": playing, "after": playing2, "stopped": stopped})
+    page.evaluate("() => { const sl=document.getElementById('ssHour'); sl.value='12'; sl.dispatchEvent(new Event('input',{bubbles:true})); }")
+    page.wait_for_timeout(200)
+    page.click("[data-ss-overlay='heat']"); page.wait_for_timeout(2200)
+    heat = page.evaluate("() => ({leg:(document.getElementById('ssLegend')||{}).innerText||'', hid:document.getElementById('ssLegend').hidden, hi:DeckUI.state().sunStudy.getHeatInfo()})")
+    page.click("[data-ss-overlay='heat']"); page.wait_for_timeout(400)
+    page.click("[data-ss-overlay='shadows']"); page.wait_for_timeout(800)
+    page.click("[data-ss-overlay='north']"); page.wait_for_timeout(600)
+    page.click("[data-ss-overlay='path']"); page.wait_for_timeout(300)
+    page.click("[data-ss-overlay='path']"); page.wait_for_timeout(300)
+    page.click("#ssViewPresets [data-ss-view='aerial']"); page.wait_for_timeout(300)
+    page.click("#ssViewPresets [data-ss-view='eye']"); page.wait_for_timeout(300)
+    page.click("#ssViewPresets [data-ss-view='basic']"); page.wait_for_timeout(300)
+    _fk = 1 if _flo >= 2 else 0
+    page.click("#ssFloorFilter [data-ss-floor='%d']" % _fk); page.wait_for_timeout(600)
+    ff_on = page.evaluate("() => [...document.querySelectorAll('#ssFloorFilter .deck-ss-fbtn.on')].map(b=>b.innerText.trim())")
+    page.click("#ssFloorFilter [data-ss-floor='all']"); page.wait_for_timeout(500)
+    ok("해 드는 시간" in heat["leg"] and heat["hid"] is False and heat["hi"] and heat["hi"]["dayLenH"] > 5 and heat["hi"]["maxH"] > 0
+       and ff_on == [str(_fk + 1) + "층"],
+       "(.98-18) [사직동 98-8 · 2단계] 오버레이(땅에 해 드는 시간 히트맵·시각별 그림자·북쪽으로 띄우는 거리·해 길) · 시점 프리셋 · 층 필터 %d층 단독 표시" % (_fk + 1), {"heat": heat, "ff_on": ff_on})
+    page.click("[data-ss-tab='plan']"); page.wait_for_timeout(700)
+    plan = page.evaluate("""() => ({ fl:[...document.querySelectorAll('#ssPlanFloors .deck-ss-pfbtn')].map(b=>b.innerText.trim()), on:(document.querySelector('#ssPlanFloors .deck-ss-pfbtn.on')||{}).innerText||'',
+       svg:!!document.querySelector('#ssPlanSvg svg.fp-svg'), texts:(document.getElementById('ssPlanSvg')||{}).innerText||'',
+       note:(document.querySelector('.deck-ss-plan-note')||{}).innerText||'' })""")
+    ok(plan["fl"] == [str(i) + "층" for i in range(_flo, 0, -1)] and plan["svg"] and "근린생활시설" in plan["texts"] and "계단" in plan["texts"]
+       and plan["note"] == "방 배치는 넓이와 쓰임을 가늠하는 그림이며 설계도가 아닙니다. 호수 옆 넓이는 벽 두께까지 포함합니다",
+       "(.98-19) [사직동 98-8 · 층별 평면 탭] 왼쪽 1~%d층 버튼 · 2D SVG 개략 평면(근린생활시설·계단) · 하단 안내 문구" % _flo, plan)
+    page.click("[data-ss-tab='compare']"); page.wait_for_timeout(500)
+    cmp = page.evaluate("""() => ({ rows:[...document.querySelectorAll('#ssCompareTable tbody tr')].length, txt:(document.getElementById('ssCompare')||{}).innerText||'' })""")
+    ok(cmp["rows"] >= 5 and "예상 월세" in cmp["txt"] and "총사업비" in cmp["txt"] and "보는 중" in cmp["txt"] and "다세대주택" in cmp["txt"],
+       "(.98-20) [사직동 98-8 · 안 비교 탭] 3개 안 요약 비교표(예상 월세·보증금·총사업비·수익률·손익) · 현재 보는 안 표시", {"rows": cmp["rows"]})
+    page.click("[data-ss-tab='3d']"); page.wait_for_timeout(500)
+    page.click("#ssInteriorBtn"); page.wait_for_timeout(1400)
+    itr = page.evaluate("""() => ({ hid:document.getElementById('ssInterior').hidden, cv:!!document.querySelector('#ssInterior canvas.ss-iw-canvas'),
+       exit:!!document.querySelector('[data-iw-exit]'), tag:(document.querySelector('.ss-iw-tag')||{}).innerText||'', pad:document.querySelectorAll('.ss-iw-pad [data-iw-key]').length })""")
+    page.click("[data-iw-exit]"); page.wait_for_timeout(400)
+    itr2 = page.evaluate("() => ({ hid:document.getElementById('ssInterior').hidden })")
+    ok(itr["hid"] is False and itr["cv"] and itr["exit"] and itr["pad"] >= 6 and "실내" in itr["tag"] and itr2["hid"] is True,
+       "(.98-21) [사직동 98-8 · 3D 우하단 노란 실내 둘러보기] 1인칭 뷰 열림(캔버스·조작 버튼 6개·밖으로 나가기) · 나가면 3D 로 복귀", {"open": itr, "after": itr2})
+    ok(not console and not errs, "(.98-22) [사직동 98-8 · 2단계] 콘솔·페이지 오류 0 · 5xx 0", {"console": console[:4], "errs": errs[:4]})
+    c.close()
+
+    # ── 용이동 662-8 (매수인) — 상가 임대료 통일 · 층별 평면 주택 템플릿 ──
+    c = _ctx(); page = c.new_page(); console2 = []; errs2 = []
+    page.on("console", lambda m: (m.type == "error") and console2.append(m.text[:200]))
+    page.on("pageerror", lambda e: console2.append("PAGEERROR: " + str(e)[:200]))
+    _to_step2(page, "경기도 평택시 용이동 662-8", "buyer")
+    yy = page.evaluate("""() => {
+      const S = DeckUI.state(); const D = S.D; const fr = S.D && (S.D.floorRent || null);
+      const info = S.sunStudy.getSunInfo();
+      return { zone:D.zone, fr: fr ? (fr.rows||[]).map(r=>[r.floor, r.sampleN, r.rentPerPyeong]) : null, lat:info.lat, info: info.modeLabel + '|' + info.riseLabel };
+    }""")
+    ok(yy["zone"] == "제1종일반주거지역" and yy["fr"] and any(r[1] > 0 and r[2] > 0 for r in yy["fr"]),
+       "(.98-23) [용이동 662-8 · 매수인] 제1종일반주거지역 상가주택 — 상가 층별 호가(floor_rent rows)를 compute_floor_rent 로 같이 받아 씀", yy)
+    page.click("#deckCaseTabs .deck-case-tab[data-deck-case='c3']"); page.wait_for_timeout(2200)
+    page.wait_for_function("() => !!(DeckUI.state().sunStudy && document.querySelector('#ssStage canvas'))", timeout=30000)
+    page.wait_for_timeout(1000)
+    page.click("[data-ss-tab='plan']"); page.wait_for_timeout(800)
+    pl2 = page.evaluate("""() => ({ on:(document.querySelector('#ssPlanFloors .deck-ss-pfbtn.on')||{}).innerText||'',
+       rooms:[...document.querySelectorAll('#ssPlanSvg .fp-room-txt')].map(t=>t.textContent), texts:(document.getElementById('ssPlanSvg')||{}).innerText||'',
+       cap:(document.querySelector('.deck-ss-plan-cap')||{}).innerText||'', ntx:[...document.querySelectorAll('#ssPlanSvg .fp-area')].map(t=>t.textContent), note:(document.querySelector('.deck-ss-plan-note')||{}).innerText||'' })""")
+    ok(any(("안방" == r) for r in pl2["rooms"]) and "욕실" in pl2["rooms"] and "거실·주방" in pl2["rooms"]
+       and any(("호" in t) for t in pl2["ntx"]) and "세대" in pl2["cap"] and "설계도가 아닙니다" in pl2["note"],
+       "(.98-24) [용이동 662-8 · 3안 다세대 · 층별 평면] 세대 분할(401호·402호…) · 템플릿 방(안방·욕실·거실·주방) · 세대 수 캡션", {"rooms": pl2["rooms"], "ntx": pl2["ntx"], "cap": pl2["cap"]})
+    page.click("[data-ss-tab='3d']"); page.wait_for_timeout(500)
+    page.click("#ssInteriorBtn"); page.wait_for_timeout(1400)
+    itr3 = page.evaluate("() => ({hid:document.getElementById('ssInterior').hidden, tag:(document.querySelector('.ss-iw-tag')||{}).innerText||'', cv:!!document.querySelector('#ssInterior canvas.ss-iw-canvas')})")
+    page.click("[data-iw-exit]"); page.wait_for_timeout(300)
+    ok(itr3["hid"] is False and itr3["cv"] and "주택 실내" in itr3["tag"],
+       "(.98-25) [용이동 662-8 · 3안 다세대 · 실내 둘러보기] 주택 층(최상층 주택) 1인칭 뷰 열림", itr3)
+    ok(not console2 and not errs2, "(.98-26) [용이동 662-8 · 2단계] 콘솔·페이지 오류 0 · 5xx 0", {"console": console2[:4]})
+    c.close()

@@ -14,7 +14,7 @@
  * ══════════════════════════════════════════════════════════════════════════ */
 (function (root) {
   "use strict";
-  var VERSION = "2027.01.02.10";
+  var VERSION = "2027.01.02.11";
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (m) {
