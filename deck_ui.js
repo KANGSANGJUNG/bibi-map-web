@@ -1815,6 +1815,20 @@
       depFrac: wD > 0 ? Math.max(0, Math.min(1, 1 - wD0 / wD)) : 1,
     };
   }
+  /* ══ [2027.01.02.9] .96 4번 — 1단계 주인 호가(선택)를 2·3단계 계산 전체에 일관되게 반영하는 단일 헬퍼 ══
+     · inputs._askMan 이 있으면 그 값(리포트는 opts.askMan 으로 덮어씀), 없으면 S.askMan.
+     · 호가가 비어 있으면(0) 기존 계산과 100% 동일 — 비비맵 추정시세 기본값 그대로.
+     · 사용자가 그 가격 입력칸을 직접 고친 경우(_touched[key])에는 그 값을 우선한다. */
+  function askManOf(inputs) {
+    if (inputs && Object.prototype.hasOwnProperty.call(inputs, "_askMan")) return Math.max(0, Number(inputs._askMan) || 0);
+    return Math.max(0, Number((typeof S !== "undefined" && S && S.askMan)) || 0);
+  }
+  function fieldTouched(inputs, key) {
+    return !!(inputs && inputs._touched && inputs._touched[key]);
+  }
+  function askOverrides(inputs, key, askMan) {
+    return askMan > 0 && !fieldTouched(inputs, key);
+  }
   function calcRebuild(inputs, D, cases) {
     inputs = inputs || {};
     cases = cases || recommendCases(D, { target: (inputs && inputs._target) === "owner" ? "owner" : "buyer" });
@@ -1849,9 +1863,12 @@
     /* [2026.12.29.5] 4번 — 대상자별 토지비 포함(매수·투자) / 제외(매도인·기존 소유)
        [2026.12.30.4] .39 — 대상자가 주인이면 토지비 포함 옵션을 숨기고 계산도 항상 토지 매입비 제외 */
     var includeLand = (inputs._target === "owner") ? false : true;
-    /* [2026.12.30.7] .42 — 16번: 주인 호가는 리포트 단계에서만 비교에 반영 — 2단계 계산은 항상 비비맵 추정시세 기준 */
-    var askMan = 0;
-    var landAskApplied = false;
+    /* [2027.01.02.9] .96 4번 — 1단계에서 입력한 주인 호가를 토지가(매입비)에 반영한다(토지비 포함 대상자).
+       → 토지대출 한도 · 건설기간 이자 · 총사업비 · 자기자본 · 개발이익·ROE·손익분기까지 같은 값으로 연동.
+       주인(토지비 제외)은 기존처럼 토지가를 빼고 보유 토지 담보대출만 추정시세 기준으로 둔다. */
+    var askMan = askManOf(inputs);
+    var landAskApplied = !!(includeLand && askMan > 0);
+    if (landAskApplied) landEst = askMan;
     /* [2026.12.30.6] .41 — 대출은 금액 직접 입력 대신 비율(%) 기준 자동 산정:
        · 토지대출 = 반영 토지가(토지 추정시세 또는 주인 호가) × 대출비율 landLoanLtv%
        · 건축대출 = 신축비 × 대출비율 bldLoanRatio%
@@ -3018,14 +3035,19 @@
   }
   function calcBuyhold(inputs, D) {
     inputs = inputs || {};
-    var price = Math.max(0, num(inputs.priceMan, 0));
+    /* [2027.01.02.9] .96 4번 — 1단계 주인 호가를 매입가에 반영(직접 고친 경우 그 값 우선) → 취득세·중개보수·대출·수익률 연동 */
+    var askMan = askManOf(inputs);
+    var askApplied = askOverrides(inputs, "priceMan", askMan);
+    var price = askApplied ? askMan : Math.max(0, num(inputs.priceMan, 0));
     var kind = taxKindOf(D.propKind, D.jimok);
     var acq = calcAcquisitionWon(price * 10000, kind, { jimok: D.jimok, houseCount: num(inputs.houseCount, 1), adjusted: !!inputs.adjusted, over85: !!inputs.over85 });
     var acqTaxMan = Math.round(acq.totalTax / 10000);
     var fee = calcBrokerFee({ deal: "sale", prop: brokerPropOf(D.propKind), priceMan: price });
     var buyFeeMan = Math.round(fee.totalWon / 10000);
     var miscMan = Math.max(0, num(inputs.miscCostMan, 0));
-    var loan = clamp(num(inputs.loanMan, 0), 0, price);
+    /* 호가 반영으로 매입가가 바뀌면 기본 대출(매입가 × LTV%)도 같은 비율로 다시 잡는다 */
+    var loanRaw = (askApplied && !fieldTouched(inputs, "loanMan")) ? Math.round(price * clamp(num(inputs.ltvPct, 70), 0, 100) / 100) : num(inputs.loanMan, 0);
+    var loan = clamp(loanRaw, 0, price);
     var equity = Math.max(0, price + acqTaxMan + buyFeeMan + miscMan - loan);
     var monthlyRent = Math.max(0, num(inputs.monthlyRentMan, 0));
     var deposit = Math.max(0, num(inputs.depositMan, 0));
@@ -3052,6 +3074,7 @@
       capRatePct: capRate != null ? round1(capRate) : null, cashOnCashPct: coc != null ? round1(coc) : null,
       dscr: dscr != null ? round2(dscr) : null, leveragePct: (coc != null && capRate != null) ? round1(coc - capRate) : null,
       depositMan: deposit, monthlyRentMan: monthlyRent, holdYears: num(inputs.holdYears, 5),
+      askMan: askMan, askApplied: askApplied,
     };
   }
 
@@ -3069,7 +3092,10 @@
   function calcFlip(inputs, D, opts) {
     inputs = inputs || {};
     opts = opts || {};
-    var buy = Math.max(0, num(inputs.buyPriceMan, 0));
+    /* [2027.01.02.9] .96 4번 — 1단계 주인 호가를 매입가에 반영(직접 고친 경우 그 값 우선) */
+    var askMan = askManOf(inputs);
+    var askApplied = askOverrides(inputs, "buyPriceMan", askMan);
+    var buy = askApplied ? askMan : Math.max(0, num(inputs.buyPriceMan, 0));
     var sell = Math.max(0, num(inputs.sellPriceMan, 0));
     var hold = clamp(num(inputs.holdMonths, 6), 1, 120);
     var kind = taxKindOf(D.propKind, D.jimok);
@@ -3079,7 +3105,8 @@
     var buyFee = calcBrokerFee({ deal: "sale", prop: brokerPropOf(D.propKind), priceMan: buy });
     var sellFee = calcBrokerFee({ deal: "sale", prop: brokerPropOf(D.propKind), priceMan: sell });
     var buyFeeMan = Math.round(buyFee.totalWon / 10000), sellFeeMan = Math.round(sellFee.totalWon / 10000);
-    var loan = clamp(num(inputs.loanMan, 0), 0, buy);
+    var loanRaw = (askApplied && !fieldTouched(inputs, "loanMan")) ? Math.round(buy * clamp(num(inputs.ltvPct, 70), 0, 100) / 100) : num(inputs.loanMan, 0);
+    var loan = clamp(loanRaw, 0, buy);
     var rate = Math.max(0, num(inputs.loanRate, 0));
     var interest = Math.round(loan * rate / 100 * hold / 12);
     var holding = Math.round(Math.max(0, num(inputs.holdingCostMonthlyMan, 0)) * hold);
@@ -3121,7 +3148,7 @@
       interestMan: interest, holdingMan: holding, transferTaxMan: transferTaxMan, transferTaxDetail: tax, miscMan: misc,
       totalCostsMan: totalCosts, netProfitMan: netProfit, profitPctOfBuy: buy > 0 ? round1(netProfit / buy * 100) : null,
       cashInvestedMan: Math.round(cashInvested), roiPct: roi != null ? round1(roi) : null, annualRoiPct: annualRoi != null ? round1(annualRoi) : null,
-      breakevenSaleMan: be, acqDateUsed: acqDate, saleDateUsed: saleDate, sensitivity: sensitivity,
+      breakevenSaleMan: be, acqDateUsed: acqDate, saleDateUsed: saleDate, sensitivity: sensitivity, askMan: askMan, askApplied: askApplied,
       costBreakdown: [
         { label: "취득세", value: acqTaxMan, kind: "cost" },
         { label: "매수 중개보수", value: buyFeeMan, kind: "cost" },
@@ -3148,13 +3175,17 @@
   }
   function calcLive(inputs, D) {
     inputs = inputs || {};
-    var price = Math.max(0, num(inputs.priceMan, 0));
+    /* [2027.01.02.9] .96 4번 — 1단계 주인 호가를 매입가에 반영(직접 고친 경우 그 값 우선) → 취득세·부대비용·대출 한도 연동 */
+    var askMan = askManOf(inputs);
+    var askApplied = askOverrides(inputs, "priceMan", askMan);
+    var price = askApplied ? askMan : Math.max(0, num(inputs.priceMan, 0));
     var acq = calcAcquisitionWon(price * 10000, inputs.acqKind || taxKindOf(D.propKind, D.jimok), { jimok: D.jimok, houseCount: num(inputs.houseCount, 1), adjusted: !!inputs.adjusted, over85: !!inputs.over85 });
     var acqTaxMan = Math.round(acq.totalTax / 10000);
-    var brokerMan = Math.max(0, num(inputs.brokerMan, 0));
-    var legalMan = Math.max(0, num(inputs.legalFeeMan, 0));
+    var brokerMan = (askApplied && !fieldTouched(inputs, "brokerMan")) ? Math.max(0, Math.round(calcBrokerFee({ deal: "sale", prop: brokerPropOf(D.propKind), priceMan: price }).totalWon / 10000)) : Math.max(0, num(inputs.brokerMan, 0));
+    var legalMan = (askApplied && !fieldTouched(inputs, "legalFeeMan")) ? Math.max(0, Math.round(price * 0.005)) : Math.max(0, num(inputs.legalFeeMan, 0));
     var movingMan = Math.max(0, num(inputs.movingRepairMan, 0));
-    var loan = Math.max(0, num(inputs.loanMan, 0));
+    var loanRaw = (askApplied && !fieldTouched(inputs, "loanMan")) ? Math.round(price * clamp(num(inputs.ltvPct, 70), 0, 100) / 100) : num(inputs.loanMan, 0);
+    var loan = Math.max(0, loanRaw);
     var rate = Math.max(0, num(inputs.loanRate, 0));
     var years = clamp(num(inputs.termYears, 30), 1, 50);
     var monthlyPay = monthlyPaymentWon(loan * 10000, rate, years) / 10000;
@@ -3182,6 +3213,7 @@
       requiredEquityMan: Math.max(0, price + acqTaxMan + brokerMan + legalMan + movingMan - loan),
       totalAcqCostMan: acqTaxMan + brokerMan + legalMan + movingMan,
       totalInterestMan: Math.round(monthlyPay * n - loan),
+      askMan: askMan, askApplied: askApplied,
     };
   }
 
@@ -3295,10 +3327,10 @@
   }
   function calcSell(inputs, D) {
     inputs = inputs || {};
-    var sale = Math.max(0, num(inputs.salePriceMan, 0));
-    /* [2026.12.30.7] .42 — 16번: 주인 호가는 리포트 단계 비교에만 쓰고, 매도 정산은 매도가 입력칸·추정시세 기준 */
-    var askMan = 0;
-    var askApplied = false;
+    /* [2027.01.02.9] .96 4번 — 1단계 주인 호가가 있으면 매도가 기본값으로 반영(매도가를 직접 고친 경우 그 값 우선) */
+    var askMan = askManOf(inputs);
+    var askApplied = askOverrides(inputs, "salePriceMan", askMan);
+    var sale = askApplied ? askMan : Math.max(0, num(inputs.salePriceMan, 0));
     var acqPrice = Math.max(0, num(inputs.acqPriceMan, 0));
     /* [2026.12.30.4] .39 — 세금 상세 계산 팝업 결과(_taxPopup.transfer / _taxPopup.acq)가 있으면 그 내역을 그대로 반영 */
     var txPop = (inputs._taxPopup && inputs._taxPopup.transfer) ? inputs._taxPopup.transfer : null;
@@ -3317,6 +3349,7 @@
       if (txPop.acqModeText) { acqLabel = txPop.acqModeText; }
       if (txPop.acqNote) acqNote = txPop.acqNote;
       if (txPop.acqMethod) acqMethod = txPop.acqMethod;
+      if (askApplied && Math.abs(sale - askMan) >= 1) askApplied = false;
       tax = { totalTax: taxMan * 10000, incomeTax: Math.round((Number(txPop.incomeTaxMan) || 0) * 10000), localTax: Math.round((Number(txPop.localTaxMan) || 0) * 10000),
         months: txPop.months || 0, marginalRatePct: txPop.marginalRatePct || 0, ltcgRatePct: txPop.ltcgRatePct || 0,
         owners: txPop.owners || [], split: !!txPop.split, parts: txPop.parts || [], popup: true, nonTaxableNote: txPop.nonTaxableNote || "", saleDate: txPop.saleDate || "" };
@@ -6630,7 +6663,7 @@
         }
       } catch (eHA) {}
       rebuildKpis = [
-        { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + '<span class="deck-kpi-unit">원</span>', s: "토지 " + (r.includeLand ? "포함" : "제외") + " · " + costSub, cls: "" },
+        { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + '<span class="deck-kpi-unit">원</span>', s: "토지 " + (r.includeLand ? (r.landAskApplied ? "주인 호가 반영" : "포함") : "제외") + " · " + costSub, cls: "" },
         { k: "예상 총분양가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + '<span class="deck-kpi-unit">원</span>' : "표본 부족",
           s: "세대별 분양가 합계 — " + _hhK.total + "세대 × 세대별 " + (_hhK.perHouseholdSaleMan > 0 ? fmtMan(_hhK.perHouseholdSaleMan) + "원" : "-") + " (세대당 " + houseUnitAreaText(_hhK) + " · " + (_hhK.autoFit ? "자동 맞춤 평형" : _hhK.typeName) + ")" + _hhAreaNote, cls: "gold" },
         { k: _pl.profitKpi, v: _kpiProfitVal != null ? fmtMan(_kpiProfitVal) + '<span class="deck-kpi-unit">원</span>' : "-", s: _pl.owner ? _pl.profitKpiSub : (r.roePct != null ? "ROE " + r.roePct + "% · 이익률 " + r.marginPct + "%" : "분양가 입력 시 산출"), cls: _pl.profitCls },
@@ -6647,7 +6680,7 @@
         } catch (eHK2) {}
       }
       rebuildKpis = [
-        { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + '<span class="deck-kpi-unit">원</span>', s: "토지 " + (r.includeLand ? "포함" : "제외") + " · " + costSub, cls: "" },
+        { k: "총사업비", v: fmtMan(r.totalProjectCostMan) + '<span class="deck-kpi-unit">원</span>', s: "토지 " + (r.includeLand ? (r.landAskApplied ? "주인 호가 반영" : "포함") : "제외") + " · " + costSub, cls: "" },
         /* [2026.12.31.2] .48 — 3번④: 예상 매각가 KPI 부제도 상단 요약 바·단면도 합계와 같은 연면적(gfaM2) 기준 산식 */
         { k: "예상 매각가", v: r.saleValueMan > 0 ? fmtMan(r.saleValueMan) + '<span class="deck-kpi-unit">원</span>' : "표본 부족", s: '연면적 <span id="deckKpiSaleGfa">' + areaPairDot(r.gfaM2) + '</span>' + esc(_hhSubNote), cls: "gold" },
         { k: _pl.profitKpi, v: _kpiProfitVal != null ? fmtMan(_kpiProfitVal) + '<span class="deck-kpi-unit">원</span>' : "-", s: _pl.owner ? _pl.profitKpiSub : (r.roePct != null ? "ROE " + r.roePct + "% · 이익률 " + r.marginPct + "%" : "매각가 입력 시 산출"), cls: _pl.profitCls },
@@ -7992,6 +8025,17 @@
     var pct = Math.round(Math.abs(d) / est * 1000) / 10;
     return '추정시세 ' + fmtMan(est) + '원 대비 ' + (d >= 0 ? '+' : '−') + fmtMan(Math.abs(d)) + '원 (' + (d >= 0 ? '+' : '−') + pct + '%)';
   }
+  /* [2027.01.02.9] .96 4번 — 주인 호가(선택) 입력칸: 1단계 [분석 시작 →] 버튼 바로 위 한 곳(단일 입력)
+     · 입력값은 S.askMan 에 저장되어 2단계 계산(토지·매입비·취득세·대출·총사업비·수익률)과 3단계 리포트 전체에 반영된다.
+     · 비우면 기존처럼 비비맵 추정시세 기본값(결과 변동 0). 3단계에는 중복 입력칸을 두지 않는다. */
+  function askRowHtml(extraCls) {
+    var est = S.D ? Number(S.D.estTotalMan || 0) : 0;
+    return '<div class="deck-ask-row' + (extraCls ? ' ' + extraCls : '') + '" id="deckAskRow">' +
+      '<label class="deck-ask-label" for="deckAskInput">🏷️ 주인 호가(선택) <small>만원 · 비우면 비비맵 추정시세 기준 · 입력하면 2·3단계 사업비·대출·수익률·리포트에 바로 반영</small></label>' +
+      '<span class="deck-ask-wrap"><input type="text" inputmode="numeric" autocomplete="off" id="deckAskInput" data-deck-ask="1" class="deck-ask-input" value="' + (S.askMan > 0 ? esc(fmtCommaInput(S.askMan)) : '') + '" placeholder="' + (est > 0 ? esc(fmtCommaInput(est)) + ' (추정시세)' : '예: 120,000') + '"><span class="deck-ask-unit">만원</span></span>' +
+      '<span class="deck-ask-diff" id="deckAskDiff">' + askDiffHtml() + '</span>' +
+    '</div>';
+  }
   function step2CommonHtml() {
     var html = '';
     var plist = (S.purposes || []).slice();
@@ -8877,7 +8921,9 @@
     /* [2026.12.30.3] 38번 — 리포트 DOM 을 바꿀 때(다시 그리기·단계 이동) 기존 로드뷰 인스턴스·감시·타이머 정리 */
     if (S.step === 3 || S._prevStep === 3) { try { teardownDeckPreview(); } catch (eTd) {} }
     var barHtmlNow = renderBarHtml();
-    root.innerHTML = '<div class="deck-scroll" id="deckScroll">' + inner + '</div><div class="deck-bar no-print" id="deckBar"' + (barHtmlNow ? '' : ' hidden') + '>' + barHtmlNow + '</div>';
+    /* [2027.01.02.9] .96 4번 — 1단계 [분석 시작 →] 버튼 바로 위에 주인 호가(선택) 입력줄을 둔다 */
+    var askDockHtml = (S.step === 1 && S.tab !== 'vault') ? '<div class="deck-ask-dock no-print" id="deckAskDock">' + askRowHtml('deck-ask-step1') + '</div>' : '';
+    root.innerHTML = '<div class="deck-scroll" id="deckScroll">' + inner + '</div>' + askDockHtml + '<div class="deck-bar no-print" id="deckBar"' + (barHtmlNow ? '' : ' hidden') + '>' + barHtmlNow + '</div>';
     try { hideTipNow(); } catch (eTip) {}
     /* 후처리 — 1단계 보관함, 3D 뷰어, 3단계 미리보기 */
     if (S.step === 1 && S.tab === "vault") {
@@ -9216,8 +9262,9 @@
         var aDiff = document.getElementById("deckAskDiff");
         if (aDiff) aDiff.innerHTML = askDiffHtml();
         S._userEdited = true;
-        /* [2026.12.30.7] .42 — 16번: 3단계 미리보기에서는 입력칸 포커스를 유지한 채 슬라이드만 다시 조립 */
+        /* [2027.01.02.9] .96 4번 — 1단계에서는 호가만 저장하고(다음 단계에서 계산 반영), 3단계에 입력칸이 없으므로 1단계 전용 처리 */
         if (S.step === 3) { scheduleAskRebuild(); return; }
+        if (S.step === 1) { markDraftEdited(); return; }
         patchOutputs();
         markDraftEdited();
         return;
@@ -9676,7 +9723,7 @@
     if (ensureThreeLoaded._p) return ensureThreeLoaded._p;
     ensureThreeLoaded._p = new Promise(function (resolve) {
       var s = document.createElement("script");
-      s.src = "/vendor/three.min.js?v=2027.01.02.8";
+      s.src = "/vendor/three.min.js?v=2027.01.02.9";
       s.async = true;
       var done = false;
       var fin = function (ok) { if (done) return; done = true; resolve(ok && global.THREE ? global.THREE : null); };
@@ -14700,12 +14747,6 @@
         '<span class="sp" style="margin-left:auto;"></span>' +
         '<span class="deck-badge blue">' + esc(names) + '</span>' +
         '<span class="deck-badge blue">Pretendard · 딥 네이비 컨설팅 덱</span>' +
-      '</div>' +
-      /* [2026.12.30.7] .42 — 16번: 주인 호가(선택)는 리포트 미리보기 단계에만 콤팩트하게 배치 — 입력하면 리포트 내 추정시세 vs 호가 비교 반영 */
-      '<div class="deck-ask-mini no-print" id="deckAskCompact">' +
-        '<label class="deck-ask-label" for="deckAskInput">🏷️ 주인 호가(선택) <small>만원 · 비우면 비비맵 추정시세 기준 · 입력하면 리포트의 추정시세 vs 호가 비교에 바로 반영</small></label>' +
-        '<span class="deck-ask-wrap"><input type="text" inputmode="numeric" autocomplete="off" id="deckAskInput" data-deck-ask="1" class="deck-ask-input" value="' + (S.askMan > 0 ? esc(fmtCommaInput(S.askMan)) : '') + '" placeholder="' + (S.D && S.D.estTotalMan > 0 ? esc(fmtCommaInput(S.D.estTotalMan)) + ' (추정시세)' : '예: 120,000') + '"><span class="deck-ask-unit">만원</span></span>' +
-        '<span class="deck-ask-diff" id="deckAskDiff">' + askDiffHtml() + '</span>' +
       '</div>' +
       '<div class="deck-slides-scroll" id="deckSlidesScroll"><div class="deck-slides" id="deckSlides">' + S.preview.slidesHtml + '</div></div>' +
       '</div>';

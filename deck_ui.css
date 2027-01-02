@@ -658,6 +658,11 @@ html[data-theme="dark"] .deck-ptab.on { background: #2563eb; border-color: #2563
 .deck-ask-diff { flex-basis: 100%; text-align: right; font-size: var(--fs-body); line-height: 1.5; font-weight: 700; color: var(--ink-muted, #64748b); font-variant-numeric: tabular-nums; word-break: keep-all; overflow-wrap: anywhere; }
 html[data-theme="dark"] .deck-ask-row { background: #1e293b; border-color: rgba(148, 163, 184, .25); }
 html[data-theme="dark"] .deck-ask-input { background: #0f172a; border-color: rgba(148, 163, 184, .35); color: #e2e8f0; }
+/* [2027.01.02.9] .96 4번 — 1단계 [분석 시작 →] 버튼 바로 위 주인 호가 입력 도크 */
+.deck-ask-dock { flex: 0 0 auto; padding: 8px 18px 6px; background: var(--panel, var(--surface, #fff)); border-top: 1px dashed var(--border); }
+.deck-ask-dock .deck-ask-row { margin: 0; }
+html[data-theme="dark"] .deck-ask-dock { background: #0f172a; border-top-color: rgba(148, 163, 184, .25); }
+html[data-theme="dark"] .deck-ask-dock .deck-ask-row { background: #1e293b; }
 
 /* 물건 소개 페이지 — 위치 지도 + 외부 사진(로드뷰) */
 .deck-intro-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
@@ -696,6 +701,7 @@ html[data-theme="dark"] .deck-ask-input { background: #0f172a; border-color: rgb
   .deck-intro-img img, .deck-b-img.deck-intro-img img { height: 200px; }
   .deck-intro-ph { min-height: 180px; }
   .deck-ask-input { width: 125px; }
+  .deck-ask-dock { padding: 8px 10px 6px; }
   .deck-ptab { font-size: var(--fs-body); padding: 6px 9px; }
   .deck-impact-h { font-size: 17px; }
 }
@@ -1327,16 +1333,7 @@ html[data-theme="dark"] .deck-fs-total.all-on { background: #2563eb; color: #fff
 .deck-bullets li { margin: 0; }
 .deck-bullets li::marker { color: #2563eb; }
 
-/* ── 16번: 3단계 주인 호가(선택) 콤팩트 입력 ── */
-.deck-ask-mini {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px;
-  background: var(--surface, #fff); font-size: var(--fs-body); line-height: 1.5;
-}
-.deck-ask-mini .deck-ask-label { font-size: var(--fs-sub); font-weight: 800; }
-.deck-ask-mini .deck-ask-input { width: 130px; min-height: 30px; padding: 3px 7px; font-size: var(--fs-body); }
-.deck-ask-mini .deck-ask-diff { flex-basis: auto; flex: 1 1 auto; text-align: right; }
-html[data-theme="dark"] .deck-ask-mini { background: #1e293b; border-color: rgba(148, 163, 184, .25); }
+/* ── 16번: 3단계 주인 호가(선택) 콤팩트 입력 → [2027.01.02.9] .96 4번: 1단계 도크(#deckAskDock)로 이동 */
 
 /* ══════════════════════════════════════════════════════════════════════════
  * [2026.12.30.9] .44 — 4건 수정 스타일

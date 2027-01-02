@@ -41,7 +41,7 @@
   "use strict";
   if (root.ExteriorRoadview) return;
 
-  var VERSION = "2027.01.02.8";
+  var VERSION = "2027.01.02.9";
   var DEFAULT_EMPTY_TEXT = "이 위치 주변 로드뷰가 없어요";
   var SEARCH_RADIUS_M = 120;      // ④ 필지 중심점 폴백 탐색 반경
   var CANDIDATE_RADIUS_M = 90;    // ①~③ 정문·도로 기준점 주변 탐색 반경

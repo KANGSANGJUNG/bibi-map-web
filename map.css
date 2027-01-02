@@ -3495,26 +3495,9 @@ details.bldg-acc > .land-acc-body > .regui-box { margin-bottom: 0; }
 details.bldg-acc > .land-acc-body > .lp-note:first-child { margin-top: 0; }
 details.bldg-acc > .land-acc-body .floor-source:last-child { margin-bottom: 0; }
 
-/* ══ [2027.01.02.8] .95 2번 — 건물 기준시가(시가표준액 참고) 카드 — 현재값 + 연도별 막대 추이 ══ */
-.bldg-std-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.bldg-std-big { font-size: var(--fs-verdict); font-weight: 900; letter-spacing: -.01em; color: var(--ink); line-height: 1.3; }
-.bldg-std-side { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.bldg-std-perm2 { font-size: var(--fs-sub); font-weight: 700; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.bldg-std-yoy { font-size: var(--fs-badge); font-weight: 800; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
-.bldg-std-yoy.up { color: #b91c1c; border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.1); }
-.bldg-std-yoy.down { color: #1d4ed8; border-color: rgba(37,99,235,.4); background: rgba(37,99,235,.1); }
-.bldg-std-yoy.flat { color: var(--ink-muted); }
-.bldg-std-bars { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 6px; }
-.bldg-std-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-.bldg-std-yr { font-size: var(--fs-sub); font-weight: 700; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.bldg-std-track { display: block; height: 10px; border-radius: 999px; background: var(--surface-alt); overflow: hidden; }
-.bldg-std-fill { display: block; height: 100%; border-radius: 999px; background: #94a3b8; }
-.bldg-std-row.on .bldg-std-fill { background: var(--accent); }
-.bldg-std-val { font-size: var(--fs-sub); display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.bldg-std-val b { font-weight: 800; min-width: 44px; text-align: right; }
-.bldg-std-row.on .bldg-std-val b { color: var(--accent); }
-.bldg-std-val small { font-size: var(--fs-badge); color: var(--ink-muted); font-weight: 600; }
-.bldg-std-factors { margin-top: 4px; line-height: 1.55; }
+/* ══ [2027.01.02.9] .96 3번 — 건물 기준시가 카드: 토지 공시지가 추이와 같은 공용 PriceTrendChart(2칸 카드 + 영역·꺾은선 차트) 재사용 ══ */
+.bldg-std-card .pt-chart { margin-top: 2px; }
+.bldg-std-factors { margin-top: 6px; line-height: 1.55; }
 .bldg-std-factors small { font-size: var(--fs-badge); color: var(--ink-muted); font-weight: 600; }
 .bldg-std-note { margin-top: 3px; }
 .bldg-std-badge { margin-left: 2px; }

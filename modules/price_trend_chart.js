@@ -1,11 +1,17 @@
 /* ═══════════════════════════════════════════════════════════════════════════
- * modules/price_trend_chart.js — [2026.12.31.8] .54 4번 → [2027.01.01.6] .72 15번 복원
+ * modules/price_trend_chart.js — [2027.01.02.9] .96 1·2·3번
  *
- * PriceTrendChart — 토지 탭 「공시지가 추이」 카드 (map.js 에서 사용)
- *   · [2027.01.01.6] .72 15번 — 막대+꺾은선 겹침 스타일을 버리고 이전(.53) 공시지가 추이의
- *     깔끔한 영역(area) + 꺾은선(line) + 활성 점(dot) 스타일로 복원. 색상만 현재 팔레트(로열블루·슬레이트)로 바꿨다.
- *   · 호버/클릭 툴팁은 차트 위쪽 여백(.pt-chart-wrap padding-top)에 띄워 꼭대기 점을 가리지 않는다.
- *   · 상단 2칸 카드(「최근 공시지가」·「공시지가 총액」·전년 대비 배지)는 그대로 유지.
+ * PriceTrendChart — 값의 연도별 추이 카드 (공용 모듈)
+ *   · 토지 탭 「공시지가 추이」 (기본 옵션) 와 건물 탭 「건물 기준시가」 (옵션 지정) 가 함께 쓴다.
+ *   · 상단 2칸 카드(최근 단가 · 총액 · 전년 대비 배지) + 영역(area)·꺾은선(line)·활성 점(dot) 차트.
+ *   · [2027.01.02.9] .96 1번 — 설정 단위(평/㎡) 하나만 표시: 반대 단위 병기(subOther) 제거,
+ *     총액 카드의 면적(대지·연면적)도 설정 단위로 변환한다.
+ *   · [2027.01.02.9] .96 2번 — X축 연도 라벨 겹침 방지:
+ *     len <= 7 이면 전부, 그보다 길면 최대 7개 내외(4~5년 간격)만 표시.
+ *     마지막 해(lastIdx)는 항상 표시하되 직전 표시 해와 간격이 좁으면 숨기고,
+ *     호버/터치 시 활성 라벨과 겹치는 이웃 라벨은 실제 픽셀 사각형(getBoundingClientRect)으로 판정해 임시 숨김.
+ *   · [2027.01.02.9] .96 3번 — 건물 기준시가에서 재사용하도록 제목·면적 라벨·안내문·data 속성 접두어를 옵션화.
+ *     (토지 공시지가는 기본 옵션 그대로 → 기존 동작 100% 유지, data-pt-* 속성·클래스 동일)
  *
  *   var html = PriceTrendChart.render(data, { pyeong: true });
  *   var chart = PriceTrendChart.mount(document.getElementById("landJigaTrend"), data, { pyeong: true });
@@ -16,6 +22,8 @@
   var PY = 3.305785;
   var VIEW_W = 340, VIEW_H = 146;
   var PAD_L = 14, PAD_R = 14, TOP_Y = 10, BASE_Y = 114, LABEL_Y = 136;
+  /* [2027.01.02.9] .96 2번 — X축 연도 라벨 최대 개수(7개 내외) */
+  var MAX_X_LABELS = 7;
 
   function isNum(v) { return isFinite(Number(v)); }
   function round2(v) { return Math.round(Number(v) * 100) / 100; }
@@ -30,6 +38,14 @@
   function comma(n) {
     var v = Math.round(Math.abs(Number(n) || 0));
     return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+  /* [2027.01.02.9] .96 1번 — 소수 1자리 + 천 단위 쉼표 (평 환산 면적 표기용) */
+  function commaFixed(v, d) {
+    var n = Number(v) || 0;
+    var s = n.toFixed(d == null ? 1 : d);
+    var parts = s.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return parts.join(".");
   }
   function fmtWonBig(won) {
     var n = Math.round((Number(won) || 0) / 1e4) * 1e4;
@@ -48,11 +64,27 @@
 
   function PriceTrendChart(opts) {
     opts = opts || {};
+    this.opts = opts;
     this.pyeong = opts.pyeong !== false;
     this.py = Number(opts.py) || PY;
+    /* [2027.01.02.9] .96 3번 — 건물 기준시가 등 다른 추이 카드에서도 같은 컴포넌트를 쓰도록 문구·속성 옵션화 */
+    this.mainTitle = opts.mainTitle || "최근 공시지가";
+    this.totalTitle = opts.totalTitle || "공시지가 총액";
+    this.chartTitle = opts.chartTitle || "연도별 공시지가 추이";
+    this.basisText = opts.basisText || opts.basisDate || "";
+    this.areaLabel = opts.areaLabel || "대지";
+    this.areaMissingText = opts.areaMissingText || (this.areaLabel === "대지" ? "대지면적 미확인" : this.areaLabel + " 미확인");
+    this.totalSuffix = opts.totalSuffix || "공시지가";
+    this.ariaLabel = opts.ariaLabel || "연도별 개별공시지가 추이 영역·꺾은선 차트";
+    this.firstYearText = opts.firstYearText || "첫 공시 연도";
+    this.dataAttr = opts.dataAttr || "pt";
+    this.cardIdPrefix = opts.cardIdPrefix || "";
+    this.mainValueId = opts.mainValueId || "";
+    this.totalValueId = opts.totalValueId || "";
     this._bound = null;
     this._seq = 0;
   }
+  PriceTrendChart.prototype._da = function (name) { return "data-" + this.dataAttr + "-" + name; };
 
   /* 데이터 정규화 — trend 는 만원/㎡ 배열, labels 는 연도 문자열 배열 */
   PriceTrendChart.prototype.normalize = function (data) {
@@ -71,6 +103,7 @@
     var latestMan = n ? trend[n - 1] : (officialWon / 10000);
     var prevMan = n > 1 ? trend[n - 2] : 0;
     var yoyPct = prevMan > 0 ? Math.round(((latestMan - prevMan) / prevMan) * 1000) / 10 : null;
+    if (data.yoyPct != null && isFinite(Number(data.yoyPct))) yoyPct = Number(data.yoyPct);
     var yoys = trend.map(function (v, i) {
       if (i === 0) return null;
       var p = trend[i - 1];
@@ -90,16 +123,21 @@
   };
   PriceTrendChart.prototype._unitLabel = function () { return this.pyeong ? "평당" : "㎡당"; };
 
-  /* ── 상단 2칸 카드 + 증감 배지 (유지) ──────────────────────────────── */
+  /* [2027.01.02.9] .96 1번 — 면적을 설정 단위 하나로만 표기 (평: 소수 1자리·쉼표 / ㎡: 소수 2자리까지) */
+  PriceTrendChart.prototype.areaText = function (sqm) {
+    var v = Number(sqm) || 0;
+    if (!(v > 0)) return "";
+    if (this.pyeong) return commaFixed(v / this.py, 1) + "평";
+    return Number(round2(v)).toLocaleString("ko-KR") + "㎡";
+  };
+
+  /* ── 상단 2칸 카드 + 증감 배지 ──────────────────────────────────────── */
   PriceTrendChart.prototype.cardsHtml = function (n) {
     var unitLbl = this._unitLabel();
-    var mainVal, mainUnit, subOther = "";
+    var mainVal, mainUnit;
     if (n.officialWon > 0) {
       mainVal = this.pyeong ? comma(Math.round(n.officialWon * this.py)) : comma(Math.round(n.officialWon));
       mainUnit = this.pyeong ? "원/평" : "원/㎡";
-      subOther = this.pyeong
-        ? "㎡당 " + comma(Math.round(n.officialWon)) + "원"
-        : "평당 " + comma(Math.round(n.officialWon * this.py)) + "원";
     } else if (n.trend.length) {
       mainVal = comma(Math.round((this.pyeong ? n.latestMan * this.py : n.latestMan) * 10000));
       mainUnit = this.pyeong ? "원/평" : "원/㎡";
@@ -107,33 +145,61 @@
       mainVal = "-"; mainUnit = "";
     }
     var ymTxt = n.officialYm ? (n.officialYm.replace(/^(\d{4})(\d{2})$/, "$1/$2").replace(/^(\d{4})(\d{2})(\d{2})$/, "$1/$2/$3")) : "";
-    var basisTxt = (ymTxt ? ymTxt + " 기준" : "최근 기준") + (subOther ? " · " + subOther : "");
+    /* [2027.01.02.9] .96 1번 — 반대 단위 병기(subOther) 제거: 설정 단위 하나만 쓴다 */
+    var basisTxt = this.basisText || (ymTxt ? ymTxt + " 기준" : "최근 기준");
     var yoy = "";
     if (n.yoyPct != null) {
       var cls = n.yoyPct > 0 ? "up" : (n.yoyPct < 0 ? "down" : "flat");
       var arrow = n.yoyPct > 0 ? "▲" : (n.yoyPct < 0 ? "▼" : "—");
-      yoy = '<span class="pt-yoy ' + cls + '" data-pt-yoy="' + n.yoyPct + '">전년 대비 ' + arrow + ' ' + Math.abs(n.yoyPct).toFixed(1) + '%</span>';
+      yoy = '<span class="pt-yoy ' + cls + '" ' + this._da("yoy") + '="' + n.yoyPct + '">전년 대비 ' + arrow + ' ' + Math.abs(n.yoyPct).toFixed(1) + '%</span>';
     }
     var totalVal = n.totalWon > 0 ? esc(fmtWonBig(n.totalWon)) : "-";
     var totalSub = n.landSqm > 0
-      ? "대지 " + comma(n.landSqm) + "㎡ × 공시지가"
-      : "대지면적 미확인";
+      ? esc(this.areaLabel) + " " + esc(this.areaText(n.landSqm)) + " × " + esc(this.totalSuffix)
+      : esc(this.areaMissingText);
+    var mainId = this.mainValueId || (this.cardIdPrefix ? this.cardIdPrefix + "MainValue" : "");
+    var totalId = this.totalValueId || (this.cardIdPrefix ? this.cardIdPrefix + "TotalValue" : "");
+    var mainCardId = this.cardIdPrefix ? ' id="' + esc(this.cardIdPrefix) + 'MainCard"' : "";
+    var totalCardId = this.cardIdPrefix ? ' id="' + esc(this.cardIdPrefix) + 'TotalCard"' : "";
     return '<div class="pt-cards">' +
-      '<div class="pt-card pt-card-main">' +
-        '<div class="pt-card-top"><span class="pt-card-k">최근 공시지가 <em>(' + unitLbl + ')</em></span>' + yoy + '</div>' +
-        '<div class="pt-card-v" data-pt-main="1">' + esc(mainVal) + (mainUnit ? '<small>' + esc(mainUnit) + '</small>' : '') + '</div>' +
+      '<div class="pt-card pt-card-main"' + mainCardId + '>' +
+        '<div class="pt-card-top"><span class="pt-card-k">' + esc(this.mainTitle) + ' <em>(' + unitLbl + ')</em></span>' + yoy + '</div>' +
+        '<div class="pt-card-v"' + (mainId ? ' id="' + esc(mainId) + '"' : "") + ' ' + this._da("main") + '="1">' + esc(mainVal) + (mainUnit ? '<small>' + esc(mainUnit) + '</small>' : '') + '</div>' +
         '<div class="pt-card-s">' + esc(basisTxt) + '</div>' +
       '</div>' +
-      '<div class="pt-card pt-card-total">' +
-        '<div class="pt-card-top"><span class="pt-card-k">공시지가 총액</span></div>' +
-        '<div class="pt-card-v" data-pt-total="1">' + totalVal + '</div>' +
-        '<div class="pt-card-s">' + esc(totalSub) + '</div>' +
+      '<div class="pt-card pt-card-total"' + totalCardId + '>' +
+        '<div class="pt-card-top"><span class="pt-card-k">' + esc(this.totalTitle) + '</span></div>' +
+        '<div class="pt-card-v"' + (totalId ? ' id="' + esc(totalId) + '"' : "") + ' ' + this._da("total") + '="1">' + totalVal + '</div>' +
+        '<div class="pt-card-s">' + totalSub + '</div>' +
       '</div>' +
     '</div>';
   };
 
-  /* ── 차트 SVG — 이전(.53) 깔끔한 영역+꺾은선 스타일 복원(현재 팔레트) ───── */
+  /* ── [2027.01.02.9] .96 2번 — X축 연도 라벨 표시 계획 ─────────────────────
+     · 7개 이하 → 전부 표시
+     · 8개 이상 → (len-1)/6 간격(4~5년)으로 최대 7개 내외
+     · 마지막 해(lastIdx)는 항상 표시, 직전 후보와의 간격이 좁으면(< max(2, round(every*0.65))) 직전 라벨을 숨긴다 */
+  PriceTrendChart.prototype.labelVisibleFlags = function (len) {
+    var flags = [];
+    var lastIdx = len - 1;
+    if (lastIdx < 0) return flags;
+    if (len <= MAX_X_LABELS) {
+      for (var i = 0; i < len; i++) flags.push(true);
+      return flags;
+    }
+    var every = Math.max(1, Math.ceil((len - 1) / (MAX_X_LABELS - 1)));
+    var minGap = Math.max(2, Math.round(every * 0.65));
+    for (var j = 0; j < len; j++) flags.push(j % every === 0);
+    flags[lastIdx] = true;
+    for (var k = lastIdx - 1; k >= 0; k--) {
+      if (flags[k] && (lastIdx - k) < minGap) flags[k] = false;
+    }
+    return flags;
+  };
+
+  /* ── 차트 SVG — 깔끔한 영역+꺾은선 스타일 ────────────────────────────── */
   PriceTrendChart.prototype.svgHtml = function (n) {
+    var self = this;
     var trend = n.trend, labels = n.labels, len = trend.length;
     var plotW = VIEW_W - PAD_L - PAD_R;
     var plotH = BASE_Y - TOP_Y;
@@ -158,23 +224,23 @@
       grid += '<line class="pt-grid" x1="' + PAD_L + '" x2="' + (VIEW_W - PAD_R) + '" y1="' + gy + '" y2="' + gy + '"/>';
     }
 
-    /* X축 라벨 — 이전처럼 연도 두 자리('02 … '26), 최근 연도 강조 */
-    var every = Math.max(1, Math.ceil(len / 16));
+    /* X축 라벨 — 연도 두 자리('02 … '26), 최근 연도 강조. [2027.01.02.9] .96 2번 겹침 방지 계획 적용 */
+    var visFlags = this.labelVisibleFlags(len);
     var xLabels = pts.map(function (p, i) {
       var yr = String(p.yr || "");
       var txt = yr.length >= 2 ? "'" + yr.slice(-2) : yr;
-      var visible = (i === lastIdx) || (i % every === 0);
-      return '<text class="pt-xlabel' + (i === lastIdx ? " on" : "") + '" data-pt-xlabel="' + i + '" x="' + p.x + '" y="' + LABEL_Y + '" text-anchor="middle"' + (visible ? "" : ' style="opacity:0;"') + '>' + escText(txt) + '</text>';
+      var visible = !!visFlags[i];
+      return '<text class="pt-xlabel' + (i === lastIdx ? " on" : "") + '" ' + self._da("xlabel") + '="' + i + '" ' + self._da("vis") + '="' + (visible ? "1" : "0") + '" x="' + p.x + '" y="' + LABEL_Y + '" text-anchor="middle"' + (visible ? "" : ' style="opacity:0;"') + '>' + escText(txt) + '</text>';
     }).join("");
 
     /* 호버/터치 히트 영역 */
     var hits = pts.map(function (p, i) {
       var hx = i === 0 ? 0 : p.x - stepX / 2;
       var hw = (i === 0 || i === lastIdx) ? (stepX / 2 + PAD_L) : stepX;
-      return '<rect class="pt-hit" data-pt-idx="' + i + '" data-x="' + p.x + '" data-y="' + p.y + '" data-yr="' + esc(p.yr) + '" data-val="' + p.v + '" x="' + Math.max(0, round2(hx)) + '" y="0" width="' + round2(Math.min(VIEW_W, hw)) + '" height="' + VIEW_H + '" fill="transparent"/>';
+      return '<rect class="pt-hit" ' + self._da("idx") + '="' + i + '" data-x="' + p.x + '" data-y="' + p.y + '" data-yr="' + esc(p.yr) + '" data-val="' + p.v + '" x="' + Math.max(0, round2(hx)) + '" y="0" width="' + round2(Math.min(VIEW_W, hw)) + '" height="' + VIEW_H + '" fill="transparent"/>';
     }).join("");
 
-    return '<svg class="pt-svg" viewBox="0 0 ' + VIEW_W + ' ' + VIEW_H + '" role="img" aria-label="연도별 개별공시지가 추이 영역·꺾은선 차트">' +
+    return '<svg class="pt-svg" viewBox="0 0 ' + VIEW_W + ' ' + VIEW_H + '" role="img" aria-label="' + esc(this.ariaLabel) + '">' +
       '<defs><linearGradient id="' + gradId + '" x1="0" y1="0" x2="0" y2="1">' +
         '<stop offset="0%" style="stop-color: var(--pt-line); stop-opacity: .24"/>' +
         '<stop offset="100%" style="stop-color: var(--pt-line); stop-opacity: .02"/>' +
@@ -183,8 +249,8 @@
       '<line class="pt-base" x1="' + PAD_L + '" x2="' + (VIEW_W - PAD_R) + '" y1="' + BASE_Y + '" y2="' + BASE_Y + '"/>' +
       '<path class="pt-area" d="' + areaD + '" fill="url(#' + gradId + ')"/>' +
       '<path class="pt-line" d="' + lineD + '"/>' +
-      '<line class="pt-guide" data-pt-guide="1" x1="' + last.x + '" y1="' + last.y + '" x2="' + last.x + '" y2="' + BASE_Y + '"/>' +
-      '<circle class="pt-dot" data-pt-dot="1" cx="' + last.x + '" cy="' + last.y + '" r="4"/>' +
+      '<line class="pt-guide" ' + this._da("guide") + '="1" x1="' + last.x + '" y1="' + last.y + '" x2="' + last.x + '" y2="' + BASE_Y + '"/>' +
+      '<circle class="pt-dot" ' + this._da("dot") + '="1" cx="' + last.x + '" cy="' + last.y + '" r="4"/>' +
       '<g class="pt-xlabels">' + xLabels + '</g>' +
       '<g class="pt-hits">' + hits + '</g>' +
     '</svg>';
@@ -197,17 +263,17 @@
       var link = data && data.eumUrl
         ? '<button type="button" class="ext-link-btn vb-btn ext" data-ext-url="' + esc(data.eumUrl) + '" data-ext-label="토지이음 공시지가">토지이음에서 공시지가 확인하기 ↗</button>'
         : "공시지가 데이터 없음";
-      return '<div class="pt-wrap" data-price-trend="1"><div class="pt-empty">' + link + '</div></div>';
+      return '<div class="pt-wrap" data-price-trend="1" ' + this._da("count") + '="0"><div class="pt-empty">' + link + '</div></div>';
     }
-    return '<div class="pt-wrap" data-price-trend="1" data-pt-count="' + n.trend.length + '">' +
+    return '<div class="pt-wrap" data-price-trend="1" ' + this._da("count") + '="' + n.trend.length + '">' +
       this.cardsHtml(n) +
       '<div class="pt-chart">' +
         '<div class="pt-chart-head">' +
-          '<h3 class="pt-chart-title">연도별 공시지가 추이</h3>' +
+          '<h3 class="pt-chart-title">' + esc(this.chartTitle) + '</h3>' +
           '<span class="pt-chart-unit">' + this._unitLabel() + ' · 원</span>' +
         '</div>' +
-        '<div class="pt-chart-wrap" data-pt-wrap="1">' +
-          '<div class="pt-tip" data-pt-tip="1" hidden></div>' +
+        '<div class="pt-chart-wrap" ' + this._da("wrap") + '="1">' +
+          '<div class="pt-tip" ' + this._da("tip") + '="1" hidden></div>' +
           this.svgHtml(n) +
         '</div>' +
       '</div>' +
@@ -217,18 +283,22 @@
   /* ── 바인딩 — 호버/터치/클릭 시 툴팁(차트 위쪽 여백) + 활성 점·안내선 ───── */
   PriceTrendChart.prototype.bind = function (rootEl, data) {
     if (!rootEl) return null;
-    var wrap = rootEl.querySelector("[data-pt-wrap]");
+    var self = this;
+    var aWrap = this._da("wrap"), aTip = this._da("tip"), aIdx = this._da("idx"), aDot = this._da("dot"),
+      aGuide = this._da("guide"), aXLabel = this._da("xlabel"), aVis = this._da("vis");
+    var wrap = rootEl.querySelector("[" + aWrap + "]");
     if (!wrap) return null;
     var n = this.normalize(data);
     if (!n.trend.length) return null;
-    var self = this;
-    var tip = wrap.querySelector("[data-pt-tip]");
-    var hits = wrap.querySelectorAll("[data-pt-idx]");
-    var dot = wrap.querySelector("[data-pt-dot]");
-    var guide = wrap.querySelector("[data-pt-guide]");
-    var xlabels = wrap.querySelectorAll("[data-pt-xlabel]");
+    var tip = wrap.querySelector("[" + aTip + "]");
+    var hits = wrap.querySelectorAll("[" + aIdx + "]");
+    var dot = wrap.querySelector("[" + aDot + "]");
+    var guide = wrap.querySelector("[" + aGuide + "]");
+    var xlabels = wrap.querySelectorAll("[" + aXLabel + "]");
     var lastIdx = n.trend.length - 1;
     var active = -1;
+    var visDefault = [];
+    for (var v = 0; v < xlabels.length; v++) visDefault.push(xlabels[v].getAttribute(aVis) !== "0");
 
     function tipHtmlFor(i) {
       var val = n.trend[i];
@@ -239,9 +309,30 @@
         var arrow = yoy > 0 ? "▲" : (yoy < 0 ? "▼" : "—");
         yoyHtml = '<em class="pt-tip-yoy ' + cls + '">전년 대비 ' + arrow + ' ' + Math.abs(yoy).toFixed(1) + '%</em>';
       } else {
-        yoyHtml = '<em class="pt-tip-yoy flat">첫 공시 연도</em>';
+        yoyHtml = '<em class="pt-tip-yoy flat">' + esc(self.firstYearText) + '</em>';
       }
       return '<b>' + esc(n.labels[i]) + '년</b><span>' + esc(self.tickText(val)) + '</span>' + yoyHtml;
+    }
+
+    function rectsOverlap(a, b) {
+      /* [2027.01.02.9] .96 2번 — 글자 사각형이 닿기 전에 이미 겹쳐 보이므로 좌우 2px 여유를 둔다 */
+      return !(a.right + 2 <= b.left || b.right + 2 <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+    }
+    /* [2027.01.02.9] .96 2번 — 활성(호버·기본 최근 연도) 라벨과 실제 픽셀로 겹치는 이웃 라벨은 임시 숨김 */
+    function applyLabelVisibility(idx) {
+      for (var x = 0; x < xlabels.length; x++) xlabels[x].style.opacity = visDefault[x] ? "1" : "0";
+      var act = xlabels[idx];
+      if (!act) return;
+      act.style.opacity = "1";
+      var ar = null;
+      try { ar = act.getBoundingClientRect(); } catch (eR) { ar = null; }
+      if (!ar || !(ar.width > 0)) return;
+      for (var y = 0; y < xlabels.length; y++) {
+        if (y === idx || xlabels[y].style.opacity === "0") continue;
+        var r = null;
+        try { r = xlabels[y].getBoundingClientRect(); } catch (eR2) { r = null; }
+        if (r && r.width > 0 && rectsOverlap(ar, r)) xlabels[y].style.opacity = "0";
+      }
     }
 
     function setActive(idx, showTip) {
@@ -256,15 +347,15 @@
         }
       }
       for (var x = 0; x < xlabels.length; x++) {
-        var ti = Number(xlabels[x].getAttribute("data-pt-xlabel"));
+        var ti = Number(xlabels[x].getAttribute(aXLabel));
         xlabels[x].classList.toggle("on", ti === idx);
-        if (ti === idx) xlabels[x].style.opacity = "1";
       }
+      applyLabelVisibility(idx);
       if (!tip) return;
       if (showTip === false || !hit) { tip.hidden = true; return; }
       tip.innerHTML = tipHtmlFor(idx);
       tip.hidden = false;
-      /* [2027.01.01.6] .72 15번 — 툴팁은 차트 위쪽 여백(top:0)에 띄운다: 점·선을 가리지 않음 */
+      /* 툴팁은 차트 위쪽 여백(top:0)에 띄운다: 점·선을 가리지 않음 */
       var pct = (Number(hit.getAttribute("data-x")) / VIEW_W) * 100;
       tip.style.left = pct + "%";
       tip.classList.toggle("pt-tip-l", pct < 22);
@@ -273,7 +364,7 @@
 
     for (var i = 0; i < hits.length; i++) {
       (function (h) {
-        var idx = Number(h.getAttribute("data-pt-idx"));
+        var idx = Number(h.getAttribute(aIdx));
         h.addEventListener("mouseenter", function () { setActive(idx, true); });
         h.addEventListener("click", function () { setActive(idx, true); });
         h.addEventListener("touchstart", function () { setActive(idx, true); }, { passive: true });

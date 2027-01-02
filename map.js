@@ -3281,6 +3281,45 @@ function bldgStdAccTitle(p) {
   const cur = s.current || {};
   return `건물 기준시가 <span class="val-badge bldg-std-badge">${escapeHtml(bldgStdShort(cur.value))}</span>` + helpTipHtml(bldgStdTipHtml(p), "건물 기준시가 산정 기준 보기");
 }
+/* ══ [2027.01.02.9] .96 3번 — 건물 기준시가 카드: 토지 공시지가 추이와 같은 공용 PriceTrendChart 모듈 재사용 ══
+   · 서버 bldg_std.series([{year, value, per_m2, rate}]) → 공용 차트 입력(만원/㎡ 추이 · 기준 단가 · 연면적)으로 변환.
+   · 상단 2칸 카드(`최근 기준시가 (평당/㎡당)` + 전년 대비 배지 / `건물 기준시가 총액`) + 연도별 영역·꺾은선 차트.
+   · 단위(평/㎡)는 설정 단위 하나만 표시한다(.96 1번) — 단가는 원/평·원/㎡, 면적은 평·㎡, 위치지수 공시지가도 같은 단위. */
+function bldgStdTrendData(p) {
+  const s = p && p.bldgStd;
+  if (!s || !s.applicable) return {};
+  const series = Array.isArray(s.series) ? s.series : [];
+  return {
+    trend: series.map(x => (Number(x.per_m2) || 0) / 10000),
+    labels: series.map(x => String(x.year)),
+    officialWon: Number((s.current || {}).per_m2) || 0,
+    officialYm: "",
+    landSqm: Number(s.area_sqm) || 0,
+  };
+}
+function bldgStdChartOpts(p) {
+  const s = p && p.bldgStd;
+  return {
+    pyeong: isPyeongUnit(),
+    mainTitle: "최근 기준시가",
+    totalTitle: "건물 기준시가 총액",
+    chartTitle: "연도별 건물 기준시가 추이",
+    basisText: (s && s.year) ? `${s.year}년 기준` : "",
+    areaLabel: "연면적",
+    totalSuffix: "기준시가",
+    ariaLabel: "연도별 건물 기준시가 추이 영역·꺾은선 차트",
+    firstYearText: "첫 기준 연도",
+    dataAttr: "bpt",
+    cardIdPrefix: "bldgStd",
+    mainValueId: "bldgStdPerM2",
+    totalValueId: "bldgStdValue",
+  };
+}
+function bindBldgStdChart(p) {
+  const host = document.getElementById("bldgStdChart");
+  if (!host || !window.PriceTrendChart || !(p && p.bldgStd && p.bldgStd.applicable)) return;
+  try { window.PriceTrendChart.mount(host, bldgStdTrendData(p), bldgStdChartOpts(p)); } catch (e) {}
+}
 function renderBldgStdPriceHtml(p) {
   const s = p && p.bldgStd;
   if (!s) return "";
@@ -3289,33 +3328,17 @@ function renderBldgStdPriceHtml(p) {
   }
   const cur = s.current || {};
   const f = s.factors || {};
-  const series = Array.isArray(s.series) ? s.series : [];
-  const vals = series.map(x => Number(x.value) || 0);
-  const maxV = Math.max.apply(null, vals.concat([1]));
-  const yoy = (cur.yoy_pct === null || cur.yoy_pct === undefined) ? null : Number(cur.yoy_pct);
-  const yoyCls = yoy === null ? "flat" : (yoy > 0 ? "up" : (yoy < 0 ? "down" : "flat"));
-  const yoyArrow = yoy === null ? "—" : (yoy > 0 ? "▲" : (yoy < 0 ? "▼" : "—"));
-  const yoyHtml = yoy === null ? "" : `<span class="bldg-std-yoy ${yoyCls}">전년 대비 ${yoyArrow} ${Math.abs(yoy).toFixed(1)}%</span>`;
-  const bars = series.map(x => {
-    const v = Number(x.value) || 0;
-    const pct = Math.max(4, Math.round((v / maxV) * 1000) / 10);
-    const on = Number(x.year) === Number(s.year);
-    return `<div class="bldg-std-row${on ? " on" : ""}" data-year="${escapeHtml(String(x.year))}"><span class="bldg-std-yr">${escapeHtml(String(x.year))}</span>` +
-      `<span class="bldg-std-track"><span class="bldg-std-fill" style="width:${pct}%"></span></span>` +
-      `<span class="bldg-std-val"><b>${escapeHtml(bldgStdShort(v))}</b><small>${escapeHtml(Number(x.per_m2 || 0).toLocaleString("ko-KR"))}원/㎡</small></span></div>`;
-  }).join("");
   const facRows = [];
   if (f.structure) facRows.push(`구조 ${escapeHtml(f.structure.label || f.structure.text || "-")} <small>지수 ${escapeHtml(String(f.structure.index))}</small>`);
   if (f.use) facRows.push(`용도 ${escapeHtml(f.use.label || f.use.text || "-")} <small>지수 ${escapeHtml(String(f.use.index))}</small>`);
-  if (f.location) facRows.push(`위치지수 ${escapeHtml(String(f.location.index))} <small>개별공시지가 ${escapeHtml(Number(f.location.won_m2 || 0).toLocaleString("ko-KR"))}원/㎡</small>`);
+  if (f.location) facRows.push(`위치지수 ${escapeHtml(String(f.location.index))} <small>개별공시지가 ${escapeHtml(fmtUnitPrice(f.location.won_m2))}</small>`);
   if (cur.rate !== undefined) facRows.push(`잔가율 ${escapeHtml(String(cur.rate))} <small>${escapeHtml(String(s.build_year || ""))}년 신축 · 경과 ${Math.max(0, Number(s.year || 0) - Number(s.build_year || 0))}년</small>`);
+  if (s.cite) facRows.push(`고시번호 ${escapeHtml(String(s.cite))}`);
+  const chartHtml = window.PriceTrendChart ? window.PriceTrendChart.render(bldgStdTrendData(p), bldgStdChartOpts(p)) : "";
   return `<div id="bldgStdCard" class="bldg-std-card" data-std-year="${escapeHtml(String(s.year || ""))}">` +
-    `<div class="bldg-std-head"><div><div class="kv-label">${escapeHtml(String(s.year || ""))}년 건물 기준시가 <small>(시가표준액 참고)</small></div>` +
-    `<div class="bldg-std-big" id="bldgStdValue">${escapeHtml(fmtWonBig(cur.value))}</div></div>` +
-    `<div class="bldg-std-side"><div class="bldg-std-perm2" id="bldgStdPerM2">${escapeHtml(Number(cur.per_m2 || 0).toLocaleString("ko-KR"))}원/㎡</div>${yoyHtml}</div></div>` +
-    `<div class="bldg-std-bars" id="bldgStdBars">${bars}</div>` +
-    `<div class="lp-note bldg-std-factors" id="bldgStdFactors">연면적 ${escapeHtml(Number(s.area_sqm || 0).toLocaleString("ko-KR"))}㎡ · ${facRows.join(" · ")}</div>` +
-    `<div class="lp-note bldg-std-note" id="bldgStdNote">${escapeHtml(s.note || "국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)")} · ${escapeHtml(s.cite || "")}</div>` +
+    `<div id="bldgStdChart">${chartHtml}</div>` +
+    `<div class="lp-note bldg-std-factors" id="bldgStdFactors">연면적 ${escapeHtml(fmtArea(s.area_sqm))} · ${facRows.join(" · ")}</div>` +
+    `<div class="lp-note bldg-std-note" id="bldgStdNote">${escapeHtml(s.note || "국세청 기준시가 고시식 산출 참고값 (지자체 가감산 제외)")}</div>` +
     `</div>`;
 }
 
@@ -4278,6 +4301,7 @@ function renderSidebar() {
       });
     });
     bindBldgAccEvents(p);
+    bindBldgStdChart(p);
     /* [2027.01.02.2] .89 3번 — 건물 탭을 열 때만 외관 로드뷰를 클라이언트에서 띄운다(첫 /api/lookup 조회 속도 영향 0) */
     mountBldExteriorRoadview(p);
     /* [2027.01.01.18] .84 6번 — 통건물 동별 탭 클릭 → 그 동 요약·층별 현황 */
