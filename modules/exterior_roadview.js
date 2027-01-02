@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
- * modules/exterior_roadview.js — [2027.01.02.2] .89 3번 → [2027.01.02.5] .92 1·2번
+ * modules/exterior_roadview.js — [2027.01.02.2] .89 3번 → [2027.01.02.6] .92 1·2번
  *
  * ExteriorRoadview — 카카오 실시간 로드뷰 위젯 단일 구현(캡처·저장 없음, 위젯으로만 표시).
  *   · 매물관리 `매물 상세`의 외관 로드뷰, 매물분석 `건물` 탭 맨 위 외관 로드뷰,
@@ -41,7 +41,7 @@
   "use strict";
   if (root.ExteriorRoadview) return;
 
-  var VERSION = "2027.01.02.5";
+  var VERSION = "2027.01.02.6";
   var DEFAULT_EMPTY_TEXT = "이 위치 주변 로드뷰가 없어요";
   var SEARCH_RADIUS_M = 120;      // ④ 필지 중심점 폴백 탐색 반경
   var CANDIDATE_RADIUS_M = 90;    // ①~③ 정문·도로 기준점 주변 탐색 반경

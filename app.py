@@ -2548,10 +2548,10 @@ def locale_file(name):
 
 
 # [2026.12.29.9] 앱 버전 표기(정적 자산 캐시버스터 ?v=2026.12.29.9 와 일치)
-APP_VERSION = "2027.01.02.5"
+APP_VERSION = "2027.01.02.6"
 # [2027.01.01.17] .83 1번 — 물건 유형 분류 규칙 버전. SWR(조회 결과) 캐시 항목은 이 값이 다르면 미스 처리해
 #   분류 규칙 변경(자동차 → 공장·창고) 전에 저장된 옛 prop_kind 응답을 재사용하지 않는다.
-CLASSIFIER_VERSION = "2027.01.02.5"
+CLASSIFIER_VERSION = "2027.01.02.6"
 
 
 @app.get("/healthz")
@@ -12848,29 +12848,18 @@ def _legal_parcel_prefill_payload(q="", lat=None, lng=None, host_url=""):
             f_lat, f_lng = found.get("lat"), found.get("lng")
         road_like = _is_road_name_address(q_norm) or _is_road_name_address(address)
         if (road_like or not extract_jibun(address)) and f_lat and f_lng:
-            rev = _kakao_reverse_jibun(f_lat, f_lng)
-            if rev and rev.get("jibun"):
-                address = rev["jibun"]
-                if rev.get("pnu"):
-                    pnu = rev["pnu"]
-            elif not pnu:
-                vw = _vworld_parcel_at(f_lat, f_lng, host_url)
-                if isinstance(vw, dict):
-                    pnu = str(vw.get("pnu") or "")
-                    if not extract_jibun(address) and vw.get("addr"):
-                        address = vw["addr"]
+            # [2027.01.02.6] .93 1번 — 좌표 → 필지 판정은 브이월드 POINT 1순위 · 카카오 폴백(단일 헬퍼)
+            pt = _resolve_point_parcel(f_lat, f_lng, host_url)
+            if pt.get("addr"):
+                address = pt["addr"]
+            if pt.get("pnu"):
+                pnu = pt["pnu"]
     elif f_lat and f_lng and (not q_norm or not found):
-        # 주소 없이 좌표만 온 경우 — 역지오코딩으로 주소·PNU 확보
-        rev = _kakao_reverse_jibun(f_lat, f_lng)
-        if rev and rev.get("jibun"):
-            address = rev["jibun"]
-            pnu = rev.get("pnu") or ""
-        else:
-            vw = _vworld_parcel_at(f_lat, f_lng, host_url)
-            if isinstance(vw, dict):
-                pnu = str(vw.get("pnu") or "")
-                if vw.get("addr"):
-                    address = vw["addr"]
+        # 주소 없이 좌표만 온 경우 — 브이월드 POINT 1순위 역지오코딩으로 주소·PNU 확보(카카오 폴백)
+        pt = _resolve_point_parcel(f_lat, f_lng, host_url)
+        if pt.get("addr"):
+            address = pt["addr"]
+            pnu = pt.get("pnu") or pnu
     if isinstance(pnu, str) and len(pnu) != 19:
         pnu = ""
     if not pnu and address:
@@ -13601,8 +13590,8 @@ def _lookup_pipeline(q, host_url="", lazy=False):
                 if rev.get("pnu"):
                     found["pnu"] = rev["pnu"]
         places = [found] + [p for p in places[1:]]
-        # 필지 경계(VWorld 연속지적도) — quick_parcel 과 같은 헬퍼
-        vw = _vworld_parcel_at(found.get("lat"), found.get("lng"), host_url) if found.get("lat") is not None else {}
+        # 필지 경계(VWorld 연속지적도) — quick_parcel 과 같은 헬퍼(조회 파이프라인은 폴리곤까지 기다릴 예산 6초)
+        vw = _vworld_parcel_at(found.get("lat"), found.get("lng"), host_url, timeout=PARCEL_POLY_TIMEOUT_SEC) if found.get("lat") is not None else {}
         polygons = vw.get("polygons") or []
         if not found.get("pnu") and vw.get("pnu"):
             found["pnu"] = vw["pnu"]
@@ -16786,7 +16775,10 @@ def api_broker_search():
 
 @app.get("/api/quick_parcel")
 def quick_parcel():
-    """Fast geocode (or reverse lat/lng) + VWorld parcel boundary lookup (no heavy /api/lookup)."""
+    """Fast geocode (or reverse lat/lng) + VWorld parcel boundary lookup (no heavy /api/lookup).
+
+    [2027.01.02.6] .93 1번 — 지도 클릭(좌표)이면 브이월드 연속지적도 POINT 조회로 그 좌표가 들어간 필지(PNU·지번)를
+    먼저 판정하고, 키 없음·무응답·오류·0건일 때만 카카오 coord2address 로 폴백한다(_resolve_point_parcel)."""
     q = (request.args.get("q") or "").strip()
     lat_arg = request.args.get("lat")
     lng_arg = request.args.get("lng")
@@ -16807,30 +16799,78 @@ def quick_parcel():
         lat, lng = float(g["lat"]), float(g["lng"])
         addr = (g.get("address") or q).strip()
         src = g.get("source") or ""
-    vw = _vworld_parcel_at(lat, lng, request.host_url)
-    pnu = vw.get("pnu") or ""
-    jibun = vw.get("jibun") or ""
-    if vw.get("addr"):
-        addr = vw["addr"]
-    polygons = vw.get("polygons") or []
-    return jsonify(ok=True, address=addr, lat=lat, lng=lng, pnu=pnu, jibun=jibun, polygons=polygons, source=src)
+    res = _resolve_point_parcel(lat, lng, request.host_url)
+    pnu = res.get("pnu") or ""
+    jibun = res.get("jibun") or ""
+    if res.get("addr"):
+        addr = res["addr"]
+    polygons = res.get("polygons") or []
+    return jsonify(ok=True, address=addr, lat=lat, lng=lng, pnu=pnu, jibun=jibun, polygons=polygons, source=src,
+                   parcel_source=res.get("source") or "")
 
 
-def _vworld_parcel_at(lat, lng, host_url=""):
+# ── [2027.01.02.6] .93 1번 — 좌표 → 필지 판정 (브이월드 연속지적도 POINT 1순위 · 카카오 coord2address 폴백) ──
+PARCEL_POINT_TIMEOUT_SEC = 2.2      # 지도 클릭 좌표 판정 예산(빠른 응답 우선)
+PARCEL_POLY_TIMEOUT_SEC = 6.0       # 조회 파이프라인의 필지 경계 폴리곤 예산
+_POINT_PARCEL_CACHE = collections.OrderedDict()
+_POINT_PARCEL_CACHE_LOCK = threading.Lock()
+_POINT_PARCEL_CACHE_MAX = 512
+_POINT_PARCEL_CACHE_TTL = 30 * 86400
+
+
+def _point_parcel_key(lat, lng):
+    """좌표 캐시 키 — 소수 5자리(약 1m) 반올림. 같은 자리를 다시 클릭하면 외부 호출 0."""
+    try:
+        return f"{round(float(lat), 5):.5f},{round(float(lng), 5):.5f}"
+    except Exception:
+        return ""
+
+
+def _point_parcel_cache_get(key):
+    if not key:
+        return None
+    now = time.time()
+    with _POINT_PARCEL_CACHE_LOCK:
+        hit = _POINT_PARCEL_CACHE.get(key)
+        if not hit:
+            return None
+        if now - float(hit.get("ts") or 0) > _POINT_PARCEL_CACHE_TTL:
+            _POINT_PARCEL_CACHE.pop(key, None)
+            return None
+        _POINT_PARCEL_CACHE.move_to_end(key)
+        try:
+            return json.loads(json.dumps(hit.get("payload") or {}, ensure_ascii=False))
+        except Exception:
+            return None
+
+
+def _point_parcel_cache_put(key, payload):
+    """성공한 응답(PNU·지번·주소 중 하나라도 있음)만 캐시. 실패·빈 응답은 저장하지 않는다."""
+    if not key or not isinstance(payload, dict):
+        return
+    if not (payload.get("pnu") or payload.get("jibun") or payload.get("addr")):
+        return
+    with _POINT_PARCEL_CACHE_LOCK:
+        _POINT_PARCEL_CACHE[key] = {"ts": time.time(), "payload": payload}
+        _POINT_PARCEL_CACHE.move_to_end(key)
+        while len(_POINT_PARCEL_CACHE) > _POINT_PARCEL_CACHE_MAX:
+            _POINT_PARCEL_CACHE.popitem(last=False)
+
+
+def _vworld_parcel_at(lat, lng, host_url="", timeout=PARCEL_POINT_TIMEOUT_SEC):
     """[2026.12.27.11] 좌표가 속한 연속지적도 필지(pnu·jibun·addr·polygons). VWorld 키 없거나 실패면 빈 값.
+    [2027.01.02.6] .93 1번 — 클릭 좌표 판정 1순위(기본 타임아웃 2.2초) · 좌표 캐시(30일·512개) · source 표시.
     /api/quick_parcel 과 /api/lookup_stream ①단계가 같이 쓴다."""
-    out = {"pnu": "", "jibun": "", "addr": "", "polygons": []}
+    out = {"pnu": "", "jibun": "", "addr": "", "polygons": [], "source": ""}
     key = (os.environ.get("VWORLD_API_KEY") or "").strip()
     if not key:
         return out
+    ckey = _point_parcel_key(lat, lng)
+    hit = _point_parcel_cache_get(ckey)
+    if hit:
+        return hit
     try:
-        domain = (
-            os.environ.get("VWORLD_DOMAIN")
-            or (host_url or "").rstrip("/")
-            or "https://port-0-bibi-map-web-my178dkee9a4d1e2.sel3.cloudtype.app"
-        ).strip()
-        if domain.startswith("http://") and ".cloudtype.app" in domain:
-            domain = "https://" + domain[len("http://"):]
+        domain = _vworld_domain(host_url)
         r = requests.get(
             "https://api.vworld.kr/req/data",
             params={
@@ -16847,7 +16887,7 @@ def _vworld_parcel_at(lat, lng, host_url=""):
                 "size": "5",
             },
             headers={"Referer": domain + "/", "User-Agent": "Mozilla/5.0"},
-            timeout=8,
+            timeout=timeout,
         )
         if r.status_code == 200:
             d = r.json()
@@ -16861,9 +16901,29 @@ def _vworld_parcel_at(lat, lng, host_url=""):
                     out["jibun"] = str(props.get("jibun") or "")
                     out["addr"] = str(props.get("addr") or "")
                     out["polygons"] = _geojson_polygons_to_latlng(feat.get("geometry"))
+                    if out["pnu"] or out["jibun"] or out["addr"]:
+                        out["source"] = "vworld"
+                        _point_parcel_cache_put(ckey, out)
     except Exception:
         pass
     return out
+
+
+def _resolve_point_parcel(lat, lng, host_url="", timeout=PARCEL_POINT_TIMEOUT_SEC):
+    """[2027.01.02.6] .93 1번 — 지도 클릭 좌표가 들어간 필지를 판정하는 단일 헬퍼.
+    1순위: 브이월드 연속지적도 LP_PA_CBND_BUBUN(geomFilter=POINT(lng lat)) — 클릭 좌표가 실제로 들어간 필지 폴리곤의 PNU·지번.
+    브이월드 키 미설정·응답 없음(타임아웃)·오류·0건일 때만 기존 카카오 coord2address 로 즉시 폴백한다.
+    (카카오 coord2address 는 같은 건물·부속필지 묶음에서 대표 지번만 돌려줘 사직동 93-39 → 93-6 처럼 어긋날 수 있다.)"""
+    vw = _vworld_parcel_at(lat, lng, host_url, timeout=timeout)
+    if vw.get("pnu") or vw.get("jibun") or vw.get("addr"):
+        return {"pnu": vw.get("pnu") or "", "jibun": vw.get("jibun") or "", "addr": vw.get("addr") or "",
+                "polygons": vw.get("polygons") or [], "source": "vworld"}
+    rev = _kakao_reverse_jibun(lat, lng) or {}
+    jb_full = str(rev.get("jibun") or "").strip()
+    if jb_full:
+        return {"pnu": str(rev.get("pnu") or ""), "jibun": extract_jibun(jb_full) or "", "addr": jb_full,
+                "polygons": [], "source": "kakao", "road": str(rev.get("road") or "")}
+    return {"pnu": "", "jibun": "", "addr": "", "polygons": [], "source": ""}
 
 
 # ── [2026.12.27.15] 토지소유정보 (브이월드 국가중점 API getPossessionAttr) ──────────────
